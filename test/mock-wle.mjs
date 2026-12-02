@@ -10,7 +10,7 @@ export class Obj {
   get parent() { return this._parent; }
   set parent(p) { if (this._parent) this._parent.children = this._parent.children.filter(c => c !== this); this._parent = p || null; if (p) p.children.push(this); }
   addComponent(type, params = {}) { this.check(); const c = { type, active: true, object: this, ...params }; this.comps.push(c); return c; }
-  getComponents() { return this.comps; }
+  getComponents(t) { return t ? this.comps.filter(c => c.type === t) : this.comps; }
   getComponent(t) { return this.comps.find(c => c.type === t) || null; }
   set active(b) { for (const c of this.comps) c.active = b; }
   check() { if (this.destroyed) throw new Error('used a destroyed object ' + this.name); }
@@ -49,6 +49,7 @@ function prefabFromGlb(path) {
 export function makeEngine(root) {
   const scene = { all: new Set(), clearColor: null };
   scene.addObject = (parent = null) => new Obj(scene, parent);
+  Object.defineProperty(scene, 'children', { get: () => [...scene.all].filter(o => !o.parent) });
   scene.findByName = (n) => [...scene.all].filter(o => o.name === n);
   scene.instantiate = (pf) => {
     if (!pf || pf.kind !== 'prefab') throw new Error('instantiate needs a loaded prefab');
@@ -58,7 +59,7 @@ export function makeEngine(root) {
     return { root: top };
   };
   const templates = {};
-  const pipelines = { 'Phong Opaque': ['diffuseColor', 'ambientColor', 'specularColor', 'shininess'], 'Phong Opaque Textured': ['diffuseTexture', 'diffuseColor', 'ambientColor', 'specularColor', 'shininess'], 'Flat Opaque': ['color'], 'Flat Opaque Textured': ['flatTexture', 'color'] };
+  const pipelines = { 'Phong Opaque': ['diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Phong Opaque Textured': ['diffuseTexture', 'diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Flat Opaque': ['color'], 'Flat Opaque Textured': ['flatTexture', 'color'] };
   for (const [name, params] of Object.entries(pipelines)) {
     templates[name] = class { constructor() { this.pipeline = name; this.params = {}; } hasParameter(p) { return params.includes(p); } };
     for (const p of params) templates[name].prototype['set' + p[0].toUpperCase() + p.slice(1)] = function (v) { if (v === undefined || v === null) throw new Error('bad material value ' + p); this.params[p] = v; };

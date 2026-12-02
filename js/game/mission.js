@@ -9,7 +9,7 @@ export class Enemy {
   constructor(id, d) {
     this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = 100; this.state = 'idle'; this.model = d.model || 'thug';
     this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
-    this.alertT = 0; this.deadT = 0; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.5; this.hearing = d.hearing || 28;
+    this.alertT = 0; this.deadT = 0; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
   }
   get alive() { return this.state !== 'dead'; }
   eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
@@ -101,7 +101,7 @@ export class Mission {
     const settle = clamp(e.alertT / 2.5, 0.35, 1), chance = e.accuracy * settle * clamp(1.15 - d / 45, 0.15, 1);
     const hit = this.r() < chance; const o = e.eye(); o[1] -= 0.25;
     const aim = p.head.slice(); aim[1] -= 0.35; if (!hit) { aim[0] += (this.r() - 0.5) * 1.6; aim[1] += (this.r() - 0.3) * 1.2; aim[2] += (this.r() - 0.5) * 1.6; }
-    this.events.push({ t: 'eshot', e: e.id, o, to: aim, hit: hit ? p.id : null, dmg: hit ? 9 + Math.floor(this.r() * 6) : 0 });
+    this.events.push({ t: 'eshot', e: e.id, o, to: aim, hit: hit ? p.id : null, dmg: hit ? 6 + Math.floor(this.r() * 5) : 0 });
   }
   // a player's shot hit enemy id in part ('head' | 'body' | 'limb')
   hitEnemy(id, part, dmg, by) {

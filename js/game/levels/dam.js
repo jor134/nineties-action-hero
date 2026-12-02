@@ -6,7 +6,7 @@ import { Geo } from '../geo.js';
 export const DAM = {
   id: 'dam', title: 'MISSION 01: THE DAM', time: 600,
   terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
-  sky: [0.55, 0.68, 0.82, 1], sun: { dir: [-0.4, -0.8, -0.35], color: [1, 0.95, 0.85], intensity: 2.2 },
+  sky: [0.55, 0.68, 0.82, 1], sun: { dir: [0.5, -0.75, 0.35], color: [1, 0.95, 0.85], intensity: 2.2 },   // from behind the start, shining east along the walkway
   start: [[-79.5, 0, 0.0], [-79.5, 0, 1.0], [-79.5, 0, -0.9]], startYaw: -Math.PI / 2,   // facing east along the walkway
   lz: [43, 0, 3],
   exitPath: [[58.5, 0, 3.6], [56.6, 0, 4.6], [56.6, 0, 6.4], [53, 0, 6.4], [48, 0, 6.3], [46, 0, 4.4]],   // how freed hostages leave the house
@@ -25,11 +25,11 @@ export const DAM = {
     { pos: [-24, 0, 1.0], yaw: Math.PI, model: 'gunman' },
     { pos: [-14, 0, -0.9], yaw: Math.PI / 2, model: 'thug' },
     { pos: [0, 0, 0.3], yaw: Math.PI / 2, model: 'gunman', patrol: [[0, 0, 0.3], [13, 0, 0.3]] },
-    { pos: [19, 0, 1.0], yaw: Math.PI / 2, model: 'thug', accuracy: 0.6 },
+    { pos: [19, 0, 1.0], yaw: Math.PI / 2, model: 'thug', accuracy: 0.5 },
     { pos: [33, 0, 0.9], yaw: Math.PI / 2, model: 'gunman' },
     { pos: [46, 0, -2.5], yaw: Math.PI / 2, model: 'thug' },
     { pos: [49, 0, 5.0], yaw: Math.PI / 2, model: 'gunman', patrol: [[49, 0, 5.0], [49, 0, -0.5], [44, 0, 2]] },
-    { pos: [58.4, 0, 2.2], yaw: 0, model: 'thug', accuracy: 0.65 },
+    { pos: [58.4, 0, 2.2], yaw: 0, model: 'thug', accuracy: 0.5 },
     { pos: [58, 0, 8.6], yaw: Math.PI / 2, model: 'gunman', patrol: [[64, 0, 7.6], [50, 0, 7.6]] },
   ],
   // cover on the walkway: [x, z, kind]

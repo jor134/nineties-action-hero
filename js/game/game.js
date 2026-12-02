@@ -99,6 +99,7 @@ export class Game {
     this.drill = new Drill(this.targets.slice(0, DOJO.targets.length));
     for (const t of this.targets.slice(0, DOJO.targets.length)) { t.up = true; t.rise = 1; }   // free practice until a drill starts
     this.spawn(DOJO.start, DOJO.startYaw);
+    this.tuneMaterials([0, 0, 0, 0]);
     this.say('WELCOME TO THE DOJO');
   }
   async enterMission(seed = 1) {
@@ -129,9 +130,18 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
+    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 0.004]);
     this.say(DAM.title); setTimeout(() => this.say('DISARM 3 CHARGES - FREE THE HOSTAGES'), 3500);
     this.sfx.hum(false);
   }
+  // Imported models come in with no ambient light and every material has black fog at full density by default:
+  // set both for everything in the scene (fog per level: none indoors, a light haze in the sky colour outside)
+  tuneMaterials(fog) {
+    const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
+      try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if (a && a[0] + a[1] + a[2] < 0.01) mt.setAmbientColor([0.3, 0.31, 0.34, 1]); } } catch (e) { /* pipeline without these */ } } walk(c); } };
+    walk(this.engine.scene); this.fog = fog;
+  }
+  sunDir(dir) { const sun = (this.engine.scene.findByName('Sun') || [])[0]; if (sun) sun.setRotationWorld(qlook(norm(dir))); }
   sunShadows(on) { const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (l) l.shadows = on; }
   spawn(starts, yaw, i = 0) {
     const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = 100; this.p.alive = true; this.p.pitch = 0;
@@ -407,6 +417,7 @@ export class Game {
     this.menu.update(dt); this.menu.flush(); this.wrist.flush(); this.banner.flush(); this.label.flush();
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
+    if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); }
     I.endFrame();
   }
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal
@@ -482,6 +493,7 @@ export class Game {
   poseRemotes(dt) {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
+      if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { c: new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot), gun: gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot), w: P.w };
       if (!r.show) continue;
       if (r.show.w !== P.w) { r.show.gun.destroy(); r.show.gun = gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot); r.show.w = P.w; }
