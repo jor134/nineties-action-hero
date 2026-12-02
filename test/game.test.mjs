@@ -58,7 +58,7 @@ assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in
 // menu pointer: looking at the terminal and clicking picks an item
 g.p.body = [-5.5, 0, 0.2]; g.p.feet = g.p.body.slice(); g.placeRig();
 const rects = g.menu.layout(), r = rects[4]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
-lookAt(g, [-7.85, 1.75 + py * m.h, 0.2 - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
+lookAt(g, [-7.7, 1.75 + py * m.h, 0.2 - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
 assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' });
 
 // ---- mission ----

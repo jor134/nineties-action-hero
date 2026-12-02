@@ -12,7 +12,7 @@ export class Panel {
     this.w = w; this.h = h; this.cw = px; this.ch = Math.round(px * h / w);
     this.canvas = makeCanvas(this.cw, this.ch); this.g = this.canvas.getContext('2d');
     this.tex = gfx.canvasTexture(this.canvas); this.mat = this.tex ? gfx.screen(this.tex) : gfx.glow([0, 0.2, 0, 1]);
-    const geo = new Geo(); geo.quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], 1, [0, 1, 1, 1, 1, 0, 0, 0]);
+    const geo = new Geo(); geo.quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], 1, [0, 0, 1, 0, 1, 1, 0, 1]);   // Wonderland uploads canvases bottom row first
     this.obj = gfx.draw(parent, geo, this.mat, name); this.dirty = true; this.visible = true;
   }
   place(pos, yaw) { this.obj.setPositionWorld(pos); this.obj.setRotationWorld(qyaw(yaw)); return this; }

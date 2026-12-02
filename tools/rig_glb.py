@@ -110,6 +110,13 @@ for k in ('extensionsUsed', 'extensionsRequired'): j.pop(k, None)
 j['accessors'] = accs; j['bufferViews'] = views
 while len(out_bin) % 4: out_bin.append(0)
 j['buffers'] = [{'byteLength': len(out_bin)}]
+# drop mesh entries left with no primitives (Wonderland's glTF importer refuses them)
+_keep = [i for i, m in enumerate(j['meshes']) if m.get('primitives')]; _re = {o: n for n, o in enumerate(_keep)}
+j['meshes'] = [j['meshes'][i] for i in _keep]
+for n in j['nodes']:
+    if 'mesh' in n:
+        if n['mesh'] in _re: n['mesh'] = _re[n['mesh']]
+        else: del n['mesh']; n.pop('skin', None)
 js = json.dumps(j, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
 open(dst, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(out_bin)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(out_bin), 0x004E4942) + bytes(out_bin))
 print(dst, round((28 + len(js) + len(out_bin)) / 1e6, 2), 'MB,', len(new_img), 'images')

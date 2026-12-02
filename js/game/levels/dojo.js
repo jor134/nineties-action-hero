@@ -5,13 +5,14 @@ import { Geo } from '../geo.js';
 export const DOJO = {
   id: 'dojo', size: { x0: -8, x1: 8, z0: -26, z1: 6, h: 5 },
   start: [[0, 0, 2.5], [-1.2, 0, 3.2], [1.2, 0, 3.2]], startYaw: 0,
-  menu: { pos: [-7.85, 1.75, 0.2], yaw: -Math.PI / 2, w: 3.2, h: 2.0 },          // faces +X (into the room)
+  menu: { pos: [-7.7, 1.75, 0.2], yaw: -Math.PI / 2, w: 3.2, h: 2.0 },          // faces +X (into the room)
   hero: { pos: [5.2, 0, -0.5], yaw: Math.PI / 2 + 0.5 },
   firingLine: -6.2,
   // pop-up targets [x, z]; the moving target runs along z = -15 between x0 and x1
   targets: [[-5, -11], [-2.2, -13], [0.6, -10.5], [3.4, -12.5], [-3.6, -18], [1.8, -19], [5, -17.5], [-0.8, -23]],
   mover: { z: -15.5, x0: -5.5, x1: 5.5, speed: 2.2 },
   sky: [0.02, 0.03, 0.02, 1],
+  lights: [-4.5, 4.5].flatMap(x => [3, -3, -9, -15, -21].map(z => [x, 3.6, z])),   // indoor: the roof blocks the sun
 };
 
 export function buildDojo(world) {

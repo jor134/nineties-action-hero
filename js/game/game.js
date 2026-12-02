@@ -81,7 +81,8 @@ export class Game {
     this.clearLevel(); this.mode = 'dojo'; this.paused = false;
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world);
     this.drawGeo(L.geo, k => this.mat[k]);
-    this.engine.scene.clearColor = DOJO.sky;
+    this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
+    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // hero on the pedestal
     if (this.prefabs.hero) { this.display = new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot); this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw); }
@@ -110,7 +111,7 @@ export class Game {
     this.world = new World({ hf: this.damHF }); const L = buildDam(this.world); this.L = L;
     const t = this.engine.scene.instantiate(this.prefabs.dam).root; t.parent = this.levelRoot;
     this.drawGeo(L.geo, k => this.mat[k]);
-    this.engine.scene.clearColor = DAM.sky;
+    this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
     for (const g of Object.values(this.guns)) g.reset();
     // terrorists with rifles, hostages
@@ -131,6 +132,7 @@ export class Game {
     this.say(DAM.title); setTimeout(() => this.say('DISARM 3 CHARGES - FREE THE HOSTAGES'), 3500);
     this.sfx.hum(false);
   }
+  sunShadows(on) { const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (l) l.shadows = on; }
   spawn(starts, yaw, i = 0) {
     const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = 100; this.p.alive = true; this.p.pitch = 0;
     this.placeRig(true);

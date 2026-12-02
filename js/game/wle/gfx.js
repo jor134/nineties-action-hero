@@ -49,7 +49,7 @@ export class Gfx {
   // unlit textured: screens and UI panels
   screen(tex) {
     const m = this.newMat(['Flat Opaque Textured', 'Phong Opaque Textured']);
-    if (m) { Gfx.set(m, 'flatTexture', tex) || (Gfx.set(m, 'diffuseTexture', tex) && Gfx.set(m, 'ambientColor', [1, 1, 1, 1])); }
+    if (m) { Gfx.set(m, 'flatTexture', tex) || (Gfx.set(m, 'diffuseTexture', tex) && Gfx.set(m, 'ambientColor', [1, 1, 1, 1])); Gfx.set(m, 'color', [1, 1, 1, 1]); }   // Flat's colour defaults to black
     return m;
   }
   canvasTexture(canvas) { try { return this.engine.textures.create(canvas); } catch (e) { warnOnce('tex', 'canvas texture failed', e); return null; } }
