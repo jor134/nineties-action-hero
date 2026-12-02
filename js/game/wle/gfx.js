@@ -1,0 +1,106 @@
+// Thin layer over Wonderland Engine for things built in code: meshes from Geo, materials by colour or texture,
+// canvas textures, objects. Pipelines come from the project's default set (Phong Opaque, Phong Opaque Textured, Flat ...).
+import { MeshAttribute, MeshIndexType } from '@wonderlandengine/api';
+
+const warned = new Set();
+// Object3D.active only switches the object's own components; this does the whole subtree
+export function setActive(o, v) { if (!o) return; o.active = v; for (const c of o.children) setActive(c, v); }
+const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn(...a); } };
+
+export class Gfx {
+  constructor(engine) { this.engine = engine; this.mats = new Map(); this.templates = {}; }
+  template(name) {
+    if (name in this.templates) return this.templates[name];
+    let T = null; try { T = this.engine.materials.getTemplate(name); } catch (e) { warnOnce(name, `pipeline "${name}" missing in the project`, e); }
+    return (this.templates[name] = T);
+  }
+  // set a material parameter if the pipeline has it (names differ between pipelines)
+  static set(mat, name, value) {
+    try {
+      if (mat.hasParameter && !mat.hasParameter(name)) return false;
+      const f = mat['set' + name[0].toUpperCase() + name.slice(1)]; if (f) { f.call(mat, value); return true; }
+      mat[name] = value; return true;
+    } catch (e) { warnOnce('p' + name, 'material parameter failed', name, e); return false; }
+  }
+  newMat(pipelines) {
+    for (const p of pipelines) { const T = this.template(p); if (T) { try { return new T(); } catch (e) { warnOnce('n' + p, 'material create failed', p, e); } } }
+    return null;
+  }
+  // lit solid colour
+  color(rgba, { shine = 0.08, key = null } = {}) {
+    const k = key || 'c' + rgba.join(','); if (this.mats.has(k)) return this.mats.get(k);
+    const m = this.newMat(['Phong Opaque', 'Physical Opaque', 'Flat Opaque']);
+    if (m) { Gfx.set(m, 'diffuseColor', rgba) || Gfx.set(m, 'albedoColor', rgba) || Gfx.set(m, 'color', rgba); Gfx.set(m, 'ambientColor', [rgba[0] * 0.35, rgba[1] * 0.35, rgba[2] * 0.35, 1]); Gfx.set(m, 'specularColor', [shine, shine, shine, 1]); Gfx.set(m, 'shininess', 12); }
+    this.mats.set(k, m); return m;
+  }
+  // unlit colour (muzzle flashes, lasers, glowing panels)
+  glow(rgba) {
+    const k = 'g' + rgba.join(','); if (this.mats.has(k)) return this.mats.get(k);
+    const m = this.newMat(['Flat Opaque', 'Phong Opaque']); if (m) { Gfx.set(m, 'color', rgba) || Gfx.set(m, 'diffuseColor', rgba); Gfx.set(m, 'ambientColor', rgba); }
+    this.mats.set(k, m); return m;
+  }
+  // lit textured (canvas or image)
+  textured(tex, key, tint = [1, 1, 1, 1]) {
+    if (key && this.mats.has(key)) return this.mats.get(key);
+    const m = this.newMat(['Phong Opaque Textured', 'Physical Opaque Textured', 'Flat Opaque Textured']);
+    if (m) { Gfx.set(m, 'diffuseTexture', tex) || Gfx.set(m, 'albedoTexture', tex) || Gfx.set(m, 'flatTexture', tex); Gfx.set(m, 'diffuseColor', tint); Gfx.set(m, 'ambientColor', [0.45, 0.45, 0.45, 1]); Gfx.set(m, 'specularColor', [0.05, 0.05, 0.05, 1]); }
+    if (key) this.mats.set(key, m); return m;
+  }
+  // unlit textured: screens and UI panels
+  screen(tex) {
+    const m = this.newMat(['Flat Opaque Textured', 'Phong Opaque Textured']);
+    if (m) { Gfx.set(m, 'flatTexture', tex) || (Gfx.set(m, 'diffuseTexture', tex) && Gfx.set(m, 'ambientColor', [1, 1, 1, 1])); }
+    return m;
+  }
+  canvasTexture(canvas) { try { return this.engine.textures.create(canvas); } catch (e) { warnOnce('tex', 'canvas texture failed', e); return null; } }
+  mesh(g) {
+    const big = g.idx instanceof Uint32Array;
+    const m = this.engine.meshes.create({ vertexCount: g.vertexCount, indexData: g.idx, indexType: big ? MeshIndexType.UnsignedInt : MeshIndexType.UnsignedShort });
+    m.attribute(MeshAttribute.Position).set(0, g.pos);
+    const n = m.attribute(MeshAttribute.Normal); if (n) n.set(0, g.nrm);
+    const t = m.attribute(MeshAttribute.TextureCoordinate); if (t) t.set(0, g.uv);
+    m.update(); return m;
+  }
+  node(parent = null, name = '') { const o = this.engine.scene.addObject(parent); if (name) o.name = name; return o; }
+  // object with a mesh component; geo is a Geo or a finished mesh
+  draw(parent, geo, mat, name = '') {
+    const o = this.node(parent, name); if (!geo || !mat) return o;
+    const mesh = geo.finish ? (geo.count ? this.mesh(geo.finish()) : null) : geo;
+    if (mesh) o.addComponent('mesh', { mesh, material: mat });
+    return o;
+  }
+}
+
+// procedural canvas textures for the dojo and props (no image files needed)
+export function makeCanvas(w, h) {
+  if (typeof OffscreenCanvas !== 'undefined' && typeof document === 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+}
+export function paint(kind, size = 256) {
+  const c = makeCanvas(size, size), g = c.getContext('2d'), r = (a, b) => a + Math.random() * (b - a);
+  const fill = (col) => { g.fillStyle = col; g.fillRect(0, 0, size, size); };
+  if (kind === 'tatami') {
+    fill('#b9ad74'); for (let y = 0; y < size; y += 2) { g.fillStyle = `rgba(${r(90, 130) | 0},${r(90, 120) | 0},${r(40, 60) | 0},${r(0.15, 0.35)})`; g.fillRect(0, y, size, 1); }
+    g.fillStyle = '#2b2a1e'; g.fillRect(0, 0, size, 10); g.fillRect(0, size - 10, size, 10);
+  } else if (kind === 'wood' || kind === 'dark' || kind === 'crate') {
+    const base = kind === 'dark' ? [48, 32, 22] : kind === 'crate' ? [122, 94, 58] : [132, 96, 60]; fill(`rgb(${base})`);
+    for (let y = 0; y < size; y++) { const k = Math.sin(y * 0.21 + Math.sin(y * 0.05) * 3) * 0.5 + 0.5; g.fillStyle = `rgba(0,0,0,${0.06 + k * 0.12})`; g.fillRect(0, y, size, 1); }
+    if (kind !== 'dark') { g.fillStyle = 'rgba(0,0,0,0.45)'; for (let y = 0; y < size; y += size / 4) g.fillRect(0, y, size, 3); }
+    if (kind === 'crate') { g.strokeStyle = 'rgba(40,25,10,0.8)'; g.lineWidth = 14; g.strokeRect(7, 7, size - 14, size - 14); g.beginPath(); g.moveTo(7, 7); g.lineTo(size - 7, size - 7); g.stroke(); }
+  } else if (kind === 'shoji') {
+    fill('#e9e4d4'); for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(160,150,120,${r(0.02, 0.06)})`; g.fillRect(r(0, size), r(0, size), r(2, 12), r(2, 12)); }
+    g.fillStyle = '#3b2a1c'; const n = 4; for (let k = 0; k <= n; k++) { g.fillRect(k * size / n - 3, 0, 6, size); g.fillRect(0, k * size / n - 3, size, 6); }
+  } else if (kind === 'sand') {
+    fill('#8a7350'); for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${r(60, 160) | 0},${r(50, 130) | 0},${r(30, 90) | 0},0.5)`; g.fillRect(r(0, size), r(0, size), 2, 2); }
+  } else if (kind === 'concrete' || kind === 'house' || kind === 'floor') {
+    fill(kind === 'house' ? '#b8b2a2' : kind === 'floor' ? '#7d7a72' : '#9a9890');
+    for (let i = 0; i < 2500; i++) { const v = r(-40, 40) | 0; g.fillStyle = `rgba(${128 + v},${128 + v},${128 + v},0.12)`; g.fillRect(r(0, size), r(0, size), r(1, 4), r(1, 4)); }
+    for (let i = 0; i < 6; i++) { const x = r(0, size); g.fillStyle = 'rgba(60,55,45,0.10)'; g.fillRect(x, 0, r(3, 10), size); }
+  } else if (kind === 'target') {
+    fill('#d8cfb0'); g.fillStyle = '#1b1b1b';
+    g.beginPath(); g.arc(size / 2, size * 0.2, size * 0.12, 0, 7); g.fill();   // head
+    g.fillRect(size * 0.3, size * 0.34, size * 0.4, size * 0.62); g.fillRect(size * 0.2, size * 0.4, size * 0.6, size * 0.25);
+    g.strokeStyle = '#d8cfb0'; g.lineWidth = 3; for (const k of [0.08, 0.16, 0.24]) { g.beginPath(); g.arc(size / 2, size * 0.55, size * k, 0, 7); g.stroke(); }
+  }
+  return c;
+}

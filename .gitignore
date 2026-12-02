@@ -1,0 +1,5 @@
+node_modules/
+cache/
+.DS_Store
+*.log
+# deploy/ is committed on purpose: Cloudflare serves it

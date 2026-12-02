@@ -1,0 +1,124 @@
+// Runs the real game code (js/game/game.js) on the mock engine: boots the dojo, shoots targets, runs the drill,
+// plays the Dam mission (kills, disarms, frees, extracts) and a 2-player co-op session through an in-memory room
+// that behaves like the Durable Object in worker/index.js.
+import { readFileSync } from 'node:fs';
+import { strict as assert } from 'node:assert';
+import { makeEngine, FakeCanvas } from './mock-wle.mjs';
+const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+globalThis.OffscreenCanvas = FakeCanvas;
+globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+// in-memory co-op room (same rules as worker/index.js Room)
+const rooms = new Map();
+globalThis.location = { protocol: 'https:', host: 'test' };
+globalThis.WebSocket = class {
+  constructor(url) {
+    this.code = url.split('/').pop(); this.readyState = 0; const room = rooms.get(this.code) || []; rooms.set(this.code, room);
+    setTimeout(() => {
+      if (room.length >= 3) { this.onclose && this.onclose({ code: 409, reason: 'room full' }); return; }
+      this.id = 'p' + Math.random().toString(36).slice(2, 6); this.joined = Date.now() + room.length; room.push(this); this.readyState = 1; this.onopen && this.onopen();
+      const host = room.reduce((a, b) => a.joined <= b.joined ? a : b).id;
+      this.deliver({ t: 'welcome', id: this.id, host, players: room.map(w => ({ id: w.id, name: 'HERO' })) });
+      for (const w of room) if (w !== this) w.deliver({ t: 'join', id: this.id, host });
+    }, 0);
+  }
+  deliver(m) { this.onmessage && this.onmessage({ data: JSON.stringify(m) }); }
+  send(s) { const m = JSON.parse(s); m.f = this.id; const room = rooms.get(this.code); if (m.t === 'hello') return; for (const w of room) if (w !== this && (!m.to || m.to === w.id)) w.deliver(m); }
+  close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) room.splice(i, 1); this.readyState = 3; }
+};
+const { Game } = await import('../js/game/game.js');
+const { PHASE } = await import('../js/game/mission.js');
+const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js');
+
+async function newGame() {
+  const engine = makeEngine(ROOT); const s = engine.scene;
+  const player = s.addObject(null); player.name = 'Player'; const cam = s.addObject(player); cam.name = 'NonVrCamera';
+  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); await g.boot(); return g;
+}
+const step = (g, n = 1, dt = 1 / 72) => { for (let i = 0; i < n; i++) g.tick(dt); };
+const lookAt = (g, p) => { const h = g.headWorld(), d = norm(sub(p, h)); g.p.yaw = yawOf(norm([d[0], 0, d[2]])); g.p.pitch = Math.asin(d[1]); g.placeRig(); };
+const shootAt = (g, p, frames = 3) => { lookAt(g, p); g.input.mouse.locked = true; g.input.mouse.down = true; step(g, frames); g.input.mouse.down = false; step(g, 2); };
+
+// ---- dojo ----
+const g = await newGame();
+assert.equal(g.mode, 'dojo'); assert(g.display && g.display.ok, 'hero rig found in hero.glb');
+step(g, 30);
+// desktop: walk forward with W, the firing line stops you
+g.input.keys.add('KeyW'); step(g, 72 * 6); g.input.keys.delete('KeyW');
+assert(g.p.body[2] > -6.0 && g.p.body[2] < -5.0, 'stopped at the firing line, z=' + g.p.body[2].toFixed(2));
+// shoot a target in free practice
+const t0 = g.targets[2], tp = t0.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; shootAt(g, tp);
+assert(t0.hits >= 1 && !t0.up, 'target hit and knocked down');
+// the drill: pick it from the menu, shoot targets as they pop up
+g.pick({ id: 'drill' }); assert.equal(g.drill.state, 'run');
+for (let k = 0; k < 4000 && g.drill.state === 'run'; k++) {
+  const up = g.targets.findIndex((t, i) => t.up && t.rise > 0.9 && i < 8);
+  if (up >= 0) { const p = g.targets[up].o.getPositionWorld([0, 0, 0]); p[1] += 0.45; shootAt(g, p, 2); } else step(g, 2);
+}
+assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
+// menu pointer: looking at the terminal and clicking picks an item
+g.p.body = [-5.5, 0, 0.2]; g.p.feet = g.p.body.slice(); g.placeRig();
+const rects = g.menu.layout(), r = rects[4]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
+lookAt(g, [-7.85, 1.75 + py * m.h, 0.2 - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
+assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' });
+
+// ---- mission ----
+await g.enterMission(1); assert.equal(g.mode, 'mission');
+assert(g.enemyChars.every(e => e.c && e.c.ok), 'terrorist rigs found: ' + g.enemyChars.map(e => e.c && e.c.kind + ':' + e.c.ok));
+assert(g.hostageChars.every(c => c && c.ok), 'hostage rigs found');
+step(g, 72);
+const M = g.mission;
+// kill every terrorist from close range (teleport next to each, aim at the head)
+for (const e of M.enemies) {
+  for (let k = 0; k < 6 && e.alive; k++) {
+    const f = forward(e.yaw), spot = [e.pos[0] + f[0] * 4, e.pos[1], e.pos[2] + f[2] * 4];
+    g.p.body = g.world.move(e.pos, f[0] * 3.5, f[2] * 3.5); g.p.feet = g.p.body.slice(); g.placeRig(); void spot;
+    if (g.guns.rifle.rounds < 3) { g.input.pressedKeys.add('KeyR'); step(g, 72 * 1.5); }
+    g.p.hp = 100; g.p.alive = true;   // the test is about our shooting, not theirs
+    shootAt(g, [e.pos[0], e.pos[1] + 1.25, e.pos[2]], 4);
+  }
+}
+console.log('kills', M.kills, '/', M.enemies.length, 'hp', g.p.hp.toFixed(0), 'ammo', g.guns.rifle.mag, '+', g.guns.rifle.reserve);
+assert(M.enemies.filter(e => e.alive).length <= 2, 'most terrorists down');
+for (const e of M.enemies) if (e.alive) M.hitEnemy(e.id, 'head', 500, 'me');
+// reload on desktop
+g.input.pressedKeys.add('KeyR'); step(g, 72 * 2); assert(g.guns.rifle.hasMag && g.guns.rifle.mag === 30, 'reloaded');
+// disarm charges and free hostages by holding F next to them
+const hold = (pos) => { g.p.body = g.world.move([pos[0], pos[1] - 0.6, pos[2]], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); lookAt(g, pos); g.input.keys.add('KeyF'); step(g, 72 * 3.4); g.input.keys.delete('KeyF'); };
+for (const c of M.charges) { hold([c.pos[0] + 0.0, c.pos[1], c.pos[2] + (c.pos[2] < 0 ? 0.9 : -0.9)]); }
+console.log('charges', M.charges.map(c => c.armed ? 'ARMED ' + c.prog.toFixed(2) : 'safe'));
+assert(M.charges.every(c => !c.armed), 'all charges disarmed');
+for (const h of M.hostages) hold([h.pos[0] - 1.0, h.pos[1] + 0.9, h.pos[2]]);
+assert(M.hostages.every(h => h.freed), 'hostages freed'); assert.equal(M.phase, PHASE.EXTRACT);
+g.p.body = g.world.move(M.def.lz, 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
+step(g, 72 * 12);
+console.log('phase', M.phase, M.reason, 'hostages safe', M.hostages.map(h => h.safe));
+assert.equal(M.phase, PHASE.WON); assert.equal(g.menu.page, 'end');
+g.pick({ id: 'dojo' }); assert.equal(g.mode, 'dojo');
+
+// ---- co-op: host + client ----
+const A = await newGame(), B = await newGame();
+A.pick({ id: 'host' }); await new Promise(r => setTimeout(r, 5)); assert(A.net.online && A.net.isHost, 'host online');
+B.pick({ id: 'join' }); for (const ch of A.net.code) B.pick({ id: 'k' + ch }); await new Promise(r => setTimeout(r, 5));
+assert(B.net.online && !B.net.isHost, 'client joined'); assert.equal(A.net.peers.size, 1);
+step(A, 10); step(B, 10);
+A.pick({ id: 'dam' }); await new Promise(r => setTimeout(r, 30)); await new Promise(r => setTimeout(r, 30));
+assert.equal(A.mode, 'mission'); assert.equal(B.mode, 'mission', 'client followed the host into the mission');
+for (let k = 0; k < 72 * 2; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+assert(A.remotes.size === 1 && [...A.remotes.values()][0].show, 'host sees the client hero');
+assert(B.remotes.size === 1 && [...B.remotes.values()][0].show, 'client sees the host hero');
+assert(Math.abs(B.mission.time - A.mission.time) < 0.5, 'client timer follows the host');
+// the client shoots a terrorist: the host applies the damage, the client sees it die through snapshots
+const e0 = A.mission.enemies[0];
+B.p.body = B.world.move(e0.pos, forward(e0.yaw)[0] * 3, forward(e0.yaw)[2] * 3); B.p.feet = B.p.body.slice(); B.placeRig();
+for (let k = 0; k < 8 && A.mission.enemies[0].alive; k++) { lookAt(B, [e0.pos[0], e0.pos[1] + 1.25, e0.pos[2]]); B.input.mouse.locked = true; B.input.mouse.down = true; for (let i = 0; i < 4; i++) { A.tick(1 / 72); B.tick(1 / 72); } B.input.mouse.down = false; for (let i = 0; i < 4; i++) { A.tick(1 / 72); B.tick(1 / 72); } }
+for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+assert(!A.mission.enemies[0].alive, 'client killed terrorist 0 on the host'); assert(!B.mission.enemies[0].alive, 'client sees it dead');
+// the client disarms a charge: work messages reach the host
+const c0 = A.mission.charges[0]; B.p.body = B.world.move([c0.pos[0], c0.pos[1] - 0.6, c0.pos[2] + 0.9], 0, 0); B.p.feet = B.p.body.slice(); B.placeRig(); lookAt(B, c0.pos);
+console.log('client hp before disarm', B.p.hp.toFixed(0), B.p.alive);
+B.input.keys.add('KeyF'); for (let k = 0; k < 72 * 4; k++) { B.p.hp = 100; B.p.alive = true; A.tick(1 / 72); B.tick(1 / 72); } B.input.keys.delete('KeyF');
+assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disarmed charge 0 (host prog ' + A.mission.charges[0].prog.toFixed(2) + ')');
+// host leaves: client is promoted
+A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); assert(B.net.isHost, 'client becomes host');
+console.log('ok');
+process.exit(0);

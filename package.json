@@ -1,0 +1,17 @@
+{
+  "name": "nineties-action-hero",
+  "version": "0.1.0",
+  "description": "Nineties Action Hero - co-op VR shooter (Wonderland Engine)",
+  "main": "js/index.js",
+  "type": "module",
+  "module": "js/index.js",
+  "private": true,
+  "scripts": {
+    "build": "echo \"The 'build' script is run by the editor and should produce your application bundle\"",
+    "test": "node test/sim.test.mjs && node --import ./test/stub-loader.mjs test/game.test.mjs && node --import ./test/stub-loader.mjs test/vr.test.mjs"
+  },
+  "keywords": ["wonderland-engine"],
+  "dependencies": {
+    "@wonderlandengine/api": "^1.2.0"
+  }
+}

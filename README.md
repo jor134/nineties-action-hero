@@ -1,0 +1,77 @@
+# Nineties Action Hero
+
+Co-op VR shooter for Quest (1 to 3 players): 90s action heroes and their missions. Built with **Wonderland Engine**,
+served by a **Cloudflare Worker**, installable as a web app.
+
+- **The Dojo** – where you start. Tatami floor, firing line with pop-up targets and a moving target, a timed
+  10-target drill with a best score, the hero on his pedestal, and the **Matrix terminal** (the main menu) on the west wall.
+- **Mission 01: The Dam** – terrorists have rigged a spillway dam with three charges and hold two dam engineers in
+  the control house on the east bank. 10 minutes. Disarm the charges, free the hostages, get to the chopper at the LZ.
+- **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
+  90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
+
+## Controls
+
+| VR (right-handed; swap in the menu) | Desktop test (click the view to capture the mouse) |
+|---|---|
+| Left stick: walk · Right stick: snap turn (or smooth) | WASD + mouse |
+| Trigger: shoot / pick a menu item (point at the terminal) | Left click |
+| Left grip on the rifle's fore-grip: two-handed aim | – |
+| B: drop the magazine · left grip at your chest: take a new one · push it into the mag well | R |
+| Right stick click: rifle / pistol | Q |
+| Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |
+| Left menu button: pause | Esc / P |
+
+## Set up (once, on Jordans_LeGO)
+
+1. Install the **Wonderland Editor** (wonderlandengine.com, free account) and clone this repo (GitHub Desktop).
+2. Open `NinetiesActionHero.wlp` in the editor. It installs the npm packages itself. If it offers to upgrade the
+   project to your editor version, say yes.
+3. Check **Project Settings**: *Runtime > Enable Runtime glTF* is on, and under *WebXR* the optional feature
+   `local-floor` is ticked (both are set in the .wlp; the editor may reset them when it upgrades the project).
+4. **Play** in the editor previews it in your desktop browser.
+5. **Package** (writes the `deploy/` folder). Commit `deploy/` and push.
+
+## Hosting on Cloudflare (Worker, not Pages)
+
+`wrangler.toml` serves `./deploy` as static assets and runs `worker/index.js`, which:
+- adds the web-app manifest and service worker to `index.html` (install as an app, also on Quest),
+- runs the co-op rooms at `/ws/<CODE>` in a Durable Object (`Room`, max 3 players, the first player in is host).
+
+In the Cloudflare dashboard: *Workers & Pages > Create > Import a repository* > `jor134/nineties-action-hero`,
+no build command, deploy command `npx wrangler deploy`. Every push of a new `deploy/` then goes live.
+
+## Co-op
+
+Menu > **CO-OP: HOST A ROOM** shows a 4-letter code; friends pick **JOIN A ROOM** and type it on the keypad.
+The host starts the mission and runs the terrorists, charges, hostages and timer; everyone sends their head and
+hands 15 times a second, so teammates see each other's arms and guns. Hits on terrorists go to the host.
+
+## Code
+
+```
+NinetiesActionHero.wlp   the scene: Player rig (eyes, hands, desktop camera), Sun, and one object with nah-game
+js/components/nah-game.js  the only component; starts js/game/game.js
+js/game/
+  game.js        the game: levels, player, weapons, objectives, UI, co-op
+  mission.js     terrorist AI, charges, hostages, timer, win/lose (host only); the dojo drill
+  world.js       collision: the dam's height field + boxes; rays for bullets and sight lines
+  levels/        dojo.js, dam.js: layouts, cover, control house, spawns
+  weapons.js hits.js math.js geo.js net.js
+  wle/           engine side: gfx (meshes, materials, canvas textures), chars (posing the rigged models),
+                 ui (Matrix terminal, wrist display, banners), input (WebXR + desktop), audio
+worker/index.js  Cloudflare Worker + Room Durable Object
+static/          copied into deploy/: assets (models, dam terrain + height field, sounds), manifest, sw.js, icons
+tools/           asset builders (Python): dam_build.py, hero_restyle.py, rig_glb.py, slim_static.py, qem.c
+test/            Node tests: npm test (logic on the real dam, the full game on a mock engine, VR input paths)
+```
+
+## Rebuilding assets
+
+```
+gcc -O2 -o /tmp/qem tools/qem.c -lm
+python3 tools/dam_build.py dam.glb static/assets/dam.glb static/assets/dam_height.bin 140000
+python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
+```
+
+Credits and licences: [CREDITS.md](CREDITS.md).

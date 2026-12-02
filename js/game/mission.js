@@ -1,0 +1,161 @@
+// Mission simulation: terrorists, charges, hostages, timer, win/lose. Runs on the host only; clients get snapshots.
+// Pure logic over a World (collision) so it runs the same in the headset and in Node tests.
+import { sub, norm, dist, distXZ, forward, yawOf, wrapAngle, clamp, rng } from './math.js';
+
+const EYE = 1.6, TURN = 3.2, WALK = 1.5, RUN = 3.2;
+export const PHASE = { PLAY: 'play', EXTRACT: 'extract', WON: 'won', LOST: 'lost' };
+
+export class Enemy {
+  constructor(id, d) {
+    this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = 100; this.state = 'idle'; this.model = d.model || 'thug';
+    this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
+    this.alertT = 0; this.deadT = 0; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.5; this.hearing = d.hearing || 28;
+  }
+  get alive() { return this.state !== 'dead'; }
+  eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
+}
+
+export class Mission {
+  // def: { time, start, enemies[], charges[], hostages[], lz }
+  constructor(def, world, seed = 7) {
+    this.def = def; this.world = world; this.r = rng(seed); this.time = def.time; this.phase = PHASE.PLAY; this.reason = '';
+    this.enemies = def.enemies.map((e, i) => new Enemy(i, e));
+    this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null }));
+    this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
+    this.events = []; this.noise = []; this.kills = 0; this.shotsHit = 0; this.extractT = 0;
+  }
+  // players: [{ id, head:[x,y,z], feet:[x,y,z], alive }]
+  update(dt, players) {
+    this.events.length = 0;
+    if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
+    this.time -= dt;
+    if (this.time <= 0 && this.charges.some(c => c.armed)) return this.end(false, 'THE DAM WAS DESTROYED');
+    const living = players.filter(p => p.alive);
+    if (players.length && !living.length) return this.end(false, 'TEAM DOWN');
+    for (const e of this.enemies) this.think(e, dt, living);
+    // released hostages walk out along the exit path to the landing zone
+    for (const h of this.hostages) {
+      if (!h.freed || h.safe || h.dead) continue;
+      const path = this.def.exitPath || [], goal = h.wp < path.length ? path[h.wp] : this.def.lz;
+      const to = sub(goal, h.pos); to[1] = 0; const d = Math.hypot(to[0], to[2]);
+      if (h.wp < path.length && d < 0.5) { h.wp++; continue; }
+      if (h.wp >= path.length && d < 1.5) { h.safe = true; continue; }
+      const st = Math.min(d, RUN * 0.8 * dt); h.pos = this.world.move(h.pos, to[0] / d * st, to[2] / d * st, 0.25, 1.7); h.yaw = yawOf(norm(to));
+    }
+    // unattended progress drains away (you have to keep at it); remote players' work arrives in 10 Hz steps, hence the grace time
+    for (const o of [...this.charges, ...this.hostages]) { o.idle = (o.idle || 0) + dt; if (o.idle > 0.35 && !o.freed && o.armed !== false) o.prog = Math.max(0, o.prog - dt * 0.5); }
+    this.noise.length = 0;
+    const objectives = this.charges.every(c => !c.armed) && this.hostages.every(h => h.freed || h.dead);
+    if (this.phase === PHASE.PLAY && objectives) { this.phase = PHASE.EXTRACT; this.events.push({ t: 'say', msg: 'CHOPPER INBOUND - GET TO THE LZ' }); }
+    if (this.phase === PHASE.EXTRACT) {
+      this.extractT += dt;
+      const atLz = living.length && living.every(p => distXZ(p.feet, this.def.lz) < 6);
+      if (atLz && this.extractT > 8) return this.end(true, this.hostages.some(h => h.dead) ? 'DAM SAVED - HOSTAGE LOST' : 'DAM SAVED');
+    }
+    return this.events;
+  }
+  end(won, why) { this.phase = won ? PHASE.WON : PHASE.LOST; this.reason = why; this.events.push({ t: won ? 'won' : 'lost', msg: why }); return this.events; }
+
+  think(e, dt, players) {
+    if (e.state === 'dead') { e.deadT += dt; return; }
+    e.cool = Math.max(0, e.cool - dt);
+    // who can I see?
+    let best = null, bd = 1e9;
+    const eye = e.eye(), fwd = forward(e.yaw);
+    for (const p of players) {
+      const d = dist(eye, p.head); if (d > 60) continue;
+      const dir = norm(sub(p.head, eye)), facing = dir[0] * fwd[0] + dir[2] * fwd[2];
+      const inView = (facing > (e.state === 'alert' ? -0.2 : 0.4) && (e.state === 'alert' || d < 40)) || d < 2.5;
+      if (!inView || !this.world.los(eye, p.head)) continue;
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best && e.state !== 'alert') for (const n of this.noise) if (dist(n.pos, e.pos) < e.hearing) { e.state = 'alert'; e.lastSeen = n.pos.slice(); e.react = 0.4 + this.r() * 0.4; break; }
+    if (best && e.state !== 'alert') {
+      // not instant: an unaware terrorist takes a moment to notice you (quicker when you are close)
+      e.aware = (e.aware || 0) + dt * clamp(14 / bd, 0.5, 4);
+      if (e.aware >= 1) { e.state = 'alert'; e.react = 0.35 + this.r() * 0.4; this.events.push({ t: 'shout', e: e.id }); }
+      else best = null;
+    } else if (!best && e.state !== 'alert') e.aware = Math.max(0, (e.aware || 0) - dt * 0.3);
+    if (best) { e.target = best.id; e.lastSeen = best.head.slice(); e.alertT += dt; }
+    e.moving = false;
+    if (e.state === 'alert' && e.lastSeen) {
+      const want = yawOf(norm(sub(e.lastSeen, e.pos))); const dy = wrapAngle(want - e.yaw); e.yaw += clamp(dy, -TURN * dt, TURN * dt);
+      e.react -= dt;
+      if (best && e.react <= 0 && Math.abs(dy) < 0.35 && e.cool <= 0) this.shoot(e, best, bd);
+      if (!best && distXZ(e.pos, e.lastSeen) > 2.5 && e.patrol) this.walk(e, e.lastSeen, dt, RUN * 0.6);   // go and look
+    } else if (e.patrol) {
+      if (e.wait > 0) e.wait -= dt;
+      else { const wp = e.patrol[e.pi]; if (distXZ(e.pos, wp) < 0.4) { e.pi = (e.pi + 1) % e.patrol.length; e.wait = 1.5 + this.r() * 2; } else this.walk(e, wp, dt, WALK); }
+    }
+    if (e.moving) e.walkPhase += dt * 7;
+  }
+  walk(e, to, dt, speed) {
+    const d = sub(to, e.pos); d[1] = 0; const l = Math.hypot(d[0], d[2]); if (l < 0.05) return;
+    const want = yawOf([d[0] / l, 0, d[2] / l]); e.yaw += clamp(wrapAngle(want - e.yaw), -TURN * dt, TURN * dt);
+    const st = Math.min(l, speed * dt), np = this.world.move(e.pos, d[0] / l * st, d[2] / l * st, 0.3, 1.8);
+    e.moving = Math.abs(np[0] - e.pos[0]) + Math.abs(np[2] - e.pos[2]) > 1e-4; e.pos = np;
+  }
+  shoot(e, p, d) {
+    e.burst++; e.cool = e.burst % 3 === 0 ? 0.9 + this.r() * 0.9 : 0.13;
+    // hit chance: worse with distance and on the first shots after spotting you
+    const settle = clamp(e.alertT / 2.5, 0.35, 1), chance = e.accuracy * settle * clamp(1.15 - d / 45, 0.15, 1);
+    const hit = this.r() < chance; const o = e.eye(); o[1] -= 0.25;
+    const aim = p.head.slice(); aim[1] -= 0.35; if (!hit) { aim[0] += (this.r() - 0.5) * 1.6; aim[1] += (this.r() - 0.3) * 1.2; aim[2] += (this.r() - 0.5) * 1.6; }
+    this.events.push({ t: 'eshot', e: e.id, o, to: aim, hit: hit ? p.id : null, dmg: hit ? 9 + Math.floor(this.r() * 6) : 0 });
+  }
+  // a player's shot hit enemy id in part ('head' | 'body' | 'limb')
+  hitEnemy(id, part, dmg, by) {
+    const e = this.enemies[id]; if (!e || !e.alive) return false;
+    e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
+    if (e.hp <= 0) { e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); }
+    return true;
+  }
+  hitHostage(id, by) { const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true; this.events.push({ t: 'say', msg: 'HOSTAGE DOWN!' }); }
+  // a gunshot others can hear (alerts terrorists in range)
+  heard(pos) { this.noise.push({ pos: pos.slice() }); }
+  // a player keeps working on an objective this frame: kind 'disarm' | 'free'
+  work(kind, id, by, dt) {
+    if (kind === 'disarm') {
+      const c = this.charges[id]; if (!c || !c.armed) return null; c.by = by; c.idle = 0; c.prog += dt / 3.0;
+      if (c.prog >= 1) { c.armed = false; c.prog = 1; this.events.push({ t: 'disarmed', id, by }); this.events.push({ t: 'say', msg: `CHARGE ${id + 1} DISARMED` }); }
+      return c.prog;
+    }
+    const h = this.hostages[id]; if (!h || h.freed || h.dead) return null; h.by = by; h.idle = 0; h.prog += dt / 1.5;
+    if (h.prog >= 1) { h.freed = true; this.events.push({ t: 'freed', id, by }); this.events.push({ t: 'say', msg: 'HOSTAGE FREED - HEADING FOR THE LZ' }); }
+    return h.prog;
+  }
+  // compact state for clients (10 Hz)
+  snapshot() {
+    const r2 = v => Math.round(v * 100) / 100;
+    return {
+      ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : 0, e.moving ? 1 : 0, Math.max(0, e.hp)]),
+      ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog)]),
+      hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
+    };
+  }
+  applySnapshot(s) {
+    this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; } });
+    s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
+  }
+  tickClient(dt) { for (const e of this.enemies) { if (e.state === 'dead') e.deadT += dt; if (e.moving) e.walkPhase += dt * 7; } }
+}
+
+// Dojo shooting drill: pop-up targets in a random order, timed.
+export class Drill {
+  constructor(targets, seed = 3) { this.targets = targets; this.r = rng(seed); this.state = 'idle'; this.t = 0; this.hits = 0; this.shots = 0; this.best = null; this.order = []; this.cur = -1; this.gap = 0; }
+  start() { this.state = 'run'; this.t = 0; this.hits = 0; this.shots = 0; this.order = Array.from({ length: 10 }, () => Math.floor(this.r() * this.targets.length)); this.cur = -1; this.gap = 1.2; for (const t of this.targets) t.up = false; }
+  update(dt) {
+    if (this.state !== 'run') return;
+    this.t += dt;
+    if (this.cur < 0 || !this.targets[this.order[this.cur]].up) {
+      this.gap -= dt; if (this.gap > 0) return;
+      this.cur++; if (this.cur >= this.order.length) { this.state = 'done'; if (this.best === null || this.score() > this.best) this.best = this.score(); return; }
+      this.targets[this.order[this.cur]].up = true; this.targets[this.order[this.cur]].upT = 0; this.gap = 0.4 + this.r() * 0.8;
+    }
+  }
+  hit(i) { const t = this.targets[i]; if (!t || !t.up) return false; t.up = false; this.hits++; return true; }
+  score() { return Math.max(0, Math.round(this.hits * 100 - this.t * 4 - (this.shots - this.hits) * 10)); }
+}

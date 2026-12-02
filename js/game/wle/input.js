@@ -1,0 +1,48 @@
+// Controllers and headset from WebXR (read straight from the XR frame, in the player's tracking space),
+// plus a keyboard and mouse fallback for testing on a desktop browser.
+const blank = () => ({ on: false, pos: [0, 0, 0], quat: [0, 0, 0, 1], trigger: 0, squeeze: 0, a: false, b: false, stickBtn: false, menu: false, stick: [0, 0], prev: {}, src: null });
+const BTN = ['trigger', 'squeeze', 'a', 'b', 'stickBtn', 'menu'];
+
+export class Input {
+  constructor(engine) {
+    this.engine = engine; this.L = blank(); this.R = blank(); this.head = { pos: [0, 1.7, 0], quat: [0, 0, 0, 1], on: false };
+    this.keys = new Set(); this.pressedKeys = new Set(); this.mouse = { dx: 0, dy: 0, down: false, clicked: false, x: 0, y: 0, locked: false };
+    this.floorOffset = 0;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', e => { if (!this.keys.has(e.code)) this.pressedKeys.add(e.code); this.keys.add(e.code); });
+      window.addEventListener('keyup', e => this.keys.delete(e.code));
+      const cv = engine.canvas;
+      if (cv) {
+        cv.addEventListener('mousedown', e => { if (e.button === 0) { this.mouse.down = true; this.mouse.clicked = true; } if (!this.mouse.locked && cv.requestPointerLock && !this.xr) cv.requestPointerLock(); });
+        window.addEventListener('mouseup', e => { if (e.button === 0) this.mouse.down = false; });
+        window.addEventListener('mousemove', e => { if (this.mouse.locked) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } this.mouse.x = e.clientX; this.mouse.y = e.clientY; });
+        document.addEventListener('pointerlockchange', () => { this.mouse.locked = document.pointerLockElement === cv; });
+      }
+    }
+  }
+  get xr() { return !!(this.engine.xr && this.engine.xr.session); }
+  update() {
+    for (const h of [this.L, this.R]) { for (const k of BTN) h.prev[k] = h[k] > 0.5 || h[k] === true; h.on = false; }
+    const xr = this.engine.xr, frame = xr && xr.frame, space = xr && xr.currentReferenceSpace;
+    if (!frame || !space) return;
+    const vp = frame.getViewerPose(space);
+    if (vp) { const t = vp.transform; this.head.pos = [t.position.x, t.position.y + this.floorOffset, t.position.z]; this.head.quat = [t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w]; this.head.on = true; }
+    for (const src of xr.session.inputSources) {
+      const h = src.handedness === 'left' ? this.L : src.handedness === 'right' ? this.R : null; if (!h) continue;
+      h.src = src; const gp = src.gripSpace && frame.getPose(src.gripSpace, space), rp = frame.getPose(src.targetRaySpace, space);
+      const pp = gp || rp; if (!pp) continue; h.on = true;
+      h.pos = [pp.transform.position.x, pp.transform.position.y + this.floorOffset, pp.transform.position.z];
+      const o = (rp || pp).transform.orientation; h.quat = [o.x, o.y, o.z, o.w];        // aim along the pointing ray (like You Can't Hide)
+      const g = src.gamepad; if (!g) continue; const b = i => !!(g.buttons[i] && g.buttons[i].pressed), v = i => (g.buttons[i] ? g.buttons[i].value : 0);
+      h.trigger = v(0); h.squeeze = v(1); h.stickBtn = b(3); h.a = b(4); h.b = b(5); h.menu = b(6) || (src.handedness === 'left' && b(12));
+      h.stick = [g.axes[2] || 0, g.axes[3] || 0];
+    }
+  }
+  down(h, k) { return h[k] === true || h[k] > 0.5; }
+  pressed(h, k) { return this.down(h, k) && !h.prev[k]; }
+  released(h, k) { return !this.down(h, k) && h.prev[k]; }
+  key(c) { return this.keys.has(c); }
+  keyPressed(c) { return this.pressedKeys.has(c); }
+  endFrame() { this.pressedKeys.clear(); this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.clicked = false; }
+  haptic(h, v = 0.6, ms = 40) { try { const a = h.src && h.src.gamepad && h.src.gamepad.hapticActuators; if (a && a[0]) a[0].pulse(v, ms); } catch (e) { /* no rumble */ } }
+}

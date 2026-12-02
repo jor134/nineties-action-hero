@@ -1,0 +1,19 @@
+# Credits
+
+All third-party assets are CC BY 4.0 unless noted; changes made for the game are listed. Show these credits in the
+game's store listing and in an in-game credits screen before release.
+
+| File | Asset | Author | Licence | Changes |
+|---|---|---|---|---|
+| `static/assets/dam.glb`, `dam_height.bin` | "Dam" https://sketchfab.com/3d-models/dam-6044b374ecee4b819f5d68f1ec85c047 | Scanamatics (https://sketchfab.com/jake.martinez) | CC BY 4.0 | re-oriented, simplified from 800k to 140k triangles, textured, height field extracted (`tools/dam_build.py`) |
+| `static/assets/models/hero.glb` | "S.W.A.T. Operator" (4k followers special remaster) | Mateusz Woliński | CC BY 4.0 | helmet, goggles and held gun removed, balaclava repainted as a head, headband added, uniform retinted (`tools/hero_restyle.py`, `tools/rig_glb.py`) |
+| `static/assets/models/thug.glb` | "terrorist" https://sketchfab.com/3d-models/terrorist-ccce1abd9086451da3bed9ec30c82c37 | DJMaesen | CC BY 4.0 | from You Can't Hide (textures re-encoded, animation removed) |
+| `static/assets/models/gunman.glb` | "Terrorist 4" https://sketchfab.com/3d-models/terrorist-4-5c7aa149588f418eacb72adc9beea1ec | Upgrade titan camera man | CC BY 4.0 | from You Can't Hide |
+| `static/assets/models/boss.glb` (hostages) | "Business Man" https://sketchfab.com/3d-models/business-man-71abfba65139471dabac10ffeb5bf2bb | qsardor | CC BY 4.0 | from You Can't Hide |
+| `static/assets/models/rifle.glb`, `rifle_lo.glb` | "Assault rifle M4A1" | bobeer | CC BY 4.0 | simplified (`tools/slim_static.py`) |
+| `static/assets/models/pistol.glb` | "tactical pistol with red dot" | N3ON_fx | Sketchfab Standard | simplified |
+| `static/assets/models/heli.glb` | "Bell Huey helicopter" https://sketchfab.com/3d-models/bell-huey-helicopter-755d8518a06e41b19752c1b54c0da588 | Duane's Mind | CC BY 4.0 | from You Can't Hide |
+| `static/assets/sfx/*` | see `static/assets/sfx/CREDITS.md` | Free Firearm Sound Library, Kenney | CC0 | from You Can't Hide |
+
+Dojo textures, the Matrix terminal, icons and all code are original to this project.
+`tools/qem.c`, `tools/rig_glb.py`, `tools/pack_glb.py` come from You Can't Hide.

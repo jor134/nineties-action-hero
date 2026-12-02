@@ -1,0 +1,21 @@
+# Cloudflare Worker: serves the packaged game from ./deploy and runs the co-op rooms.
+# Package the project in the Wonderland Editor (it writes ./deploy), commit, and Cloudflare deploys it.
+name = "nineties-action-hero"
+main = "worker/index.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./deploy"
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[observability]
+enabled = true
