@@ -5,8 +5,10 @@ served by a **Cloudflare Worker**, installable as a web app.
 
 - **The Dojo** – where you start. Tatami floor, firing line with pop-up targets and a moving target, a timed
   10-target drill with a best score, the hero on his pedestal, and the **Matrix terminal** (the main menu) on the west wall.
-- **Mission 01: The Dam** – terrorists have rigged a spillway dam with three charges and hold two dam engineers in
-  the control house on the east bank. 10 minutes. Disarm the charges, free the hostages, get to the chopper at the LZ.
+- **Mission 01: The Dam** – terrorists hold the power plant above Glen Canyon Dam, with five charges and three engineers
+  held hostage. 20 minutes. Fight across the car park, cross the road through the breach in the fence, clear the power
+  plant (entrance block, turbine hall with catwalks, west and east wings), cross the yard into the east hall, then get
+  everyone to the chopper south of it. The charges and hostages are in different places every run (same for all players).
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 
@@ -68,7 +70,7 @@ js/game/
   game.js        the game: levels, player, weapons, objectives, UI, co-op
   mission.js     terrorist AI, charges, hostages, timer, win/lose (host only); the dojo drill
   world.js       collision: the dam's height field + boxes; rays for bullets and sight lines
-  levels/        dojo.js, dam.js: layouts, cover, control house, spawns
+  levels/        dojo.js, dam.js (+ dam_layout.js: buildings, doorways): layouts, interiors, cover, spawns, random objective slots
   weapons.js hits.js math.js geo.js net.js
   wle/           engine side: gfx (meshes, materials, canvas textures), chars (posing the rigged models),
                  ui (Matrix terminal, wrist display, banners), input (WebXR + desktop), audio
@@ -82,7 +84,7 @@ test/            Node tests: npm test (logic on the real dam, the full game on a
 
 ```
 gcc -O2 -o /tmp/qem tools/qem.c -lm
-FULLRES=1 python3 tools/dam_build.py dam.glb static/assets/dam.glb static/assets/dam_height.bin   # every scan triangle, in 3 pieces
+python3 tools/dam_build.py glen_canyon_dam.glb static/assets/dam.glb static/assets/dam_height.bin   # map + walkable height field (doors from js/game/levels/dam_layout.js)
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
 # after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)

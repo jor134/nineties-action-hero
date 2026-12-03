@@ -1,4 +1,4 @@
-// Geometry builder for the level pieces made in code (dojo, control house, props, targets).
+// Geometry builder for the level pieces made in code (dojo, building interiors, props, targets).
 // Collects triangles with normals and world-scaled texture coordinates; finish() gives typed arrays for a mesh.
 import { sub, cross, norm } from './math.js';
 

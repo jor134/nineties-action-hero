@@ -1,198 +1,200 @@
-# Build the Dam mission's terrain from the uploaded scan ("Dam" by Scanamatics, CC BY 4.0).
-#  - bakes the Sketchfab node transform, turns the dam so its walkway runs along +X and centres it at the origin
-#  - simplifies the 800k-triangle scan (tools/qem.c) to a Quest budget
-#  - splits it into concrete / ground / water by height and slope and box-maps texture coordinates
-#  - generates tiling textures (the scan has none)
-#  - writes the walkable height field the game uses for movement and line of sight (0.5 m cells, centimetres, int16)
-# usage: python3 tools/dam_build.py dam.glb static/assets/dam.glb static/assets/dam_height.bin [triangles]
-#   FULLRES=1: keep every triangle of the scan (no simplifying). The model is then written in pieces of at most ~22 MB
-#   (dam.glb, dam_1.glb, ...: Cloudflare serves files up to 25 MB) and their names go into dam_parts.json for the game.
-import sys, io, json, struct, subprocess, os, tempfile
+# Build the Dam mission's map from the hand-built Glen Canyon Dam model (see CREDITS.md).
+#  - bakes every node transform into world space (metres, +Y up) and merges the meshes into one mesh per material
+#  - drops the skybox and a few stray far-off vertices
+#  - cuts the doorways listed in js/game/levels/dam_layout.js out of the building walls (texture coordinates kept)
+#  - re-encodes the textures (JPEG for opaque ones), keeps only the base colour maps
+#  - writes the walkable height field for the play area (0.5 m cells, centimetres, int16): the top surface of the model,
+#    walls and fences raised so you can't walk through them, flat floor inside the buildings you can enter
+# usage: python3 tools/dam_build.py model.glb static/assets/dam.glb static/assets/dam_height.bin
+import sys, io, json, struct, subprocess, os
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
-src, out_glb, out_h = sys.argv[1], sys.argv[2], sys.argv[3]; TARGET = int(sys.argv[4]) if len(sys.argv) > 4 else 110000
-QEM = os.environ.get('QEM', '/tmp/qem')
-AXIS = np.array([-0.61478517, 0.78869462]); CENTRE = np.array([-12.59019289, 24.21426048])   # dam axis in the scan (found from its highest cells)
+src, out_glb, out_h = sys.argv[1:4]
+HERE = os.path.dirname(os.path.abspath(__file__))
+lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, DOORS: m.DOORS, FLOOR: m.FLOOR, BREACHES: m.BREACHES })))"], cwd=os.path.join(HERE, '..')))
+SHELLS, DOORS, FLOOR, BREACHES = lay['SHELLS'], lay['DOORS'], lay['FLOOR'], lay['BREACHES']
+DROP = {'SKYBOX'}
+NO_GROUND = {'SKYBOX', 'ALPHA', 'Alpha_2', 'material_19'}       # foliage and water never count as ground
+REGION = (-340.0, -90.0, -100.0, 175.0)                           # play area for the height field: x0, x1, z0, z1
+CELL = 0.5
 
-d = open(src, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); b0 = 20 + L + 8
+d = open(src, 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); off = 20 + jl; BIN = d[off + 8:off + 8 + struct.unpack('<I', d[off:off + 4])[0]]
 def acc(i):
-    a = j['accessors'][i]; bv = j['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
-    dt = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a['componentType']]
-    return np.frombuffer(d, dt, a['count'] * n, b0 + bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n)
-Ps, Is, o = [], [], 0
-for m in j['meshes']:
-    for p in m['primitives']:
-        P = acc(p['attributes']['POSITION']).astype(np.float64); Is.append(acc(p['indices']).reshape(-1, 3).astype(np.int64) + o); o += len(P); Ps.append(P)
-P = np.vstack(Ps); I = np.vstack(Is)
-P = np.stack([5 * P[:, 0], 5 * P[:, 2], -5 * P[:, 1]], 1)                       # Sketchfab root: scale 5, Z-up to Y-up
-ang = -np.arctan2(AXIS[1], AXIS[0]); ca, sa = np.cos(ang), np.sin(ang); X, Z = P[:, 0] - CENTRE[0], P[:, 2] - CENTRE[1]
-P = np.stack([X * ca - Z * sa, P[:, 1], X * sa + Z * ca], 1)
-# weld duplicate points so the simplifier sees one surface
-key = np.round(P / 1e-3).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-P = P[first]; I = inv.ravel()[I]; I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
-print('scan', len(P), 'points', len(I), 'triangles')
+    a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+    dt = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}[a['componentType']]; sz = np.dtype(dt).itemsize
+    st = v.get('byteStride', 0); o = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+    if st and st != n * sz: return np.frombuffer(BIN, np.uint8, st * a['count'], o).reshape(-1, st)[:, :n * sz].copy().view(dt).reshape(-1, n)
+    return np.frombuffer(BIN, dt, n * a['count'], o).reshape(-1, n)
+def mat4(nd):
+    if 'matrix' in nd: return np.array(nd['matrix'], float).reshape(4, 4).T
+    t = np.array(nd.get('translation', [0, 0, 0]), float); x, y, z, w = nd.get('rotation', [0, 0, 0, 1]); s = np.array(nd.get('scale', [1, 1, 1]), float)
+    R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    M = np.eye(4); M[:3, :3] = R * s; M[:3, 3] = t; return M
 
-# ---- height field (before simplifying, so it follows the real surface) ----
-CELL = 0.5; X0, Z0 = np.floor(P[:, 0].min()), np.floor(P[:, 2].min()); NX = int((P[:, 0].max() - X0) / CELL) + 2; NZ = int((P[:, 2].max() - Z0) / CELL) + 2
-Hf = np.full((NZ, NX), -np.inf); a, b, c = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]
-for u, v in [(1/3, 1/3), (.8, .1), (.1, .8), (.1, .1), (.5, .5), (.5, 0), (0, .5), (0, 0), (1, 0), (0, 1), (.2, .6), (.6, .2), (.3, .3), (.45, .1), (.1, .45)]:
-    q = a + (b - a) * u + (c - a) * v; np.maximum.at(Hf, (((q[:, 2] - Z0) / CELL).astype(int), ((q[:, 0] - X0) / CELL).astype(int)), q[:, 1])
-# close pin-holes in the scan (one-cell gaps) from their neighbours
-for _ in range(2):
-    hole = ~np.isfinite(Hf); pad = np.pad(Hf, 1, constant_values=-np.inf)
-    nb = np.stack([pad[1:-1, :-2], pad[1:-1, 2:], pad[:-2, 1:-1], pad[2:, 1:-1]]); nbf = np.where(np.isfinite(nb), nb, np.nan)
-    cnt = np.isfinite(nb).sum(0); fill = hole & (cnt >= 3)
-    with np.errstate(all='ignore'): Hf[fill] = np.nanmedian(nbf, 0)[fill]
-Hcm = np.where(np.isfinite(Hf), np.clip(Hf * 100, -32000, 32000), -32768).astype(np.int16)
-os.makedirs(os.path.dirname(out_h), exist_ok=True)
+# ---- gather triangles per material: positions, normals, uvs (as flat per-corner arrays) ----
+G = {}
+def walk(i, P):
+    nd = J['nodes'][i]; M = P @ mat4(nd)
+    if 'mesh' in nd:
+        for pr in J['meshes'][nd['mesh']]['primitives']:
+            name = J['materials'][pr['material']].get('name', '') if 'material' in pr else ''
+            if name in DROP: continue
+            at = pr['attributes']; p = acc(at['POSITION']).astype(float); p = (M @ np.c_[p, np.ones(len(p))].T).T[:, :3]
+            nrm = acc(at['NORMAL']).astype(float) @ np.linalg.inv(M[:3, :3]) if 'NORMAL' in at else np.zeros_like(p)
+            nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
+            uv = acc(at['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in at else np.zeros((len(p), 2))
+            idx = (acc(pr['indices']).ravel() if 'indices' in pr else np.arange(len(p))).reshape(-1, 3)
+            g = G.setdefault(name, {'mat': pr.get('material'), 'p': [], 'n': [], 't': []})
+            g['p'].append(p[idx]); g['n'].append(nrm[idx]); g['t'].append(uv[idx])
+    for c in nd.get('children', []): walk(c, M)
+for r in J['scenes'][J.get('scene', 0)]['nodes']: walk(r, np.eye(4))
+for k, g in G.items():
+    g['p'] = np.concatenate(g['p']); g['n'] = np.concatenate(g['n']); g['t'] = np.concatenate(g['t'])
+    keep = np.abs(g['p']).max(axis=(1, 2)) < 1500 if k != 'Material__296' else np.ones(len(g['p']), bool)   # stray vertices far above the map
+    keep &= ~(g['p'][:, :, 1].max(1) > 300) if k != 'Material__296' else True
+    for a in ('p', 'n', 't'): g[a] = g[a][keep]
+print('triangles', sum(len(g['p']) for g in G.values()), 'in', len(G), 'materials')
+
+# ---- doorways: clip each wall triangle in a door's plane against the outside of the door rectangle ----
+def clip(poly, k, sign, c):   # keep where sign*(coord k - c) >= 0; poly = list of (pos, nrm, uv)
+    out = []
+    for i in range(len(poly)):
+        A, B = poly[i], poly[(i + 1) % len(poly)]; da, db = sign * (A[0][k] - c), sign * (B[0][k] - c)
+        if da >= 0: out.append(A)
+        if (da >= 0) != (db >= 0):
+            t = da / (da - db); out.append(tuple(A[j] + (B[j] - A[j]) * t for j in range(3)))
+    return out
+cut_n = 0
+for door in DOORS:
+    ax = 0 if door['axis'] == 'x' else 2; u = 2 if ax == 0 else 0
+    for k, g in G.items():
+        P, N, T = g['p'], g['n'], g['t']
+        fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12
+        hit = (np.abs(fn[:, ax]) > 0.9) & (np.abs(P[:, :, ax].mean(1) - door['at']) < 0.45) \
+            & (P[:, :, u].max(1) > door['a']) & (P[:, :, u].min(1) < door['b']) & (P[:, :, 1].min(1) < door['top']) & (P[:, :, 1].max(1) > FLOOR - 0.5)
+        if not hit.any(): continue
+        newP, newN, newT = [], [], []
+        for i in np.nonzero(hit)[0]:
+            tri = [(P[i, j], N[i, j], T[i, j]) for j in range(3)]
+            for region in ([(u, -1, door['a'])], [(u, 1, door['b'])], [(u, 1, door['a']), (u, -1, door['b']), (1, 1, door['top'])], [(u, 1, door['a']), (u, -1, door['b']), (1, -1, FLOOR - 0.5)]):
+                poly = tri
+                for (kk, s, c) in region:
+                    poly = clip(poly, kk, s, c)
+                    if len(poly) < 3: break
+                for j in range(1, len(poly) - 1):
+                    q = [poly[0], poly[j], poly[j + 1]]
+                    if np.linalg.norm(np.cross(q[1][0] - q[0][0], q[2][0] - q[0][0])) < 1e-6: continue
+                    newP.append([v[0] for v in q]); newN.append([v[1] for v in q]); newT.append([v[2] for v in q])
+        keep = ~hit; cut_n += int(hit.sum())
+        g['p'] = np.concatenate([P[keep]] + ([np.array(newP)] if newP else [])); g['n'] = np.concatenate([N[keep]] + ([np.array(newN)] if newN else [])); g['t'] = np.concatenate([T[keep]] + ([np.array(newT)] if newT else []))
+print('doorways: re-cut', cut_n, 'wall triangles for', len(DOORS), 'doors')
+
+# ---- breaches: cut everything in the box out between x0 and x1 (fence panels and kerbs are clipped, not dropped whole) ----
+for x0, x1, z0, z1, top in BREACHES:
+    n_cut = 0
+    for k, g in G.items():
+        P, N, T = g['p'], g['n'], g['t']
+        hit = (P[:, :, 0].max(1) > x0) & (P[:, :, 0].min(1) < x1) & (P[:, :, 2].max(1) > z0) & (P[:, :, 2].min(1) < z1) & (P[:, :, 1].min(1) < top) & (P[:, :, 1].max(1) > FLOOR - 1.0)
+        n_ = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n_ /= np.linalg.norm(n_, axis=1, keepdims=True) + 1e-12
+        hit &= (np.abs(n_[:, 1]) < 0.7) | (P[:, :, 1].min(1) > FLOOR + 0.6)   # keep the ground; cut walls, fences, rails, kerbs
+        if not hit.any(): continue
+        newP, newN, newT = [], [], []
+        for i in np.nonzero(hit)[0]:
+            tri = [(P[i, j], N[i, j], T[i, j]) for j in range(3)]
+            for region in ([(0, -1, x0)], [(0, 1, x1)]):
+                poly = tri
+                for (kk, s_, c) in region: poly = clip(poly, kk, s_, c)
+                for j in range(1, len(poly) - 1):
+                    q = [poly[0], poly[j], poly[j + 1]]
+                    if np.linalg.norm(np.cross(q[1][0] - q[0][0], q[2][0] - q[0][0])) < 1e-6: continue
+                    newP.append([v[0] for v in q]); newN.append([v[1] for v in q]); newT.append([v[2] for v in q])
+        keep = ~hit; n_cut += int(hit.sum())
+        g['p'] = np.concatenate([P[keep]] + ([np.array(newP)] if newP else [])); g['n'] = np.concatenate([N[keep]] + ([np.array(newN)] if newN else [])); g['t'] = np.concatenate([T[keep]] + ([np.array(newT)] if newT else []))
+    print('breach', x0, x1, z0, z1, 'clipped', n_cut, 'triangles')
+
+# ---- height field ----
+X0, X1, Z0, Z1 = REGION; NX = int((X1 - X0) / CELL); NZ = int((Z1 - Z0) / CELL)
+H = np.full((NZ, NX), -np.inf)
+cx = X0 + (np.arange(NX) + 0.5) * CELL; cz = Z0 + (np.arange(NZ) + 0.5) * CELL
+walls = []; JJ, II, YY = [], [], []
+for k, g in G.items():
+    if k in NO_GROUND: continue
+    P = g['p']; inr = (P[:, :, 0].max(1) > X0) & (P[:, :, 0].min(1) < X1) & (P[:, :, 2].max(1) > Z0) & (P[:, :, 2].min(1) < Z1)
+    for tri in P[inr]:
+        fn = np.cross(tri[1] - tri[0], tri[2] - tri[0]); l = np.linalg.norm(fn)
+        if l < 1e-9: continue
+        if abs(fn[1]) / l < 0.2: walls.append(tri); continue
+        i0, i1 = np.searchsorted(cx, [tri[:, 0].min(), tri[:, 0].max()]); j0, j1 = np.searchsorted(cz, [tri[:, 2].min(), tri[:, 2].max()])
+        if i1 <= i0 or j1 <= j0: continue
+        gx, gz = np.meshgrid(cx[i0:i1], cz[j0:j1]); a, b, c = tri
+        v0 = c - a; v1 = b - a; d00 = v0[0] ** 2 + v0[2] ** 2; d01 = v0[0] * v1[0] + v0[2] * v1[2]; d11 = v1[0] ** 2 + v1[2] ** 2; den = d00 * d11 - d01 * d01
+        if abs(den) < 1e-12: continue
+        w0 = gx - a[0]; w2 = gz - a[2]; d20 = w0 * v0[0] + w2 * v0[2]; d21 = w0 * v1[0] + w2 * v1[2]
+        uu = (d11 * d20 - d01 * d21) / den; vv = (d00 * d21 - d01 * d20) / den; ins = (uu >= -1e-6) & (vv >= -1e-6) & (uu + vv <= 1 + 1e-6)
+        y = a[1] + uu * v0[1] + vv * v1[1]; JJ.append((gz[ins] - Z0) / CELL); II.append((gx[ins] - X0) / CELL); YY.append(y[ins])
+# the floor is the top surface within 2 m of the lowest one: canopies, eaves and wires overhead don't count
+JJ = np.concatenate(JJ).astype(int); II = np.concatenate(II).astype(int); YY = np.concatenate(YY)
+Lo = np.full((NZ, NX), np.inf); np.minimum.at(Lo, (JJ, II), YY)
+ok = YY <= Lo[JJ, II] + 2.0; np.maximum.at(H, (JJ[ok], II[ok]), YY[ok])
+# walls and fences: raise the cells along their foot to their top (only where they stand on the ground; wires, eaves don't)
+def cell(x, z): return int((z - Z0) / CELL), int((x - X0) / CELL)
+for tri in walls:
+    lo, hi = tri[:, 1].min(), tri[:, 1].max()
+    if hi - lo < 0.5: continue
+    base = tri[tri[:, 1] < lo + 0.3]
+    if len(base) < 2: base = tri[np.argsort(tri[:, 1])[:2]]
+    p0, p1 = base[0], base[-1]; n = max(2, int(np.hypot(p1[0] - p0[0], p1[2] - p0[2]) / 0.2) + 1)
+    for t in np.linspace(0, 1, n):
+        x = p0[0] + (p1[0] - p0[0]) * t; z = p0[2] + (p1[2] - p0[2]) * t; j, i = cell(x, z)
+        if 0 <= i < NX and 0 <= j < NZ and np.isfinite(H[j, i]) and lo < H[j, i] + 1.0: H[j, i] = max(H[j, i], hi)
+# flat floor inside the buildings you can enter (the game adds their walls as colliders)
+for x0, x1, z0, z1, _ in SHELLS.values():
+    H[int((z0 - Z0) / CELL):int(np.ceil((z1 - Z0) / CELL)), int((x0 - X0) / CELL):int(np.ceil((x1 - X0) / CELL))] = FLOOR
+Hcm = np.where(np.isfinite(H), np.clip(H * 100, -32000, 32000), -32768).astype(np.int16)
 open(out_h, 'wb').write(struct.pack('<4sffffii', b'HFLD', X0, Z0, CELL, 0.01, NX, NZ) + Hcm.tobytes())
-print('height field', NX, 'x', NZ, 'origin', X0, Z0, '->', out_h)
+print('height field', NX, 'x', NZ, '->', out_h)
 
-# ---- railings: the scan's thin rails are torn (photogrammetry can't capture them). Find the walkway edges from the
-# height field, cut the scanned rails away, and export the edge lines so the game builds clean modelled railings. ----
-def hat(x, z):
-    i, j = int((x - X0) / CELL), int((z - Z0) / CELL)
-    return Hf[j, i] if 0 <= i < NX and 0 <= j < NZ else -np.inf
-rails = []
-for x in np.arange(-86.0, 38.01, 0.5):
-    deck = np.median([hat(x, z) for z in (0.0, 0.25, 0.5)])
-    if not np.isfinite(deck): continue
-    edge = {}
-    for side, step in (('n', -0.25), ('s', 0.25)):
-        z = 0.25
-        while abs(z) < 4:
-            h = hat(x, z + step)
-            if not np.isfinite(h) or h - deck > 0.3 or h - deck < -0.45: break
-            z += step
-        edge[side] = z + step / 2
-    rails.append([round(float(x), 2), round(float(deck), 3), round(edge['n'], 3), round(edge['s'], 3)])
-R_ = np.array(rails)
-for c in (2, 3):   # smooth the edge lines (median of 9 samples = 4 m)
-    R_[:, c] = [np.median(R_[max(0, k - 4):k + 5, c]) for k in range(len(R_))]
-cen0 = P[I].mean(1); tri_y = P[I][:, :, 1]
-xi = np.clip(np.round((cen0[:, 0] - R_[0, 0]) / 0.5).astype(int), 0, len(R_) - 1)
-in_x = (cen0[:, 0] >= R_[0, 0] - 0.25) & (cen0[:, 0] <= R_[-1, 0] + 0.25)
-d_y = cen0[:, 1] - R_[xi, 1]; top = tri_y.max(1) - R_[xi, 1]
-near_rail = (np.abs(cen0[:, 2] - R_[xi, 2]) < 0.35) | (np.abs(cen0[:, 2] - R_[xi, 3]) < 0.35)
-cut = in_x & near_rail & (d_y > 0.12) & (top < 1.6)
-print('railings: cut', int(cut.sum()), 'scan triangles')
-I = I[~cut]
-json.dump({'x0': float(R_[0, 0]), 'dx': 0.5, 'rows': R_.round(3).tolist(), 'cols': ['x', 'deckY', 'zNorth', 'zSouth']}, open(os.path.join(os.path.dirname(out_h), 'dam_rails.json'), 'w'))
-
-# ---- simplify by region: the walkway and the east-bank yard keep full scan detail (railings, posts, curbs) ----
-def qem(P, I, target):
-    if target >= len(I): return P, I
-    used = np.unique(I); remap = np.full(len(P), -1, np.int64); remap[used] = np.arange(len(used)); P2, I2 = P[used], remap[I]
-    with tempfile.TemporaryDirectory() as t:
-        fi, fo = os.path.join(t, 'i.bin'), os.path.join(t, 'o.bin')
-        with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P2), len(I2))); f.write(P2.astype(np.float64).tobytes()); f.write(I2.astype(np.int32).tobytes())
-        subprocess.run([QEM, fi, fo, str(int(target))], check=True, stderr=subprocess.DEVNULL)
-        o_ = open(fo, 'rb').read(); mv, mt = struct.unpack('<ii', o_[:8])
-        return np.frombuffer(o_, np.float64, mv * 3, 8).reshape(mv, 3).copy(), np.frombuffer(o_, np.int32, mt * 3, 8 + mv * 24).reshape(mt, 3).astype(np.int64)
-cen0 = P[I].mean(1)
-deck = (np.abs(cen0[:, 2]) < 4.5) & (cen0[:, 1] > 7.5) & (cen0[:, 0] > -90) & (cen0[:, 0] < 40)
-yard = (cen0[:, 0] >= 36) & (cen0[:, 0] < 70) & (np.abs(cen0[:, 2]) < 14) & (cen0[:, 1] > 6)
-full = deck | yard
-near = ~full & (np.abs(cen0[:, 2]) < 20) & (cen0[:, 0] > -95) & (cen0[:, 0] < 75)
-far = ~full & ~near
-FULL_T = int(full.sum()); NEAR_T = int(os.environ.get('NEAR', 70000)); FAR_T = max(20000, TARGET - FULL_T - NEAR_T)
-FULLRES = os.environ.get('FULLRES') == '1'
-parts = [(P, I[full]), (P, I[near]), (P, I[far])] if FULLRES else [qem(P, I[full], FULL_T), qem(P, I[near], NEAR_T), qem(P, I[far], FAR_T)]
-print('regions: full', int(full.sum()), '-> kept; near', int(near.sum()), '->', len(parts[1][1]), '; far', int(far.sum()), '->', len(parts[2][1]))
-if FULLRES: I = np.vstack([p_[1] for p_ in parts])
-else:
-    offs = np.cumsum([0] + [len(p_[0]) for p_ in parts])
-    P = np.vstack([p_[0] for p_ in parts]); I = np.vstack([p_[1] + offs[k] for k, p_ in enumerate(parts)])
-print('simplified to', len(I), 'triangles')
-
-# ---- two-sided near the play area: the scan has single-sheet surfaces (pier faces, the rim of the spillway) that you
-# see from either side, and Wonderland culls back faces. Back copies get their own vertices so normals stay correct. ----
-cT = P[I].mean(1); dbl = (np.abs(cT[:, 2]) < 20) & (cT[:, 0] > -95) & (cT[:, 0] < 75)
-nP = len(P); P = np.vstack([P, P]); I = np.vstack([I, I[dbl][:, [0, 2, 1]] + nP])
-print('two-sided near the play area:', int(dbl.sum()), 'back faces added ->', len(I), 'triangles')
-
-# ---- classify ----
-a, b, c = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]; n = np.cross(b - a, c - a); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); cen = (a + b + c) / 3
-water = (np.abs(n[:, 1]) > 0.97) & (cen[:, 1] < 2.3) & ((np.abs(cen[:, 2]) > 3.5) | (cen[:, 1] < -1.5))
-ground = ~water & ((cen[:, 0] > 36) | (cen[:, 0] < -84)) & (np.abs(n[:, 1]) > 0.55)
-concrete = ~water & ~ground
-groups = {'concrete': concrete, 'ground': ground, 'water': water}
-for k, g in groups.items(): print(k, int(g.sum()))
-
-# ---- box-mapped UVs: split vertices by projection axis ----
-TILE = {'concrete': 3.0, 'ground': 6.0, 'water': 10.0}
-def build(mask, tile):
-    tri = I[mask]; nn = n[mask]; axis = np.argmax(np.abs(nn), 1)
-    vk = tri * 3 + axis[:, None]; uk, inv2 = np.unique(vk.ravel(), return_inverse=True)
-    vi, ax = uk // 3, uk % 3; pos = P[vi]
-    uv = np.where(ax[:, None] == 0, pos[:, [2, 1]], np.where(ax[:, None] == 1, pos[:, [0, 2]], pos[:, [0, 1]])) / tile
-    vn = np.zeros((len(uk), 3)); np.add.at(vn, inv2.reshape(-1, 3), np.repeat(nn[:, None], 3, 1)); vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-9)
-    return pos.astype(np.float32), vn.astype(np.float32), uv.astype(np.float32), inv2.reshape(-1, 3).astype(np.uint32)
-
-# ---- textures ----
-rng = np.random.default_rng(3)
-def noise(sz, scales):
-    acc_ = np.zeros((sz, sz))
-    for s, w in scales:
-        g = rng.random((sz // s + 1, sz // s + 1)); im = Image.fromarray((g * 255).astype(np.uint8)).resize((sz + s, sz + s), Image.BICUBIC)
-        acc_ += np.asarray(im, np.float32)[:sz, :sz] / 255 * w
-    return acc_ / sum(w for _, w in scales)
-def tileable(img):   # cross-fade the edges so box mapping does not show seams
-    a_ = np.asarray(img, np.float32); h_, w_ = a_.shape[:2]; s = np.roll(np.roll(a_, h_ // 2, 0), w_ // 2, 1)
-    m = np.minimum.outer(np.minimum(np.arange(h_), h_ - 1 - np.arange(h_)), np.minimum(np.arange(w_), w_ - 1 - np.arange(w_))).astype(np.float32)
-    m = np.clip(m / (h_ * 0.18), 0, 1)[..., None]; return Image.fromarray(np.clip(a_ * m + s * (1 - m), 0, 255).astype(np.uint8))
-S = 512
-nc = noise(S, [(64, 1), (16, .6), (4, .35), (1, .25)])
-streak = np.asarray(Image.fromarray((rng.random((S // 8, S)) * 255).astype(np.uint8)).resize((S, S), Image.BICUBIC), np.float32) / 255
-conc = np.stack([nc] * 3, -1) * 0.22 + 0.48 - (streak[..., None] ** 3) * 0.10 + np.array([0.01, 0.005, -0.01])
-conc[(np.arange(S) % 128 < 2)[:, None] | (np.arange(S) % 256 < 2)[None, :]] *= 0.8                         # formwork joints
-ng = noise(S, [(32, 1), (8, .8), (2, .5), (1, .4)])
-grnd = np.stack([0.30 + 0.12 * ng, 0.33 + 0.16 * ng, 0.16 + 0.07 * ng], -1); dirt = noise(S, [(96, 1), (24, .4)]) > 0.58
-grnd[dirt] = np.stack([0.36 + 0.1 * ng, 0.31 + 0.08 * ng, 0.22 + 0.06 * ng], -1)[dirt]
-nw = noise(256, [(32, 1), (8, .6), (2, .3)])
-wat = np.stack([0.08 + 0.06 * nw, 0.17 + 0.08 * nw, 0.18 + 0.07 * nw], -1)
-texs = {'concrete': tileable(Image.fromarray((np.clip(conc, 0, 1) * 255).astype(np.uint8))),
-        'ground': tileable(Image.fromarray((np.clip(grnd, 0, 1) * 255).astype(np.uint8))),
-        'water': tileable(Image.fromarray((np.clip(wat, 0, 1) * 255).astype(np.uint8)))}
-
-# ---- write glTF (in pieces along the dam when it is big) ----
-ROUGH = {'concrete': 0.95, 'ground': 1.0, 'water': 0.25}
-jpgs = {}
-for k_, im_ in texs.items(): buf = io.BytesIO(); im_.save(buf, 'JPEG', quality=85); jpgs[k_] = buf.getvalue()
-def write(path, sel):
-    binb = bytearray(); views = []; accs = []
-    def view(arr, target=None):
-        while len(binb) % 4: binb.append(0)
-        o2 = len(binb); binb.extend(arr.tobytes()); v = {'buffer': 0, 'byteOffset': o2, 'byteLength': arr.nbytes}
-        if target: v['target'] = target
-        views.append(v); return len(views) - 1
-    def addacc(arr, ct, typ, target, mm=False):
-        a_ = {'bufferView': view(arr, target), 'componentType': ct, 'count': len(arr) if typ != 'SCALAR' else arr.size, 'type': typ}
-        if mm: a_['min'] = arr.min(0).tolist(); a_['max'] = arr.max(0).tolist()
-        accs.append(a_); return len(accs) - 1
-    G = {'asset': {'version': '2.0', 'generator': 'nineties-action-hero tools/dam_build.py', 'extras': {'title': 'Dam', 'author': 'Scanamatics (https://sketchfab.com/jake.martinez)', 'license': 'CC-BY-4.0'}},
-         'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'Dam', 'mesh': 0}], 'meshes': [{'name': 'Dam', 'primitives': []}], 'materials': [], 'textures': [], 'images': [], 'samplers': [{'wrapS': 10497, 'wrapT': 10497}]}
-    for k, mask in groups.items():
-        mask = mask & sel
-        if not mask.any(): continue
-        pos, vn, uv, tri = build(mask, TILE[k])
-        G['images'].append({'bufferView': view(np.frombuffer(jpgs[k], np.uint8)), 'mimeType': 'image/jpeg'}); G['textures'].append({'sampler': 0, 'source': len(G['images']) - 1})
-        G['materials'].append({'name': 'dam_' + k, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(G['textures']) - 1}, 'metallicFactor': 0, 'roughnessFactor': ROUGH[k]}})
-        idx = tri.ravel(); idx = idx.astype(np.uint16) if len(pos) < 65536 else idx
-        G['meshes'][0]['primitives'].append({'attributes': {'POSITION': addacc(pos, 5126, 'VEC3', 34962, True), 'NORMAL': addacc(vn, 5126, 'VEC3', 34962), 'TEXCOORD_0': addacc(uv, 5126, 'VEC2', 34962)},
-                                             'indices': addacc(idx, 5123 if idx.dtype == np.uint16 else 5125, 'SCALAR', 34963), 'material': len(G['materials']) - 1})
-    while len(binb) % 4: binb.append(0)
-    G['accessors'] = accs; G['bufferViews'] = views; G['buffers'] = [{'byteLength': len(binb)}]
-    js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
-    open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(binb)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(binb), 0x004E4942) + bytes(binb))
-    return os.path.getsize(path)
-# about 48 bytes a triangle once written: split along the dam's length into pieces of at most ~22 MB
-npieces = max(1, int(np.ceil(len(I) * 48 / 22e6)))
-cx = cen[:, 0]; cuts = np.quantile(cx, np.linspace(0, 1, npieces + 1)); cuts[0] -= 1; cuts[-1] += 1
-names = []; base, ext = os.path.splitext(out_glb)
-for k in range(npieces):
-    path = out_glb if k == 0 else f'{base}_{k}{ext}'
-    sz = write(path, (cx >= cuts[k]) & (cx < cuts[k + 1])); names.append(os.path.basename(path)); print(path, round(sz / 1e6, 2), 'MB')
-json.dump(names, open(os.path.join(os.path.dirname(out_glb), 'dam_parts.json'), 'w'))
-print('pieces', names)
+# ---- write the model: one mesh per material, base colour textures only ----
+images, textures, materials, meshes, nodes, views, accs = [], [], [], [], [], [], []
+blob = bytearray()
+def add_view(b, target=None):
+    while len(blob) % 4: blob.append(0)
+    v = {'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(b)}
+    if target: v['target'] = target
+    blob.extend(b); views.append(v); return len(views) - 1
+tex_map = {}
+def texture(ti):
+    if ti in tex_map: return tex_map[ti]
+    im = J['images'][J['textures'][ti]['source']]; v = J['bufferViews'][im['bufferView']]
+    img = Image.open(io.BytesIO(BIN[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]))
+    alpha = img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info)
+    bio = io.BytesIO()
+    if alpha: img.convert('RGBA').save(bio, 'PNG', optimize=True); mime = 'image/png'
+    else: img.convert('RGB').save(bio, 'JPEG', quality=86, optimize=True); mime = 'image/jpeg'
+    images.append({'bufferView': add_view(bio.getvalue()), 'mimeType': mime}); textures.append({'source': len(images) - 1, 'sampler': 0})
+    tex_map[ti] = len(textures) - 1; return tex_map[ti]
+for k, g in sorted(G.items()):
+    if not len(g['p']): continue
+    m0 = J['materials'][g['mat']]; pbr = m0.get('pbrMetallicRoughness', {}); mat = {'name': k, 'pbrMetallicRoughness': {'metallicFactor': 0.0, 'roughnessFactor': 0.85}}
+    if 'baseColorTexture' in pbr: mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': texture(pbr['baseColorTexture']['index'])}
+    if k in ('ALPHA', 'Alpha_2'): mat['alphaMode'] = 'MASK'; mat['alphaCutoff'] = 0.5; mat['doubleSided'] = True
+    materials.append(mat)
+    P = g['p'].reshape(-1, 3).astype(np.float32); N = g['n'].reshape(-1, 3).astype(np.float32); T = g['t'].reshape(-1, 2).astype(np.float32)
+    # weld identical corners
+    key = np.round(np.c_[P * 1000, N * 100, T * 10000]).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    P, N, T = P[first], N[first], T[first]; I = inv.ravel().astype(np.uint32)
+    a = len(accs)
+    accs.append({'bufferView': add_view(P.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3', 'min': P.min(0).tolist(), 'max': P.max(0).tolist()})
+    accs.append({'bufferView': add_view(N.tobytes(), 34962), 'componentType': 5126, 'count': len(N), 'type': 'VEC3'})
+    accs.append({'bufferView': add_view(T.tobytes(), 34962), 'componentType': 5126, 'count': len(T), 'type': 'VEC2'})
+    accs.append({'bufferView': add_view(I.tobytes(), 34963), 'componentType': 5125, 'count': len(I), 'type': 'SCALAR'})
+    meshes.append({'name': k, 'primitives': [{'attributes': {'POSITION': a, 'NORMAL': a + 1, 'TEXCOORD_0': a + 2}, 'indices': a + 3, 'material': len(materials) - 1}]})
+    nodes.append({'name': 'dam-' + k, 'mesh': len(meshes) - 1})
+nodes.append({'name': 'dam', 'children': list(range(len(nodes)))})
+while len(blob) % 4: blob.append(0)
+G2 = {'asset': {'version': '2.0', 'generator': 'nah dam_build.py'}, 'scene': 0, 'scenes': [{'nodes': [len(nodes) - 1]}], 'nodes': nodes, 'meshes': meshes, 'materials': materials,
+      'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
+js = json.dumps(G2, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
+out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob)
+open(out_glb, 'wb').write(out); print('model', out_glb, round(len(out) / 1e6, 1), 'MB', len(meshes), 'meshes')

@@ -21,7 +21,7 @@ export class Mission {
     this.def = def; this.world = world; this.r = rng(seed); this.time = def.time; this.phase = PHASE.PLAY; this.reason = '';
     this.enemies = def.enemies.map((e, i) => new Enemy(i, e));
     this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null }));
-    this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
+    this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
     this.events = []; this.noise = []; this.kills = 0; this.shotsHit = 0; this.extractT = 0;
   }
   // players: [{ id, head:[x,y,z], feet:[x,y,z], alive }]
@@ -36,7 +36,7 @@ export class Mission {
     // released hostages walk out along the exit path to the landing zone
     for (const h of this.hostages) {
       if (!h.freed || h.safe || h.dead) continue;
-      const path = this.def.exitPath || [], goal = h.wp < path.length ? path[h.wp] : this.def.lz;
+      const path = h.path || this.def.exitPath || [], goal = h.wp < path.length ? path[h.wp] : this.def.lz;
       const to = sub(goal, h.pos); to[1] = 0; const d = Math.hypot(to[0], to[2]);
       if (h.wp < path.length && d < 0.5) { h.wp++; continue; }
       if (h.wp >= path.length && d < 1.5) { h.safe = true; continue; }

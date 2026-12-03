@@ -40,7 +40,7 @@ export class Game {
       floor: G.textured(this.tex.floor, 'floor'), roof: G.color([0.22, 0.2, 0.18, 1]), metal: G.color([0.32, 0.34, 0.36, 1], { shine: 0.4 }), screen: G.glow([0.1, 0.6, 0.25, 1]),
       lz: G.color([0.95, 0.78, 0.1, 1]), rail: G.color([0.2, 0.22, 0.2, 1], { shine: 0.3 }), trim: G.color([0.55, 0.12, 0.08, 1]), red: G.color([0.62, 0.08, 0.06, 1]), stone: G.color([0.35, 0.34, 0.32, 1]),
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
-      ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.color([0.18, 0.17, 0.15, 1]), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
+      lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.color([0.18, 0.17, 0.15, 1]), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
     const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
@@ -115,15 +115,10 @@ export class Game {
     this.mode = 'loading'; this.menu.title = 'LOADING...'; this.menu.setItems([]); this.menu.draw(); this.say('LOADING THE DAM');
     try {
       if (!this.damHF) { const r = await fetch(DAM.height); this.damHF = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
-      if (!this.damRails) { try { const r = await fetch(DAM.rails); this.damRails = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())); } catch (e) { this.damRails = null; console.warn('no railings', e); } }
-      // the full-resolution scan comes in pieces (Cloudflare serves files up to 25 MB): dam_parts.json lists them
-      if (!this.prefabs.dam) {
-        let files = [DAM.terrain]; try { const r = await fetch(DAM.parts); if (r.ok) files = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())).map(f => 'assets/' + f); } catch (e) { /* one file */ }
-        this.prefabs.dam = await Promise.all(files.map(f => this.engine.loadGLTF(f)));
-      }
+      if (!this.prefabs.dam) this.prefabs.dam = await this.engine.loadGLTF(DAM.terrain);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD THE DAM'); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false);
-    this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, this.damRails); this.L = L;
+    this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs.dam)) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; }
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
@@ -144,8 +139,8 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
-    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 0.004]);
-    this.say(DAM.title); setTimeout(() => this.say('DISARM 3 CHARGES - FREE THE HOSTAGES'), 3500);
+    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], DAM.fog]);
+    this.say(DAM.title); setTimeout(() => this.say(`DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
   }
   // Imported models come in with no ambient light and every material has black fog at full density by default:
@@ -169,7 +164,7 @@ export class Game {
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${HERO.name} ${HERO.tag}`];
     M.setItems([
       { id: 'drill', label: 'TRAINING DRILL', note: this.opts.best !== null ? 'BEST ' + this.opts.best : '' },
-      { id: 'dam', label: DAM.title, disabled: online && !host, note: online && !host ? 'HOST STARTS' : '10 MIN' },
+      { id: 'dam', label: DAM.title, disabled: online && !host, note: online && !host ? 'HOST STARTS' : '20 MIN' },
       online ? { id: 'leave', label: `LEAVE ROOM ${this.net.code}` } : { id: 'host', label: 'CO-OP: HOST A ROOM', note: 'UP TO 3' },
       online ? { id: 'noop', label: 'SHARE THE CODE: ' + this.net.code, disabled: true } : { id: 'join', label: 'CO-OP: JOIN A ROOM' },
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
@@ -186,7 +181,7 @@ export class Game {
   }
   menuEnd(won, why) {
     const M = this.menu, host = this.net.isHost; M.page = 'end'; M.title = won ? 'MISSION COMPLETE' : 'MISSION FAILED'; M.sub = why;
-    const m = this.mission; M.info = m ? [`KILLS ${m.kills}   CHARGES ${m.charges.filter(c => !c.armed).length}/3   HOSTAGES SAFE ${m.hostages.filter(h => h.safe).length}/2   TIME LEFT ${fmt(m.time)}`] : [];
+    const m = this.mission; M.info = m ? [`KILLS ${m.kills}   CHARGES ${m.charges.filter(c => !c.armed).length}/${m.charges.length}   HOSTAGES SAFE ${m.hostages.filter(h => h.safe).length}/${m.hostages.length}   TIME LEFT ${fmt(m.time)}`] : [];
     M.setItems([{ id: 'restart', label: 'PLAY AGAIN', disabled: !host }, { id: 'dojo', label: 'BACK TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
     this.menuFront(); M.show(true);
   }
@@ -197,7 +192,7 @@ export class Game {
     if (!item) return; this.sfx.play('ui_1');
     const id = item.id;
     if (id === 'drill') { this.drill.start(); this.drillShots = 0; this.say('DRILL: SHOOT THE TARGETS'); this.sfx.play('power_1'); }
-    else if (id === 'dam') { if (this.net.online) this.net.send({ t: 'start', level: 'dam', seed: (this.r() * 1e6) | 0 }); this.enterMission(1); }
+    else if (id === 'dam') { const seed = 1 + ((this.r() * 1e6) | 0); if (this.net.online) this.net.send({ t: 'start', level: 'dam', seed }); this.enterMission(seed); }
     else if (id === 'host') { this.net.connect(newCode(this.r), HERO.name); this.menu.status = 'CONNECTING...'; }
     else if (id === 'leave') { this.net.close(); this.dropRemotes(); this.menuMain(); }
     else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
@@ -215,7 +210,7 @@ export class Game {
   netHandlers() {
     const N = this.net;
     N.on('status', s => { this.menu.status = s === 'online' ? '' : s === 'full' ? 'ROOM FULL' : s === 'offline' ? '' : this.menu.status; if (this.mode === 'dojo' && this.menu.page !== 'join') this.menuMain(); if (s === 'online') this.say(N.isHost ? 'ROOM ' + N.code + ' OPEN' : 'JOINED ROOM ' + N.code); });
-    N.on('join', m => { this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: 'dam', seed: 1, to: m.id }); if (this.mode === 'dojo') this.menuMain(); });
+    N.on('join', m => { this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: 'dam', seed: this.missionSeed || 1, to: m.id }); if (this.mode === 'dojo') this.menuMain(); });
     N.on('leave', m => { const r = this.remotes.get(m.id); if (r) { this.dropRemoteVisual(r); this.remotes.delete(m.id); } this.say('A HERO LEFT'); if (this.mode === 'dojo') this.menuMain(); });
     N.on('roster', () => { if (this.mode === 'dojo') this.menuMain(); });
     N.on('p', m => { let r = this.remotes.get(m.f); if (!r) { r = { id: m.f, pose: m, show: null }; this.remotes.set(m.f, r); } r.pose = m; r.seen = performance.now(); });
@@ -673,7 +668,7 @@ export class Game {
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     const ammo = this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : 'HOLSTERED';
-    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `CHARGES ${m.charges.filter(c => !c.armed).length}/3  HOSTAGES ${m.hostages.filter(h => h.freed).length}/2`, ammo], { color: this.p.hp < 35 ? '#ff5544' : undefined }); }
+    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `CHARGES ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo], { color: this.p.hp < 35 ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo]); }
     // banner in front of the head
     if (this.msgs.length) {

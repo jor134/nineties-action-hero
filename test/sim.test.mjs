@@ -1,8 +1,10 @@
-// Headless checks of the game logic on the real dam height field: walking the walkway, sight lines, a scripted mission run.
+// Headless checks of the game logic on the real dam map: walking the whole route, every hostage's way out, every charge
+// slot within reach, the random picks, sight lines, a scripted mission run.
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
-import { buildDam, DAM } from '../js/game/levels/dam.js';
+import { buildDam, DAM, wayOut } from '../js/game/levels/dam.js';
+import { FLOOR, SHELLS } from '../js/game/levels/dam_layout.js';
 import { buildDojo } from '../js/game/levels/dojo.js';
 import { Mission, Drill, PHASE } from '../js/game/mission.js';
 import { Gun } from '../js/game/weapons.js';
@@ -10,48 +12,76 @@ import { dist, distXZ } from '../js/game/math.js';
 
 const hf = new Heightfield(new Uint8Array(readFileSync(new URL('../static/assets/dam_height.bin', import.meta.url))));
 const world = new World({ hf });
-const rails = JSON.parse(readFileSync(new URL('../static/assets/dam_rails.json', import.meta.url), 'utf8'));
-const L = buildDam(world, rails);
-console.log('rail triangles', L.geo.rail.i.length / 3);
-console.log('start', L.start[0].map(v => v.toFixed(2)), 'house floor', L.floorY.toFixed(2), 'boxes', world.boxes.length);
-for (const k in L.geo) { const g = L.geo[k].finish(); assert(g.pos.length === g.nrm.length && g.idx.length % 3 === 0, k); }
-assert(L.start[0][1] > 9.5 && L.start[0][1] < 11.5, 'start on the deck');
+const L = buildDam(world, 5);
+console.log('boxes', world.boxes.length, 'enemies', L.def.enemies.length, 'start', L.start[0].map(v => v.toFixed(2)));
+for (const k in L.geo) { const g = L.geo[k].finish(); assert(g.pos.length === g.nrm.length && g.idx.length % 3 === 0, k); assert(g.pos.length / 3 < 65536, k + ' fits 16-bit indices'); }
+assert(Math.abs(L.start[0][1] - 40.4) < 0.3, 'start in the car park');
 
-// walk the walkway east from the start, weaving round cover, to the house door
-let p = L.start[0].slice(), maxStall = 0;
-const route = [[-60, 0.2], [-40, 0.2], [-20, 0.1], [0, 0.0], [20, 0.1], [36, 0.3], [44, 2.5], [46, 4.2], [48, 6.3], [53, 6.3], [56.6, 6.3], [56.6, 4.6], [59, 2.5]];
-for (const [tx, tz] of route) {
-  for (let i = 0; i < 4000 && distXZ(p, [tx, 0, tz]) > 0.3; i++) {
-    const dx = tx - p[0], dz = tz - p[2], l = Math.hypot(dx, dz), st = Math.min(l, 0.05);
-    let np = world.move(p, dx / l * st, dz / l * st);
-    if (distXZ(np, p) < 1e-4) np = world.move(p, 0, (i % 40 < 20 ? 1 : -1) * 0.05);   // sidestep cover
-    if (distXZ(np, p) < 1e-4) maxStall++; p = np;
+// walker: straight at each point, sidestepping when stuck
+const walk = (p, pts, label) => {
+  for (const q of pts) {
+    for (let i = 0; i < 6000 && distXZ(p, q) > 0.3; i++) {
+      const dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz), st = Math.min(l, 0.05);
+      let np = world.move(p, dx / l * st, dz / l * st);
+      if (distXZ(np, p) < 1e-4) np = world.move(p, -dz / l * 0.05 * (i % 60 < 30 ? 1 : -1), dx / l * 0.05 * (i % 60 < 30 ? 1 : -1));
+      p = np;
+    }
+    assert(distXZ(p, q) <= 0.35, `${label}: reached ${q.map(v => v.toFixed(1))} (stuck at ${p.map(v => v.toFixed(2))})`);
   }
-  assert(distXZ(p, [tx, 0, tz]) <= 0.35, `reached ${tx},${tz} (at ${p.map(v => v.toFixed(2))})`);
+  return p;
+};
+const at = (x, z) => [x, 0, z], node = k => { const n = DAM.ways.nodes[k]; return [n[0], 0, n[1]]; };
+// the whole route on foot: car park, gate lane, over the road, into the entrance block, through the plant to the landing zone
+let p = walk(L.start[0].slice(), [at(-240, -58), at(-204.5, -40), at(-204.5, -12), at(-204, 12), at(-204, 20), at(-204, 28), at(-262.2, 33), at(-262.2, 39), at(-262.2, 44), at(-262.2, 48), node('cor')], 'route');
+assert(p[1] > FLOOR - 0.1 && p[1] < FLOOR + 0.2, 'inside the entrance block at floor level');
+p = walk(p, ['aS', 'hN', 'hE', 'hF', 'eNo', 'eNi', 'eC', 'pdN', 'pdS', 'eS2', 'eOut', 'yard', 'ehW', 'E1', 'E2', 'E3', 'E4', 'out', 'LZ'].map(node), 'route');
+console.log('walked start -> LZ, feet', p.map(v => v.toFixed(2)));
+// up the turbine hall's west catwalk stairs, and the east hall's control room stairs
+p = walk([-280, FLOOR, 60], [at(-285.5, 62.5), at(-285.5, 70.2), at(-288.5, 70.2), at(-288.5, 100)], 'west catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the west catwalk at ' + p[1]);
+p = walk([-258, FLOOR, 110], [at(-257.4, 112.6), at(-257.4, 119.4), at(-254.4, 119.4), at(-254.4, 90)], 'east catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the east catwalk at ' + p[1]);
+p = walk([-200, FLOOR, 117], [node('S0'), node('stTop'), node('land'), node('crIn'), node('cr')], 'control room'); assert(Math.abs(p[1] - 44) < 0.05, 'in the control room at ' + p[1]);
+// you can't walk out through the walls or off the map
+const wallTest = world.move([-270, FLOOR, 90], -40, 0); assert(wallTest[0] > -291, 'hall wall holds: x=' + wallTest[0].toFixed(2));
+const road = world.move([-230, 38.15, 18], 0, 10); assert(road[2] < 25, 'road kerb stops you away from the steps');
+// every hostage slot has a way out that a walker can follow
+for (const h of DAM.hostageSlots) {
+  const path = wayOut(h.node, (x, z) => world.ground(x, z, FLOOR + 0.3));
+  const q = walk(h.pos.slice(), path, 'hostage ' + h.node); assert(distXZ(q, L.def.lz) < 1.5, 'hostage from ' + h.node + ' reaches the LZ');
 }
-console.log('walked to the door, feet', p.map(v => v.toFixed(2)));
-assert(p[1] > L.floorY - 0.3, 'inside at floor level');
-// cannot walk off the deck into the reservoir
-const edge = world.move([-40, world.ground(-40, 0), 0], 0, -6);
-assert(edge[2] > -2, 'parapet stops you: z=' + edge[2].toFixed(2));
-// the gatehouse blocks sight from the walkway to the bank behind it
-const eye = [-79, L.start[0][1] + 1.6, 0];
-console.log('LOS start->first enemy', world.los(eye, [-66, L.def.enemies[0].pos[1] + 1.6, 1.1]));
+// every charge slot can be reached: a spot in front of it, on the floor, not inside anything, charge at arm's height
+for (const c of DAM.chargeSlots) {
+  const f = [Math.sin(c.yaw), Math.cos(c.yaw)], s = [c.pos[0] + f[0] * 0.65, c.pos[2] + f[1] * 0.65], g = world.ground(s[0], s[1], c.pos[1] - 0.8);
+  assert(isFinite(g) && c.pos[1] - g > 0.5 && c.pos[1] - g < 1.9 && !world.blockedAt(s[0], s[1], g, 0.25, 1.7), `charge slot ${c.zone} ${c.pos} reachable (ground ${g})`);
+}
+// random picks: five charges (at most two per zone, one in the turbine hall, one in the east hall), three hostages in different zones
+const seen = new Set();
+for (let sd = 1; sd <= 60; sd++) {
+  const Ls = buildDam(new World({ hf }), sd), z = Ls.def.charges.map(c => c.zone), hz = Ls.def.hostages.map(h => h.zone);
+  assert(z.length === 5 && z.includes('hall') && z.includes('ehall') && Object.values(z.reduce((a, k) => (a[k] = (a[k] || 0) + 1, a), {})).every(n => n <= 2), 'charges ' + z);
+  assert(hz.length === 3 && new Set(hz).size === 3, 'hostages ' + hz); seen.add(JSON.stringify(Ls.def.charges.map(c => c.pos)) + JSON.stringify(Ls.def.hostages.map(h => h.pos)));
+}
+assert(seen.size > 30, 'runs differ: ' + seen.size + ' layouts in 60 seeds');
+assert.equal(JSON.stringify(buildDam(new World({ hf }), 9).def), JSON.stringify(buildDam(new World({ hf }), 9).def), 'same seed, same layout (co-op)');
+// terrorists stand on the floor, not inside anything
+for (const [i, e] of L.def.enemies.entries()) assert(isFinite(e.pos[1]) && e.pos[1] >= 38 && !world.blockedAt(e.pos[0], e.pos[2], e.pos[1], 0.25, 1.7), 'enemy ' + i + ' placed ' + e.pos);
+// the plant's walls hide its inside from the car park
+const eye = [L.start[0][0], L.start[0][1] + 1.6, L.start[0][2]];
+assert(!world.los([-262, 41.6, 33], [-262, 41.6, 80]), 'entrance block wall blocks sight into the hall');
+assert(world.los([-262.2, 41.6, 30], [-262.2, 41.6, 44]), 'you can see into the lobby through the door');
 
-// mission: player stands at the start, terrorists should not see through the gatehouse; then teleport through objectives
+// mission: teleport through the objectives
 const m = new Mission(L.def, world, 5);
-const pl = { id: 'a', head: [eye[0], eye[1], eye[2]], feet: L.start[0].slice(), alive: true };
+const pl = { id: 'a', head: eye.slice(), feet: L.start[0].slice(), alive: true };
 let shots = 0;
 for (let t = 0; t < 5; t += 0.05) for (const ev of m.update(0.05, [pl])) if (ev.t === 'eshot') shots++;
 console.log('enemy shots at the start in 5 s:', shots);
-for (const [i, e] of m.enemies.entries()) assert(isFinite(e.pos[1]) && e.pos[1] > 5, 'enemy ' + i + ' on ground ' + e.pos);
 for (let i = 0; i < m.enemies.length; i++) m.hitEnemy(i, 'head', 200, 'a');
 for (const c of m.charges) { for (let t = 0; t < 3.2; t += 0.1) { m.work('disarm', c.id, 'a', 0.1); m.update(0.1, [pl]); } assert(!c.armed, 'charge disarmed'); }
 for (const h of m.hostages) { for (let t = 0; t < 1.6; t += 0.1) { m.work('free', h.id, 'a', 0.1); m.update(0.1, [pl]); } assert(h.freed, 'hostage freed'); }
 assert.equal(m.phase, PHASE.EXTRACT);
-// hostages walk to the LZ
-for (let t = 0; t < 40; t += 0.1) m.update(0.1, [pl]);
+for (let t = 0; t < 150 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);
 console.log('hostages', m.hostages.map(h => [h.safe, distXZ(h.pos, L.def.lz).toFixed(1)]));
+assert(m.hostages.every(h => h.safe), 'all hostages reach the LZ');
 pl.feet = L.def.lz.slice(); pl.head = [L.def.lz[0], L.def.lz[1] + 1.6, L.def.lz[2]];
 for (let t = 0; t < 10 && m.phase !== PHASE.WON; t += 0.1) m.update(0.1, [pl]);
 assert.equal(m.phase, PHASE.WON, 'mission won: ' + m.reason);
@@ -64,6 +94,7 @@ for (let t = 0, k = 0; t < 4; t += 1 / 72, k++) { if (k % 7 === 0) m3.work('disa
 assert(!m3.charges[0].armed, 'remote disarm completes');
 // timer runs out
 const m4 = new Mission({ ...L.def, time: 1 }, world); for (let t = 0; t < 1.5; t += 0.1) m4.update(0.1, [pl]); assert.equal(m4.phase, PHASE.LOST);
+void dist; void SHELLS;
 
 // guns
 const g = new Gun('rifle'); let n = 0;

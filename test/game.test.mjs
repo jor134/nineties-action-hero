@@ -114,7 +114,7 @@ for (let k = 0; k < 8 && A.mission.enemies[0].alive; k++) { lookAt(B, [e0.pos[0]
 for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); }
 assert(!A.mission.enemies[0].alive, 'client killed terrorist 0 on the host'); assert(!B.mission.enemies[0].alive, 'client sees it dead');
 // the client disarms a charge: work messages reach the host
-const c0 = A.mission.charges[0]; B.p.body = B.world.move([c0.pos[0], c0.pos[1] - 0.6, c0.pos[2] + 0.9], 0, 0); B.p.feet = B.p.body.slice(); B.placeRig(); lookAt(B, c0.pos);
+const c0 = A.mission.charges[0], fx0 = Math.sin(c0.yaw), fz0 = Math.cos(c0.yaw), sx0 = c0.pos[0] + fx0 * 0.7, sz0 = c0.pos[2] + fz0 * 0.7; B.p.body = B.world.move([sx0, B.world.ground(sx0, sz0, c0.pos[1] - 0.8), sz0], 0, 0); B.p.feet = B.p.body.slice(); B.placeRig(); lookAt(B, c0.pos);
 console.log('client hp before disarm', B.p.hp.toFixed(0), B.p.alive);
 B.input.keys.add('KeyF'); for (let k = 0; k < 72 * 4; k++) { B.p.hp = 100; B.p.alive = true; A.tick(1 / 72); B.tick(1 / 72); } B.input.keys.delete('KeyF');
 assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disarmed charge 0 (host prog ' + A.mission.charges[0].prog.toFixed(2) + ')');
