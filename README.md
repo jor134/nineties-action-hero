@@ -47,7 +47,7 @@ Publishing is automatic: every push to `main` runs `.github/workflows/deploy.yml
 1. `npm test` (a failing test stops the deploy),
 2. the Wonderland Editor 1.6.1 Docker image packages the project headless (under `xvfb-run`: even windowless it needs a
    display, else it crashes at start),
-3. Wrangler deploys the Worker and `deploy/` to Cloudflare (Cloudflare's own Git builds are turned off for `main`).
+3. Wrangler deploys the Worker and `deploy/` to Cloudflare (Cloudflare's own Git connection is removed, so this is the only deploy path).
 
 Repository secrets: `WLE_CREDENTIALS` (a Wonderland API-Token from the account page; current one expires 2027-06-01) and
 `CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers" template; current one expires 2027-12-03). Renew them before they
