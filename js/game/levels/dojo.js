@@ -12,7 +12,8 @@ export const DOJO = {
   targets: [[-5, -11], [-2.2, -13], [0.6, -10.5], [3.4, -12.5], [-3.6, -18], [1.8, -19], [5, -17.5], [-0.8, -23]],
   mover: { z: -15.5, x0: -5.5, x1: 5.5, speed: 2.2 },
   sky: [0.02, 0.03, 0.02, 1],
-  lights: [-4.5, 4.5].flatMap(x => [3, -3, -9, -15, -21].map(z => [x, 3.6, z])),   // indoor: the roof blocks the sun
+  lights: [-4.5, 4.5].flatMap(x => [2, -6, -14, -21].map(z => [x, 3.6, z])),   // indoor: the roof blocks the sun. 8 lamps: Wonderland
+  // draws about 11 lights at once, and the lamps, the sun and the weapon light must all fit
 };
 
 export function buildDojo(world) {

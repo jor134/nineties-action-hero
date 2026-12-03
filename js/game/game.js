@@ -20,6 +20,8 @@ const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
 // You Can't Hide's rig: where the rifle, the pistol and the magazine pouch sit, from the head (-z forward, x to the gun side)
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
 const TORCH_I = 16;   // weapon light brightness when on
+let TORCH_FLIP = false;   // the spot shines along the object's -Z (set true if a Wonderland version shines along +Z)
+if (typeof window !== 'undefined') window.__torchFlip = v => { TORCH_FLIP = v; };
 const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('nah_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
 export class Game {
@@ -57,7 +59,7 @@ export class Game {
     this.zoneMark = G.draw(null, new Geo().box([-0.012, -0.012, -0.012], [0.012, 0.012, 0.012], 1), this.mat.laser, 'zone'); setActive(this.zoneMark, false);
     this.zoneTag = new TextPanel(G, null, 0.2, 0.04, 256, 'zone-tag'); this.zoneTag.show(false);
     { const o = G.node(null, 'weapon-light'), c = o.addComponent('light', { lightType: 1 }); if (c) { c.color = [1, 0.95, 0.87]; c.intensity = 0; try { c.outerAngle = 25; c.innerAngle = 14; } catch (e) { /* older API */ } this.torch = { o, c }; } }
-    this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 0.0066, 0.0084, 40).ring([0, 0, 0], 0, 0.0022, 16), this.mat.dot, 'red-dot'); setActive(this.reticle, false);
+    this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 0.0072, 0.0094, 40).ring([0, 0, 0], 0.0003, 0.0034, 16), this.mat.dot, 'red-dot'); setActive(this.reticle, false);
     // UI
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
     this.wrist = new TextPanel(G, null, 0.16, 0.085, 512, 'wrist');
@@ -90,7 +92,7 @@ export class Game {
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world);
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
-    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
+    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3.6; l.color = [1, 0.9, 0.75]; } }
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // hero on the pedestal
     if (this.prefabs.hero) { this.display = new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot); this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw); this.displayGun = gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot); }
@@ -400,7 +402,7 @@ export class Game {
   flashlight(obj, pose) {
     const L = this.torch; if (!L) return; const on = !!(obj && this.light && this.mode !== 'loading');
     L.c.intensity = on ? TORCH_I : 0; if (!on) return;
-    L.o.setPositionWorld(gunPoint(obj, pose.spec.light)); L.o.setRotationWorld(pose.quat);
+    L.o.setPositionWorld(gunPoint(obj, pose.spec.light)); L.o.setRotationWorld(TORCH_FLIP ? qmul(pose.quat, [0, 1, 0, 0]) : pose.quat);
   }
   // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
   // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
