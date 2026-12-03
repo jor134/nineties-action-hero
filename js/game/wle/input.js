@@ -27,6 +27,8 @@ export class Input {
     if (!frame || !space) return;
     const vp = frame.getViewerPose(space);
     if (vp) { const t = vp.transform; this.head.pos = [t.position.x, t.position.y + this.floorOffset, t.position.z]; this.head.quat = [t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w]; this.head.on = true; }
+    // each eye's position (the red dot shows only while an eye looks through the sight window)
+    this.eyes = vp && vp.views ? Array.from(vp.views, v => [v.transform.position.x, v.transform.position.y + this.floorOffset, v.transform.position.z]) : [];
     for (const src of xr.session.inputSources) {
       const h = src.handedness === 'left' ? this.L : src.handedness === 'right' ? this.R : null; if (!h) continue;
       h.src = src; const gp = src.gripSpace && frame.getPose(src.gripSpace, space), rp = frame.getPose(src.targetRaySpace, space);

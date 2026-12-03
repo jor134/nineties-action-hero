@@ -1,5 +1,5 @@
-// The VR paths on the mock engine with a fake WebXR session: menu laser, shooting, magazine reload with the
-// support hand, two-handed grip, snap turn, own body posing, disarming with the grip button.
+// The VR paths on the mock engine with a fake WebXR session: menu laser, shooting, the gun handling ported from You Can't Hide
+// (magazine, charging handle, semi / auto, weapon light, fore-grip, red dot, holsters), snap turn, own body, disarming with the grip.
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { makeEngine, FakeCanvas } from './mock-wle.mjs';
@@ -38,18 +38,36 @@ g.p.body = [0, 0, -5.4]; g.p.feet = [0, 0, -5.4]; g.p.yaw = 0; g.placeRig(); ste
 const tg = g.targets[2], tp = tg.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; aimR(tp); step(1);
 press(SR, 0); step(3); press(SR, 0, false); step(2);
 assert(g.guns.rifle.mag < 30 && tg.hits > 0, 'VR shot hit the target');
-// reload: B drops the mag, left grip at the chest takes one, bring it to the mag well
-press(SR, 5); step(1); press(SR, 5, false); step(1); assert(!g.guns.rifle.hasMag, 'magazine dropped');
-const chest = M.addScaled(M.addScaled(g.headWorld(), [0, -1, 0], 0.5), M.forward(g.headYaw()), 0.12);
-pose.L.p = toLocal(chest); step(1); press(SL, 1); step(2); assert(g.heldMag, 'took a magazine from the vest');
+// reload, as in You Can't Hide: A drops the mag, the support hand grips at the belt pouch, brings it to the mag well
+press(SR, 4); step(1); press(SR, 4, false); step(1); assert(!g.guns.rifle.hasMag && g.guns.rifle.chamber, 'magazine dropped, round still chambered');
+pose.L.p = toLocal(g.zonePos('pouch')); step(1); assert.equal(g.zoneO, 'pouch', 'pouch lit'); press(SL, 1); step(2); assert.equal(g.heldMag, 'rifle', 'took a magazine from the pouch');
 for (let k = 0; k < 30 && !g.guns.rifle.hasMag; k++) { pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.well)); step(1); }
 press(SL, 1, false); step(1);
-assert(g.guns.rifle.hasMag && g.guns.rifle.mag >= 29, 'magazine inserted');
+assert(g.guns.rifle.hasMag && g.guns.rifle.mag === 30 && g.guns.rifle.reserve === 4, 'magazine inserted');
+// charging handle: grip it with the support hand, pull back along the gun: the live round flies out, a new one is chambered
+const rk = gunPoint(g.gunObj.rifle, RIFLE.rack); pose.L.p = toLocal(rk); step(1); assert.equal(g.zoneO, 'rack', 'charging handle lit'); press(SL, 1); step(1);
+const back = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, 1]); for (let k = 1; k <= 6; k++) { pose.L.p = toLocal(M.addScaled(rk, back, 0.012 * k)); step(1); }
+press(SL, 1, false); step(1); assert(g.guns.rifle.mag === 29 && g.guns.rifle.chamber, 'racked');
+// semi / auto on the gun hand's stick
+press(SR, 3); step(1); press(SR, 3, false); step(1); assert.equal(g.guns.rifle.mode, 'auto', 'stick click: full auto');
+// weapon light: A on the support hand
+press(SL, 4); step(1); press(SL, 4, false); step(1); assert(g.light && g.torch.c.intensity > 0, 'weapon light on');
+press(SL, 4); step(1); press(SL, 4, false); step(1); assert(!g.light && g.torch.c.intensity === 0, 'weapon light off');
 // two hands: grab the fore-grip, the rifle points from the right hand to the left
-pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.fore)); step(1); press(SL, 1); step(1); assert(g.twoHand, 'support hand on the fore-grip');
+pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.fore)); step(1); press(SL, 1); step(1); assert(g.support, 'support hand on the fore-grip');
 pose.L.p = M.add(pose.R.p, [0.3, 0.1, -0.35]); step(1);
-const d = M.norm(M.sub(g.hand(g.input.L).pos, g.hand(g.input.R).pos)), gd = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, -1]);
-assert(M.dot(d, gd) > 0.99, 'rifle follows the support hand'); press(SL, 1, false); step(1);
+const d = M.norm(M.sub(g.hand(g.input.L).pos, g.hand(g.input.R).pos)), fl = M.norm(M.sub(gunPoint(g.gunObj.rifle, RIFLE.fore), g.gunObj.rifle.getPositionWorld([0, 0, 0])));
+assert(M.dot(d, fl) > 0.995, 'the fore-grip lies on the line between the hands'); press(SL, 1, false); step(1);
+// red dot: an eye behind the sight window sees it, an eye off to the side does not
+{ const o = g.gunObj.rifle, W = RIFLE.win, eye = gunPoint(o, [0, W.y, 0.12]); g.input.eyes = [toLocal(eye)]; g.reticleTick(o, g.gunPose()); assert(g.reticleOn, 'red dot seen through the sight');
+  g.input.eyes = [toLocal(gunPoint(o, [0.05, W.y, 0.12]))]; g.reticleTick(o, g.gunPose()); assert(!g.reticleOn, 'red dot gone when looking past the sight'); }
+// holster: right grip puts the rifle on the chest; grip at the hip draws the pistol, which sits tilted from the controller
+press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, null, 'rifle holstered');
+pose.R.p = toLocal(g.holsterPose('pistol').pos); step(1); assert.equal(g.zoneG, 'pistol', 'pistol lit'); press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, 'pistol', 'pistol drawn');
+pose.R.p = [0.2, 1.2, -0.3]; pose.R.q = [0, 0, 0, 1]; step(1);
+{ const up = M.qrot(g.gunObj.pistol.getRotationWorld([0, 0, 0, 1]), [0, 0, -1]); assert(up[1] < -0.25, 'pistol tilted from the controller as in You Cant Hide'); }
+press(SR, 1); step(1); press(SR, 1, false); step(1); pose.R.p = toLocal(g.holsterPose('rifle').pos); step(1); press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, 'rifle', 'rifle drawn again');
+pose.R.p = [0.2, 1.2, -0.3]; step(1);
 // snap turn keeps the head in place
 g.opts.turn = 'snap'; const h0 = g.headWorld(), y0 = g.p.yaw; SR.gamepad.axes[2] = 1; step(1); SR.gamepad.axes[2] = 0; step(1); 
 assert(Math.abs(g.p.yaw - y0 + Math.PI / 6) < 1e-6 && M.dist(h0, g.headWorld()) < 1e-6, 'snap turn about the head');

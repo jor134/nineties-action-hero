@@ -66,9 +66,17 @@ assert(!m3.charges[0].armed, 'remote disarm completes');
 const m4 = new Mission({ ...L.def, time: 1 }, world); for (let t = 0; t < 1.5; t += 0.1) m4.update(0.1, [pl]); assert.equal(m4.phase, PHASE.LOST);
 
 // guns
-const g = new Gun('rifle'); let n = 0; for (let t = 0; t < 1; t += 1 / 72) n += g.trigger(true, 1 / 72);
-assert(n >= 11 && n <= 14, 'rifle ~12.5 rounds/s, got ' + n);
+const g = new Gun('rifle'); let n = 0;
+for (let t = 0; t < 1; t += 1 / 72) n += g.trigger(true, 1 / 72); assert.equal(n, 1, 'rifle starts on semi'); g.trigger(false, 0);
+assert.equal(g.toggleMode(), 'auto'); n = 0; for (let t = 0; t < 1; t += 1 / 72) n += g.trigger(true, 1 / 72);
+assert(n >= 10 && n <= 13, 'rifle ~11.75 rounds/s on auto, got ' + n);
 g.trigger(false, 0); assert(g.ejectMag()); assert(g.insertMag()); assert.equal(g.mag, 30);
+// You Can't Hide's handling: run dry, bolt locks back; new magazine; bolt release chambers; racking a live round ejects it
+const h = new Gun('pistol'); for (let k = 0; k < 40; k++) { h.trigger(true, 1); h.trigger(false, 0); }
+assert(h.locked && !h.chamber && h.mag === 0, 'empty: bolt locked back'); h.trigger(true, 1); assert(h.click, 'dry click'); h.trigger(false, 0);
+assert(h.ejectMag() && h.insertMag() && !h.chamber, 'new mag, chamber still empty'); assert.equal(h.release(), 'chamber'); assert(h.chamber && h.mag === 16);
+assert.equal(h.rack(), 'ejected-live'); assert(h.chamber && h.mag === 15, 'rack ejects the live round');
+assert(h.ejectMag() && !h.hasMag && h.chamber, 'mag out, round still chambered'); assert.equal(h.trigger(true, 1), 1, 'fires the chambered round without a mag');
 const pi = new Gun('pistol'); let ps = 0; for (let t = 0; t < 1; t += 1 / 72) ps += pi.trigger(true, 1 / 72); assert.equal(ps, 1, 'pistol is semi-auto');
 
 // dojo + drill

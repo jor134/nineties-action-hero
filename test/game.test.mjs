@@ -32,7 +32,7 @@ const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js')
 async function newGame() {
   const engine = makeEngine(ROOT); const s = engine.scene;
   const player = s.addObject(null); player.name = 'Player'; const cam = s.addObject(player); cam.name = 'NonVrCamera';
-  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); await g.boot(); return g;
+  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); await g.boot(); g.guns.rifle.mode = 'auto'; return g;   // the rifle starts on semi; these runs hold the trigger
 }
 const step = (g, n = 1, dt = 1 / 72) => { for (let i = 0; i < n; i++) g.tick(dt); };
 const lookAt = (g, p) => { const h = g.headWorld(), d = norm(sub(p, h)); g.p.yaw = yawOf(norm([d[0], 0, d[2]])); g.p.pitch = Math.asin(d[1]); g.placeRig(); };
