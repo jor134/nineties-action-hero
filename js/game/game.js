@@ -283,7 +283,10 @@ export class Game {
   // The rifle hangs across your front and the pistol sits on the gun-side hip; grip with the empty gun hand at one to draw it,
   // grip again with the gun in hand to put it back. Magazines come from the pouch on the other side of the belt. All offsets are
   // from the head, -z forward, turned with the body (You Can't Hide's RIG / HOLSTER_ROT), mirrored for a left-handed player.
-  bodyPt(off) { const m = this.opts.hand === 'R' ? 1 : -1, h = this.headWorld(); return add(add(h, qrot(qyaw(this.bodyYaw ?? this.headYaw()), [off[0] * m, 0, off[2]])), [0, off[1], 0]); }
+  bodyPt(off) { const m = this.opts.hand === 'R' ? 1 : -1, h = this.headWorld(); return add(add(h, qrot(qyaw(this.bodyYaw ?? this.headYaw()), [off[0] * m, 0, off[2] + this.bodyBack()])), [0, off[1], 0]); }
+  // You Can't Hide's SELF_BACK: your own body sits a little behind your eyes, and up to 25 cm further back as you look down (real eyes
+  // swing forward over the chest), so looking down shows your chest and gear, not the inside of the collar. The gear moves with it.
+  bodyBack() { const f = qrot(this.headQuat(), [0, 0, -1]); return 0.05 + 0.25 * Math.max(0, -f[1]); }
   holsterPose(id) {
     const m = this.opts.hand === 'R' ? 1 : -1, y = qyaw(this.bodyYaw ?? this.headYaw());
     const r = id === 'rifle' ? qmul(qaxis([0, 0, 1], 0.25 * m), qaxis([0, 1, 0], 1.45 * m)) : qaxis([1, 0, 0], -1.5);
@@ -594,7 +597,7 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.05), y); this.body.legs(0, false);
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y); this.body.legs(0, false);
     const gs = this.opts.hand, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     this.poseHands(this.body, y, gs, os, gun, spec, this.hand(this.gunHand), this.hand(this.offHand), this.support && this.gunId === 'rifle', this.gunId === 'pistol');
   }

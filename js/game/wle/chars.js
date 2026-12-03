@@ -19,8 +19,8 @@ export const RIGS = {
 // Handling points in the gun frame (grip at the origin, barrel along -Z), measured on the models (tools: side and front renders):
 // muzzle, fore (vertical fore-grip), well (where the held magazine goes in), rack (charging handle / slide serrations: grip it and
 // pull back), light (front of the weapon light), win (the red dot's sight window: centre height y, half sizes hx hy, at depth z).
-export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.0085, offset: [0, 0.055, -0.16], muzzle: [0, 0.117, -0.62], fore: [0, 0.02, -0.3], well: [0, -0.04, -0.13], rack: [0, 0.138, 0.0], light: [0, 0.16, -0.45], win: { y: 0.178, hx: 0.018, hy: 0.016, z: -0.075 }, sight: [0, 0.155, 0] };
-export const PISTOL = { file: 'assets/models/pistol.glb', k: 0.0085, offset: [0, 0.034, -0.026], muzzle: [0, 0.051, -0.17], well: [0, -0.035, 0.012], rack: [0, 0.046, 0.022], light: [0, 0.028, -0.07], win: { y: 0.068, hx: 0.008, hy: 0.006, z: -0.0 }, sight: [0, 0.067, 0], tilt: -0.3 };
+export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.0085, offset: [0, 0.055, -0.16], muzzle: [0, 0.117, -0.62], fore: [0, 0.02, -0.3], well: [0, -0.04, -0.13], rack: [0, 0.138, 0.0], light: [0, 0.16, -0.45], win: { y: 0.185, hx: 0.017, hy: 0.012, z: -0.075 }, sight: [0, 0.155, 0] };
+export const PISTOL = { file: 'assets/models/pistol.glb', k: 0.0085, offset: [0, 0.034, -0.026], muzzle: [0, 0.051, -0.17], well: [0, -0.035, 0.012], rack: [0, 0.046, 0.022], light: [0, 0.028, -0.07], win: { y: 0.062, hx: 0.005, hy: 0.0035, z: 0.0 }, sight: [0, 0.067, 0], tilt: -0.3 };
 // You Can't Hide: a controller is held steeper than a pistol grip, so in VR the pistol is turned 0.3 rad up from the controller
 // (PISTOL_TILT); the hand drawn on it is turned back so it still matches the controller.
 // The most an arm lengthens to reach the hand (You Can't Hide's ARM_STRETCH): real arms are rarely the model's length.

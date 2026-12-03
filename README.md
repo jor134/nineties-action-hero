@@ -16,9 +16,14 @@ served by a **Cloudflare Worker**, installable as a web app.
 |---|---|
 | Left stick: walk · Right stick: snap turn (or smooth) | WASD + mouse |
 | Trigger: shoot / pick a menu item (point at the terminal) | Left click |
-| Left grip on the rifle's fore-grip: two-handed aim | – |
-| B: drop the magazine · left grip at your chest: take a new one · push it into the mag well | R |
-| Right stick click: rifle / pistol | Q |
+| Gun handling is the same as You Can't Hide: | |
+| Right grip with the gun: holster it · empty right hand at the chest (rifle) or right hip (pistol), grip: draw | Q |
+| Left grip on the fore-grip: two-handed aim | – |
+| A: drop the magazine · left grip at the left belt pouch: take one · push it into the mag well | R (whole reload) |
+| B: bolt release (after a new magazine on an empty gun) · left grip on the charging handle / slide and pull back: rack | – |
+| Right stick click: semi / full auto (rifle starts on semi) | V |
+| Left A: weapon light | T |
+| A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |
 | Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |
 | Left menu button: pause | Esc / P |
 
@@ -62,7 +67,7 @@ js/game/
                  ui (Matrix terminal, wrist display, banners), input (WebXR + desktop), audio
 worker/index.js  Cloudflare Worker + Room Durable Object
 static/          copied into deploy/: assets (models, dam terrain + height field, sounds), manifest, sw.js, icons
-tools/           asset builders (Python): dam_build.py, hero_restyle.py, rig_glb.py, slim_static.py, qem.c
+tools/           asset builders (Python): dam_build.py, hero_restyle.py, rig_glb.py, slim_static.py, double_side.py, clear_sight.py, qem.c
 test/            Node tests: npm test (logic on the real dam, the full game on a mock engine, VR input paths)
 ```
 
@@ -72,6 +77,9 @@ test/            Node tests: npm test (logic on the real dam, the full game on a
 gcc -O2 -o /tmp/qem tools/qem.c -lm
 python3 tools/dam_build.py dam.glb static/assets/dam.glb static/assets/dam_height.bin 140000
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
+# after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)
+python3 tools/clear_sight.py rifle.glb static/assets/models/rifle.glb 0.0085 0 0.055 -0.16 -0.02 0.02 0.158 0.199 -0.16 -0.055
+python3 tools/clear_sight.py pistol.glb static/assets/models/pistol.glb 0.0085 0 0.034 -0.026 -0.0075 0.0075 0.0562 0.0685 -0.03 0.03
 ```
 
 Credits and licences: [CREDITS.md](CREDITS.md).
