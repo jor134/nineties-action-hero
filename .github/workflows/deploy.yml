@@ -3,8 +3,8 @@
 # Secrets (repo Settings > Secrets and variables > Actions):
 #   WLE_CREDENTIALS       a Wonderland Engine API-Token (wonderlandengine.com account page > API-Token); works with Google sign-in
 #   CLOUDFLARE_API_TOKEN  a Cloudflare API token from the "Edit Cloudflare Workers" template
-# Notes from getting this to run: inside the editor image use its own Node (v18) and HOME=/root; installing another Node
-# there (actions/setup-node) made WonderlandEditor crash at start. Wrangler needs a newer Node, so deploying is its own job.
+# Notes from getting this to run: the editor needs a display even with --windowless (xvfb-run), else it segfaults at start.
+# Inside the editor image use its own Node (v18); Wrangler needs a newer Node, so deploying is its own job.
 name: Package and deploy
 
 on:
@@ -41,13 +41,11 @@ jobs:
         run: |
           if [ -z "$WLE_CREDENTIALS" ]; then echo "::error::Add the WLE_CREDENTIALS secret: a Wonderland Engine API-Token from your account page"; exit 1; fi
           export HOME=/root
-          # the editor segfaults at start on a fresh container unless it has run once (seen in CI); warm it up first
-          WonderlandEditor --version || true
-          WonderlandEditor --windowless --help > /dev/null || true
           npm ci --no-audit --no-fund
+          # even windowless, the editor needs a display for its GL context: without one it segfaults at start
           ok=0
-          for attempt in 1 2 3; do
-            if WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp; then ok=1; break; fi
+          for attempt in 1 2; do
+            if xvfb-run -a WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp; then ok=1; break; fi
             echo "::warning::packaging attempt $attempt failed, retrying"; sleep 3
           done
           [ $ok = 1 ]
