@@ -1,8 +1,8 @@
-// Mission 01: THE DAM. Terrorists hold the power plant above Glen Canyon Dam. They have rigged it with five charges and
+// Mission 01: THE DAM. Terrorists hold the power plant above the canyon dam. They have rigged it with five charges and
 // hold three engineers. Fight across the car park, cross the road, clear the power plant (entrance block, turbine hall,
 // west and east wings), dash across the yard into the east hall, then get everyone to the chopper south of it.
 // Where the charges and hostages are changes every run (picked from slots with the mission seed, the same for every player).
-// Coordinates are the model's own (metres, ground at y = 40): see dam_layout.js and tools/dam_build.py.
+// Coordinates are the map's own (metres, ground at y = 40): see dam_layout.js, tools/dam_make.py and tools/dam_build.py.
 import { Geo } from '../geo.js';
 import { rng } from '../math.js';
 import { FLOOR, SHELLS, DOORS } from './dam_layout.js';
@@ -208,8 +208,8 @@ export function buildDam(world, seed = 1) {
     for (const z of [100, 112, 124]) for (const x of [-220, -205, -190]) lamp(x, roof - 1.0, z);
     lamp(-184, ctop - 0.2, 124);
   }
-  // --- outside: steps out of the road cutting (both kerbs), cover, the landing zone ---
-  for (const [z0, dir, base] of [[24.3, 1, 38.15], [13.5, -1, 38.15]]) for (let k = 0; k < 4; k++) { const za = z0 + dir * 0.5 * k, zb = za + dir * 0.5; box('concrete', [-207, base - 0.3, Math.min(za, zb)], [-201, base + 0.55 * (k + 1), Math.max(za, zb)], 1); }
+  // --- outside: steps out of the road cutting (in the road, rising to each retaining wall), cover, the landing zone ---
+  for (const [z0, dir, base] of [[23.0, 1, 38.15], [15.5, -1, 38.15]]) for (let k = 0; k < 4; k++) { const za = z0 + dir * 0.5 * k, zb = za + dir * 0.5; box('concrete', [-207, base - 0.3, Math.min(za, zb)], [-201, base + 0.55 * (k + 1), Math.max(za, zb)], 1); }
   const gnd = (x, z) => { const g = world.ground(x, z, 60); return g === -Infinity ? F : g; };
   for (const [x, z, kind, yaw = 0] of L.cover) {
     const g = gnd(x, z), c = Math.cos(yaw), s = Math.sin(yaw), ext = (hx, hz) => [Math.abs(c) * hx + Math.abs(s) * hz, Math.abs(s) * hx + Math.abs(c) * hz];

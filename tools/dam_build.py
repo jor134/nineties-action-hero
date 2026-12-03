@@ -1,11 +1,10 @@
-# Build the Dam mission's map from the hand-built Glen Canyon Dam model (see CREDITS.md).
+# Turn the map model (from tools/dam_make.py) into the game's dam assets.
 #  - bakes every node transform into world space (metres, +Y up) and merges the meshes into one mesh per material
-#  - drops the skybox and a few stray far-off vertices
-#  - cuts the doorways listed in js/game/levels/dam_layout.js out of the building walls (texture coordinates kept)
+#  - cuts the doorways and breaches listed in js/game/levels/dam_layout.js out of the walls and fences (texture coordinates kept)
 #  - re-encodes the textures (JPEG for opaque ones), keeps only the base colour maps
 #  - writes the walkable height field for the play area (0.5 m cells, centimetres, int16): the top surface of the model,
-#    walls and fences raised so you can't walk through them, flat floor inside the buildings you can enter
-# usage: python3 tools/dam_build.py model.glb static/assets/dam.glb static/assets/dam_height.bin
+#    walls and fences raised so you can't walk through them, overhead canopies ignored, flat floor inside enterable buildings
+# usage: python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin
 import sys, io, json, struct, subprocess, os
 import numpy as np
 from PIL import Image
@@ -15,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, DOORS: m.DOORS, FLOOR: m.FLOOR, BREACHES: m.BREACHES })))"], cwd=os.path.join(HERE, '..')))
 SHELLS, DOORS, FLOOR, BREACHES = lay['SHELLS'], lay['DOORS'], lay['FLOOR'], lay['BREACHES']
 DROP = {'SKYBOX'}
-NO_GROUND = {'SKYBOX', 'ALPHA', 'Alpha_2', 'material_19'}       # foliage and water never count as ground
+NO_GROUND = {'SKYBOX', 'ALPHA', 'Alpha_2', 'material_19', 'water', 'water_far'}       # foliage and water never count as ground
 REGION = (-340.0, -90.0, -100.0, 175.0)                           # play area for the height field: x0, x1, z0, z1
 CELL = 0.5
 

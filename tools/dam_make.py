@@ -1,0 +1,334 @@
+# Build the Dam mission's map model from scratch: an original low-poly, flat-coloured power plant above a canyon dam.
+# Laid out on js/game/levels/dam_layout.js (building shells, doorways, breaches) so the interiors, routes and objective
+# slots in levels/dam.js fit it. Textures are generated here too. Output feeds tools/dam_build.py:
+#   python3 tools/dam_make.py /tmp/dam_src.glb && python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin
+# World: metres, +Y up. The town plateau is at y = 40; the road runs along +X in a cutting (y 38.15, z 13.5..25) and crosses the
+# canyon (x -95..305) on a bridge; the dam spans the canyon to the north, the reservoir behind it.
+import sys, io, json, struct, subprocess, os, math
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+out = sys.argv[1]
+HERE = os.path.dirname(os.path.abspath(__file__))
+lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, FLOOR: m.FLOOR })))"], cwd=os.path.join(HERE, '..')))
+SH, F = lay['SHELLS'], lay['FLOOR']
+R = np.random.default_rng(42)
+ROAD_Y, ROAD_Z0, ROAD_Z1 = 38.15, 13.5, 25.0
+RIM_W, RIM_E, RIVER = -95.0, 305.0, -100.0
+FAR = 1400.0
+
+# ---------------- textures (512 px, tiling) ----------------
+def noise(sz, scale, amp, seed):
+    r = np.random.default_rng(seed); n = np.zeros((sz, sz))
+    for s in scale:
+        g = r.random((sz // s + 1, sz // s + 1)); g[-1, :] = g[0, :]; g[:, -1] = g[:, 0]
+        n += np.array(Image.fromarray((g * 255).astype(np.uint8)).resize((sz + s, sz + s), Image.BICUBIC))[:sz, :sz] / 255.0 / len(scale)
+    return (n - 0.5) * amp
+def tex(base, amp=18, scale=(64, 16, 4), seed=1, extra=None):
+    sz = 512; img = np.zeros((sz, sz, 3)); img[:] = base; img += noise(sz, scale, amp, seed)[:, :, None]
+    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+    if extra: extra(ImageDraw.Draw(im), im)
+    return im
+def ribs(d, im):        # corrugated industrial cladding: vertical ribs, a seam every panel
+    for x in range(0, 512, 32): d.rectangle([x, 0, x + 4, 512], fill=(118, 46, 34)); d.line([x + 5, 0, x + 5, 512], fill=(178, 82, 62))
+    d.line([0, 255, 512, 255], fill=(105, 40, 30), width=3)
+def panels(d, im):
+    for x in range(0, 512, 128): d.line([x, 0, x, 512], fill=(150, 145, 135), width=2)
+    for y in range(0, 512, 128): d.line([0, y, 512, y], fill=(150, 145, 135), width=2)
+def windows(d, im):
+    d.rectangle([0, 0, 512, 512], fill=(38, 52, 66))
+    for x in range(0, 512, 128): d.rectangle([x, 0, x + 8, 512], fill=(70, 74, 80))
+    for x in range(8, 512, 128): d.polygon([(x + 20, 0), (x + 60, 0), (x + 10, 512), (x - 30, 512)], fill=(55, 72, 90))
+def strata(d, im):
+    for y in range(0, 512, 37): d.line([0, y, 512, y + 6], fill=(120, 92, 72), width=5)
+def fence(d, im):
+    for x in range(0, 512, 128): d.rectangle([x, 0, x + 10, 512], fill=(30, 80, 72))
+    d.rectangle([0, 0, 512, 14], fill=(30, 80, 72))
+    for x in range(0, 512, 16): d.line([x, 14, x, 512], fill=(48, 128, 116))
+def ripples(d, im):
+    r = np.random.default_rng(3)
+    for _ in range(120): x, y = r.integers(0, 512, 2); d.line([x, y, x + r.integers(10, 40), y], fill=(110, 165, 205), width=2)
+def dam_face(d, im):
+    for x in range(0, 512, 64): d.line([x, 0, x, 512], fill=(160, 155, 145), width=2)
+    for y in range(0, 512, 96): d.line([0, y, 512, y], fill=(170, 165, 155), width=1)
+def lines(d, im):
+    d.rectangle([0, 0, 512, 512], fill=(70, 70, 74))
+def markings(d, im): pass
+TEX = {   # name: (image, metres per repeat)
+    'wall': (tex((150, 62, 45), 14, seed=1, extra=ribs), 4.0),
+    'trim': (tex((205, 195, 172), 10, seed=2, extra=panels), 4.0),
+    'window': (tex((38, 52, 66), 6, seed=3, extra=windows), 2.0),
+    'roof': (tex((96, 96, 98), 14, seed=4), 8.0),
+    'concrete': (tex((172, 170, 162), 16, seed=5, extra=panels), 6.0),
+    'asphalt': (tex((72, 72, 76), 22, (16, 4, 2), seed=6), 6.0),
+    'carpark': (tex((152, 142, 168), 16, (32, 8, 2), seed=7), 6.0),
+    'paint': (tex((235, 232, 220), 4, seed=8), 2.0),
+    'yellow': (tex((235, 195, 40), 4, seed=9), 2.0),
+    'grass': (tex((96, 150, 72), 30, (64, 16, 4), seed=10), 10.0),
+    'dirt': (tex((150, 132, 108), 22, seed=11), 10.0),
+    'rock': (tex((158, 126, 98), 26, (64, 16, 4), seed=12, extra=strata), 24.0),
+    'water': (tex((60, 120, 170), 10, seed=13, extra=ripples), 30.0),
+    'fence': (tex((44, 118, 106), 8, seed=14, extra=fence), 3.0),
+    'metal': (tex((120, 125, 132), 10, seed=15), 2.0),
+    'orange': (tex((214, 152, 58), 10, seed=16), 2.0),
+    'teal': (tex((62, 150, 140), 10, seed=17), 2.0),
+    'purple': (tex((126, 110, 168), 10, seed=18), 2.0),
+    'tree': (tex((62, 122, 62), 26, (16, 4), seed=19), 4.0),
+    'trunk': (tex((104, 74, 52), 14, seed=20), 2.0),
+    'dam': (tex((192, 187, 176), 12, seed=21, extra=dam_face), 12.0),
+    'water_far': (tex((70, 130, 175), 8, seed=22), 60.0),
+}
+
+# ---------------- mesh building ----------------
+MESH = {k: [] for k in TEX}   # per material: list of triangles [(p0,p1,p2)]
+def tri(m, a, b, c): MESH[m].append((np.array(a, float), np.array(b, float), np.array(c, float)))
+def quad(m, a, b, c, d): tri(m, a, b, c); tri(m, a, c, d)
+def box(m, mn, mx, faces='tbxXzZ', top=None, side=None):
+    """axis-aligned box; faces: t top, b bottom, x -X, X +X, z -Z, Z +Z. top/side: material overrides"""
+    x0, y0, z0 = mn; x1, y1, z1 = mx; T = top or m; S = side or m
+    if 't' in faces: quad(T, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0])
+    if 'b' in faces: quad(m, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1])
+    if 'Z' in faces: quad(S, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1])
+    if 'z' in faces: quad(S, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0])
+    if 'X' in faces: quad(S, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1])
+    if 'x' in faces: quad(S, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0])
+def obox(m, c, sz, yaw):
+    cs, sn = math.cos(yaw), math.sin(yaw); hx, hy, hz = sz[0] / 2, sz[1] / 2, sz[2] / 2
+    P = lambda x, y, z: [c[0] + x * cs + z * sn, c[1] + y, c[2] - x * sn + z * cs]
+    v = [P(-hx, -hy, hz), P(hx, -hy, hz), P(hx, hy, hz), P(-hx, hy, hz), P(hx, -hy, -hz), P(-hx, -hy, -hz), P(-hx, hy, -hz), P(hx, hy, -hz)]
+    for f in ((0, 1, 2, 3), (4, 5, 6, 7), (1, 4, 7, 2), (5, 0, 3, 6), (3, 2, 7, 6)): quad(m, *[v[i] for i in f])
+def cyl(m, c, r, y0, y1, n=12, top=None, cap=True):
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        p0 = [c[0] + r * math.cos(a0), c[1] + r * math.sin(a0)]; p1 = [c[0] + r * math.cos(a1), c[1] + r * math.sin(a1)]
+        quad(m, [p1[0], y0, p1[1]], [p0[0], y0, p0[1]], [p0[0], y1, p0[1]], [p1[0], y1, p1[1]])
+        if cap: tri(top or m, [c[0], y1, c[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]])
+def cone(m, c, r, y0, y1, n=8):
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        tri(m, [c[0] + r * math.cos(a1), y0, c[1] + r * math.sin(a1)], [c[0] + r * math.cos(a0), y0, c[1] + r * math.sin(a0)], [c[0], y1, c[1]])
+        tri(m, [c[0], y0, c[1]], [c[0] + r * math.cos(a0), y0, c[1] + r * math.sin(a0)], [c[0] + r * math.cos(a1), y0, c[1] + r * math.sin(a1)])
+def ground(m, x0, x1, z0, z1, y): quad(m, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0])
+def wall_x(m, x, z0, z1, y0, y1, out):   # a wall in the plane x, facing out (+1 / -1)
+    if out > 0: quad(m, [x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1])
+    else: quad(m, [x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0])
+def wall_z(m, z, x0, x1, y0, y1, out):
+    if out > 0: quad(m, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z])
+    else: quad(m, [x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z])
+def fence_run(p0, p1, h=2.2, post=3.0, y=F):
+    """solid teal fence panels on posts between two ground points (x, z), both faces"""
+    a, b = np.array(p0, float), np.array(p1, float); L = np.linalg.norm(b - a); d = (b - a) / L; n = np.array([-d[1], d[0]])
+    quad('fence', [a[0], y, a[1]], [b[0], y, b[1]], [b[0], y + h, b[1]], [a[0], y + h, a[1]])
+    quad('fence', [b[0], y, b[1]], [a[0], y, a[1]], [a[0], y + h, a[1]], [b[0], y + h, b[1]])
+    for t in np.arange(0, L + 0.01, post):
+        q = a + d * t; box('metal', [q[0] - 0.06, y, q[1] - 0.06], [q[0] + 0.06, y + h + 0.15, q[1] + 0.06], 'xXzZt')
+
+# windows: dark strips just proud of a wall (inset by 'pad' from the ends), in bands
+def window_bands_x(x, z0, z1, out, ys, h=1.4, pad=2.0, every=None):
+    for y in ys:
+        if every:
+            z = z0 + pad
+            while z + every[0] <= z1 - pad + 0.01: wall_x('window', x + out * 0.03, z, z + every[0], y, y + h, out); z += every[0] + every[1]
+        else: wall_x('window', x + out * 0.03, z0 + pad, z1 - pad, y, y + h, out)
+def window_bands_z(z, x0, x1, out, ys, h=1.4, pad=2.0, every=None):
+    for y in ys:
+        if every:
+            x = x0 + pad
+            while x + every[0] <= x1 - pad + 0.01: wall_z('window', z + out * 0.03, x, x + every[0], y, y + h, out); x += every[0] + every[1]
+        else: wall_z('window', z + out * 0.03, x0 + pad, x1 - pad, y, y + h, out)
+def parapet(x0, x1, z0, z1, y, h=0.9, t=0.4):
+    box('trim', [x0 - 0.1, y, z0 - 0.1], [x1 + 0.1, y + h, z0 + t], 'tbxXzZ'); box('trim', [x0 - 0.1, y, z1 - t], [x1 + 0.1, y + h, z1 + 0.1], 'tbxXzZ')
+    box('trim', [x0 - 0.1, y, z0 + t], [x0 + t, y + h, z1 - t], 'tbxXzZ'); box('trim', [x1 - t, y, z0 + t], [x1 + 0.1, y + h, z1 - t], 'tbxXzZ')
+def building(x0, x1, z0, z1, top, faces='xXzZ', bands=True, roofm='roof'):
+    """a closed shell: walls on the given sides (others are shared), roof, parapet, a trim band at the base, window bands"""
+    for f in faces:
+        if f == 'x': wall_x('wall', x0, z0, z1, F, top, -1)
+        if f == 'X': wall_x('wall', x1, z0, z1, F, top, 1)
+        if f == 'z': wall_z('wall', z0, x0, x1, F, top, -1)
+        if f == 'Z': wall_z('wall', z1, x0, x1, F, top, 1)
+    ground(roofm, x0, x1, z0, z1, top); parapet(x0, x1, z0, z1, top)
+    if bands:
+        ys = [F + 4.2 + 4.5 * k for k in range(int((top - F - 6) / 4.5))]
+        if 'x' in faces: window_bands_x(x0, z0, z1, -1, ys, every=(3.0, 1.6))
+        if 'X' in faces: window_bands_x(x1, z0, z1, 1, ys, every=(3.0, 1.6))
+        if 'z' in faces: window_bands_z(z0, x0, x1, -1, ys, every=(3.0, 1.6))
+        if 'Z' in faces: window_bands_z(z1, x0, x1, 1, ys, every=(3.0, 1.6))
+def upper_walls(x0, x1, z0, z1, ybase, top, faces):   # walls of a taller block above a lower neighbour's roof
+    for f in faces:
+        if f == 'x': wall_x('wall', x0, z0, z1, ybase, top, -1)
+        if f == 'X': wall_x('wall', x1, z0, z1, ybase, top, 1)
+        if f == 'z': wall_z('wall', z0, x0, x1, ybase, top, -1)
+        if f == 'Z': wall_z('wall', z1, x0, x1, ybase, top, 1)
+
+# ================= terrain =================
+# plateau west of the canyon (grass), with the road strip and the site pavements on top; east plateau; canyon; river
+ground('grass', -FAR, RIM_W, -FAR, ROAD_Z0, F); ground('grass', -FAR, RIM_W, ROAD_Z1, FAR, F)
+ground('grass', RIM_E, FAR, -FAR, ROAD_Z0, F); ground('grass', RIM_E, FAR, ROAD_Z1, FAR, F)
+# the road and its cutting: asphalt at ROAD_Y between retaining walls, both plateaus and over the bridge
+for x0, x1 in ((-FAR, RIM_W), (RIM_E, FAR)):
+    ground('asphalt', x0, x1, ROAD_Z0, ROAD_Z1, ROAD_Y)
+    wall_z('concrete', ROAD_Z0 - 0.01, x0, x1, ROAD_Y, F, 1); wall_z('concrete', ROAD_Z1 + 0.01, x0, x1, ROAD_Y, F, -1)   # just on the high side of the height-field cell edges
+    for xs in np.arange(x0, x1, 12.0):   # dashed centre line, edge lines
+        ground('paint', xs, xs + 6, 19.1, 19.4, ROAD_Y + 0.02)
+    ground('paint', x0, x1, ROAD_Z0 + 0.4, ROAD_Z0 + 0.55, ROAD_Y + 0.02); ground('paint', x0, x1, ROAD_Z1 - 0.55, ROAD_Z1 - 0.4, ROAD_Y + 0.02)
+# kerb barrier along the north side of the road (jersey barrier on the plateau edge), the plant's perimeter fence to the south
+for x0, x1 in ((-FAR, RIM_W),):
+    box('concrete', [x0, F, 0.6], [x1, F + 0.35, 1.4], 'tzZ'); box('concrete', [x0, F + 0.35, 0.85], [x1, F + 0.95, 1.15], 'tzZ')
+fence_run((-FAR, 28.8), (RIM_W - 2, 28.8), h=2.4)
+# canyon: stepped rock walls down to the river on both sides, the river between
+for rim, sgn in ((RIM_W, 1), (RIM_E, -1)):
+    offs, ys = [0, 6, 14, 24, 34], [F, 10.0, -30.0, -70.0, RIVER]
+    for k in range(4):
+        x = rim + sgn * offs[k]
+        if k == 0:   # the top cliff leaves a notch where the road deck runs onto the bridge
+            wall_x('rock', x, -FAR, FAR, ys[1], ROAD_Y - 1.4, sgn)
+            wall_x('rock', x, -FAR, ROAD_Z0 - 1.0, ROAD_Y - 1.4, F, sgn); wall_x('rock', x, ROAD_Z1 + 1.0, FAR, ROAD_Y - 1.4, F, sgn)
+        else: wall_x('rock', x, -FAR, FAR, ys[k + 1], ys[k], sgn)
+        xa, xb = sorted((x, rim + sgn * offs[k + 1]))
+        ground('rock', xa, xb, -FAR, FAR, ys[k + 1])
+ground('rock', RIM_W + 34, RIM_E - 34, -FAR, FAR, RIVER)
+
+# ================= the bridge (road deck over the canyon, a steel arch under it) =================
+box('concrete', [RIM_W, ROAD_Y - 1.4, ROAD_Z0 - 1.0], [RIM_E, ROAD_Y, ROAD_Z1 + 1.0], 'tbzZ', top='asphalt')
+for xs in np.arange(RIM_W, RIM_E, 12.0): ground('paint', xs, xs + 6, 19.1, 19.4, ROAD_Y + 0.02)
+for zr in (ROAD_Z0 - 0.9, ROAD_Z1 + 0.6):
+    box('metal', [RIM_W, ROAD_Y, zr], [RIM_E, ROAD_Y + 1.1, zr + 0.3], 'tzZ')
+span, mid = RIM_E - RIM_W, (RIM_W + RIM_E) / 2
+for zr in (ROAD_Z0 + 1.0, ROAD_Z1 - 1.5):
+    pts = [(RIM_W + 10 + (span - 20) * t, -20 + (ROAD_Y - 3 + 20) * math.sin(math.pi * t)) for t in np.linspace(0, 1, 25)]
+    for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+        quad('teal', [xa, ya, zr], [xb, yb, zr], [xb, yb + 2.2, zr], [xa, ya + 2.2, zr]); quad('teal', [xb, yb, zr + 0.5], [xa, ya, zr + 0.5], [xa, ya + 2.2, zr + 0.5], [xb, yb + 2.2, zr + 0.5])
+        quad('teal', [xa, ya + 2.2, zr], [xb, yb + 2.2, zr], [xb, yb + 2.2, zr + 0.5], [xa, ya + 2.2, zr + 0.5])
+    for t in np.linspace(0.08, 0.92, 12):
+        x = RIM_W + 10 + (span - 20) * t; y = -20 + (ROAD_Y - 3 + 20) * math.sin(math.pi * t)
+        if ROAD_Y - 1.4 - (y + 2.2) > 0.5: box('teal', [x - 0.3, y + 2.2, zr], [x + 0.3, ROAD_Y - 1.4, zr + 0.5], 'xXzZ')
+
+# ================= the dam, the reservoir =================
+cz, R0 = 60.0, 320.0      # arch centre (downstream, south) and crest radius: the dam bows north into the reservoir
+TH = math.asin((span / 2 + 12) / R0)
+def arc_pt(t, r): a = (t - 0.5) * 2 * TH; return mid + r * math.sin(a), cz - r * math.cos(a)
+N = 32; crest = 36.0; WATER = 31.0
+for i in range(N):
+    t0, t1 = i / N, (i + 1) / N
+    a0, a1 = arc_pt(t0, R0), arc_pt(t1, R0); b0, b1 = arc_pt(t0, R0 + 10), arc_pt(t1, R0 + 10); c0, c1 = arc_pt(t0, R0 - 70), arc_pt(t1, R0 - 70)
+    quad('concrete', [b0[0], crest, b0[1]], [b1[0], crest, b1[1]], [a1[0], crest, a1[1]], [a0[0], crest, a0[1]])              # crest road
+    quad('dam', [a1[0], crest, a1[1]], [a0[0], crest, a0[1]], [c0[0], RIVER, c0[1]], [c1[0], RIVER, c1[1]])                   # downstream face
+    quad('dam', [b0[0], crest, b0[1]], [b1[0], crest, b1[1]], [b1[0], WATER - 2, b1[1]], [b0[0], WATER - 2, b0[1]])        # upstream face
+    quad('water_far', [b0[0], WATER, b0[1]], [b0[0], WATER, -FAR], [b1[0], WATER, -FAR], [b1[0], WATER, b1[1]])           # reservoir
+    for rr in (R0 + 0.2, R0 + 9.4):   # crest parapets
+        p0, p1 = arc_pt(t0, rr), arc_pt(t1, rr)
+        quad('trim', [p0[0], crest, p0[1]], [p1[0], crest, p1[1]], [p1[0], crest + 1.1, p1[1]], [p0[0], crest + 1.1, p0[1]])
+        quad('trim', [p1[0], crest, p1[1]], [p0[0], crest, p0[1]], [p0[0], crest + 1.1, p0[1]], [p1[0], crest + 1.1, p1[1]])
+for t in (0.2, 0.4, 0.6, 0.8):   # intake towers on the upstream side of the crest
+    x, z = arc_pt(t, R0 + 15)
+    box('concrete', [x - 5, WATER - 4, z - 4], [x + 5, crest + 9, z + 4], 'tXxzZ', top='roof'); window_bands_z(z + 4, x - 5, x + 5, 1, [crest + 2.5, crest + 5.5], h=1.2, pad=1.2)
+ground('water', RIM_W + 34, RIM_E - 34, arc_pt(0.5, R0 - 70)[1], FAR, RIVER + 0.4)   # the river below the dam
+
+# ================= car park (north of the road) =================
+CP = (-283.0, -100.0, -83.0, -38.5); CPY = 40.4
+box('carpark', [CP[0], F - 0.3, CP[2]], [CP[1], CPY, CP[3]], 'txXzZ')
+for z in (-80.5, -60.0):   # bays: white lines
+    for x in np.arange(CP[0] + 6, CP[1] - 6, 3.0): ground('paint', x, x + 0.12, z, z + 5.5, CPY + 0.02)
+for z in (-52.0,):
+    for x in np.arange(CP[0] + 6, CP[1] - 6, 3.0): ground('paint', x, x + 0.12, z, z + 5.5, CPY + 0.02)
+for x0, x1 in ((-261, -243), (-227, -209), (-166, -148), (-132, -114)):    # planted islands along the north fence
+    box('concrete', [x0, CPY, -75.6], [x1, CPY + 0.25, -73.8], 'xXzZ', top='grass')
+# car park fence (lower), gap for the gate lane
+cpf = 1.6
+fence_run((CP[0], CP[2]), (CP[1], CP[2]), h=cpf, y=CPY); fence_run((CP[0], CP[2]), (CP[0], CP[3]), h=cpf, y=CPY); fence_run((CP[1], CP[2]), (CP[1], CP[3]), h=cpf, y=CPY)
+fence_run((CP[0], CP[3]), (-209.5, CP[3]), h=cpf, y=CPY); fence_run((-199.5, CP[3]), (CP[1], CP[3]), h=cpf, y=CPY)
+# gate lane down to the road, a gatehouse and a canopy over it
+ground('asphalt', -209.5, -199.5, CP[3], 0.6, F + 0.02)
+fence_run((-209.5, CP[3]), (-209.5, -13.0), h=cpf); fence_run((-199.5, CP[3]), (-199.5, -13.0), h=cpf)
+box('wall', [-218, F, -27], [-212, F + 3.2, -21], 'txXzZ', top='roof'); window_bands_x(-212, -27, -21, 1, [F + 1.1], h=1.1, pad=0.6)
+for x in (-209.7, -199.3):
+    for z in (-25.6, -21.4): box('metal', [x - 0.15, F, z - 0.15], [x + 0.15, F + 5.5, z + 0.15], 'xXzZ')
+box('trim', [-213, F + 5.5, -26.2], [-196, F + 6.3, -20.8], 'tbxXzZ'); box('yellow', [-209.45, F + 1.0, -23.6], [-209.25, F + 6.0, -23.4], 'xXzZt')   # boom, raised
+
+# ================= the power plant site (south of the road) =================
+for (x0, x1, z0, z1) in ((-270, -196, 29.2, 36.4), (-241.0, -230.0, 95.3, 120.0), (-216, -189, 132.0, 166.0), (-252.25, -241.04, 120.3, 131.0)):   # paved paths and aprons (clear of the buildings)
+    ground('concrete', x0, x1, z0, z1, F + 0.04)
+A, H_, W_, E_, EH = SH['annex'], SH['hall'], SH['west'], SH['east'], SH['ehall']
+TW = [-275.0, -253.0, H_[3], 143.4, 69.3]   # tower behind the turbine hall (closed)
+# entrance block (annex): north / west / east walls, glazed entrance
+building(A[0], A[1], A[2], A[3], A[4], 'xXz')
+wall_z('window', A[2] - 0.03, -273.0, -251.0 - 8.5, F + 0.2, F + 3.2, -1)          # entrance glazing either side of the door
+box('trim', [-274.0, F + 3.2, A[2] - 2.4], [-258.0, F + 3.6, A[2]], 'tbxXz')      # entrance canopy
+for x in (-279.2, -266.0, -253.2): box('trim', [x - 0.45, F, A[2] - 0.5], [x + 0.45, A[4], A[2]], 'xXzt')   # pilasters
+# turbine hall: tall, walls above the low neighbours, a raised clerestory on the roof
+upper_walls(H_[0], H_[1], H_[2], H_[3], F, H_[4], 'Z')
+wall_z('wall', H_[2], H_[0], A[0], F, H_[4], -1); upper_walls(A[0], H_[1], H_[2], H_[3], A[4], H_[4], 'z')
+wall_x('wall', H_[0], H_[2], W_[2], F, H_[4], -1); upper_walls(H_[0], H_[1], W_[2], H_[3], W_[4], H_[4], 'x')
+wall_x('wall', H_[1], H_[2], E_[2], F, H_[4], 1); upper_walls(H_[0], H_[1], E_[2], H_[3], E_[4], H_[4], 'X')
+ground('roof', H_[0], H_[1], H_[2], H_[3], H_[4]); parapet(H_[0], H_[1], H_[2], H_[3], H_[4])
+window_bands_x(H_[0], W_[2], H_[3], -1, [W_[4] + 1.0], h=2.4, every=(4.0, 2.0)); window_bands_x(H_[1], E_[2], H_[3], 1, [E_[4] + 1.0], h=2.4, every=(4.0, 2.0))
+window_bands_z(H_[2], A[0], H_[1], -1, [A[4] + 4.0, A[4] + 9.0], h=2.4, every=(4.0, 2.0))
+box('wall', [-284.0, H_[4], 70.0], [-259.0, 69.3, 105.0], 'tXxzZ', top='roof'); window_bands_x(-284.0, 70, 105, -1, [H_[4] + 1.6], h=2.6, pad=1.0); window_bands_x(-259.0, 70, 105, 1, [H_[4] + 1.6], h=2.6, pad=1.0)
+for x in (-280, -272, -264): box('metal', [x - 1.2, H_[4], 110], [x + 1.2, H_[4] + 2.0, 113], 'tXxzZ')   # roof vents
+# wings
+building(W_[0], W_[1], W_[2], W_[3], W_[4], 'xzZ'); building(E_[0], E_[1], E_[2], E_[3], E_[4], 'XzZ')
+# tower block behind the hall
+building(TW[0], TW[1], TW[2], TW[3], TW[4], 'xXZ'); upper_walls(TW[0], TW[1], TW[2], TW[3], H_[4], TW[4], 'z')
+box('metal', [-266, TW[4], 128], [-262, TW[4] + 6, 132], 'tXxzZ')
+# east hall with its loading bays on the north side and a roof monitor
+building(EH[0], EH[1], EH[2], EH[3], EH[4], 'xXzZ')
+for x0 in (-224.1, -212.0, -199.8, -187.7): wall_z('metal', EH[2] - 0.04, x0, x0 + 6.1, F, F + 5.5, -1); box('yellow', [x0 - 0.1, F + 5.5, EH[2] - 0.3], [x0 + 6.2, F + 5.8, EH[2]], 'tbxXz')
+box('wall', [-203.9, EH[4], 114.6], [-182.6, 71.3, 125.3], 'tXxzZ', top='roof'); window_bands_z(114.6, -203.9, -182.6, -1, [EH[4] + 2.0], h=2.5, pad=1.0)
+# silos and tanks to the west, small tanks along the road side, silos east
+for (x, z, r, h) in ((-330, 52, 6, 24), (-330, 68, 6, 24), (-320, 96, 8.5, 18), (-318, 140, 7, 14), (-140, 104, 5, 20), (-125, 104, 5, 20), (-140, 150, 5.5, 26), (-140, 166, 5.5, 26)):
+    cyl('wall', (x, z), r, F, F + h, 16, top='roof'); cyl('teal', (x, z), r + 0.15, F + h - 1.2, F + h, 16, top='roof')
+    box('metal', [x - 0.4, F, z + r - 0.1], [x + 0.4, F + h, z + r + 0.6], 'xXZ')
+for x in (-212, -197, -182): cyl('purple', (x, 47), 2.0, F, F + 4.2, 10, top='metal')
+# switchyard: pad, fence, gantries, transformers
+ground('purple', -230, -155, 60, 86, F + 0.03)
+fence_run((-230, 60), (-155, 60), h=2.0); fence_run((-230, 60), (-230, 86), h=2.0); fence_run((-155, 60), (-155, 86), h=2.0)
+for x in (-218, -199, -180):
+    for z in (65, 76):
+        box('orange', [x - 2.2, F, z - 1.5], [x + 2.2, F + 2.6, z + 1.5], 'tXxzZ'); cyl('metal', (x, z), 0.5, F + 2.6, F + 4.0, 6)
+    for z in (62.5, 83.5):
+        box('teal', [x + 5 - 0.3, F, z - 0.3], [x + 5 + 0.3, F + 9.0, z + 0.3], 'xXzZ'); box('teal', [x + 5 - 0.3, F + 9.0, z - 0.3], [x + 5 + 0.3, F + 9.6, z + 0.3], 'txXzZ')
+    box('teal', [x + 4.7, F + 8.4, 62.2], [x + 5.3, F + 9.0, 83.8], 'tbxXzZ')
+
+# ================= around: trees, a few town buildings, the visitor centre on the rim =================
+def tree(x, z, s=1.0):
+    cyl('trunk', (x, z), 0.35 * s, F, F + 2.2 * s, 6, cap=False); cone('tree', (x, z), 2.6 * s, F + 1.6 * s, F + 7.5 * s, 8)
+for x, z in [(-300, -95), (-270, -98), (-230, -96), (-180, -95), (-140, -97), (-110, -92), (-300, 5), (-285, -15), (-255, -20), (-170, -12), (-140, 5), (-120, -20),
+             (-345, 40), (-350, 120), (-345, 180), (-290, 175), (-250, 178), (-170, 180), (-120, 130), (-110, 70), (-108, 40), (-300, -140), (-200, -140), (-130, -150)]:
+    tree(x + R.uniform(-2, 2), z + R.uniform(-2, 2), R.uniform(0.85, 1.3))
+for (x0, x1, z0, z1, h) in ((-420, -380, -120, -80, 12), (-420, -390, 40, 90, 16), (-470, -430, 120, 170, 10), (-300, -260, -170, -140, 9), (-210, -170, -180, -150, 14)):
+    building(x0, x1, z0, z1, F + h)
+building(-130, -100, -360, -330, F + 10)   # visitor centre on the west rim, looking at the dam
+box('trim', [-134, F, -336], [-96, F + 0.3, -326], 'txXzZ')
+
+# ---------------- write the glTF (positions, normals, planar texture coordinates) ----------------
+blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []
+def view(b, target=None):
+    while len(blob) % 4: blob.append(0)
+    v = {'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(b)}
+    if target: v['target'] = target
+    blob.extend(b); views.append(v); return len(views) - 1
+ntri = 0
+for name, ts in MESH.items():
+    if not ts: continue
+    img, tile = TEX[name]; bio = io.BytesIO(); img.save(bio, 'JPEG', quality=88)
+    imgs.append({'bufferView': view(bio.getvalue()), 'mimeType': 'image/jpeg'}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
+    mats.append({'name': name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0.0, 'roughnessFactor': 0.9}})
+    T = np.array(ts); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); ln = np.linalg.norm(n, axis=1); keep = ln > 1e-9; T, n = T[keep], n[keep] / ln[keep, None]
+    P = T.reshape(-1, 3); Nn = np.repeat(n, 3, axis=0); ax = np.abs(Nn)
+    u = np.where(ax[:, 1] >= np.maximum(ax[:, 0], ax[:, 2]), P[:, 0], np.where(ax[:, 0] >= ax[:, 2], P[:, 2], P[:, 0]))
+    v = np.where(ax[:, 1] >= np.maximum(ax[:, 0], ax[:, 2]), P[:, 2], -P[:, 1])
+    UV = (np.stack([u, v], 1) / tile).astype(np.float32); P = P.astype(np.float32); Nn = Nn.astype(np.float32)
+    I = np.arange(len(P), dtype=np.uint32); a = len(accs); ntri += len(T)
+    accs += [{'bufferView': view(P.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3', 'min': P.min(0).tolist(), 'max': P.max(0).tolist()},
+             {'bufferView': view(Nn.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3'},
+             {'bufferView': view(UV.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC2'},
+             {'bufferView': view(I.tobytes(), 34963), 'componentType': 5125, 'count': len(I), 'type': 'SCALAR'}]
+    meshes.append({'name': name, 'primitives': [{'attributes': {'POSITION': a, 'NORMAL': a + 1, 'TEXCOORD_0': a + 2}, 'indices': a + 3, 'material': len(mats) - 1}]})
+    nodes.append({'name': 'map-' + name, 'mesh': len(meshes) - 1})
+nodes.append({'name': 'map', 'children': list(range(len(nodes)))})
+while len(blob) % 4: blob.append(0)
+G = {'asset': {'version': '2.0', 'generator': 'nah dam_make.py'}, 'scene': 0, 'scenes': [{'nodes': [len(nodes) - 1]}], 'nodes': nodes, 'meshes': meshes, 'materials': mats,
+     'textures': texs, 'images': imgs, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
+js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
+open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
+print('map', out, ntri, 'triangles', len(meshes), 'materials', round(os.path.getsize(out) / 1e6, 1), 'MB')

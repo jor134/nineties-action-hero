@@ -32,7 +32,7 @@ const walk = (p, pts, label) => {
 };
 const at = (x, z) => [x, 0, z], node = k => { const n = DAM.ways.nodes[k]; return [n[0], 0, n[1]]; };
 // the whole route on foot: car park, gate lane, over the road, into the entrance block, through the plant to the landing zone
-let p = walk(L.start[0].slice(), [at(-240, -58), at(-204.5, -40), at(-204.5, -12), at(-204, 12), at(-204, 20), at(-204, 28), at(-262.2, 33), at(-262.2, 39), at(-262.2, 44), at(-262.2, 48), node('cor')], 'route');
+let p = walk(L.start[0].slice(), [at(-240, -58), at(-204.5, -40), at(-204.5, -12), at(-204, 12), at(-204, 20), at(-204, 28), at(-204, 31.5), at(-262.2, 33), at(-262.2, 39), at(-262.2, 44), at(-262.2, 48), node('cor')], 'route');
 assert(p[1] > FLOOR - 0.1 && p[1] < FLOOR + 0.2, 'inside the entrance block at floor level');
 p = walk(p, ['aS', 'hN', 'hE', 'hF', 'eNo', 'eNi', 'eC', 'pdN', 'pdS', 'eS2', 'eOut', 'yard', 'ehW', 'E1', 'E2', 'E3', 'E4', 'out', 'LZ'].map(node), 'route');
 console.log('walked start -> LZ, feet', p.map(v => v.toFixed(2)));

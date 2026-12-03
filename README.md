@@ -5,7 +5,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 
 - **The Dojo** – where you start. Tatami floor, firing line with pop-up targets and a moving target, a timed
   10-target drill with a best score, the hero on his pedestal, and the **Matrix terminal** (the main menu) on the west wall.
-- **Mission 01: The Dam** – terrorists hold the power plant above Glen Canyon Dam, with five charges and three engineers
+- **Mission 01: The Dam** – terrorists hold the power plant above the canyon dam, with five charges and three engineers
   held hostage. 20 minutes. Fight across the car park, cross the road through the breach in the fence, clear the power
   plant (entrance block, turbine hall with catwalks, west and east wings), cross the yard into the east hall, then get
   everyone to the chopper south of it. The charges and hostages are in different places every run (same for all players).
@@ -76,7 +76,7 @@ js/game/
                  ui (Matrix terminal, wrist display, banners), input (WebXR + desktop), audio
 worker/index.js  Cloudflare Worker + Room Durable Object
 static/          copied into deploy/: assets (models, dam terrain + height field, sounds), manifest, sw.js, icons
-tools/           asset builders (Python): dam_build.py, hero_restyle.py, rig_glb.py, slim_static.py, double_side.py, clear_sight.py, qem.c
+tools/           asset builders (Python): dam_make.py, dam_build.py, hero_restyle.py, rig_glb.py, slim_static.py, double_side.py, clear_sight.py, qem.c
 test/            Node tests: npm test (logic on the real dam, the full game on a mock engine, VR input paths)
 ```
 
@@ -84,7 +84,8 @@ test/            Node tests: npm test (logic on the real dam, the full game on a
 
 ```
 gcc -O2 -o /tmp/qem tools/qem.c -lm
-python3 tools/dam_build.py glen_canyon_dam.glb static/assets/dam.glb static/assets/dam_height.bin   # map + walkable height field (doors from js/game/levels/dam_layout.js)
+python3 tools/dam_make.py /tmp/dam_src.glb      # the dam map, made from scratch on js/game/levels/dam_layout.js
+python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin   # doorways, breaches, walkable height field
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
 # after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)
