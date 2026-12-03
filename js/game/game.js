@@ -47,7 +47,7 @@ export class Game {
     // the player's guns and body
     this.guns = { rifle: new Gun('rifle'), pistol: new Gun('pistol') }; this.gunId = 'rifle';
     this.gunObj = { rifle: gunModel(G, this.prefabs.rifle, RIFLE, null), pistol: gunModel(G, this.prefabs.pistol, PISTOL, null) };
-    this.body = this.prefabs.hero ? new Character(G, this.prefabs.hero, 'hero') : null; if (this.body) this.body.hideHead();
+    this.body = this.prefabs.hero ? new Character(G, this.prefabs.hero, 'hero') : null; if (this.body) { this.body.hideHead(); this.body.stretchArms = true; }
     this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);
     this.laser = G.draw(null, new Geo().box([-0.003, -0.003, -1], [0.003, 0.003, 0], 1), this.mat.laser, 'laser'); setActive(this.laser, false);
     // UI
@@ -444,8 +444,8 @@ export class Game {
     if (D.state === 'run') this.drillShown = false;
     if (this.display) {   // the hero on his pedestal holds a rifle at the ready (same grip code as your own hands)
       const y = DOJO.hero.yaw + Math.sin(performance.now() / 3000) * 0.6, base = [DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]]; this.display.place(base, y); this.display.legs(0, false);
-      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.32), right(y), 0.13), [0, 1.22, 0]);
-      this.displayGun.setPositionWorld(g); this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.25, 0]))));
+      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.2), right(y), 0.1), [0, 1.2, 0]);
+      this.displayGun.setPositionWorld(g); this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
       this.poseHands(this.display, y, 'R', 'L', this.displayGun, RIFLE, null, true);
     }
   }
@@ -491,7 +491,7 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), y = this.headYaw(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75);
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.12), y); this.body.legs(0, false);
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.05), y); this.body.legs(0, false);
     const gs = this.opts.hand, os = gs === 'R' ? 'L' : 'R', gun = this.gunObj[this.gunId], spec = this.gunId === 'rifle' ? RIFLE : PISTOL;
     const off = this.hand(this.offHand), twoHand = this.twoHand && this.gunId === 'rifle' && !this.heldMag;
     this.poseHands(this.body, y, gs, os, gun, spec, off, twoHand);
@@ -510,7 +510,7 @@ export class Game {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
-      if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { c: new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot), gun: gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot), w: P.w };
+      if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { c: Object.assign(new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot), { stretchArms: true }), gun: gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot), w: P.w };
       if (!r.show) continue;
       if (r.show.w !== P.w) { r.show.gun.destroy(); r.show.gun = gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot); r.show.w = P.w; }
       const c = r.show.c, head = P.h.slice(0, 3), y = yawOf(norm(((f) => [f[0], 0, f[2]])(qrot(P.h.slice(3, 7), [0, 0, -1]))));

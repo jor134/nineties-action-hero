@@ -22,6 +22,7 @@ export class Obj {
   setPositionLocal(v) { finite(v); this.t = [...v]; return this; }
   setRotationLocal(q) { finite(q); this.r = [...q]; return this; }
   setScalingLocal(v) { finite(v); this.s = [...v]; return this; }
+  getScalingLocal(o = [0, 0, 0]) { o[0] = this.s[0]; o[1] = this.s[1]; o[2] = this.s[2]; return o; }
   getTransformLocal(o = new Float32Array(8)) { o.set([...this.r, ...this.t, 0]); return o; }   // stand-in layout
   setTransformLocal(t) { this.r = [t[0], t[1], t[2], t[3]]; this.t = [t[4], t[5], t[6]]; return this; }
   translateWorld(v) { return this.setPositionWorld(add(this.getPositionWorld(), v)); }

@@ -87,9 +87,10 @@ export class Character {
   }
   // put hand s on a grip: point is where the palm closes, q the gun's world rotation (barrel along -Z), side +1 right hand / -1 left
   holdGrip(s, point, q, pole) {
-    const sg = s === 'R' ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.022, -0.05, 0.075]));
+    // tuned in the editor preview: wrist level with and behind the grip, knuckles forward and a little down
+    const sg = s === 'R' ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.03, 0.025, 0.085]));
     this.reach(s, wrist, pole);
-    this.orientHand(s, qrot(q, norm([-sg * 0.3, -0.5, -0.8])), qrot(q, [-sg, 0, 0]));
+    this.orientHand(s, qrot(q, norm([sg * 0.25, -0.3, -0.92])), qrot(q, [-sg, 0, 0]));
   }
   // an empty hand at a controller pose (q: aim orientation)
   openHand(s, pos, q, pole) {
@@ -117,8 +118,16 @@ export class Character {
   // hand on side s ('L' | 'R') reaches target T (world), elbow pulled towards pole P
   reach(s, T, P) {
     if (!this.ok) return;
-    const up = this.b['up' + s], fore = this.b['fore' + s], hand = this.b['hand' + s], [a, b] = this.len['arm' + s];
-    const S = up.getPositionWorld([0, 0, 0]), E = ikElbow(S, T, a, b, P);
+    const up = this.b['up' + s], fore = this.b['fore' + s], hand = this.b['hand' + s]; let [a, b] = this.len['arm' + s];
+    const S = up.getPositionWorld([0, 0, 0]);
+    if (this.stretchArms) {
+      // the hero's arms (0.45 m shoulder to wrist) are shorter than a real player's: stretch the arm up to 1.4x so the
+      // hands reach the controllers, keeping the hand itself at normal size
+      const k = Math.min(1.4, Math.max(1, dist(S, T) / ((a + b) * 0.97)));
+      this.rest = this.rest || {}; if (!this.rest[s]) this.rest[s] = { up: Array.from(up.getScalingLocal([0, 0, 0])), hand: Array.from(hand.getScalingLocal([0, 0, 0])) };
+      const r = this.rest[s]; up.setScalingLocal(r.up.map(v => v * k)); hand.setScalingLocal(r.hand.map(v => v / k)); a *= k; b *= k;
+    }
+    const E = ikElbow(S, T, a, b, P);
     aim(up, fore, sub(E, S)); aim(fore, hand, sub(T, fore.getPositionWorld([0, 0, 0])));
   }
   armsDown() {
