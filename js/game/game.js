@@ -395,7 +395,7 @@ export class Game {
     const show = !!z && this.input.xr; setActive(this.zoneMark, show); this.zoneTag.show(show); if (!show) return;
     const p = this.zonePos(z), h = this.headWorld(); this.zoneMark.setPositionWorld(p);
     const G = this.guns[this.gunId || 'rifle'];
-    this.zoneTag.place(add(p, [0, 0.09, 0]), yawOf(norm(sub([h[0], 0, h[2]], [p[0], 0, p[2]]))) + Math.PI);
+    const toEye = norm(sub(h, p)); this.zoneTag.place(add(addScaled(p, toEye, 0.07), [0, 0.08, 0]), yawOf(norm(sub([h[0], 0, h[2]], [p[0], 0, p[2]]))) + Math.PI);   // a little toward your eyes, so the gun cannot hide it
     this.zoneTag.set([{ rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + G.reserve, rack: 'CHARGING HANDLE', fore: 'FOREGRIP' }[z]], { center: true }); this.zoneTag.flush();
   }
   // the weapon light: a spot on the gun in hand, switched by its intensity (You Can't Hide: showing / hiding lights rebuilds shaders)
