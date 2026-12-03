@@ -4908,6 +4908,7 @@ var Input = class {
       this.head.quat = [t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w];
       this.head.on = true;
     }
+    this.eyes = vp && vp.views ? Array.from(vp.views, (v) => [v.transform.position.x, v.transform.position.y + this.floorOffset, v.transform.position.z]) : [];
     for (const src of xr.session.inputSources) {
       const h = src.handedness === "left" ? this.L : src.handedness === "right" ? this.R : null;
       if (!h)
@@ -5617,8 +5618,9 @@ var RIGS = {
   thug: { file: "assets/models/thug.glb", k: 1.8 / 185.155, roles: { hips: "hip", spine: "chest", neck: "neck", head: "head", upL: "larm", foreL: "lelbow", handL: "lwrist", upR: "rarm", foreR: "relbow", handR: "rwrist", thighL: "lleg", shinL: "lknee", footL: "lankle", thighR: "rleg", shinR: "rknee", footR: "rankle" } },
   gunman: { file: "assets/models/gunman.glb", k: 1.78 / 0.019466, roles: { hips: "roothips", spine: "spineupper1", neck: "headnecklower", head: "headneckupper", upL: "armleftshoulder2", foreL: "armleftelbow", handL: "armleftwrist", upR: "armrightshoulder2", foreR: "armrightelbow", handR: "armrightwrist", thighL: "legleftthigh", shinL: "legleftknee", footL: "legleftankle", thighR: "legrightthigh", shinR: "legrightknee", footR: "legrightankle" } }
 };
-var RIFLE = { file: "assets/models/rifle.glb", k: 85e-4, offset: [0, 0.055, -0.16], muzzle: [0, 0.11, -0.6], fore: [0, 0, -0.3], well: [0, -0.04, -0.15], sight: [0, 0.155, 0] };
-var PISTOL = { file: "assets/models/pistol.glb", k: 85e-4, offset: [0, 0.034, -0.026], muzzle: [0, 0.051, -0.16], well: [0, -0.02, 0], sight: [0, 0.067, 0] };
+var RIFLE = { file: "assets/models/rifle.glb", k: 85e-4, offset: [0, 0.055, -0.16], muzzle: [0, 0.117, -0.62], fore: [0, 0.02, -0.3], well: [0, -0.04, -0.13], rack: [0, 0.138, 0], light: [0, 0.16, -0.45], win: { y: 0.185, hx: 0.017, hy: 0.012, z: -0.075 }, sight: [0, 0.155, 0] };
+var PISTOL = { file: "assets/models/pistol.glb", k: 85e-4, offset: [0, 0.034, -0.026], muzzle: [0, 0.051, -0.17], well: [0, -0.035, 0.012], rack: [0, 0.046, 0.022], light: [0, 0.028, -0.07], win: { y: 0.062, hx: 5e-3, hy: 35e-4, z: 0 }, sight: [0, 0.067, 0], tilt: -0.3 };
+var ARM_STRETCH = 1.75;
 var DOWN = [0, -1, 0];
 function aim(bone, child, dir) {
   const p = bone.getPositionWorld([0, 0, 0]), c = child.getPositionWorld([0, 0, 0]), cur = sub(c, p), l = Math.hypot(cur[0], cur[1], cur[2]);
@@ -5782,7 +5784,10 @@ var Character = class {
     let [a, b] = this.len["arm" + s];
     const S = up.getPositionWorld([0, 0, 0]);
     if (this.stretchArms) {
-      const k = Math.min(1.4, Math.max(1, dist(S, T) / ((a + b) * 0.97)));
+      const d = dist(S, T), L = a + b, now = typeof performance !== "undefined" ? performance.now() / 1e3 : 0, dt = Math.min(0.1, Math.max(0, now - (this.reachT || now)));
+      this.reachT = now;
+      this.armReach = Math.max(d < L * 1.3 ? d : 0, (this.armReach ?? L * 1.1) - dt * 0.02);
+      const k = Math.min(ARM_STRETCH, Math.max(1, this.armReach * 0.97 / L, d / (L - 4e-3)));
       this.rest = this.rest || {};
       if (!this.rest[s])
         this.rest[s] = { up: Array.from(up.getScalingLocal([0, 0, 0])), hand: Array.from(hand.getScalingLocal([0, 0, 0])) };
@@ -6406,8 +6411,8 @@ var Drill = class {
 
 // js/game/weapons.js
 var WEAPONS = {
-  rifle: { name: "M4 CARBINE", magSize: 30, mags: 5, rpm: 750, auto: true, dmg: 34, headMul: 3, spread: 35e-4, recoil: 0.035, range: 150, sound: ["rifle_1", "rifle_2"], magIn: "magin", magOut: "magout_1", rack: "rack" },
-  pistol: { name: "SIDEARM", magSize: 15, mags: 3, rpm: 400, auto: false, dmg: 25, headMul: 4, spread: 6e-3, recoil: 0.06, range: 60, sound: ["pistol_1", "pistol_2"], magIn: "pistol_magin_1", magOut: "pistol_magout_1", rack: "pistol_rack" }
+  rifle: { name: "M4 CARBINE", magSize: 30, mags: 5, rpm: 705, auto: true, dmg: 34, headMul: 3, spread: 35e-4, recoil: 1, range: 150, sound: ["rifle_1", "rifle_2"], magIn: "magin", magOut: "magout_1", rack: "rack" },
+  pistol: { name: "SIDEARM", magSize: 17, mags: 3, rpm: 600, auto: false, dmg: 25, headMul: 4, spread: 6e-3, recoil: 1.6, range: 60, sound: ["pistol_1", "pistol_2"], magIn: "pistol_magin_1", magOut: "pistol_magout_1", rack: "pistol_rack" }
 };
 var Gun = class {
   constructor(id) {
@@ -6417,60 +6422,126 @@ var Gun = class {
   }
   reset() {
     this.mag = this.def.magSize;
-    this.chambered = true;
-    this.hasMag = true;
+    this.chamber = true;
+    this.locked = false;
+    this.mode = this.mode || "semi";
     this.reserve = this.def.mags;
     this.cool = 0;
     this.held = false;
-    this.fired = false;
+    this.click = false;
+  }
+  get hasMag() {
+    return this.mag !== null;
+  }
+  get chambered() {
+    return this.chamber;
   }
   get rounds() {
-    return (this.hasMag ? this.mag : 0) + (this.chambered ? 1 : 0);
+    return (this.mag || 0) + (this.chamber ? 1 : 0);
   }
-  // call every frame with the trigger state; returns how many shots go off this frame
+  get auto() {
+    return this.def.auto && this.mode === "auto";
+  }
+  // every frame with the trigger state; returns how many shots go off this frame. Empty: one dry click per pull.
   trigger(down, dt) {
     this.cool = Math.max(0, this.cool - dt);
     let shots = 0;
     const edge = down && !this.held;
     this.held = down;
-    this.click = edge && !this.chambered;
-    if (!down) {
-      this.fired = false;
+    this.click = false;
+    if (!down || !edge && !this.auto)
+      return 0;
+    if (!this.chamber) {
+      this.click = edge;
       return 0;
     }
-    if (!this.def.auto && !edge)
-      return 0;
-    while (this.cool <= 0 && this.chambered) {
+    while (this.cool <= 0 && this.chamber) {
       shots++;
-      this.chambered = false;
+      this.chamber = false;
       this.cool += 60 / this.def.rpm;
-      if (this.hasMag && this.mag > 0) {
+      if (this.mag > 0) {
         this.mag--;
-        this.chambered = true;
-      }
-      if (!this.def.auto)
+        this.chamber = true;
+      } else if (this.mag === 0)
+        this.locked = true;
+      if (!this.auto)
         break;
     }
-    if (shots)
-      this.fired = true;
     return shots;
   }
+  // the magazine drops out with whatever is left in it (gone: you only carry full ones)
   ejectMag() {
-    if (!this.hasMag)
+    if (this.mag === null)
       return false;
-    this.hasMag = false;
+    this.mag = null;
     return true;
   }
-  // the magazine (and what is left in it) is dropped
+  // a full magazine from the vest goes in; the chamber is untouched (bolt release or rack to load it)
   insertMag() {
-    if (this.hasMag || this.reserve <= 0)
+    if (this.mag !== null || this.reserve <= 0)
       return false;
     this.reserve--;
-    this.hasMag = true;
     this.mag = this.def.magSize;
-    if (!this.chambered) {
+    return true;
+  }
+  takeMag() {
+    if (this.reserve <= 0)
+      return false;
+    this.reserve--;
+    return true;
+  }
+  // a magazine in the support hand
+  putBackMag() {
+    this.reserve++;
+  }
+  seatMag() {
+    if (this.mag !== null)
+      return false;
+    this.mag = this.def.magSize;
+    return true;
+  }
+  // the magazine already in the hand goes in
+  // bolt / slide release (B / Y on the gun hand): only does anything with the bolt locked back
+  release() {
+    if (!this.locked)
+      return null;
+    this.locked = false;
+    if (this.mag > 0) {
       this.mag--;
-      this.chambered = true;
+      this.chamber = true;
+      return "chamber";
+    }
+    return "empty";
+  }
+  // pull the charging handle / slide fully back and let go: a live round in the chamber flies out
+  rack() {
+    const live = this.chamber;
+    this.chamber = false;
+    this.locked = false;
+    if (this.mag > 0) {
+      this.mag--;
+      this.chamber = true;
+      return live ? "ejected-live" : "chamber";
+    }
+    if (this.mag === 0)
+      this.locked = true;
+    return live ? "ejected-live" : "empty";
+  }
+  toggleMode() {
+    if (this.def.auto)
+      this.mode = this.mode === "auto" ? "semi" : "auto";
+    return this.mode;
+  }
+  // desktop R: the whole reload in one go
+  quickReload() {
+    this.ejectMag();
+    if (!this.insertMag())
+      return false;
+    if (!this.chamber) {
+      if (this.locked)
+        this.release();
+      else
+        this.rack();
     }
     return true;
   }
@@ -6626,8 +6697,9 @@ var DOJO = {
   targets: [[-5, -11], [-2.2, -13], [0.6, -10.5], [3.4, -12.5], [-3.6, -18], [1.8, -19], [5, -17.5], [-0.8, -23]],
   mover: { z: -15.5, x0: -5.5, x1: 5.5, speed: 2.2 },
   sky: [0.02, 0.03, 0.02, 1],
-  lights: [-4.5, 4.5].flatMap((x) => [3, -3, -9, -15, -21].map((z) => [x, 3.6, z]))
-  // indoor: the roof blocks the sun
+  lights: [-4.5, 4.5].flatMap((x) => [2, -6, -14, -21].map((z) => [x, 3.6, z]))
+  // indoor: the roof blocks the sun. 8 lamps: Wonderland
+  // draws about 11 lights at once, and the lamps, the sun and the weapon light must all fit
 };
 function buildDojo(world) {
   const S = DOJO.size, G = { tatami: new Geo(), wood: new Geo(), dark: new Geo(), shoji: new Geo(), red: new Geo(), sand: new Geo(), stone: new Geo() };
@@ -6826,6 +6898,10 @@ var HERO = { name: "JEAN-CLAUDE DAM", tag: '"THE SPLITS FROM THE SPILLWAY"' };
 var SNAP = Math.PI / 6;
 var SPEED = 2.6;
 var DESK_EYE = 1.7;
+var HOLSTER = { rifle: [0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
+var TORCH_I = 0.4;
+var TORCH_UP = 0.55;
+var TORCH_RANGE = 30;
 var store = { get: (k, d) => {
   try {
     const v = localStorage.getItem("nah_" + k);
@@ -6861,7 +6937,11 @@ var Game = class {
     this.netT = 0;
     this.snapT = 0;
     this.workAcc = {};
-    this.recoil = 0;
+    this.kick = 0;
+    this.support = false;
+    this.rackG = null;
+    this.light = false;
+    this.bodyYaw = null;
     this.heldMag = null;
     this.paused = false;
     this.r = rng(Date.now() & 65535);
@@ -6893,6 +6973,7 @@ var Game = class {
       tracer: G.glow([1, 0.85, 0.4, 1]),
       flash: G.glow([1, 0.75, 0.3, 1]),
       laser: G.glow([0.2, 1, 0.4, 1]),
+      dot: G.glow([1, 0.12, 0.06, 1]),
       ledR: G.glow([1, 0.05, 0.05, 1]),
       ledG: G.glow([0.1, 1, 0.3, 1]),
       charge: G.color([0.18, 0.17, 0.15, 1]),
@@ -6921,6 +7002,20 @@ var Game = class {
     setActive(this.magObj, false);
     this.laser = G.draw(null, new Geo().box([-3e-3, -3e-3, -1], [3e-3, 3e-3, 0], 1), this.mat.laser, "laser");
     setActive(this.laser, false);
+    this.zoneMark = G.draw(null, new Geo().box([-0.012, -0.012, -0.012], [0.012, 0.012, 0.012], 1), this.mat.laser, "zone");
+    setActive(this.zoneMark, false);
+    this.zoneTag = new TextPanel(G, null, 0.2, 0.04, 256, "zone-tag");
+    this.zoneTag.show(false);
+    {
+      const o = G.node(null, "weapon-light"), c = o.addComponent("light", { lightType: 0 });
+      if (c) {
+        c.color = [1, 0.95, 0.87];
+        c.intensity = 0;
+        this.torch = { o, c };
+      }
+    }
+    this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 72e-4, 94e-4, 40).ring([0, 0, 0], 3e-4, 34e-4, 16), this.mat.dot, "red-dot");
+    setActive(this.reticle, false);
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
     this.wrist = new TextPanel(G, null, 0.16, 0.085, 512, "wrist");
     this.banner = new TextPanel(G, null, 1.3, 0.16, 1024, "banner");
@@ -6989,7 +7084,7 @@ var Game = class {
       o.setPositionWorld(p);
       const l = o.addComponent("light", { lightType: 0 });
       if (l) {
-        l.intensity = 3;
+        l.intensity = 3.6;
         l.color = [1, 0.9, 0.75];
       }
     }
@@ -7024,6 +7119,7 @@ var Game = class {
     }
     this.spawn(DOJO.start, DOJO.startYaw);
     this.tuneMaterials([0, 0, 0, 0]);
+    this.refreshLights();
     this.say("WELCOME TO THE DOJO");
   }
   async enterMission(seed = 1) {
@@ -7094,6 +7190,7 @@ var Game = class {
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
     this.sunDir(DAM.sun.dir);
     this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 4e-3]);
+    this.refreshLights();
     this.say(DAM.title);
     setTimeout(() => this.say("DISARM 3 CHARGES - FREE THE HOSTAGES"), 3500);
     this.sfx.hum(false);
@@ -7464,92 +7561,305 @@ var Game = class {
       this.say(this.net.online && this.net.peers.size ? "YOU ARE DOWN - A TEAMMATE CAN REVIVE YOU" : "YOU ARE DOWN");
     }
   }
-  // ---------- weapons ----------
+  // ---------- weapons (handling ported from You Can't Hide) ----------
+  // The rifle hangs across your front and the pistol sits on the gun-side hip; grip with the empty gun hand at one to draw it,
+  // grip again with the gun in hand to put it back. Magazines come from the pouch on the other side of the belt. All offsets are
+  // from the head, -z forward, turned with the body (You Can't Hide's RIG / HOLSTER_ROT), mirrored for a left-handed player.
+  bodyPt(off) {
+    const m = this.opts.hand === "R" ? 1 : -1, h = this.headWorld();
+    return add(add(h, qrot(qyaw(this.bodyYaw ?? this.headYaw()), [off[0] * m, 0, off[2] + this.bodyBack()])), [0, off[1], 0]);
+  }
+  // You Can't Hide's SELF_BACK: your own body sits a little behind your eyes, and up to 25 cm further back as you look down (real eyes
+  // swing forward over the chest), so looking down shows your chest and gear, not the inside of the collar. The gear moves with it.
+  bodyBack() {
+    const f = qrot(this.headQuat(), [0, 0, -1]);
+    return 0.05 + 0.25 * Math.max(0, -f[1]);
+  }
+  holsterPose(id) {
+    const m = this.opts.hand === "R" ? 1 : -1, y = qyaw(this.bodyYaw ?? this.headYaw());
+    const r = id === "rifle" ? qmul(qaxis([0, 0, 1], 0.25 * m), qaxis([0, 1, 0], 1.45 * m)) : qaxis([1, 0, 0], -1.5);
+    return { pos: this.bodyPt(HOLSTER[id]), quat: qmul(y, r) };
+  }
+  gunSpec(id = this.gunId) {
+    return id === "pistol" ? PISTOL : RIFLE;
+  }
   gunPose() {
-    const gh = this.hand(this.gunHand), oh = this.hand(this.offHand), spec = this.gunId === "rifle" ? RIFLE : PISTOL;
+    const gh = this.hand(this.gunHand), oh = this.hand(this.offHand), spec = this.gunSpec(), xr = this.input.xr;
     let q = gh.quat;
-    if (this.gunId === "rifle" && this.input.xr && this.input.down(this.offHand, "squeeze") && !this.heldMag && this.twoHand) {
-      const d = norm(sub(oh.pos, gh.pos));
-      q = qlook(d, qrot(gh.quat, [0, 1, 0]));
+    if (this.support && this.gunId === "rifle" && xr) {
+      const d = sub(oh.pos, gh.pos);
+      if (len(d) > 0.15) {
+        const f = spec.fore, e = Math.atan2(f[1], -f[2]);
+        q = qmul(qlook(norm(d), qrot(gh.quat, [0, 1, 0])), qaxis([1, 0, 0], -e));
+      }
+    } else if (this.gunId === "pistol" && xr)
+      q = qmul(q, qaxis([1, 0, 0], PISTOL.tilt));
+    q = qmul(q, qaxis([1, 0, 0], this.kick));
+    return { pos: addScaled(gh.pos, qrot(q, [0, 0, 1]), this.kick * 0.25), quat: q, spec };
+  }
+  // what a hand is next to (the same lookup draws the green marker, so you grab exactly what is lit)
+  zoneFor(isGunHand, pos) {
+    const obj = this.gunId && this.gunObj[this.gunId], spec = this.gunSpec();
+    if (isGunHand) {
+      if (this.gunId)
+        return null;
+      let best = null, bd = 1e9;
+      for (const id of ["rifle", "pistol"]) {
+        const d = dist(pos, this.holsterPose(id).pos), r = id === "rifle" ? 0.22 : 0.2;
+        if (d < r && d < bd) {
+          bd = d;
+          best = id;
+        }
+      }
+      return best;
     }
-    if (this.recoil > 0)
-      q = qmul(q, qaxis([1, 0, 0], this.recoil));
-    return { pos: gh.pos, quat: q, spec };
+    if (this.heldMag || this.support || this.rackG)
+      return null;
+    if (obj) {
+      if (dist(pos, gunPoint(obj, spec.rack)) < 0.11)
+        return "rack";
+      if (this.gunId === "rifle" && dist(pos, gunPoint(obj, spec.fore)) < 0.2)
+        return "fore";
+    }
+    if (dist(pos, this.bodyPt(HOLSTER.pouch)) < 0.17)
+      return "pouch";
+    return null;
+  }
+  zonePos(z) {
+    const obj = this.gunId && this.gunObj[this.gunId];
+    return z === "rack" ? gunPoint(obj, this.gunSpec().rack) : z === "fore" ? gunPoint(obj, this.gunSpec().fore) : z === "pouch" ? this.bodyPt(HOLSTER.pouch) : this.holsterPose(z).pos;
+  }
+  nearWork(pos) {
+    return (this.workSpots || []).some((p) => dist(pos, p) < 0.5);
   }
   weapons(dt) {
-    const I = this.input, G = this.guns[this.gunId], obj = this.gunObj[this.gunId], other = this.gunObj[this.gunId === "rifle" ? "pistol" : "rifle"];
-    setActive(other, false);
-    setActive(obj, this.mode !== "loading");
-    const pose = this.gunPose();
-    obj.setPositionWorld(pose.pos);
-    obj.setRotationWorld(pose.quat);
-    this.recoil = Math.max(0, this.recoil - dt * 0.6);
-    const fore = gunPoint(obj, pose.spec.fore || [0, 0, -0.25]), oh = this.hand(this.offHand);
-    if (I.pressed(this.offHand, "squeeze"))
-      this.twoHand = dist(oh.pos, fore) < 0.18;
-    if (!I.down(this.offHand, "squeeze"))
-      this.twoHand = false;
+    const I = this.input, xr = I.xr;
+    if (!xr && !this.gunId)
+      this.gunId = "rifle";
+    const id = this.gunId, G = id && this.guns[id], obj = id && this.gunObj[id];
+    this.kick *= Math.exp(-14 * dt);
+    for (const k of ["rifle", "pistol"]) {
+      const o = this.gunObj[k], inHand = k === id, show = this.mode !== "loading" && (inHand || xr && this.mode !== "boot");
+      setActive(o, show);
+      if (!show || inHand)
+        continue;
+      const hp = this.holsterPose(k);
+      o.setPositionWorld(hp.pos);
+      o.setRotationWorld(hp.quat);
+    }
+    let pose = null;
+    if (obj) {
+      pose = this.gunPose();
+      obj.setPositionWorld(pose.pos);
+      obj.setRotationWorld(pose.quat);
+    }
+    const gh = this.hand(this.gunHand), oh = this.hand(this.offHand);
+    this.flashlight(obj, pose);
+    this.reticleTick(obj, pose);
+    const zg = xr ? this.zoneFor(true, gh.pos) : null, zo = xr ? this.zoneFor(false, oh.pos) : null;
+    if (zg !== this.zoneG && zg)
+      I.haptic(this.gunHand, 0.25, 15);
+    if (zo !== this.zoneO && zo)
+      I.haptic(this.offHand, 0.25, 15);
+    this.zoneG = zg;
+    this.zoneO = zo;
+    this.zoneHint(zo || zg);
     if (this.menuActive()) {
-      G.held = I.xr ? I.down(this.gunHand, "trigger") : I.mouse.down;
+      if (G)
+        G.held = xr ? I.down(this.gunHand, "trigger") : I.mouse.down;
       return;
     }
-    if (I.pressed(this.gunHand, "stickBtn") || I.keyPressed("KeyQ")) {
-      this.gunId = this.gunId === "rifle" ? "pistol" : "rifle";
-      this.sfx.play("clink_1", pose.pos, 0.6);
+    if (xr) {
+      if (I.pressed(this.gunHand, "squeeze")) {
+        if (id && !this.nearWork(gh.pos)) {
+          this.gunId = null;
+          this.support = false;
+          this.rackG = null;
+          this.sfx.play("clink_1", gh.pos, 0.5);
+          I.haptic(this.gunHand, 0.4, 30);
+          return;
+        }
+        if (!id && zg) {
+          this.gunId = zg;
+          this.sfx.play("clink_1", gh.pos, 0.6);
+          I.haptic(this.gunHand, 0.5, 30);
+          return;
+        }
+      }
+      if (I.pressed(this.offHand, "squeeze") && zo) {
+        I.haptic(this.offHand, 0.5, 30);
+        if (zo === "rack")
+          this.rackG = { start: this.gunLocal(obj, oh.pos), done: false };
+        else if (zo === "fore")
+          this.support = true;
+        else if (zo === "pouch") {
+          const k = id || "rifle";
+          if (this.guns[k].takeMag()) {
+            this.heldMag = k;
+            this.sfx.play("clink_1", oh.pos, 0.5);
+          } else
+            this.sfx.play("error", oh.pos, 0.5);
+        }
+      }
+      if (I.released(this.offHand, "squeeze")) {
+        this.support = false;
+        this.rackG = null;
+        if (this.heldMag) {
+          this.guns[this.heldMag].putBackMag();
+          this.heldMag = null;
+        }
+      }
+      if (I.pressed(this.offHand, "a")) {
+        this.light = !this.light;
+        this.sfx.play("click", oh.pos, 0.4);
+      }
+    } else {
+      if (I.keyPressed("KeyQ")) {
+        this.gunId = id === "rifle" ? "pistol" : "rifle";
+        this.sfx.play("clink_1", pose.pos, 0.6);
+        return;
+      }
+      if (I.keyPressed("KeyT")) {
+        this.light = !this.light;
+        this.sfx.play("click", pose.pos, 0.4);
+      }
+    }
+    if (!G) {
+      setActive(this.magObj, false);
       return;
     }
-    if (I.pressed(this.gunHand, "b") || I.xr === false && I.keyPressed("KeyR")) {
-      if (G.ejectMag()) {
-        this.sfx.play(G.def.magOut, pose.pos);
-        this.dropFx(gunPoint(obj, pose.spec.well));
-      }
-      if (!I.xr) {
-        this.deskReload = 1.1;
-      }
-    }
-    if (this.deskReload > 0) {
-      this.deskReload -= dt;
-      if (this.deskReload <= 0 && G.insertMag())
-        this.sfx.play(G.def.magIn, pose.pos);
-    }
-    const chest = addScaled(addScaled(this.headWorld(), [0, -1, 0], 0.5), forward(this.headYaw()), 0.12);
-    if (I.xr && !G.hasMag && !this.heldMag && I.pressed(this.offHand, "squeeze") && dist(oh.pos, chest) < 0.38 && G.reserve > 0) {
-      this.heldMag = true;
-      this.sfx.play("clink_1", oh.pos, 0.5);
-      this.input.haptic(this.offHand, 0.3, 30);
+    if (this.rackG && !this.rackG.done && this.gunLocal(obj, oh.pos)[2] - this.rackG.start[2] > 0.045) {
+      this.rackG.done = true;
+      G.rack();
+      this.sfx.play(G.def.rack, pose.pos, 0.8);
+      I.haptic(this.offHand, 0.8, 50);
+      I.haptic(this.gunHand, 0.4, 50);
     }
     if (this.heldMag) {
       setActive(this.magObj, true);
       this.magObj.setPositionWorld(oh.pos);
-      this.magObj.setRotationWorld(pose.quat);
-      if (!I.down(this.offHand, "squeeze")) {
-        this.heldMag = false;
-      } else if (dist(oh.pos, gunPoint(obj, pose.spec.well)) < 0.13 && G.insertMag()) {
-        this.heldMag = false;
+      this.magObj.setRotationWorld(oh.quat);
+      this.magObj.setScalingLocal(this.heldMag === "pistol" ? [0.8, 0.45, 0.65] : [1, 1, 1]);
+      if (this.heldMag === id && !G.hasMag && dist(oh.pos, gunPoint(obj, pose.spec.well)) < 0.1 && G.seatMag()) {
+        this.heldMag = null;
         this.sfx.play(G.def.magIn, pose.pos);
-        this.sfx.play(G.def.rack, pose.pos, 0.6);
-        this.input.haptic(this.gunHand, 0.6, 50);
-        this.input.haptic(this.offHand, 0.6, 50);
+        I.haptic(this.offHand, 0.8, 40);
+        I.haptic(this.gunHand, 0.5, 40);
       }
     } else
       setActive(this.magObj, false);
-    const down = I.xr ? I.down(this.gunHand, "trigger") : I.mouse.down && I.mouse.locked;
+    if (xr ? I.pressed(this.gunHand, "a") : I.keyPressed("KeyR")) {
+      if (G.ejectMag()) {
+        this.sfx.play(G.def.magOut, pose.pos);
+        this.dropFx(gunPoint(obj, pose.spec.well));
+        I.haptic(this.gunHand, 0.4, 30);
+      }
+      if (!xr)
+        this.deskReload = 1.1;
+    }
+    if (this.deskReload > 0) {
+      this.deskReload -= dt;
+      if (this.deskReload <= 0 && G.quickReload()) {
+        this.sfx.play(G.def.magIn, pose.pos);
+        this.sfx.play(G.def.rack, pose.pos, 0.6);
+      }
+    }
+    if (xr && I.pressed(this.gunHand, "b") && G.release()) {
+      this.sfx.play(G.def.rack, pose.pos, 0.7);
+      I.haptic(this.gunHand, 0.6, 40);
+    }
+    if ((xr ? I.pressed(this.gunHand, "stickBtn") : I.keyPressed("KeyV")) && G.def.auto) {
+      G.toggleMode();
+      this.sfx.play("click", pose.pos, 0.5);
+      this.say(G.mode === "auto" ? "FULL AUTO" : "SEMI AUTO");
+    }
+    const down = xr ? I.down(this.gunHand, "trigger") : I.mouse.down && I.mouse.locked;
     const n = this.p.alive ? G.trigger(down, dt) : 0;
     if (G.click)
       this.sfx.play("click", pose.pos, 0.7);
     for (let i = 0; i < n; i++)
       this.fire(obj, pose.spec, G);
   }
+  gunLocal(obj, p) {
+    return qrot(qconj(obj.getRotationWorld([0, 0, 0, 1])), sub(p, obj.getPositionWorld([0, 0, 0])));
+  }
+  zoneHint(z) {
+    const show = !!z && this.input.xr;
+    setActive(this.zoneMark, show);
+    this.zoneTag.show(show);
+    if (!show)
+      return;
+    const p = this.zonePos(z), h = this.headWorld();
+    this.zoneMark.setPositionWorld(p);
+    const G = this.guns[this.gunId || "rifle"];
+    const toEye = norm(sub(h, p));
+    this.zoneTag.place(add(addScaled(p, toEye, 0.07), [0, 0.08, 0]), yawOf(norm(sub([h[0], 0, h[2]], [p[0], 0, p[2]]))) + Math.PI);
+    this.zoneTag.set([{ rifle: "RIFLE", pistol: "PISTOL", pouch: "MAGAZINE x" + G.reserve, rack: "CHARGING HANDLE", fore: "FOREGRIP" }[z]], { center: true });
+    this.zoneTag.flush();
+  }
+  // The weapon light, switched by its intensity (You Can't Hide: showing / hiding lights costs a shader rebuild). Wonderland's spot
+  // lights draw nothing with this project's pipelines, so the beam is a point light riding just in front of whatever the gun points
+  // at: the same pool of light a torch throws, dimming with distance and gone past TORCH_RANGE.
+  flashlight(obj, pose) {
+    const L = this.torch;
+    if (!L)
+      return;
+    const on = !!(obj && this.light && this.mode !== "loading");
+    if (!on) {
+      L.c.intensity = 0;
+      return;
+    }
+    const o = gunPoint(obj, pose.spec.light), d = gunDir(obj), hit = this.world.ray(o, d, TORCH_RANGE), t = hit ? hit.t : TORCH_RANGE;
+    L.o.setPositionWorld(addScaled(o, d, Math.max(0.05, t - Math.min(TORCH_UP, t * 0.3))));
+    L.c.intensity = hit ? TORCH_I * clamp2(1.15 - t / TORCH_RANGE, 0.15, 1) : 0;
+  }
+  // Wonderland only draws a limited number of lights (about 11), and lights switched on later go to the back of the queue: after a
+  // level adds its lamps, switch the lamps off for a frame and back on so the weapon light is ahead of them (in the dojo it was
+  // left out). Toggling the weapon light itself does not help: checked in the editor preview.
+  refreshLights() {
+    const all = this.levelRoot.children.filter((o) => o.name === "lamp").map((o) => o.getComponent("light")).filter(Boolean);
+    for (const c of all)
+      c.active = false;
+    this.lightsBack = all;
+    this.lightsWait = 0;
+  }
+  // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
+  // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
+  // It is placed at the first thing the sight line hits (up to 50 m) and scaled with distance, so it keeps its angular size.
+  reticleTick(obj, pose) {
+    const R = this.reticle;
+    if (!R)
+      return;
+    const xr = this.input.xr, W = pose && pose.spec.win;
+    let vis = false;
+    if (obj && xr && W) {
+      const eyes = (this.input.eyes && this.input.eyes.length ? this.input.eyes : [this.input.head.pos]).map((e) => this.gunLocal(obj, this.toWorld(e)));
+      vis = eyes.some((e) => {
+        if (e[2] <= W.z + 0.01 || e[2] > 0.6)
+          return false;
+        const f = [0, W.y, -50], t = (W.z - e[2]) / (f[2] - e[2]), px = e[0] + (f[0] - e[0]) * t, py = e[1] + (f[1] - e[1]) * t;
+        return Math.abs(px) < W.hx && Math.abs(py - W.y) < W.hy;
+      });
+    }
+    this.reticleOn = vis;
+    setActive(R, vis);
+    if (!vis)
+      return;
+    const o = gunPoint(obj, [0, W.y, W.z]), d = gunDir(obj), hit = this.world.ray(o, d, 50), D = Math.max(1.5, (hit ? hit.t : 50) - 0.05);
+    R.setPositionWorld(addScaled(o, d, D));
+    R.setRotationWorld(qmul(pose.quat, qaxis([1, 0, 0], Math.PI / 2)));
+    R.setScalingLocal([D, D, D]);
+  }
   fire(obj, spec, G) {
-    const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.twoHand || !this.input.xr ? 1 : 1.8);
+    const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8);
     const d = norm([d0[0] + (this.r() - 0.5) * 2 * s, d0[1] + (this.r() - 0.5) * 2 * s, d0[2] + (this.r() - 0.5) * 2 * s]);
-    const hit = this.raycastShot(o, d, G.def.range);
-    const hp = addScaled(o, d, hit ? hit.t : G.def.range);
+    const back = -spec.muzzle[2], o0 = addScaled(o, d, -back), hit0 = this.raycastShot(o0, d, G.def.range + back), hit = hit0 && { ...hit0, t: hit0.t - back };
+    const hp = addScaled(o, d, hit ? Math.max(0.02, hit.t) : G.def.range);
     this.sfx.play(G.def.sound, o, 1);
-    this.input.haptic(this.gunHand, 0.7, 35);
-    if (this.twoHand)
-      this.input.haptic(this.offHand, 0.4, 30);
-    this.recoil += G.def.recoil;
+    this.input.haptic(this.gunHand, 1, 50);
+    if (this.support)
+      this.input.haptic(this.offHand, 0.5, 40);
+    this.kick += (this.support ? 0.03 : 0.07) * G.def.recoil;
     this.shotFx(o, hp, this.gunId, true);
     if (this.net.online)
       this.net.send({ t: "shot", o: o.map(r3), h: hp.map(r3), w: this.gunId });
@@ -7680,13 +7990,16 @@ var Game = class {
   interact(dt) {
     if (!this.mission || !this.p.alive) {
       this.label.show(false);
+      this.workSpots = [];
       return;
     }
     const hands = this.input.xr ? [this.input.L, this.input.R].map((h) => ({ h, ...this.hand(h) })) : [{ h: null, ...this.hand(this.offHand) }];
     const holding = (h) => this.input.xr ? this.input.down(h, "squeeze") : this.input.key("KeyF");
     const reach = this.input.xr ? 0.45 : 1.6, head = this.headWorld();
     let shown = null;
+    const spots = this.workSpots = [];
     const check = (kind, id, pos, prog, txt) => {
+      spots.push(pos);
       const near = hands.some((H) => dist(this.input.xr ? H.pos : head, pos) < reach);
       if (dist(head, pos) < 3)
         shown = shown || { pos, prog, txt: near ? "HOLD GRIP" : txt };
@@ -7809,6 +8122,14 @@ var Game = class {
       this.needTune = false;
       this.tuneMaterials(this.fog);
     }
+    if (this.lightsBack) {
+      if (this.lightsWait = (this.lightsWait || 0) + 1, this.lightsWait > 1) {
+        for (const c of this.lightsBack)
+          c.active = true;
+        this.lightsBack = null;
+        this.lightsWait = 0;
+      }
+    }
     I.endFrame();
   }
   pointer() {
@@ -7871,7 +8192,7 @@ var Game = class {
       const f = forward(y), g = add(addScaled(addScaled(base, f, 0.2), right(y), 0.1), [0, 1.2, 0]);
       this.displayGun.setPositionWorld(g);
       this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
-      this.poseHands(this.display, y, "R", "L", this.displayGun, RIFLE, null, true);
+      this.poseHands(this.display, y, "R", "L", this.displayGun, RIFLE, null, null, true);
     }
   }
   tickMission(dt) {
@@ -7965,25 +8286,50 @@ var Game = class {
     this.body.setVisible(xr && this.mode !== "boot");
     if (!xr)
       return;
-    const h = this.headWorld(), y = this.headYaw(), feet = this.p.body, crouch = clamp2(h[1] - feet[1], 0.6, 1.75);
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.05), y);
+    const h = this.headWorld(), feet = this.p.body, crouch = clamp2(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y);
     this.body.legs(0, false);
-    const gs = this.opts.hand, os = gs === "R" ? "L" : "R", gun = this.gunObj[this.gunId], spec = this.gunId === "rifle" ? RIFLE : PISTOL;
-    const off = this.hand(this.offHand), twoHand = this.twoHand && this.gunId === "rifle" && !this.heldMag;
-    this.poseHands(this.body, y, gs, os, gun, spec, off, twoHand);
+    const gs = this.opts.hand, os = gs === "R" ? "L" : "R", gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
+    this.poseHands(this.body, y, gs, os, gun, spec, this.hand(this.gunHand), this.hand(this.offHand), this.support && this.gunId === "rifle", this.gunId === "pistol");
   }
-  // hero hands: the gun hand closes on the pistol grip; the other hand holds the fore-grip or follows its controller
-  poseHands(c, yaw, gs, os, gun, spec, off, twoHand) {
+  // You Can't Hide: the body faces between where you look and where your hands are (both hands out in front: halfway to them) and
+  // catches up smoothly past 5 degrees, so turning to aim does not leave the support arm reaching across the chest.
+  turnBody() {
+    const hy = this.headYaw();
+    let want = hy;
+    const L = this.hand(this.input.L), R = this.hand(this.input.R), h = this.headWorld();
+    if (L.on && R.on) {
+      const mx = (L.pos[0] + R.pos[0]) / 2 - h[0], mz = (L.pos[2] + R.pos[2]) / 2 - h[2];
+      if (mx * mx + mz * mz > 0.04) {
+        const d2 = wrapAngle(yawOf([mx, 0, mz]) - hy);
+        if (Math.abs(d2) < 1.2)
+          want = hy + d2 * 0.5;
+      }
+    }
+    let b = this.bodyYaw ?? want;
+    const d = wrapAngle(want - b);
+    if (Math.abs(d) > 0.08)
+      b += (d - Math.sign(d) * 0.08) * 0.15;
+    return wrapAngle(b);
+  }
+  // hero hands, locked onto the gun as in You Can't Hide: the gun hand round the pistol grip (turned back to the controller's angle
+  // for the tilted pistol), the support hand round the fore-grip; otherwise each hand follows its controller
+  poseHands(c, yaw, gs, os, gun, spec, gh, off, twoHand, pistol = false) {
     if (!c.b.upL)
       return;
     c.grip(gs);
     c.grip(os, [0.7, 0.9, 0.6], 1);
     const r = right(yaw), pole = (s, sg) => add(addScaled(c.b["up" + s].getPositionWorld([0, 0, 0]), r, sg * 0.4), [0, -0.5, 0]);
-    const gq = gun.getRotationWorld([0, 0, 0, 1]);
-    c.holdGrip(gs, gun.getPositionWorld([0, 0, 0]), gq, pole(gs, gs === "R" ? 1 : -1));
-    if (twoHand)
-      c.holdGrip(os, gunPoint(gun, spec.fore || [0, 0, -0.3]), gq, pole(os, os === "R" ? 1 : -1));
-    else
+    if (gun) {
+      const gq = gun.getRotationWorld([0, 0, 0, 1]), hq = pistol ? qmul(gq, qaxis([1, 0, 0], -PISTOL.tilt)) : gq;
+      c.holdGrip(gs, gun.getPositionWorld([0, 0, 0]), hq, pole(gs, gs === "R" ? 1 : -1));
+      if (twoHand) {
+        c.holdGrip(os, gunPoint(gun, spec.fore || [0, 0, -0.3]), gq, pole(os, os === "R" ? 1 : -1));
+        return;
+      }
+    } else if (gh)
+      c.openHand(gs, gh.pos, gh.quat, pole(gs, gs === "R" ? 1 : -1));
+    if (off)
       c.openHand(os, off.pos, off.quat, pole(os, os === "R" ? 1 : -1));
   }
   poseRemotes(dt) {
@@ -7997,7 +8343,7 @@ var Game = class {
         r.show = { c: Object.assign(new Character(this.gfx, this.prefabs.hero, "hero", this.levelRoot), { stretchArms: true }), gun: gunModel(this.gfx, this.prefabs[P.w === "pistol" ? "pistol" : "rifleLo"] || this.prefabs.rifle, P.w === "pistol" ? PISTOL : RIFLE, this.levelRoot), w: P.w };
       if (!r.show)
         continue;
-      if (r.show.w !== P.w) {
+      if ((P.w === "rifle" || P.w === "pistol") && r.show.w !== P.w) {
         r.show.gun.destroy();
         r.show.gun = gunModel(this.gfx, this.prefabs[P.w === "pistol" ? "pistol" : "rifleLo"] || this.prefabs.rifle, P.w === "pistol" ? PISTOL : RIFLE, this.levelRoot);
         r.show.w = P.w;
@@ -8005,20 +8351,22 @@ var Game = class {
       const c = r.show.c, head = P.h.slice(0, 3), y = yawOf(norm(((f) => [f[0], 0, f[2]])(qrot(P.h.slice(3, 7), [0, 0, -1]))));
       r.s = r.s ? lerp(r.s, head, Math.min(1, dt * 12)) : head.slice();
       const feetY = P.b[1], down = P.alive === false;
-      c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp2(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.12), y);
+      c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp2(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       if (down) {
         c.legs(0, false);
         c.die(1);
         setActive(r.show.gun, false);
         continue;
       }
+      const armed = P.w === "rifle" || P.w === "pistol";
       c.legs(P.mv ? r.walk = (r.walk || 0) + dt * 7 : 0, !!P.mv);
-      setActive(r.show.gun, true);
-      const gh = (P.hand || "R") === "R" ? P.r : P.l;
-      r.show.gun.setPositionWorld(gh.slice(0, 3));
-      r.show.gun.setRotationWorld(gh.slice(3, 7));
-      const gs = P.hand || "R", os = gs === "R" ? "L" : "R", op = os === "R" ? P.r : P.l;
-      this.poseHands(c, y, gs, os, r.show.gun, P.w === "pistol" ? PISTOL : RIFLE, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th);
+      setActive(r.show.gun, armed);
+      const gs = P.hand || "R", os = gs === "R" ? "L" : "R", gp = gs === "R" ? P.r : P.l, op = os === "R" ? P.r : P.l, gpose = P.g || gp;
+      if (armed) {
+        r.show.gun.setPositionWorld(gpose.slice(0, 3));
+        r.show.gun.setRotationWorld(gpose.slice(3, 7));
+      }
+      this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === "pistol" ? PISTOL : RIFLE, { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === "pistol");
     }
   }
   netTick(dt) {
@@ -8032,7 +8380,7 @@ var Game = class {
       const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false;
       this.lastSent = this.p.body.slice();
-      N2.send({ t: "p", b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId, hand: this.opts.hand, th: this.twoHand && this.gunId === "rifle" ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
+      N2.send({ t: "p", b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || "none", g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : void 0, hand: this.opts.hand, th: this.support && this.gunId === "rifle" ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
     }
     if (N2.isHost && this.mission && this.snapT > 0.1) {
       this.snapT = 0;
@@ -8040,7 +8388,7 @@ var Game = class {
     }
   }
   hud(dt) {
-    const L = this.hand(this.input.L), G = this.guns[this.gunId];
+    const L = this.hand(this.input.L), G = this.guns[this.gunId || "rifle"];
     if (this.input.xr) {
       this.wrist.obj.setPositionWorld(add(L.pos, qrot(L.quat, [0, 0.045, 0.09])));
       this.wrist.obj.setRotationWorld(qmul(L.quat, qaxis([1, 0, 0], -1)));
@@ -8049,7 +8397,7 @@ var Game = class {
       this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45])));
       this.wrist.obj.setRotationWorld(q);
     }
-    const ammo = `${G.def.name} ${G.hasMag ? G.mag : "--"}${G.chambered ? "+1" : ""} / ${G.reserve} MAGS`;
+    const ammo = this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : "--"}${G.chambered ? "+1" : ""} / ${G.reserve} MAGS${G.def.auto ? G.mode === "auto" ? " AUTO" : " SEMI" : ""}${G.locked ? " BOLT BACK" : ""}${this.light ? " LIGHT" : ""}` : "HOLSTERED";
     if (this.mission) {
       const m = this.mission;
       this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `CHARGES ${m.charges.filter((c) => !c.armed).length}/3  HOSTAGES ${m.hostages.filter((h) => h.freed).length}/2`, ammo], { color: this.p.hp < 35 ? "#ff5544" : void 0 });
