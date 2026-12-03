@@ -2,7 +2,7 @@
 // Each bone is turned so it points where we want (world space), parent first: legs for walking / kneeling,
 // two-bone IK so the hands hold the rifle or reach the player's controllers.
 import { setActive } from './gfx.js';
-import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, ikElbow, forward, right, dist } from '../math.js';
+import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, ikElbow, forward, right, dist } from '../math.js';
 
 const N = s => s.replace(/_\d+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const MIXAMO = { hips: 'mixamorighips', spine: 'mixamorigspine1', neck: 'mixamorigneck', head: 'mixamorighead',
@@ -16,13 +16,24 @@ export const RIGS = {
   gunman: { file: 'assets/models/gunman.glb', k: 1.78 / 0.019466, roles: { hips: 'roothips', spine: 'spineupper1', neck: 'headnecklower', head: 'headneckupper', upL: 'armleftshoulder2', foreL: 'armleftelbow', handL: 'armleftwrist', upR: 'armrightshoulder2', foreR: 'armrightelbow', handR: 'armrightwrist', thighL: 'legleftthigh', shinL: 'legleftknee', footL: 'legleftankle', thighR: 'legrightthigh', shinR: 'legrightknee', footR: 'legrightankle' } },
 };
 // the rifle model ("Assault rifle M4A1" by bobeer): centimetres, muzzle along +Z. Our gun frame: origin at the pistol grip, barrel along -Z.
-// Handling points in the gun frame (grip at the origin, barrel along -Z), measured on the models (tools: side and front renders):
-// muzzle, fore (vertical fore-grip), well (where the held magazine goes in), rack (charging handle / slide serrations: grip it and
-// pull back), light (front of the weapon light), win (the red dot's sight window: centre height y, half sizes hx hy, at depth z).
-export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.0085, offset: [0, 0.055, -0.16], muzzle: [0, 0.117, -0.62], fore: [0, 0.02, -0.3], well: [0, -0.04, -0.13], rack: [0, 0.138, 0.0], light: [0, 0.16, -0.45], win: { y: 0.185, hx: 0.017, hy: 0.012, z: -0.075 }, sight: [0, 0.155, 0] };
-export const PISTOL = { file: 'assets/models/pistol.glb', k: 0.0085, offset: [0, 0.034, -0.026], muzzle: [0, 0.051, -0.17], well: [0, -0.035, 0.012], rack: [0, 0.046, 0.022], light: [0, 0.028, -0.07], win: { y: 0.062, hx: 0.005, hy: 0.0035, z: 0.0 }, sight: [0, 0.067, 0], tilt: -0.3 };
-// You Can't Hide: a controller is held steeper than a pistol grip, so in VR the pistol is turned 0.3 rad up from the controller
-// (PISTOL_TILT); the hand drawn on it is turned back so it still matches the controller.
+// Gun frames as in You Can't Hide: muzzle toward -Z, +Y up through the sights, origin at the top of the pistol grip (where the web
+// of the hand sits). The rifle is You Can't Hide's own M4 file in its own frame (gun = (-x, y, -z) * 0.01 + (0, 0, -0.143)) with the
+// points You Can't Hide uses for the full model (actors.js): muzzle, light, well (magazine goes in), rack (charging handle), fore
+// (support grip), win (the red dot's sight window: centre height y, half sizes hx hy, at depth z; measured on this model).
+// The pistol is a different model than You Can't Hide's, fitted to its sidearm layout (m4.js SIDE): 16.6 cm from the magazine foot
+// to the top of the sight, the bore 4 cm over the hand, the middle of the grip 2.2 cm behind the origin. It was half real size.
+export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.01, offset: [0, 0, -0.143], muzzle: [0, 0.064, -0.665], light: [0.036, 0.064, -0.54], well: [0, -0.02, -0.14], rack: [0, 0.09, 0.03], fore: [0, -0.03, -0.31], win: { y: 0.153, hx: 0.02, hy: 0.014, z: -0.043 }, sight: [0, 0.151, 0.045] };
+export const PISTOL = { file: 'assets/models/pistol.glb', k: 0.01585, offset: [0, 0.0279, -0.0489], muzzle: [0, 0.04, -0.302], light: [0, 0.0195, -0.14], well: [0, -0.0765, 0.022], rack: [0, 0.04, 0.056], win: { y: 0.0764, hx: 0.0112, hy: 0.008, z: -0.0237 }, sight: [0, 0.0764, 0], tilt: -0.3 };
+// GRIP_AT (You Can't Hide): where the controller origin would be for a proper grip, in the gun's frame. The hand is drawn as if
+// holding a controller there, so it sits on the gun whatever the real controller is doing.
+export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fore: [0, -0.035, 0] };
+// Finger poses (You Can't Hide): i index, g the other three, t thumb; 0 open, 1 fully curled
+export const POSE = { gun: { i: 0.3, g: 0.95, t: 0.85 }, fore: { i: 0.75, g: 0.85, t: 0.5 }, mag: { i: 0.8, g: 0.88, t: 0.7 }, pinch: { i: 0.9, g: 0.9, t: 0.8 } };
+const qmulN = (a, b) => qnorm(qmul(a, b));   // composed every frame: keep rotations unit length
+const CURL = [[1.25, 1.5, 0.95], [1.4, 1.65, 1.05]];   // radians per joint at full curl: index, other fingers
+// a hand round a controller (You Can't Hide, actors.js): knuckles forward and a little down, back of the hand out and a little up,
+// the knuckles at a small fixed offset from the controller origin (x mirrored for the left hand)
+const HAND_FWD = [0, -0.25, -1], HAND_BACK = [0.85, 0.5, -0.1], HAND_KN = [0.018, -0.012, -0.01];
 // The most an arm lengthens to reach the hand (You Can't Hide's ARM_STRETCH): real arms are rarely the model's length.
 const ARM_STRETCH = 1.75;
 
@@ -30,7 +41,7 @@ const DOWN = [0, -1, 0];
 function aim(bone, child, dir) {
   const p = bone.getPositionWorld([0, 0, 0]), c = child.getPositionWorld([0, 0, 0]), cur = sub(c, p), l = Math.hypot(cur[0], cur[1], cur[2]);
   if (l < 1e-6) return;
-  const q = qfromTo(scale(cur, 1 / l), norm(dir)); bone.setRotationWorld(qmul(q, bone.getRotationWorld([0, 0, 0, 1])));
+  const q = qfromTo(scale(cur, 1 / l), norm(dir)); bone.setRotationWorld(qmulN(q, bone.getRotationWorld([0, 0, 0, 1])));
 }
 
 export class Character {
@@ -72,38 +83,42 @@ export class Character {
     const cur = this.handFrame(s), q1 = qfromTo(cur.fwd, norm(fwd)), p1 = qrot(q1, cur.palm), f = norm(fwd);
     const a = norm(sub(p1, scale(f, dot(p1, f)))), b = norm(sub(palm, scale(f, dot(palm, f))));
     const ang = Math.atan2(dot(cross(a, b), f), dot(a, b)), q = qmul(qaxis(f, ang), q1);
-    hand.setRotationWorld(qmul(q, hand.getRotationWorld([0, 0, 0, 1])));
+    hand.setRotationWorld(qmulN(q, hand.getRotationWorld([0, 0, 0, 1])));
   }
-  // curl the fingers once into a grip (local rotations persist while the arm is posed every frame).
-  // amount per joint in radians; trigger: how far the index finger curls (0..1 of the others)
-  grip(s, amount = [0.95, 1.15, 0.8], trigger = 0.55) {
-    if (!this.hasFingers || this.gripped && this.gripped[s]) return; (this.gripped = this.gripped || {})[s] = true;
-    const { fwd, palm } = this.handFrame(s), axis = norm(cross(fwd, palm));   // rotating about this turns fingers towards the palm
+  // Fingers: eased each frame toward a pose { i, g, t } (You Can't Hide). Each joint starts from its rest rotation and turns only
+  // about the finger's bend axis (toward the palm), so the fingers never twist about their length.
+  pose(s, want, dt = 1 / 72) {
+    if (!this.hasFingers) return;
+    this.fRest = this.fRest || {}; if (!this.fRest[s]) this.fRest[s] = Object.fromEntries(Object.entries(this.fingers[s]).map(([f, ch]) => [f, ch.map(j => Array.from(j.getRotationLocal([0, 0, 0, 1])))]));
+    this.cur = this.cur || {}; const c = this.cur[s] = this.cur[s] || { i: 0.1, g: 0.1, t: 0.1 }, k = Math.min(1, dt * 22);
+    c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k;
+    const rest = this.fRest[s]; for (const [f, ch] of Object.entries(this.fingers[s])) ch.forEach((j, n) => j.setRotationLocal(rest[f][n]));
+    const { fwd, palm } = this.handFrame(s), axis = norm(cross(fwd, palm)), sg = s === 'R' ? 1 : -1;
     for (const [f, ch] of Object.entries(this.fingers[s])) {
-      if (f === 'thumb') { for (let k = 0; k < 2; k++) { const j = ch[k + 1]; j.setRotationWorld(qmul(qaxis(fwd, (s === 'R' ? 1 : -1) * 0.35), j.getRotationWorld([0, 0, 0, 1]))); } continue; }
-      const k0 = f === 'index' ? trigger : 1;
-      for (let k = 0; k < 3; k++) {
-        const j = ch[k], tip0 = ch[3].getPositionWorld([0, 0, 0]), base = ch[0].getPositionWorld([0, 0, 0]);
-        let q = qaxis(axis, amount[k] * k0);
-        // make sure the curl goes towards the palm (rigs differ in which way the axis points)
-        const test = qrot(q, sub(tip0, j.getPositionWorld([0, 0, 0])));
-        if (dot(test, palm) < dot(sub(tip0, j.getPositionWorld([0, 0, 0])), palm)) q = qaxis(axis, -amount[k] * k0);
-        j.setRotationWorld(qmul(q, j.getRotationWorld([0, 0, 0, 1]))); void base;
+      if (f === 'thumb') { let th = 0.15; for (let n = 1; n < 3; n++) { th += c.t * [0.5, 0.45][n - 1]; const j = ch[n]; if (j) j.setRotationWorld(qmulN(qaxis(fwd, sg * th * 0.6), j.getRotationWorld([0, 0, 0, 1]))); } continue; }
+      const a = f === 'index' ? CURL[0] : CURL[1], v = f === 'index' ? c.i : c.g;
+      for (let n = 0; n < 3; n++) {
+        const j = ch[n], tip = ch[3] || ch[2], d0 = sub(tip.getPositionWorld([0, 0, 0]), j.getPositionWorld([0, 0, 0]));
+        let q = qaxis(axis, a[n] * v); if (dot(qrot(q, d0), palm) < dot(d0, palm)) q = qaxis(axis, -a[n] * v);   // rigs differ in which way the axis points
+        j.setRotationWorld(qmulN(q, j.getRotationWorld([0, 0, 0, 1])));
       }
     }
   }
-  // put hand s on a grip: point is where the palm closes, q the gun's world rotation (barrel along -Z), side +1 right hand / -1 left
-  holdGrip(s, point, q, pole) {
-    // tuned in the editor preview: wrist level with and behind the grip, knuckles forward and a little down
-    const sg = s === 'R' ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.03, 0.025, 0.085]));
-    this.reach(s, wrist, pole);
-    this.orientHand(s, qrot(q, norm([sg * 0.25, -0.3, -0.92])), qrot(q, [-sg, 0, 0]));
+  // The hand drawn as if round a controller at pose (pos, q) (You Can't Hide's hand solve): the knuckles at HAND_KN from the controller,
+  // the wrist one palm length behind them, the hand turned to HAND_FWD / HAND_BACK. For a gun the pose is the gun's GRIP_AT point.
+  atController(s, pos, q, pole, fingers, dt) {
+    if (!this.ok) return;
+    const sx = s === 'R' ? 1 : -1, f1 = norm(qrot(q, HAND_FWD)), b1 = norm(qrot(q, [sx * HAND_BACK[0], HAND_BACK[1], HAND_BACK[2]]));
+    this.palmLen = this.palmLen || {}; if (this.palmLen[s] == null) this.palmLen[s] = this.hasFingers ? dist(this.b['hand' + s].getPositionWorld([0, 0, 0]), this.fingers[s].middle[0].getPositionWorld([0, 0, 0])) : 0.09;
+    const knuckle = add(pos, qrot(q, [sx * HAND_KN[0], HAND_KN[1], HAND_KN[2]]));
+    this.reach(s, addScaled(knuckle, f1, -this.palmLen[s]), pole);
+    this.orientHand(s, f1, scale(b1, -1));
+    if (fingers) this.pose(s, fingers, dt);
   }
-  // an empty hand at a controller pose (q: aim orientation)
-  openHand(s, pos, q, pole) {
-    const sg = s === 'R' ? 1 : -1; this.reach(s, add(pos, qrot(q, [0, 0, 0.07])), pole);
-    this.orientHand(s, qrot(q, [0, -0.2, -1]), qrot(q, [-sg, 0, 0]));
-  }
+  // older callers (enemies, the dojo display): a hand on a gun at its grip, or an open hand at a controller pose
+  holdGrip(s, point, q, pole) { this.atController(s, point, q, pole, POSE.gun); }
+  openHand(s, pos, q, pole) { this.atController(s, pos, q, pole, { i: 0.05, g: 0.08, t: 0.1 }); }
+  grip() { /* fingers are posed every frame now (pose) */ }
   setVisible(v) { if (this.visible === v) return; this.visible = v; setActive(this.root, v); }
   place(pos, yaw) { this.yaw = yaw; this.root.setPositionWorld(pos); this.root.setRotationWorld(qyaw(yaw)); this.pos = pos; }
   hideHead() { if (this.b.head) this.b.head.setScalingLocal([0.001, 0.001, 0.001]); }   // own body: the camera sits in the head
@@ -160,7 +175,7 @@ export class Character {
   // fall over backwards over ~0.6 s (t: seconds since death)
   die(t) {
     const a = Math.min(1, t / 0.6) * Math.PI / 2 * 0.98, r = right(this.yaw);
-    this.root.setRotationWorld(qmul(qaxis(r, a), qyaw(this.yaw)));
+    this.root.setRotationWorld(qmulN(qaxis(r, a), qyaw(this.yaw)));
     this.root.setPositionWorld([this.pos[0], this.pos[1] + Math.sin(a) * 0.12, this.pos[2]]);
   }
 }

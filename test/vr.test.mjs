@@ -56,8 +56,12 @@ press(SL, 4); step(1); press(SL, 4, false); step(1); assert(!g.light && !g.lensO
 // two hands: grab the fore-grip, the rifle points from the right hand to the left
 pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.fore)); step(1); press(SL, 1); step(1); assert(g.support, 'support hand on the fore-grip');
 pose.L.p = M.add(pose.R.p, [0.3, 0.1, -0.35]); step(1);
-const d = M.norm(M.sub(g.hand(g.input.L).pos, g.hand(g.input.R).pos)), fl = M.norm(M.sub(gunPoint(g.gunObj.rifle, RIFLE.fore), g.gunObj.rifle.getPositionWorld([0, 0, 0])));
-assert(M.dot(d, fl) > 0.995, 'the fore-grip lies on the line between the hands'); press(SL, 1, false); step(1);
+{ const gh = g.hand(g.input.R), up = M.qrot(gh.quat, [0, 1, 0]), d = M.norm(M.sub(M.addScaled(g.hand(g.input.L).pos, up, -0.02), gh.pos));
+  assert(M.dot(d, M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, -1])) > 0.995, 'two hands: the bore aims from the gun hand at 2 cm under the support hand (You Cant Hide)');
+  // the hands are drawn locked to the gun: the support hand's knuckles sit by the foregrip, the gun hand's by the pistol grip
+  const kn = s => g.body.b['hand' + s].getPositionWorld([0, 0, 0]);
+  assert(M.dist(kn('L'), gunPoint(g.gunObj.rifle, RIFLE.fore)) < 0.16, 'support hand on the foregrip');
+  assert(M.dist(kn('R'), gunPoint(g.gunObj.rifle, [0, 0, 0])) < 0.16, 'gun hand on the pistol grip'); } press(SL, 1, false); step(1);
 // red dot: an eye behind the sight window sees it, an eye off to the side does not
 { const o = g.gunObj.rifle, W = RIFLE.win, eye = gunPoint(o, [0, W.y, 0.12]); g.input.eyes = [toLocal(eye)]; g.reticleTick(o, g.gunPose()); assert(g.reticleOn, 'red dot seen through the sight');
   g.input.eyes = [toLocal(gunPoint(o, [0.05, W.y, 0.12]))]; g.reticleTick(o, g.gunPose()); assert(!g.reticleOn, 'red dot gone when looking past the sight'); }

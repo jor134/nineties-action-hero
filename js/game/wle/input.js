@@ -34,7 +34,10 @@ export class Input {
       h.src = src; const gp = src.gripSpace && frame.getPose(src.gripSpace, space), rp = frame.getPose(src.targetRaySpace, space);
       const pp = gp || rp; if (!pp) continue; h.on = true;
       h.pos = [pp.transform.position.x, pp.transform.position.y + this.floorOffset, pp.transform.position.z];
-      const o = (rp || pp).transform.orientation; h.quat = [o.x, o.y, o.z, o.w];        // aim along the pointing ray (like You Can't Hide)
+      // You Can't Hide: the gun follows the controller's GRIP pose (the way the handle sits in the hand); the pointing ray is kept
+      // separately for menu lasers and the wrist panel only
+      const o = pp.transform.orientation; h.quat = [o.x, o.y, o.z, o.w];
+      const R = rp || pp; h.ray = { pos: [R.transform.position.x, R.transform.position.y + this.floorOffset, R.transform.position.z], quat: [R.transform.orientation.x, R.transform.orientation.y, R.transform.orientation.z, R.transform.orientation.w] };
       const g = src.gamepad; if (!g) continue; const b = i => !!(g.buttons[i] && g.buttons[i].pressed), v = i => (g.buttons[i] ? g.buttons[i].value : 0);
       h.trigger = v(0); h.squeeze = v(1); h.stickBtn = b(3); h.a = b(4); h.b = b(5); h.menu = b(6) || (src.handedness === 'left' && b(12));
       h.stick = [g.axes[2] || 0, g.axes[3] || 0];

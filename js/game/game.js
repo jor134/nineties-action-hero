@@ -4,7 +4,7 @@ import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { MatrixMenu, TextPanel } from './wle/ui.js';
-import { Character, RIGS, RIFLE, PISTOL, gunModel, gunPoint, gunDir } from './wle/chars.js';
+import { Character, RIGS, RIFLE, PISTOL, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
 import { Mission, Drill, PHASE } from './mission.js';
@@ -243,8 +243,12 @@ export class Game {
   headWorld() { return this.toWorld(this.headLocal()); }
   headQuat() { return this.input.xr ? qmul(this.rootQuat(), this.input.head.quat) : qmul(qyaw(this.p.yaw), qaxis([1, 0, 0], this.p.pitch)); }
   headYaw() { return yawOf(norm(((f) => [f[0], 0, f[2]])(qrot(this.headQuat(), [0, 0, -1])))); }
+  ray(h) {    // world pose of a controller's pointing ray (menus, wrist panel); falls back to the grip pose
+    if (!h.ray) return this.hand(h);
+    return { pos: this.toWorld(h.ray.pos), quat: qmul(this.rootQuat(), h.ray.quat), on: h.on };
+  }
   hand(h) {   // world pose of a controller (desktop: fake hands in front of the camera)
-    if (this.input.xr) return { pos: this.toWorld(h.pos), quat: qmul(this.rootQuat(), h.quat), on: h.on };
+    if (this.input.xr) return { pos: this.toWorld(h.pos), quat: qmul(this.rootQuat(), h.quat), on: h.on, trigger: h.trigger, squeeze: h.squeeze };
     const q = this.headQuat(), hp = this.headWorld(), isGun = h === this.gunHand;
     return { pos: add(hp, qrot(q, isGun ? [0.16, -0.2, -0.38] : [-0.12, -0.24, -0.62])), quat: q, on: true };
   }
@@ -300,11 +304,12 @@ export class Game {
   gunSpec(id = this.gunId) { return id === 'pistol' ? PISTOL : RIFLE; }
   gunPose() {
     const gh = this.hand(this.gunHand), oh = this.hand(this.offHand), spec = this.gunSpec(), xr = this.input.xr;
+    // You Can't Hide: the gun follows the controller's grip pose; two-handed, it aims from the gun hand at a point 2 cm under the
+    // support hand (which sits under the handguard), the gun hand only supplying "up"
     let q = gh.quat;
     if (this.support && this.gunId === 'rifle' && xr) {
-      // two hands: the rifle runs from the gun hand to the support hand, turned so the fore-grip (not the bore) lies on that line
-      const d = sub(oh.pos, gh.pos);
-      if (len(d) > 0.15) { const f = spec.fore, e = Math.atan2(f[1], -f[2]); q = qmul(qlook(norm(d), qrot(gh.quat, [0, 1, 0])), qaxis([1, 0, 0], -e)); }
+      const up = qrot(gh.quat, [0, 1, 0]), d = sub(addScaled(oh.pos, up, -0.02), gh.pos);
+      if (len(d) > 0.15) q = qlook(norm(d), up);
     } else if (this.gunId === 'pistol' && xr) q = qmul(q, qaxis([1, 0, 0], PISTOL.tilt));   // a controller is held steeper than a pistol grip
     q = qmul(q, qaxis([1, 0, 0], this.kick));                                                // recoil: muzzle up, gun back into the hand
     return { pos: addScaled(gh.pos, qrot(q, [0, 0, 1]), this.kick * 0.25), quat: q, spec };
@@ -515,6 +520,7 @@ export class Game {
   modal() { return this.menu.visible && (this.mode === 'loading' || this.paused || !!(this.mission && (this.mission.phase === PHASE.WON || this.mission.phase === PHASE.LOST))); }
   menuActive() { return this.modal() || (this.menu.visible && this.aimingMenu); }
   tick(dt) {
+    this.frameDt = dt;
     const I = this.input; I.update();
     if (this.mode === 'boot') { I.endFrame(); return; }
     if (this.mode === 'mission' && (I.pressed(I.L, 'menu') || I.keyPressed('Escape') || I.keyPressed('KeyP'))) { this.paused = !this.paused; if (this.paused) { this.menuPause(); this.menuFront(); this.menu.show(true); } else this.menu.show(false); }
@@ -534,7 +540,7 @@ export class Game {
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal
     const I = this.input; setActive(this.laser, false); this.aimingMenu = false;
     if (!this.menu.visible) return;
-    const h = I.xr ? this.hand(this.gunHand) : { pos: this.headWorld(), quat: this.headQuat() }, d = qrot(h.quat, [0, 0, -1]);
+    const h = I.xr ? this.ray(this.gunHand) : { pos: this.headWorld(), quat: this.headQuat() }, d = qrot(h.quat, [0, 0, -1]);
     const px = this.menu.hit(h.pos, d), click = I.xr ? I.pressed(this.gunHand, 'trigger') : I.mouse.clicked && I.mouse.locked;
     this.aimingMenu = !!px && px.t < 12;
     if (!this.modal() && !this.aimingMenu) { this.menu.pointer(null, false); return; }
@@ -603,7 +609,10 @@ export class Game {
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
     this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y); this.body.legs(0, false);
     const gs = this.opts.hand, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
-    this.poseHands(this.body, y, gs, os, gun, spec, this.hand(this.gunHand), this.hand(this.offHand), this.support && this.gunId === 'rifle', this.gunId === 'pistol');
+    const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
+    const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
+    this.poseHands(this.body, y, gs, os, gun, spec, this.hand(GH), this.hand(OH), this.support && this.gunId === 'rifle', this.gunId === 'pistol',
+      { gun: { i: 0.3 + 0.5 * GH.trigger, g: 0.95, t: 0.85 }, gunEmpty: empty(GH), off: offPose }, this.frameDt || 1 / 72)
   }
   // You Can't Hide: the body faces between where you look and where your hands are (both hands out in front: halfway to them) and
   // catches up smoothly past 5 degrees, so turning to aim does not leave the support arm reaching across the chest.
@@ -614,19 +623,22 @@ export class Game {
     let b = this.bodyYaw ?? want; const d = wrapAngle(want - b); if (Math.abs(d) > 0.08) b += (d - Math.sign(d) * 0.08) * 0.15;
     return wrapAngle(b);
   }
-  // hero hands, locked onto the gun as in You Can't Hide: the gun hand round the pistol grip (turned back to the controller's angle
-  // for the tilted pistol), the support hand round the fore-grip; otherwise each hand follows its controller
-  poseHands(c, yaw, gs, os, gun, spec, gh, off, twoHand, pistol = false) {
+  // Hands as in You Can't Hide: the gun follows the controller, the hand you see follows the gun. Each hand is drawn as if round a
+  // controller at the gun's GRIP_AT point with the gun's rotation (pistol: turned back to the controller's angle), the support
+  // hand at the foregrip; the arms reach for those locked points, not for the real controllers. Fingers ease into a pose.
+  // pose: { gun, off } finger poses for the gun hand and the other hand (defaults: gun grip / open hand)
+  poseHands(c, yaw, gs, os, gun, spec, gh, off, twoHand, pistol = false, poses = {}, dt = 1 / 72) {
     if (!c.b.upL) return;
-    c.grip(gs); c.grip(os, [0.7, 0.9, 0.6], 1);
     const r = right(yaw), pole = (s, sg) => add(addScaled(c.b['up' + s].getPositionWorld([0, 0, 0]), r, sg * 0.4), [0, -0.5, 0]);
+    const open = { i: 0.05, g: 0.08, t: 0.1 };
     if (gun) {
       const gq = gun.getRotationWorld([0, 0, 0, 1]), hq = pistol ? qmul(gq, qaxis([1, 0, 0], -PISTOL.tilt)) : gq;
-      c.holdGrip(gs, gun.getPositionWorld([0, 0, 0]), hq, pole(gs, gs === 'R' ? 1 : -1));
-      if (twoHand) { c.holdGrip(os, gunPoint(gun, spec.fore || [0, 0, -0.3]), gq, pole(os, os === 'R' ? 1 : -1)); return; }
-    } else if (gh) c.openHand(gs, gh.pos, gh.quat, pole(gs, gs === 'R' ? 1 : -1));
-    if (off) c.openHand(os, off.pos, off.quat, pole(os, os === 'R' ? 1 : -1));
+      c.atController(gs, gunPoint(gun, pistol ? GRIP_AT.pistol : GRIP_AT.rifle), hq, pole(gs, gs === 'R' ? 1 : -1), poses.gun || POSE.gun, dt);
+      if (twoHand) { c.atController(os, gunPoint(gun, add(spec.fore || [0, -0.03, -0.31], GRIP_AT.fore)), gq, pole(os, os === 'R' ? 1 : -1), POSE.fore, dt); return; }
+    } else if (gh) c.atController(gs, gh.pos, gh.quat, pole(gs, gs === 'R' ? 1 : -1), poses.gunEmpty || open, dt);
+    if (off) c.atController(os, off.pos, off.quat, pole(os, os === 'R' ? 1 : -1), poses.off || open, dt);
   }
+
   poseRemotes(dt) {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
@@ -658,7 +670,7 @@ export class Game {
   hud(dt) {
     const L = this.hand(this.input.L), G = this.guns[this.gunId || 'rifle'];
     // wrist display over the left forearm (desktop: low left of the view)
-    if (this.input.xr) { this.wrist.obj.setPositionWorld(add(L.pos, qrot(L.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(L.quat, qaxis([1, 0, 0], -1.0))); }
+    if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     const ammo = this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : 'HOLSTERED';
     if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `CHARGES ${m.charges.filter(c => !c.armed).length}/3  HOSTAGES ${m.hostages.filter(h => h.freed).length}/2`, ammo], { color: this.p.hp < 35 ? '#ff5544' : undefined }); }
