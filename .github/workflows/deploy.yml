@@ -3,6 +3,8 @@
 # Secrets (repo Settings > Secrets and variables > Actions):
 #   WLE_CREDENTIALS       a Wonderland Engine API-Token (wonderlandengine.com account page > API-Token); works with Google sign-in
 #   CLOUDFLARE_API_TOKEN  a Cloudflare API token from the "Edit Cloudflare Workers" template
+# Notes from getting this to run: inside the editor image use its own Node (v18) and HOME=/root; installing another Node
+# there (actions/setup-node) made WonderlandEditor crash at start. Wrangler needs a newer Node, so deploying is its own job.
 name: Package and deploy
 
 on:
@@ -26,25 +28,42 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  deploy:
+  package:
     needs: test
     runs-on: ubuntu-latest
     # keep in step with the editor version the project is saved with (Help > About in the editor)
     container: wonderlandengine/editor:1.6.1
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: npm ci
       - name: Package (Wonderland Editor, no window)
         env:
           WLE_CREDENTIALS: ${{ secrets.WLE_CREDENTIALS }}
+          HOME: /root
         run: |
           if [ -z "$WLE_CREDENTIALS" ]; then echo "::error::Add the WLE_CREDENTIALS secret: a Wonderland Engine API-Token from your account page"; exit 1; fi
+          mkdir -p cache
           WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp
-          ls -la deploy
           test -s deploy/NinetiesActionHero.bin && test -s deploy/NinetiesActionHero-bundle.js && test -s deploy/index.html
+          ls -la deploy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy
+          path: deploy
+          include-hidden-files: true
+          retention-days: 3
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: deploy
+          path: deploy
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
