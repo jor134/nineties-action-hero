@@ -1,4 +1,4 @@
-node_modules/
+/node_modules/
 cache/
 .DS_Store
 *.log
@@ -6,3 +6,5 @@ cache/
 
 # Wonderland Editor autosaves
 .autosave/
+deploy/_wle/
+deploy/**/*.gz

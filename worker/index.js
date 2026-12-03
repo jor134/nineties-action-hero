@@ -15,6 +15,12 @@ export default {
       const id = env.ROOMS.idFromName(m[1]);
       return env.ROOMS.get(id).fetch(req);
     }
+    // Wonderland's page imports its engine API from /node_modules/..., but the asset uploader skips node_modules
+    // folders, so the deploy script copies it to /_wle/ (see package.json "deploy")
+    if (url.pathname.startsWith('/node_modules/')) {
+      const alt = new URL(req.url); alt.pathname = '/_wle/' + url.pathname.slice('/node_modules/'.length);
+      const r = await env.ASSETS.fetch(new Request(alt, req)); if (r.ok) return r;
+    }
     const res = await env.ASSETS.fetch(req);
     const type = res.headers.get('content-type') || '';
     if (!type.includes('text/html')) return res;

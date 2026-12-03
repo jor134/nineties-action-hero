@@ -8,9 +8,12 @@
   "private": true,
   "scripts": {
     "build": "echo \"The 'build' script is run by the editor and should produce your application bundle\"",
-    "test": "node test/sim.test.mjs && node --import ./test/stub-loader.mjs test/game.test.mjs && node --import ./test/stub-loader.mjs test/vr.test.mjs"
+    "test": "node test/sim.test.mjs && node --import ./test/stub-loader.mjs test/game.test.mjs && node --import ./test/stub-loader.mjs test/vr.test.mjs",
+    "deploy": "node -e \"require('fs').cpSync('deploy/node_modules','deploy/_wle',{recursive:true})\" && npx wrangler deploy"
   },
-  "keywords": ["wonderland-engine"],
+  "keywords": [
+    "wonderland-engine"
+  ],
   "dependencies": {
     "@wonderlandengine/api": "^1.2.0"
   }
