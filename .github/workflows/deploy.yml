@@ -1,7 +1,7 @@
 # Package the game with the Wonderland Editor (headless, Wonderland's official Docker image) and deploy it to the
 # Cloudflare Worker on every push to main, so nothing has to be packaged on a desktop.
 # Secrets (repo Settings > Secrets and variables > Actions):
-#   WLE_CREDENTIALS       your Wonderland Engine account login as  email:password  (the editor's --credentials)
+#   WLE_CREDENTIALS       a Wonderland Engine API-Token (wonderlandengine.com account page > API-Token); works with Google sign-in
 #   CLOUDFLARE_API_TOKEN  a Cloudflare API token from the "Edit Cloudflare Workers" template
 name: Package and deploy
 
@@ -18,8 +18,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -32,8 +32,8 @@ jobs:
     # keep in step with the editor version the project is saved with (Help > About in the editor)
     container: wonderlandengine/editor:1.6.1
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci
@@ -41,7 +41,7 @@ jobs:
         env:
           WLE_CREDENTIALS: ${{ secrets.WLE_CREDENTIALS }}
         run: |
-          if [ -z "$WLE_CREDENTIALS" ]; then echo "::error::Add the WLE_CREDENTIALS secret (email:password of your Wonderland Engine account)"; exit 1; fi
+          if [ -z "$WLE_CREDENTIALS" ]; then echo "::error::Add the WLE_CREDENTIALS secret: a Wonderland Engine API-Token from your account page"; exit 1; fi
           WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp
           ls -la deploy
           test -s deploy/NinetiesActionHero.bin && test -s deploy/NinetiesActionHero-bundle.js && test -s deploy/index.html
