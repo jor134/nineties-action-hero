@@ -19,9 +19,7 @@ export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLW
 const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
 // You Can't Hide's rig: where the rifle, the pistol and the magazine pouch sit, from the head (-z forward, x to the gun side)
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
-const TORCH_I = 16;   // weapon light brightness when on
-let TORCH_FLIP = false;   // the spot shines along the object's -Z (set true if a Wonderland version shines along +Z)
-if (typeof window !== 'undefined') window.__torchFlip = v => { TORCH_FLIP = v; };
+const TORCH_I = 4, TORCH_RANGE = 30;   // weapon light: brightness of the pool it throws, how far it reaches
 const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('nah_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
 export class Game {
@@ -58,7 +56,8 @@ export class Game {
     // handling: the grab-zone marker and its name, the weapon light, the red dot (sized per metre of distance: ring and centre dot)
     this.zoneMark = G.draw(null, new Geo().box([-0.012, -0.012, -0.012], [0.012, 0.012, 0.012], 1), this.mat.laser, 'zone'); setActive(this.zoneMark, false);
     this.zoneTag = new TextPanel(G, null, 0.2, 0.04, 256, 'zone-tag'); this.zoneTag.show(false);
-    { const o = G.node(null, 'weapon-light'), c = o.addComponent('light', { lightType: 1 }); if (c) { c.color = [1, 0.95, 0.87]; c.intensity = 0; try { c.outerAngle = 25; c.innerAngle = 14; } catch (e) { /* older API */ } this.torch = { o, c }; } }
+    // (a point light: spot lights draw nothing with this project's pipelines, checked in the editor preview)
+    { const o = G.node(null, 'weapon-light'), c = o.addComponent('light', { lightType: 0 }); if (c) { c.color = [1, 0.95, 0.87]; c.intensity = 0; this.torch = { o, c }; } }
     this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 0.0072, 0.0094, 40).ring([0, 0, 0], 0.0003, 0.0034, 16), this.mat.dot, 'red-dot'); setActive(this.reticle, false);
     // UI
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
@@ -109,7 +108,7 @@ export class Game {
     this.drill = new Drill(this.targets.slice(0, DOJO.targets.length));
     for (const t of this.targets.slice(0, DOJO.targets.length)) { t.up = true; t.rise = 1; }   // free practice until a drill starts
     this.spawn(DOJO.start, DOJO.startYaw);
-    this.tuneMaterials([0, 0, 0, 0]);
+    this.tuneMaterials([0, 0, 0, 0]); this.refreshLights();
     this.say('WELCOME TO THE DOJO');
   }
   async enterMission(seed = 1) {
@@ -141,7 +140,7 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
-    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 0.004]);
+    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 0.004]); this.refreshLights();
     this.say(DAM.title); setTimeout(() => this.say('DISARM 3 CHARGES - FREE THE HOSTAGES'), 3500);
     this.sfx.hum(false);
   }
@@ -398,11 +397,21 @@ export class Game {
     const toEye = norm(sub(h, p)); this.zoneTag.place(add(addScaled(p, toEye, 0.07), [0, 0.08, 0]), yawOf(norm(sub([h[0], 0, h[2]], [p[0], 0, p[2]]))) + Math.PI);   // a little toward your eyes, so the gun cannot hide it
     this.zoneTag.set([{ rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + G.reserve, rack: 'CHARGING HANDLE', fore: 'FOREGRIP' }[z]], { center: true }); this.zoneTag.flush();
   }
-  // the weapon light: a spot on the gun in hand, switched by its intensity (You Can't Hide: showing / hiding lights rebuilds shaders)
+  // The weapon light, switched by its intensity (You Can't Hide: showing / hiding lights costs a shader rebuild). Wonderland's spot
+  // lights draw nothing with this project's pipelines, so the beam is a point light riding just in front of whatever the gun points
+  // at: the same pool of light a torch throws, dimming with distance and gone past TORCH_RANGE.
   flashlight(obj, pose) {
     const L = this.torch; if (!L) return; const on = !!(obj && this.light && this.mode !== 'loading');
-    L.c.intensity = on ? TORCH_I : 0; if (!on) return;
-    L.o.setPositionWorld(gunPoint(obj, pose.spec.light)); L.o.setRotationWorld(TORCH_FLIP ? qmul(pose.quat, [0, 1, 0, 0]) : pose.quat);
+    if (!on) { L.c.intensity = 0; return; }
+    const o = gunPoint(obj, pose.spec.light), d = gunDir(obj), hit = this.world.ray(o, d, TORCH_RANGE), t = hit ? hit.t : TORCH_RANGE;
+    L.o.setPositionWorld(addScaled(o, d, Math.max(0.05, t - Math.min(0.5, t * 0.3))));
+    L.c.intensity = hit ? TORCH_I * clamp(1.15 - t / TORCH_RANGE, 0.15, 1) : 0;
+  }
+  // Wonderland only draws a limited number of lights and settles which ones when lights are switched on or off: after a level adds
+  // its lamps, switch every light off for a frame and back on so the weapon light is in the set (it was left out in the dojo).
+  refreshLights() {
+    const all = [...this.levelRoot.children.filter(o => o.name === 'lamp').map(o => o.getComponent('light')), this.torch && this.torch.c, ...((this.engine.scene.findByName && this.engine.scene.findByName('Sun')) || []).map(o => o.getComponent('light'))].filter(Boolean);
+    for (const c of all) c.active = false; this.lightsBack = all;
   }
   // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
   // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
@@ -527,6 +536,7 @@ export class Game {
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
     if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); }
+    if (this.lightsBack) { if (this.lightsWait = (this.lightsWait || 0) + 1, this.lightsWait > 1) { for (const c of this.lightsBack) c.active = true; this.lightsBack = null; this.lightsWait = 0; } }
     I.endFrame();
   }
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal
