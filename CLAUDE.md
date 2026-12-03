@@ -24,7 +24,11 @@ Two people work on this repo: Jordan (jor134) and his friend. Read README.md for
 ## Rules for working together
 - Pull before you start, commit small, push often.
 - Only one person edits the scene in the Wonderland Editor at a time (the .wlp merges badly). Say so before you do.
-- Never commit `deploy/` unless you are the one publishing that day; `.autosave/` and `cache/` stay out of git.
+- Publishing is automatic: every push to `main` runs `.github/workflows/deploy.yml` (tests, headless Wonderland Editor
+  1.6.1 packages the project, Wrangler deploys the Worker). `deploy/` is generated and not in git; `.autosave/`, `cache/`
+  and `.editor/` stay out too. A failing test stops the deploy. Anything pushed to `main` goes live, so test first.
+- Settings changed in the editor (Project Settings, scene) only reach the live game once the `.wlp` is saved and pushed.
+- If the editor version changes, update the image tag in the workflow to match.
 - Split work by file where possible (e.g. one person on `levels/dam.js`, the other on `mission.js`).
 - Before pushing: `npm test` (logic on the real dam data, full game on a mock engine, VR input paths) must print ok 3 times.
 - The hero's display name is the `HERO` constant in `game.js` (rename before a store release).

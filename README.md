@@ -35,7 +35,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 3. Check **Project Settings**: *Runtime > Enable Runtime glTF* is on, and under *WebXR* the optional feature
    `local-floor` is ticked (both are set in the .wlp; the editor may reset them when it upgrades the project).
 4. **Play** in the editor previews it in your desktop browser.
-5. **Package** (writes the `deploy/` folder). Commit `deploy/` and push.
+5. Commit and push your changes. Publishing happens in the cloud (below); packaging locally is only for previewing.
 
 ## Hosting on Cloudflare (Worker, not Pages)
 
@@ -43,8 +43,15 @@ served by a **Cloudflare Worker**, installable as a web app.
 - adds the web-app manifest and service worker to `index.html` (install as an app, also on Quest),
 - runs the co-op rooms at `/ws/<CODE>` in a Durable Object (`Room`, max 3 players, the first player in is host).
 
-In the Cloudflare dashboard: *Workers & Pages > Create > Import a repository* > `jor134/nineties-action-hero`,
-no build command, deploy command `npx wrangler deploy`. Every push of a new `deploy/` then goes live.
+Publishing is automatic: every push to `main` runs `.github/workflows/deploy.yml` on GitHub Actions:
+1. `npm test` (a failing test stops the deploy),
+2. the Wonderland Editor 1.6.1 Docker image packages the project headless (under `xvfb-run`: even windowless it needs a
+   display, else it crashes at start),
+3. Wrangler deploys the Worker and `deploy/` to Cloudflare (Cloudflare's own Git builds are turned off for `main`).
+
+Repository secrets: `WLE_CREDENTIALS` (a Wonderland API-Token from the account page; current one expires 2027-06-01) and
+`CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers" template; current one expires 2027-12-03). Renew them before they
+expire or deploys fail. Run it by hand from the Actions tab (*Package and deploy > Run workflow*).
 
 ## Co-op
 

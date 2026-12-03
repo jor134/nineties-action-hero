@@ -2,7 +2,8 @@
 cache/
 .DS_Store
 *.log
-# deploy/ is committed on purpose: Cloudflare serves it
+# deploy/ is generated: GitHub Actions packages the project and deploys it (.github/workflows/deploy.yml)
+deploy/
 
 # Wonderland Editor autosaves
 .autosave/
