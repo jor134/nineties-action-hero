@@ -5670,6 +5670,71 @@ var Character = class {
       }
     this.fall = 0;
     this.visible = true;
+    this.fingers = { L: {}, R: {} };
+    for (const [side, nm] of [["L", "left"], ["R", "right"]])
+      for (const f of ["index", "middle", "ring", "pinky", "thumb"]) {
+        const ch = [1, 2, 3, 4].map((k2) => byName.get(`mixamorig${nm}hand${f}${k2}`));
+        if (ch.every(Boolean))
+          this.fingers[side][f] = ch;
+      }
+    this.hasFingers = ["L", "R"].every((s2) => ["index", "middle", "pinky"].every((f) => this.fingers[s2][f]));
+  }
+  // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
+  handFrame(s) {
+    const F = this.fingers[s], h = this.b["hand" + s].getPositionWorld([0, 0, 0]);
+    const fwd = norm(sub(F.middle[0].getPositionWorld([0, 0, 0]), h)), across = norm(sub(F.index[0].getPositionWorld([0, 0, 0]), F.pinky[0].getPositionWorld([0, 0, 0])));
+    const palm = norm(cross(fwd, across));
+    if (s === "L")
+      scale(palm, -1, palm);
+    return { fwd, palm };
+  }
+  // turn the hand so its forward and palm point along the given world directions
+  orientHand(s, fwd, palm) {
+    const hand = this.b["hand" + s];
+    if (!hand || !this.hasFingers)
+      return;
+    const cur = this.handFrame(s), q1 = qfromTo(cur.fwd, norm(fwd)), p1 = qrot(q1, cur.palm), f = norm(fwd);
+    const a = norm(sub(p1, scale(f, dot(p1, f)))), b = norm(sub(palm, scale(f, dot(palm, f))));
+    const ang = Math.atan2(dot(cross(a, b), f), dot(a, b)), q = qmul(qaxis(f, ang), q1);
+    hand.setRotationWorld(qmul(q, hand.getRotationWorld([0, 0, 0, 1])));
+  }
+  // curl the fingers once into a grip (local rotations persist while the arm is posed every frame).
+  // amount per joint in radians; trigger: how far the index finger curls (0..1 of the others)
+  grip(s, amount = [0.95, 1.15, 0.8], trigger = 0.55) {
+    if (!this.hasFingers || this.gripped && this.gripped[s])
+      return;
+    (this.gripped = this.gripped || {})[s] = true;
+    const { fwd, palm } = this.handFrame(s), axis = norm(cross(fwd, palm));
+    for (const [f, ch] of Object.entries(this.fingers[s])) {
+      if (f === "thumb") {
+        for (let k = 0; k < 2; k++) {
+          const j = ch[k + 1];
+          j.setRotationWorld(qmul(qaxis(fwd, (s === "R" ? 1 : -1) * 0.35), j.getRotationWorld([0, 0, 0, 1])));
+        }
+        continue;
+      }
+      const k0 = f === "index" ? trigger : 1;
+      for (let k = 0; k < 3; k++) {
+        const j = ch[k], tip0 = ch[3].getPositionWorld([0, 0, 0]), base = ch[0].getPositionWorld([0, 0, 0]);
+        let q = qaxis(axis, amount[k] * k0);
+        const test = qrot(q, sub(tip0, j.getPositionWorld([0, 0, 0])));
+        if (dot(test, palm) < dot(sub(tip0, j.getPositionWorld([0, 0, 0])), palm))
+          q = qaxis(axis, -amount[k] * k0);
+        j.setRotationWorld(qmul(q, j.getRotationWorld([0, 0, 0, 1])));
+      }
+    }
+  }
+  // put hand s on a grip: point is where the palm closes, q the gun's world rotation (barrel along -Z), side +1 right hand / -1 left
+  holdGrip(s, point, q, pole) {
+    const sg = s === "R" ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.022, -0.05, 0.075]));
+    this.reach(s, wrist, pole);
+    this.orientHand(s, qrot(q, norm([-sg * 0.3, -0.5, -0.8])), qrot(q, [-sg, 0, 0]));
+  }
+  // an empty hand at a controller pose (q: aim orientation)
+  openHand(s, pos, q, pole) {
+    const sg = s === "R" ? 1 : -1;
+    this.reach(s, add(pos, qrot(q, [0, 0, 0.07])), pole);
+    this.orientHand(s, qrot(q, [0, -0.2, -1]), qrot(q, [-sg, 0, 0]));
   }
   setVisible(v) {
     if (this.visible === v)
@@ -6600,6 +6665,7 @@ var DAM = {
   time: 600,
   terrain: "assets/dam.glb",
   height: "assets/dam_height.bin",
+  rails: "assets/dam_rails.json",
   sky: [0.55, 0.68, 0.82, 1],
   sun: { dir: [0.5, -0.75, 0.35], color: [1, 0.95, 0.85], intensity: 2.2 },
   // from behind the start, shining east along the walkway
@@ -6659,9 +6725,26 @@ function groundNear(world, x, z) {
       g = world.baseGround(x + a, z + b);
   return g === -Infinity ? 9 : g;
 }
-function buildDam(world) {
-  const L = DAM, G = { crate: new Geo(), concrete: new Geo(), house: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), lz: new Geo(), trim: new Geo() };
+function buildDam(world, rails = null) {
+  const L = DAM, G = { rail: new Geo(), crate: new Geo(), concrete: new Geo(), house: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), lz: new Geo(), trim: new Geo() };
   const at = (p, up = 0) => [p[0], groundNear(world, p[0], p[2]) + up, p[2]];
+  if (rails) {
+    const rows = rails.rows, ok = (a, b, c) => Math.abs(a[c]) < 3 && Math.abs(b[c]) < 3 && Math.abs(a[c] - b[c]) < 0.3;
+    for (const [c, off] of [[2, -0.04], [3, 0.04]]) {
+      for (let k = 0; k + 1 < rows.length; k++) {
+        const a = rows[k], b = rows[k + 1];
+        if (!ok(a, b, c))
+          continue;
+        if (world.baseGround(a[0], a[c] + off * 10) - a[1] > 2)
+          continue;
+        const za = a[c] + off, zb = b[c] + off;
+        for (const h of [0.55, 1.05])
+          G.rail.quad([a[0], a[1] + h - 0.03, za], [b[0], b[1] + h - 0.03, zb], [b[0], b[1] + h + 0.03, zb], [a[0], a[1] + h + 0.03, za], 1).quad([b[0], b[1] + h - 0.03, zb], [a[0], a[1] + h - 0.03, za], [a[0], a[1] + h + 0.03, za], [b[0], b[1] + h + 0.03, zb], 1).quad([a[0], a[1] + h + 0.03, za - 0.03], [a[0], a[1] + h + 0.03, za + 0.03], [b[0], b[1] + h + 0.03, zb + 0.03], [b[0], b[1] + h + 0.03, zb - 0.03], 1);
+        if (k % 3 === 0)
+          G.rail.box([a[0] - 0.035, a[1] - 0.05, za - 0.035], [a[0] + 0.035, a[1] + 1.08, za + 0.035], 1);
+      }
+    }
+  }
   for (const [x, z, kind] of L.cover) {
     const g = groundNear(world, x, z);
     if (kind === "crate") {
@@ -6789,6 +6872,7 @@ var Game = class {
       metal: G.color([0.32, 0.34, 0.36, 1], { shine: 0.4 }),
       screen: G.glow([0.1, 0.6, 0.25, 1]),
       lz: G.color([0.95, 0.78, 0.1, 1]),
+      rail: G.color([0.2, 0.22, 0.2, 1], { shine: 0.3 }),
       trim: G.color([0.55, 0.12, 0.08, 1]),
       red: G.color([0.62, 0.08, 0.06, 1]),
       stone: G.color([0.35, 0.34, 0.32, 1]),
@@ -6901,6 +6985,7 @@ var Game = class {
     if (this.prefabs.hero) {
       this.display = new Character(this.gfx, this.prefabs.hero, "hero", this.levelRoot);
       this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw);
+      this.displayGun = gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot);
     }
     const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, "nameplate");
     plate.place([DOJO.hero.pos[0], 2.35, DOJO.hero.pos[2]], Math.atan2(-DOJO.hero.pos[0], DOJO.start[0][2] - DOJO.hero.pos[2]));
@@ -6937,6 +7022,15 @@ var Game = class {
         const r = await fetch(DAM.height);
         this.damHF = new Heightfield(new Uint8Array(await r.arrayBuffer()));
       }
+      if (!this.damRails) {
+        try {
+          const r = await fetch(DAM.rails);
+          this.damRails = JSON.parse(new TextDecoder().decode(await r.arrayBuffer()));
+        } catch (e) {
+          this.damRails = null;
+          console.warn("no railings", e);
+        }
+      }
       if (!this.prefabs.dam)
         this.prefabs.dam = await this.engine.loadGLTF(DAM.terrain);
     } catch (e) {
@@ -6950,7 +7044,7 @@ var Game = class {
     this.paused = false;
     this.menu.show(false);
     this.world = new World({ hf: this.damHF });
-    const L = buildDam(this.world);
+    const L = buildDam(this.world, this.damRails);
     this.L = L;
     const t = this.engine.scene.instantiate(this.prefabs.dam).root;
     t.parent = this.levelRoot;
@@ -7756,9 +7850,13 @@ var Game = class {
     if (D.state === "run")
       this.drillShown = false;
     if (this.display) {
-      this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw + Math.sin(performance.now() / 3e3) * 0.6);
+      const y = DOJO.hero.yaw + Math.sin(performance.now() / 3e3) * 0.6, base = [DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]];
+      this.display.place(base, y);
       this.display.legs(0, false);
-      this.display.armsDown();
+      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.32), right(y), 0.13), [0, 1.22, 0]);
+      this.displayGun.setPositionWorld(g);
+      this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.25, 0]))));
+      this.poseHands(this.display, y, "R", "L", this.displayGun, RIFLE, null, true);
     }
   }
   tickMission(dt) {
@@ -7853,14 +7951,25 @@ var Game = class {
     if (!xr)
       return;
     const h = this.headWorld(), y = this.headYaw(), feet = this.p.body, crouch = clamp2(h[1] - feet[1], 0.6, 1.75);
-    const base = addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.12);
-    this.body.place(base, y);
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.12), y);
     this.body.legs(0, false);
-    const L = this.hand(this.input.L), R = this.hand(this.input.R), r = right(y);
-    if (this.body.b.upL) {
-      this.body.reach("L", L.pos, add(addScaled(this.body.b.upL.getPositionWorld([0, 0, 0]), r, -0.4), [0, -0.5, 0]));
-      this.body.reach("R", R.pos, add(addScaled(this.body.b.upR.getPositionWorld([0, 0, 0]), r, 0.4), [0, -0.5, 0]));
-    }
+    const gs = this.opts.hand, os = gs === "R" ? "L" : "R", gun = this.gunObj[this.gunId], spec = this.gunId === "rifle" ? RIFLE : PISTOL;
+    const off = this.hand(this.offHand), twoHand = this.twoHand && this.gunId === "rifle" && !this.heldMag;
+    this.poseHands(this.body, y, gs, os, gun, spec, off, twoHand);
+  }
+  // hero hands: the gun hand closes on the pistol grip; the other hand holds the fore-grip or follows its controller
+  poseHands(c, yaw, gs, os, gun, spec, off, twoHand) {
+    if (!c.b.upL)
+      return;
+    c.grip(gs);
+    c.grip(os, [0.7, 0.9, 0.6], 1);
+    const r = right(yaw), pole = (s, sg) => add(addScaled(c.b["up" + s].getPositionWorld([0, 0, 0]), r, sg * 0.4), [0, -0.5, 0]);
+    const gq = gun.getRotationWorld([0, 0, 0, 1]);
+    c.holdGrip(gs, gun.getPositionWorld([0, 0, 0]), gq, pole(gs, gs === "R" ? 1 : -1));
+    if (twoHand)
+      c.holdGrip(os, gunPoint(gun, spec.fore || [0, 0, -0.3]), gq, pole(os, os === "R" ? 1 : -1));
+    else
+      c.openHand(os, off.pos, off.quat, pole(os, os === "R" ? 1 : -1));
   }
   poseRemotes(dt) {
     for (const r of this.remotes.values()) {
@@ -7893,11 +8002,8 @@ var Game = class {
       const gh = (P.hand || "R") === "R" ? P.r : P.l;
       r.show.gun.setPositionWorld(gh.slice(0, 3));
       r.show.gun.setRotationWorld(gh.slice(3, 7));
-      const rr = right(y);
-      if (c.b.upL) {
-        c.reach("L", P.l.slice(0, 3), add(addScaled(c.b.upL.getPositionWorld([0, 0, 0]), rr, -0.4), [0, -0.5, 0]));
-        c.reach("R", P.r.slice(0, 3), add(addScaled(c.b.upR.getPositionWorld([0, 0, 0]), rr, 0.4), [0, -0.5, 0]));
-      }
+      const gs = P.hand || "R", os = gs === "R" ? "L" : "R", op = os === "R" ? P.r : P.l;
+      this.poseHands(c, y, gs, os, r.show.gun, P.w === "pistol" ? PISTOL : RIFLE, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th);
     }
   }
   netTick(dt) {
@@ -7911,7 +8017,7 @@ var Game = class {
       const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false;
       this.lastSent = this.p.body.slice();
-      N2.send({ t: "p", b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId, hand: this.opts.hand, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
+      N2.send({ t: "p", b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId, hand: this.opts.hand, th: this.twoHand && this.gunId === "rifle" ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
     }
     if (N2.isHost && this.mission && this.snapT > 0.1) {
       this.snapT = 0;

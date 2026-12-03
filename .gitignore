@@ -8,3 +8,10 @@ cache/
 .autosave/
 deploy/_wle/
 deploy/**/*.gz
+# deploy/ keeps only what the Wonderland Editor generates; the copies of static/ in it are added by `npm run deploy`
+# (tracking them made pulls overwrite the editor's fresh copies with stale ones)
+deploy/assets/
+deploy/icons/
+deploy/manifest.webmanifest
+deploy/sw.js
+deploy/locale/

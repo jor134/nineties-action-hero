@@ -15,12 +15,15 @@ const Constants = {
     ProjectName: 'NinetiesActionHero',
     RuntimeBaseName: 'WonderlandRuntime',
     WebXRRequiredFeatures: ['local',],
-    WebXROptionalFeatures: ['local','local-floor','hand-tracking',],
+    WebXROptionalFeatures: ['local','local-floor','hand-tracking','hit-test',],
 };
 const RuntimeOptions = {
+    webgl2: true,
+    webgpu: false,
     physx: false,
     loader: true,
     xrFramebufferScaleFactor: 1,
+    loadUncompressedImagesAsBitmap: false,
     xrOfferSession: {
         mode: 'auto',
         features: Constants.WebXRRequiredFeatures,
