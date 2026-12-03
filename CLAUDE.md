@@ -1,0 +1,30 @@
+# Nineties Action Hero: notes for Claude
+
+Co-op VR shooter for Quest (1-3 players), Wonderland Engine 1.6, hosted on a Cloudflare Worker.
+Two people work on this repo: Jordan (jor134) and his friend. Read README.md for controls and setup.
+
+## How the project is built
+- The scene (`NinetiesActionHero.wlp`) is almost empty on purpose: Player rig, Sun, and one object with the
+  `nah-game` component. Everything else (levels, characters, guns, UI, co-op) is built in code by `js/game/game.js`.
+- Pure game logic, no engine imports (runs in Node tests): `mission.js` (AI, objectives), `world.js` (collision on the
+  dam height field + boxes), `weapons.js`, `hits.js`, `net.js`, `math.js`, `geo.js`, `levels/*.js`.
+- Engine side: `js/game/wle/` (gfx, chars posing, ui canvases, input, audio) and `js/components/nah-game.js`.
+- Co-op: `worker/index.js` Durable Object `Room` relays messages; the earliest player is host and runs the mission.
+- Assets in `static/assets/` are built by `tools/*.py` (see README); credits in CREDITS.md must stay current.
+
+## Wonderland gotchas we already hit (don't reintroduce)
+- Every material defaults to black fog at full density: `Game.tuneMaterials()` sets fog per level. New materials or
+  newly instantiated models need it (call `tuneMaterials(this.fog)` or set `needTune`).
+- Imported glTF materials have zero ambient light; `tuneMaterials` fixes that too.
+- Canvas textures upload bottom row first: panel UVs are flipped in `ui.js`. Flat material colour defaults to black.
+- The glTF importer rejects meshes with no primitives (the slimming tools now drop them).
+- `Object3D.active` only affects that object's own components: use `setActive()` from `gfx.js` for subtrees.
+- The dojo is indoors: sun shadows off, ceiling lights on.
+
+## Rules for working together
+- Pull before you start, commit small, push often.
+- Only one person edits the scene in the Wonderland Editor at a time (the .wlp merges badly). Say so before you do.
+- Never commit `deploy/` unless you are the one publishing that day; `.autosave/` and `cache/` stay out of git.
+- Split work by file where possible (e.g. one person on `levels/dam.js`, the other on `mission.js`).
+- Before pushing: `npm test` (logic on the real dam data, full game on a mock engine, VR input paths) must print ok 3 times.
+- The hero's display name is the `HERO` constant in `game.js` (rename before a store release).
