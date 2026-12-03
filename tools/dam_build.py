@@ -5,6 +5,8 @@
 #  - generates tiling textures (the scan has none)
 #  - writes the walkable height field the game uses for movement and line of sight (0.5 m cells, centimetres, int16)
 # usage: python3 tools/dam_build.py dam.glb static/assets/dam.glb static/assets/dam_height.bin [triangles]
+#   FULLRES=1: keep every triangle of the scan (no simplifying). The model is then written in pieces of at most ~22 MB
+#   (dam.glb, dam_1.glb, ...: Cloudflare serves files up to 25 MB) and their names go into dam_parts.json for the game.
 import sys, io, json, struct, subprocess, os, tempfile
 import numpy as np
 from PIL import Image, ImageFilter
@@ -95,10 +97,13 @@ full = deck | yard
 near = ~full & (np.abs(cen0[:, 2]) < 20) & (cen0[:, 0] > -95) & (cen0[:, 0] < 75)
 far = ~full & ~near
 FULL_T = int(full.sum()); NEAR_T = int(os.environ.get('NEAR', 70000)); FAR_T = max(20000, TARGET - FULL_T - NEAR_T)
-parts = [qem(P, I[full], FULL_T), qem(P, I[near], NEAR_T), qem(P, I[far], FAR_T)]
+FULLRES = os.environ.get('FULLRES') == '1'
+parts = [(P, I[full]), (P, I[near]), (P, I[far])] if FULLRES else [qem(P, I[full], FULL_T), qem(P, I[near], NEAR_T), qem(P, I[far], FAR_T)]
 print('regions: full', int(full.sum()), '-> kept; near', int(near.sum()), '->', len(parts[1][1]), '; far', int(far.sum()), '->', len(parts[2][1]))
-offs = np.cumsum([0] + [len(p_[0]) for p_ in parts])
-P = np.vstack([p_[0] for p_ in parts]); I = np.vstack([p_[1] + offs[k] for k, p_ in enumerate(parts)])
+if FULLRES: I = np.vstack([p_[1] for p_ in parts])
+else:
+    offs = np.cumsum([0] + [len(p_[0]) for p_ in parts])
+    P = np.vstack([p_[0] for p_ in parts]); I = np.vstack([p_[1] + offs[k] for k, p_ in enumerate(parts)])
 print('simplified to', len(I), 'triangles')
 
 # ---- two-sided near the play area: the scan has single-sheet surfaces (pier faces, the rim of the spillway) that you
@@ -151,31 +156,43 @@ texs = {'concrete': tileable(Image.fromarray((np.clip(conc, 0, 1) * 255).astype(
         'ground': tileable(Image.fromarray((np.clip(grnd, 0, 1) * 255).astype(np.uint8))),
         'water': tileable(Image.fromarray((np.clip(wat, 0, 1) * 255).astype(np.uint8)))}
 
-# ---- write glTF ----
-binb = bytearray(); views = []; accs = []
-def view(arr, target=None):
-    while len(binb) % 4: binb.append(0)
-    o2 = len(binb); binb.extend(arr.tobytes()); v = {'buffer': 0, 'byteOffset': o2, 'byteLength': arr.nbytes}
-    if target: v['target'] = target
-    views.append(v); return len(views) - 1
-def addacc(arr, ct, typ, target, mm=False):
-    a_ = {'bufferView': view(arr, target), 'componentType': ct, 'count': len(arr) if typ != 'SCALAR' else arr.size, 'type': typ}
-    if mm: a_['min'] = arr.min(0).tolist(); a_['max'] = arr.max(0).tolist()
-    accs.append(a_); return len(accs) - 1
-G = {'asset': {'version': '2.0', 'generator': 'nineties-action-hero tools/dam_build.py', 'extras': {'title': 'Dam', 'author': 'Scanamatics (https://sketchfab.com/jake.martinez)', 'license': 'CC-BY-4.0', 'source': 'https://sketchfab.com/3d-models/dam-6044b374ecee4b819f5d68f1ec85c047', 'changes': 'simplified, re-oriented, split by surface, textured'}},
-     'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'Dam', 'mesh': 0}], 'meshes': [{'name': 'Dam', 'primitives': []}], 'materials': [], 'textures': [], 'images': [], 'samplers': [{'wrapS': 10497, 'wrapT': 10497}]}
+# ---- write glTF (in pieces along the dam when it is big) ----
 ROUGH = {'concrete': 0.95, 'ground': 1.0, 'water': 0.25}
-for k, mask in groups.items():
-    if not mask.any(): continue
-    pos, vn, uv, tri = build(mask, TILE[k])
-    buf = io.BytesIO(); texs[k].save(buf, 'JPEG', quality=85)
-    G['images'].append({'bufferView': view(np.frombuffer(buf.getvalue(), np.uint8)), 'mimeType': 'image/jpeg'}); G['textures'].append({'sampler': 0, 'source': len(G['images']) - 1})
-    G['materials'].append({'name': 'dam_' + k, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(G['textures']) - 1}, 'metallicFactor': 0, 'roughnessFactor': ROUGH[k]}})
-    idx = tri.ravel(); idx = idx.astype(np.uint16) if len(pos) < 65536 else idx
-    G['meshes'][0]['primitives'].append({'attributes': {'POSITION': addacc(pos, 5126, 'VEC3', 34962, True), 'NORMAL': addacc(vn, 5126, 'VEC3', 34962), 'TEXCOORD_0': addacc(uv, 5126, 'VEC2', 34962)},
-                                         'indices': addacc(idx, 5123 if idx.dtype == np.uint16 else 5125, 'SCALAR', 34963), 'material': len(G['materials']) - 1})
-while len(binb) % 4: binb.append(0)
-G['accessors'] = accs; G['bufferViews'] = views; G['buffers'] = [{'byteLength': len(binb)}]
-js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
-open(out_glb, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(binb)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(binb), 0x004E4942) + bytes(binb))
-print(out_glb, round(os.path.getsize(out_glb) / 1e6, 2), 'MB')
+jpgs = {}
+for k_, im_ in texs.items(): buf = io.BytesIO(); im_.save(buf, 'JPEG', quality=85); jpgs[k_] = buf.getvalue()
+def write(path, sel):
+    binb = bytearray(); views = []; accs = []
+    def view(arr, target=None):
+        while len(binb) % 4: binb.append(0)
+        o2 = len(binb); binb.extend(arr.tobytes()); v = {'buffer': 0, 'byteOffset': o2, 'byteLength': arr.nbytes}
+        if target: v['target'] = target
+        views.append(v); return len(views) - 1
+    def addacc(arr, ct, typ, target, mm=False):
+        a_ = {'bufferView': view(arr, target), 'componentType': ct, 'count': len(arr) if typ != 'SCALAR' else arr.size, 'type': typ}
+        if mm: a_['min'] = arr.min(0).tolist(); a_['max'] = arr.max(0).tolist()
+        accs.append(a_); return len(accs) - 1
+    G = {'asset': {'version': '2.0', 'generator': 'nineties-action-hero tools/dam_build.py', 'extras': {'title': 'Dam', 'author': 'Scanamatics (https://sketchfab.com/jake.martinez)', 'license': 'CC-BY-4.0'}},
+         'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'Dam', 'mesh': 0}], 'meshes': [{'name': 'Dam', 'primitives': []}], 'materials': [], 'textures': [], 'images': [], 'samplers': [{'wrapS': 10497, 'wrapT': 10497}]}
+    for k, mask in groups.items():
+        mask = mask & sel
+        if not mask.any(): continue
+        pos, vn, uv, tri = build(mask, TILE[k])
+        G['images'].append({'bufferView': view(np.frombuffer(jpgs[k], np.uint8)), 'mimeType': 'image/jpeg'}); G['textures'].append({'sampler': 0, 'source': len(G['images']) - 1})
+        G['materials'].append({'name': 'dam_' + k, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(G['textures']) - 1}, 'metallicFactor': 0, 'roughnessFactor': ROUGH[k]}})
+        idx = tri.ravel(); idx = idx.astype(np.uint16) if len(pos) < 65536 else idx
+        G['meshes'][0]['primitives'].append({'attributes': {'POSITION': addacc(pos, 5126, 'VEC3', 34962, True), 'NORMAL': addacc(vn, 5126, 'VEC3', 34962), 'TEXCOORD_0': addacc(uv, 5126, 'VEC2', 34962)},
+                                             'indices': addacc(idx, 5123 if idx.dtype == np.uint16 else 5125, 'SCALAR', 34963), 'material': len(G['materials']) - 1})
+    while len(binb) % 4: binb.append(0)
+    G['accessors'] = accs; G['bufferViews'] = views; G['buffers'] = [{'byteLength': len(binb)}]
+    js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
+    open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(binb)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(binb), 0x004E4942) + bytes(binb))
+    return os.path.getsize(path)
+# about 48 bytes a triangle once written: split along the dam's length into pieces of at most ~22 MB
+npieces = max(1, int(np.ceil(len(I) * 48 / 22e6)))
+cx = cen[:, 0]; cuts = np.quantile(cx, np.linspace(0, 1, npieces + 1)); cuts[0] -= 1; cuts[-1] += 1
+names = []; base, ext = os.path.splitext(out_glb)
+for k in range(npieces):
+    path = out_glb if k == 0 else f'{base}_{k}{ext}'
+    sz = write(path, (cx >= cuts[k]) & (cx < cuts[k + 1])); names.append(os.path.basename(path)); print(path, round(sz / 1e6, 2), 'MB')
+json.dump(names, open(os.path.join(os.path.dirname(out_glb), 'dam_parts.json'), 'w'))
+print('pieces', names)

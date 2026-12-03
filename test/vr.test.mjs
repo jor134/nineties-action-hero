@@ -51,8 +51,8 @@ press(SL, 1, false); step(1); assert(g.guns.rifle.mag === 29 && g.guns.rifle.cha
 // semi / auto on the gun hand's stick
 press(SR, 3); step(1); press(SR, 3, false); step(1); assert.equal(g.guns.rifle.mode, 'auto', 'stick click: full auto');
 // weapon light: A on the support hand
-press(SL, 4); step(1); press(SL, 4, false); step(1); assert(g.light && g.torch.c.intensity > 0, 'weapon light on');
-press(SL, 4); step(1); press(SL, 4, false); step(1); assert(!g.light && g.torch.c.intensity === 0, 'weapon light off');
+press(SL, 4); step(1); press(SL, 4, false); step(1); assert(g.light && g.lensOn, 'weapon light on');
+press(SL, 4); step(1); press(SL, 4, false); step(1); assert(!g.light && !g.lensOn, 'weapon light off');
 // two hands: grab the fore-grip, the rifle points from the right hand to the left
 pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.fore)); step(1); press(SL, 1); step(1); assert(g.support, 'support hand on the fore-grip');
 pose.L.p = M.add(pose.R.p, [0.3, 0.1, -0.35]); step(1);

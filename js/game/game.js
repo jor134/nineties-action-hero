@@ -19,8 +19,6 @@ export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLW
 const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
 // You Can't Hide's rig: where the rifle, the pistol and the magazine pouch sit, from the head (-z forward, x to the gun side)
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
-const TORCH_I = 0.4, TORCH_UP = 0.55, TORCH_RANGE = 30;   // weapon light: brightness of its pool, how far off the surface it rides, reach
-// (tuned on the dam walkway: Wonderland's point-light falloff is gentle, so a brighter or higher light washes over the whole view)
 const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('nah_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
 export class Game {
@@ -41,7 +39,7 @@ export class Game {
       sand: G.textured(this.tex.sand, 'sand'), crate: G.textured(this.tex.crate, 'crate'), concrete: G.textured(this.tex.concrete, 'concrete'), house: G.textured(this.tex.house, 'house'),
       floor: G.textured(this.tex.floor, 'floor'), roof: G.color([0.22, 0.2, 0.18, 1]), metal: G.color([0.32, 0.34, 0.36, 1], { shine: 0.4 }), screen: G.glow([0.1, 0.6, 0.25, 1]),
       lz: G.color([0.95, 0.78, 0.1, 1]), rail: G.color([0.2, 0.22, 0.2, 1], { shine: 0.3 }), trim: G.color([0.55, 0.12, 0.08, 1]), red: G.color([0.62, 0.08, 0.06, 1]), stone: G.color([0.35, 0.34, 0.32, 1]),
-      target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]),
+      target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.color([0.18, 0.17, 0.15, 1]), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
     const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
@@ -57,8 +55,9 @@ export class Game {
     // handling: the grab-zone marker and its name, the weapon light, the red dot (sized per metre of distance: ring and centre dot)
     this.zoneMark = G.draw(null, new Geo().box([-0.012, -0.012, -0.012], [0.012, 0.012, 0.012], 1), this.mat.laser, 'zone'); setActive(this.zoneMark, false);
     this.zoneTag = new TextPanel(G, null, 0.2, 0.04, 256, 'zone-tag'); this.zoneTag.show(false);
-    // (a point light: spot lights draw nothing with this project's pipelines, checked in the editor preview)
-    { const o = G.node(null, 'weapon-light'), c = o.addComponent('light', { lightType: 0 }); if (c) { c.color = [1, 0.95, 0.87]; c.intensity = 0; this.torch = { o, c }; } }
+    // weapon light: the lens lights up. No light is cast: adding a light from code made Wonderland drop the sun and dim the dojo
+    // lamps (checked in the editor preview), and spot lights draw nothing with this project's pipelines.
+    this.lens = G.draw(null, new Geo().box([-0.013, -0.013, -0.004], [0.013, 0.013, 0.002], 1), this.mat.lens, 'weapon-light-lens'); setActive(this.lens, false);
     this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 0.0072, 0.0094, 40).ring([0, 0, 0], 0.0003, 0.0034, 16), this.mat.dot, 'red-dot'); setActive(this.reticle, false);
     // UI
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
@@ -92,7 +91,7 @@ export class Game {
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world);
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
-    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3.6; l.color = [1, 0.9, 0.75]; } }
+    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // hero on the pedestal
     if (this.prefabs.hero) { this.display = new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot); this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw); this.displayGun = gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot); }
@@ -109,7 +108,7 @@ export class Game {
     this.drill = new Drill(this.targets.slice(0, DOJO.targets.length));
     for (const t of this.targets.slice(0, DOJO.targets.length)) { t.up = true; t.rise = 1; }   // free practice until a drill starts
     this.spawn(DOJO.start, DOJO.startYaw);
-    this.tuneMaterials([0, 0, 0, 0]); this.refreshLights();
+    this.tuneMaterials([0, 0, 0, 0]);
     this.say('WELCOME TO THE DOJO');
   }
   async enterMission(seed = 1) {
@@ -117,11 +116,15 @@ export class Game {
     try {
       if (!this.damHF) { const r = await fetch(DAM.height); this.damHF = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.damRails) { try { const r = await fetch(DAM.rails); this.damRails = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())); } catch (e) { this.damRails = null; console.warn('no railings', e); } }
-      if (!this.prefabs.dam) this.prefabs.dam = await this.engine.loadGLTF(DAM.terrain);
+      // the full-resolution scan comes in pieces (Cloudflare serves files up to 25 MB): dam_parts.json lists them
+      if (!this.prefabs.dam) {
+        let files = [DAM.terrain]; try { const r = await fetch(DAM.parts); if (r.ok) files = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())).map(f => 'assets/' + f); } catch (e) { /* one file */ }
+        this.prefabs.dam = await Promise.all(files.map(f => this.engine.loadGLTF(f)));
+      }
     } catch (e) { console.error(e); this.say('COULD NOT LOAD THE DAM'); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false);
     this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, this.damRails); this.L = L;
-    const t = this.engine.scene.instantiate(this.prefabs.dam).root; t.parent = this.levelRoot;
+    for (const pf of [].concat(this.prefabs.dam)) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; }
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
@@ -141,7 +144,7 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
-    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 0.004]); this.refreshLights();
+    this.sunDir(DAM.sun.dir); this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 0.004]);
     this.say(DAM.title); setTimeout(() => this.say('DISARM 3 CHARGES - FREE THE HOSTAGES'), 3500);
     this.sfx.hum(false);
   }
@@ -398,22 +401,10 @@ export class Game {
     const toEye = norm(sub(h, p)); this.zoneTag.place(add(addScaled(p, toEye, 0.07), [0, 0.08, 0]), yawOf(norm(sub([h[0], 0, h[2]], [p[0], 0, p[2]]))) + Math.PI);   // a little toward your eyes, so the gun cannot hide it
     this.zoneTag.set([{ rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + G.reserve, rack: 'CHARGING HANDLE', fore: 'FOREGRIP' }[z]], { center: true }); this.zoneTag.flush();
   }
-  // The weapon light, switched by its intensity (You Can't Hide: showing / hiding lights costs a shader rebuild). Wonderland's spot
-  // lights draw nothing with this project's pipelines, so the beam is a point light riding just in front of whatever the gun points
-  // at: the same pool of light a torch throws, dimming with distance and gone past TORCH_RANGE.
+  // the weapon light: its lens glows while it is on (see boot for why no light is cast)
   flashlight(obj, pose) {
-    const L = this.torch; if (!L) return; const on = !!(obj && this.light && this.mode !== 'loading');
-    if (!on) { L.c.intensity = 0; return; }
-    const o = gunPoint(obj, pose.spec.light), d = gunDir(obj), hit = this.world.ray(o, d, TORCH_RANGE), t = hit ? hit.t : TORCH_RANGE;
-    L.o.setPositionWorld(addScaled(o, d, Math.max(0.05, t - Math.min(TORCH_UP, t * 0.3))));
-    L.c.intensity = hit ? TORCH_I * clamp(1.15 - t / TORCH_RANGE, 0.15, 1) : 0;
-  }
-  // Wonderland only draws a limited number of lights (about 11), and lights switched on later go to the back of the queue: after a
-  // level adds its lamps, switch the lamps off for a frame and back on so the weapon light is ahead of them (in the dojo it was
-  // left out). Toggling the weapon light itself does not help: checked in the editor preview.
-  refreshLights() {
-    const all = this.levelRoot.children.filter(o => o.name === 'lamp').map(o => o.getComponent('light')).filter(Boolean);
-    for (const c of all) c.active = false; this.lightsBack = all; this.lightsWait = 0;
+    const on = this.lensOn = !!(obj && this.light && this.mode !== 'loading'); setActive(this.lens, on); if (!on) return;
+    this.lens.setPositionWorld(gunPoint(obj, pose.spec.light)); this.lens.setRotationWorld(pose.quat);
   }
   // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
   // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
@@ -538,7 +529,6 @@ export class Game {
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
     if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); }
-    if (this.lightsBack) { if (this.lightsWait = (this.lightsWait || 0) + 1, this.lightsWait > 1) { for (const c of this.lightsBack) c.active = true; this.lightsBack = null; this.lightsWait = 0; } }
     I.endFrame();
   }
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal

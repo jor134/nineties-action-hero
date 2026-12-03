@@ -5,7 +5,7 @@ import { Geo } from '../geo.js';
 
 export const DAM = {
   id: 'dam', title: 'MISSION 01: THE DAM', time: 600,
-  terrain: 'assets/dam.glb', height: 'assets/dam_height.bin', rails: 'assets/dam_rails.json',
+  terrain: 'assets/dam.glb', parts: 'assets/dam_parts.json', height: 'assets/dam_height.bin', rails: 'assets/dam_rails.json',
   sky: [0.55, 0.68, 0.82, 1], sun: { dir: [0.5, -0.75, 0.35], color: [1, 0.95, 0.85], intensity: 2.2 },   // from behind the start, shining east along the walkway
   start: [[-79.5, 0, 0.0], [-79.5, 0, 1.0], [-79.5, 0, -0.9]], startYaw: -Math.PI / 2,   // facing east along the walkway
   lz: [43, 0, 3],
