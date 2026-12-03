@@ -15,3 +15,6 @@ deploy/icons/
 deploy/manifest.webmanifest
 deploy/sw.js
 deploy/locale/
+
+# Wonderland Editor window layout (per machine)
+.editor/
