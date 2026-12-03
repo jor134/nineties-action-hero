@@ -1,6 +1,7 @@
 # Cloudflare Worker: serves the packaged game from ./deploy and runs the co-op rooms.
-# Package the project in the Wonderland Editor (it writes ./deploy), commit, and Cloudflare deploys it.
+# GitHub Actions (.github/workflows/deploy.yml) packages the project headless and deploys it on every push to main.
 name = "nineties-action-hero"
+account_id = "e37b95c47053f5e118361fd33bd3ed4d"   # not a secret: which Cloudflare account to deploy to
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
 
