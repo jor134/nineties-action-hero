@@ -38,11 +38,20 @@ jobs:
       - name: Package (Wonderland Editor, no window)
         env:
           WLE_CREDENTIALS: ${{ secrets.WLE_CREDENTIALS }}
-          HOME: /root
         run: |
           if [ -z "$WLE_CREDENTIALS" ]; then echo "::error::Add the WLE_CREDENTIALS secret: a Wonderland Engine API-Token from your account page"; exit 1; fi
+          export HOME=/root
           mkdir -p cache
-          WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp
+          # the editor segfaults at start on a fresh container unless it has run once (seen in CI); warm it up first
+          WonderlandEditor --version || true
+          WonderlandEditor --windowless --help > /dev/null || true
+          npm ci --no-audit --no-fund
+          ok=0
+          for attempt in 1 2 3; do
+            if WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp; then ok=1; break; fi
+            echo "::warning::packaging attempt $attempt failed, retrying"; sleep 3
+          done
+          [ $ok = 1 ]
           test -s deploy/NinetiesActionHero.bin && test -s deploy/NinetiesActionHero-bundle.js && test -s deploy/index.html
           ls -la deploy
       - uses: actions/upload-artifact@v4
