@@ -1,0 +1,35 @@
+# Temporary: find why the headless editor crashes in GitHub Actions. Removed once packaging works.
+name: Diagnose editor
+on: workflow_dispatch
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    container: wonderlandengine/editor:1.6.1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Environment
+        run: |
+          id; echo "HOME=$HOME"; pwd; uname -a; cat /etc/os-release | head -3
+          which node npm || true; node --version || true
+          cat /usr/local/bin/WonderlandEditor
+          ls -la /usr/local/bin | head -30
+          ls /dev/dri 2>&1 || true
+      - name: Version
+        continue-on-error: true
+        run: WonderlandEditor --version
+      - name: Windowless help, HOME=/root
+        continue-on-error: true
+        run: HOME=/root WonderlandEditor --windowless --help | head -40
+      - name: npm ci (image node)
+        continue-on-error: true
+        run: npm ci
+      - name: Package, HOME=/root, image node
+        continue-on-error: true
+        env:
+          WLE_CREDENTIALS: ${{ secrets.WLE_CREDENTIALS }}
+        run: HOME=/root WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp; echo "exit $?"; ls deploy | head
+      - name: Package with xvfb-run if present
+        continue-on-error: true
+        env:
+          WLE_CREDENTIALS: ${{ secrets.WLE_CREDENTIALS }}
+        run: which xvfb-run && HOME=/root xvfb-run -a WonderlandEditor --windowless --accept-eula --package --project NinetiesActionHero.wlp; echo "exit $?"
