@@ -5726,9 +5726,9 @@ var Character = class {
   }
   // put hand s on a grip: point is where the palm closes, q the gun's world rotation (barrel along -Z), side +1 right hand / -1 left
   holdGrip(s, point, q, pole) {
-    const sg = s === "R" ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.022, -0.05, 0.075]));
+    const sg = s === "R" ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.03, 0.025, 0.085]));
     this.reach(s, wrist, pole);
-    this.orientHand(s, qrot(q, norm([-sg * 0.3, -0.5, -0.8])), qrot(q, [-sg, 0, 0]));
+    this.orientHand(s, qrot(q, norm([sg * 0.25, -0.3, -0.92])), qrot(q, [-sg, 0, 0]));
   }
   // an empty hand at a controller pose (q: aim orientation)
   openHand(s, pos, q, pole) {
@@ -5778,8 +5778,21 @@ var Character = class {
   reach(s, T, P) {
     if (!this.ok)
       return;
-    const up = this.b["up" + s], fore = this.b["fore" + s], hand = this.b["hand" + s], [a, b] = this.len["arm" + s];
-    const S = up.getPositionWorld([0, 0, 0]), E = ikElbow(S, T, a, b, P);
+    const up = this.b["up" + s], fore = this.b["fore" + s], hand = this.b["hand" + s];
+    let [a, b] = this.len["arm" + s];
+    const S = up.getPositionWorld([0, 0, 0]);
+    if (this.stretchArms) {
+      const k = Math.min(1.4, Math.max(1, dist(S, T) / ((a + b) * 0.97)));
+      this.rest = this.rest || {};
+      if (!this.rest[s])
+        this.rest[s] = { up: Array.from(up.getScalingLocal([0, 0, 0])), hand: Array.from(hand.getScalingLocal([0, 0, 0])) };
+      const r = this.rest[s];
+      up.setScalingLocal(r.up.map((v) => v * k));
+      hand.setScalingLocal(r.hand.map((v) => v / k));
+      a *= k;
+      b *= k;
+    }
+    const E = ikElbow(S, T, a, b, P);
     aim(up, fore, sub(E, S));
     aim(fore, hand, sub(T, fore.getPositionWorld([0, 0, 0])));
   }
@@ -6900,8 +6913,10 @@ var Game = class {
     this.gunId = "rifle";
     this.gunObj = { rifle: gunModel(G, this.prefabs.rifle, RIFLE, null), pistol: gunModel(G, this.prefabs.pistol, PISTOL, null) };
     this.body = this.prefabs.hero ? new Character(G, this.prefabs.hero, "hero") : null;
-    if (this.body)
+    if (this.body) {
       this.body.hideHead();
+      this.body.stretchArms = true;
+    }
     this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, "held-mag");
     setActive(this.magObj, false);
     this.laser = G.draw(null, new Geo().box([-3e-3, -3e-3, -1], [3e-3, 3e-3, 0], 1), this.mat.laser, "laser");
@@ -7853,9 +7868,9 @@ var Game = class {
       const y = DOJO.hero.yaw + Math.sin(performance.now() / 3e3) * 0.6, base = [DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]];
       this.display.place(base, y);
       this.display.legs(0, false);
-      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.32), right(y), 0.13), [0, 1.22, 0]);
+      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.2), right(y), 0.1), [0, 1.2, 0]);
       this.displayGun.setPositionWorld(g);
-      this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.25, 0]))));
+      this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
       this.poseHands(this.display, y, "R", "L", this.displayGun, RIFLE, null, true);
     }
   }
@@ -7951,7 +7966,7 @@ var Game = class {
     if (!xr)
       return;
     const h = this.headWorld(), y = this.headYaw(), feet = this.p.body, crouch = clamp2(h[1] - feet[1], 0.6, 1.75);
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.12), y);
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.05), y);
     this.body.legs(0, false);
     const gs = this.opts.hand, os = gs === "R" ? "L" : "R", gun = this.gunObj[this.gunId], spec = this.gunId === "rifle" ? RIFLE : PISTOL;
     const off = this.hand(this.offHand), twoHand = this.twoHand && this.gunId === "rifle" && !this.heldMag;
@@ -7979,7 +7994,7 @@ var Game = class {
       if (!r.show && this.prefabs.hero && this.mode !== "loading")
         this.needTune = true;
       if (!r.show && this.prefabs.hero && this.mode !== "loading")
-        r.show = { c: new Character(this.gfx, this.prefabs.hero, "hero", this.levelRoot), gun: gunModel(this.gfx, this.prefabs[P.w === "pistol" ? "pistol" : "rifleLo"] || this.prefabs.rifle, P.w === "pistol" ? PISTOL : RIFLE, this.levelRoot), w: P.w };
+        r.show = { c: Object.assign(new Character(this.gfx, this.prefabs.hero, "hero", this.levelRoot), { stretchArms: true }), gun: gunModel(this.gfx, this.prefabs[P.w === "pistol" ? "pistol" : "rifleLo"] || this.prefabs.rifle, P.w === "pistol" ? PISTOL : RIFLE, this.levelRoot), w: P.w };
       if (!r.show)
         continue;
       if (r.show.w !== P.w) {
