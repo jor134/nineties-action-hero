@@ -5,7 +5,7 @@ import { Geo } from '../geo.js';
 
 export const DAM = {
   id: 'dam', title: 'MISSION 01: THE DAM', time: 600,
-  terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
+  terrain: 'assets/dam.glb', height: 'assets/dam_height.bin', rails: 'assets/dam_rails.json',
   sky: [0.55, 0.68, 0.82, 1], sun: { dir: [0.5, -0.75, 0.35], color: [1, 0.95, 0.85], intensity: 2.2 },   // from behind the start, shining east along the walkway
   start: [[-79.5, 0, 0.0], [-79.5, 0, 1.0], [-79.5, 0, -0.9]], startYaw: -Math.PI / 2,   // facing east along the walkway
   lz: [43, 0, 3],
@@ -41,9 +41,24 @@ export const DAM = {
 function groundNear(world, x, z) { let g = world.baseGround(x, z); for (const [a, b] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (g === -Infinity) g = world.baseGround(x + a, z + b); return g === -Infinity ? 9 : g; }
 
 // Builds the props and the control house into world (colliders) and returns geometry per material, plus the resolved mission def.
-export function buildDam(world) {
-  const L = DAM, G = { crate: new Geo(), concrete: new Geo(), house: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), lz: new Geo(), trim: new Geo() };
+export function buildDam(world, rails = null) {
+  const L = DAM, G = { rail: new Geo(), crate: new Geo(), concrete: new Geo(), house: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), lz: new Geo(), trim: new Geo() };
   const at = (p, up = 0) => [p[0], groundNear(world, p[0], p[2]) + up, p[2]];
+  // railings along both walkway edges (the scan's own rails were cut away by tools/dam_build.py: too torn to keep)
+  if (rails) {
+    const rows = rails.rows, ok = (a, b, c) => Math.abs(a[c]) < 3 && Math.abs(b[c]) < 3 && Math.abs(a[c] - b[c]) < 0.3;
+    for (const [c, off] of [[2, -0.04], [3, 0.04]]) {
+      for (let k = 0; k + 1 < rows.length; k++) {
+        const a = rows[k], b = rows[k + 1]; if (!ok(a, b, c)) continue;
+        if (world.baseGround(a[0], a[c] + off * 10) - a[1] > 2) continue;           // against the gatehouse wall: no rail needed
+        const za = a[c] + off, zb = b[c] + off;
+        for (const h of [0.55, 1.05]) G.rail.quad([a[0], a[1] + h - 0.03, za], [b[0], b[1] + h - 0.03, zb], [b[0], b[1] + h + 0.03, zb], [a[0], a[1] + h + 0.03, za], 1)
+          .quad([b[0], b[1] + h - 0.03, zb], [a[0], a[1] + h - 0.03, za], [a[0], a[1] + h + 0.03, za], [b[0], b[1] + h + 0.03, zb], 1)
+          .quad([a[0], a[1] + h + 0.03, za - 0.03], [a[0], a[1] + h + 0.03, za + 0.03], [b[0], b[1] + h + 0.03, zb + 0.03], [b[0], b[1] + h + 0.03, zb - 0.03], 1);
+        if (k % 3 === 0) G.rail.box([a[0] - 0.035, a[1] - 0.05, za - 0.035], [a[0] + 0.035, a[1] + 1.08, za + 0.035], 1);
+      }
+    }
+  }
   // cover
   for (const [x, z, kind] of L.cover) {
     const g = groundNear(world, x, z);

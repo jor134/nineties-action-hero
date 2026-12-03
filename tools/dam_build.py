@@ -47,13 +47,65 @@ os.makedirs(os.path.dirname(out_h), exist_ok=True)
 open(out_h, 'wb').write(struct.pack('<4sffffii', b'HFLD', X0, Z0, CELL, 0.01, NX, NZ) + Hcm.tobytes())
 print('height field', NX, 'x', NZ, 'origin', X0, Z0, '->', out_h)
 
-# ---- simplify ----
-with tempfile.TemporaryDirectory() as t:
-    fi, fo = os.path.join(t, 'i.bin'), os.path.join(t, 'o.bin')
-    with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P), len(I))); f.write(P.astype(np.float64).tobytes()); f.write(I.astype(np.int32).tobytes())
-    subprocess.run([QEM, fi, fo, str(TARGET)], check=True, stderr=subprocess.DEVNULL)
-    o_ = open(fo, 'rb').read(); mv, mt = struct.unpack('<ii', o_[:8]); P = np.frombuffer(o_, np.float64, mv * 3, 8).reshape(mv, 3).copy(); I = np.frombuffer(o_, np.int32, mt * 3, 8 + mv * 24).reshape(mt, 3).copy()
+# ---- railings: the scan's thin rails are torn (photogrammetry can't capture them). Find the walkway edges from the
+# height field, cut the scanned rails away, and export the edge lines so the game builds clean modelled railings. ----
+def hat(x, z):
+    i, j = int((x - X0) / CELL), int((z - Z0) / CELL)
+    return Hf[j, i] if 0 <= i < NX and 0 <= j < NZ else -np.inf
+rails = []
+for x in np.arange(-86.0, 38.01, 0.5):
+    deck = np.median([hat(x, z) for z in (0.0, 0.25, 0.5)])
+    if not np.isfinite(deck): continue
+    edge = {}
+    for side, step in (('n', -0.25), ('s', 0.25)):
+        z = 0.25
+        while abs(z) < 4:
+            h = hat(x, z + step)
+            if not np.isfinite(h) or h - deck > 0.3 or h - deck < -0.45: break
+            z += step
+        edge[side] = z + step / 2
+    rails.append([round(float(x), 2), round(float(deck), 3), round(edge['n'], 3), round(edge['s'], 3)])
+R_ = np.array(rails)
+for c in (2, 3):   # smooth the edge lines (median of 9 samples = 4 m)
+    R_[:, c] = [np.median(R_[max(0, k - 4):k + 5, c]) for k in range(len(R_))]
+cen0 = P[I].mean(1); tri_y = P[I][:, :, 1]
+xi = np.clip(np.round((cen0[:, 0] - R_[0, 0]) / 0.5).astype(int), 0, len(R_) - 1)
+in_x = (cen0[:, 0] >= R_[0, 0] - 0.25) & (cen0[:, 0] <= R_[-1, 0] + 0.25)
+d_y = cen0[:, 1] - R_[xi, 1]; top = tri_y.max(1) - R_[xi, 1]
+near_rail = (np.abs(cen0[:, 2] - R_[xi, 2]) < 0.35) | (np.abs(cen0[:, 2] - R_[xi, 3]) < 0.35)
+cut = in_x & near_rail & (d_y > 0.12) & (top < 1.6)
+print('railings: cut', int(cut.sum()), 'scan triangles')
+I = I[~cut]
+json.dump({'x0': float(R_[0, 0]), 'dx': 0.5, 'rows': R_.round(3).tolist(), 'cols': ['x', 'deckY', 'zNorth', 'zSouth']}, open(os.path.join(os.path.dirname(out_h), 'dam_rails.json'), 'w'))
+
+# ---- simplify by region: the walkway and the east-bank yard keep full scan detail (railings, posts, curbs) ----
+def qem(P, I, target):
+    if target >= len(I): return P, I
+    used = np.unique(I); remap = np.full(len(P), -1, np.int64); remap[used] = np.arange(len(used)); P2, I2 = P[used], remap[I]
+    with tempfile.TemporaryDirectory() as t:
+        fi, fo = os.path.join(t, 'i.bin'), os.path.join(t, 'o.bin')
+        with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P2), len(I2))); f.write(P2.astype(np.float64).tobytes()); f.write(I2.astype(np.int32).tobytes())
+        subprocess.run([QEM, fi, fo, str(int(target))], check=True, stderr=subprocess.DEVNULL)
+        o_ = open(fo, 'rb').read(); mv, mt = struct.unpack('<ii', o_[:8])
+        return np.frombuffer(o_, np.float64, mv * 3, 8).reshape(mv, 3).copy(), np.frombuffer(o_, np.int32, mt * 3, 8 + mv * 24).reshape(mt, 3).astype(np.int64)
+cen0 = P[I].mean(1)
+deck = (np.abs(cen0[:, 2]) < 4.5) & (cen0[:, 1] > 7.5) & (cen0[:, 0] > -90) & (cen0[:, 0] < 40)
+yard = (cen0[:, 0] >= 36) & (cen0[:, 0] < 70) & (np.abs(cen0[:, 2]) < 14) & (cen0[:, 1] > 6)
+full = deck | yard
+near = ~full & (np.abs(cen0[:, 2]) < 20) & (cen0[:, 0] > -95) & (cen0[:, 0] < 75)
+far = ~full & ~near
+FULL_T = int(full.sum()); NEAR_T = int(os.environ.get('NEAR', 70000)); FAR_T = max(20000, TARGET - FULL_T - NEAR_T)
+parts = [qem(P, I[full], FULL_T), qem(P, I[near], NEAR_T), qem(P, I[far], FAR_T)]
+print('regions: full', int(full.sum()), '-> kept; near', int(near.sum()), '->', len(parts[1][1]), '; far', int(far.sum()), '->', len(parts[2][1]))
+offs = np.cumsum([0] + [len(p_[0]) for p_ in parts])
+P = np.vstack([p_[0] for p_ in parts]); I = np.vstack([p_[1] + offs[k] for k, p_ in enumerate(parts)])
 print('simplified to', len(I), 'triangles')
+
+# ---- two-sided near the play area: the scan has single-sheet surfaces (pier faces, the rim of the spillway) that you
+# see from either side, and Wonderland culls back faces. Back copies get their own vertices so normals stay correct. ----
+cT = P[I].mean(1); dbl = (np.abs(cT[:, 2]) < 20) & (cT[:, 0] > -95) & (cT[:, 0] < 75)
+nP = len(P); P = np.vstack([P, P]); I = np.vstack([I, I[dbl][:, [0, 2, 1]] + nP])
+print('two-sided near the play area:', int(dbl.sum()), 'back faces added ->', len(I), 'triangles')
 
 # ---- classify ----
 a, b, c = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]; n = np.cross(b - a, c - a); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12); cen = (a + b + c) / 3

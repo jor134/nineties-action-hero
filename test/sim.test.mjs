@@ -10,7 +10,9 @@ import { dist, distXZ } from '../js/game/math.js';
 
 const hf = new Heightfield(new Uint8Array(readFileSync(new URL('../static/assets/dam_height.bin', import.meta.url))));
 const world = new World({ hf });
-const L = buildDam(world);
+const rails = JSON.parse(readFileSync(new URL('../static/assets/dam_rails.json', import.meta.url), 'utf8'));
+const L = buildDam(world, rails);
+console.log('rail triangles', L.geo.rail.i.length / 3);
 console.log('start', L.start[0].map(v => v.toFixed(2)), 'house floor', L.floorY.toFixed(2), 'boxes', world.boxes.length);
 for (const k in L.geo) { const g = L.geo[k].finish(); assert(g.pos.length === g.nrm.length && g.idx.length % 3 === 0, k); }
 assert(L.start[0][1] > 9.5 && L.start[0][1] < 11.5, 'start on the deck');

@@ -36,7 +36,7 @@ export class Game {
       tatami: G.textured(this.tex.tatami, 'tatami'), wood: G.textured(this.tex.wood, 'wood'), dark: G.textured(this.tex.dark, 'dark'), shoji: G.textured(this.tex.shoji, 'shoji'),
       sand: G.textured(this.tex.sand, 'sand'), crate: G.textured(this.tex.crate, 'crate'), concrete: G.textured(this.tex.concrete, 'concrete'), house: G.textured(this.tex.house, 'house'),
       floor: G.textured(this.tex.floor, 'floor'), roof: G.color([0.22, 0.2, 0.18, 1]), metal: G.color([0.32, 0.34, 0.36, 1], { shine: 0.4 }), screen: G.glow([0.1, 0.6, 0.25, 1]),
-      lz: G.color([0.95, 0.78, 0.1, 1]), trim: G.color([0.55, 0.12, 0.08, 1]), red: G.color([0.62, 0.08, 0.06, 1]), stone: G.color([0.35, 0.34, 0.32, 1]),
+      lz: G.color([0.95, 0.78, 0.1, 1]), rail: G.color([0.2, 0.22, 0.2, 1], { shine: 0.3 }), trim: G.color([0.55, 0.12, 0.08, 1]), red: G.color([0.62, 0.08, 0.06, 1]), stone: G.color([0.35, 0.34, 0.32, 1]),
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]),
       ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.color([0.18, 0.17, 0.15, 1]), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
@@ -85,7 +85,7 @@ export class Game {
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // hero on the pedestal
-    if (this.prefabs.hero) { this.display = new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot); this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw); }
+    if (this.prefabs.hero) { this.display = new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot); this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw); this.displayGun = gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot); }
     const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([DOJO.hero.pos[0], 2.35, DOJO.hero.pos[2]], Math.atan2(-DOJO.hero.pos[0], DOJO.start[0][2] - DOJO.hero.pos[2]));
     plate.set([HERO.name, HERO.tag], { center: true }); plate.flush();
     // pop-up targets and the mover
@@ -106,10 +106,11 @@ export class Game {
     this.mode = 'loading'; this.menu.title = 'LOADING...'; this.menu.setItems([]); this.menu.draw(); this.say('LOADING THE DAM');
     try {
       if (!this.damHF) { const r = await fetch(DAM.height); this.damHF = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
+      if (!this.damRails) { try { const r = await fetch(DAM.rails); this.damRails = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())); } catch (e) { this.damRails = null; console.warn('no railings', e); } }
       if (!this.prefabs.dam) this.prefabs.dam = await this.engine.loadGLTF(DAM.terrain);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD THE DAM'); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false);
-    this.world = new World({ hf: this.damHF }); const L = buildDam(this.world); this.L = L;
+    this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, this.damRails); this.L = L;
     const t = this.engine.scene.instantiate(this.prefabs.dam).root; t.parent = this.levelRoot;
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
@@ -441,7 +442,12 @@ export class Game {
     });
     if (D.state === 'done' && !this.drillShown) { this.drillShown = true; const s = D.score(); if (this.opts.best === null || s > this.opts.best) { this.opts.best = s; store.set('best', s); } this.say(`DRILL ${D.hits}/10 IN ${D.t.toFixed(1)} S - SCORE ${s}`); this.menuMain(); for (const t of this.targets) t.up = true; }
     if (D.state === 'run') this.drillShown = false;
-    if (this.display) { this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw + Math.sin(performance.now() / 3000) * 0.6); this.display.legs(0, false); this.display.armsDown(); }
+    if (this.display) {   // the hero on his pedestal holds a rifle at the ready (same grip code as your own hands)
+      const y = DOJO.hero.yaw + Math.sin(performance.now() / 3000) * 0.6, base = [DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]]; this.display.place(base, y); this.display.legs(0, false);
+      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.32), right(y), 0.13), [0, 1.22, 0]);
+      this.displayGun.setPositionWorld(g); this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.25, 0]))));
+      this.poseHands(this.display, y, 'R', 'L', this.displayGun, RIFLE, null, true);
+    }
   }
   tickMission(dt) {
     const m = this.mission, N = this.net;
@@ -485,10 +491,20 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), y = this.headYaw(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75);
-    const base = addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.12);
-    this.body.place(base, y); this.body.legs(0, false);
-    const L = this.hand(this.input.L), R = this.hand(this.input.R), r = right(y);
-    if (this.body.b.upL) { this.body.reach('L', L.pos, add(addScaled(this.body.b.upL.getPositionWorld([0, 0, 0]), r, -0.4), [0, -0.5, 0])); this.body.reach('R', R.pos, add(addScaled(this.body.b.upR.getPositionWorld([0, 0, 0]), r, 0.4), [0, -0.5, 0])); }
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -0.12), y); this.body.legs(0, false);
+    const gs = this.opts.hand, os = gs === 'R' ? 'L' : 'R', gun = this.gunObj[this.gunId], spec = this.gunId === 'rifle' ? RIFLE : PISTOL;
+    const off = this.hand(this.offHand), twoHand = this.twoHand && this.gunId === 'rifle' && !this.heldMag;
+    this.poseHands(this.body, y, gs, os, gun, spec, off, twoHand);
+  }
+  // hero hands: the gun hand closes on the pistol grip; the other hand holds the fore-grip or follows its controller
+  poseHands(c, yaw, gs, os, gun, spec, off, twoHand) {
+    if (!c.b.upL) return;
+    c.grip(gs); c.grip(os, [0.7, 0.9, 0.6], 1);
+    const r = right(yaw), pole = (s, sg) => add(addScaled(c.b['up' + s].getPositionWorld([0, 0, 0]), r, sg * 0.4), [0, -0.5, 0]);
+    const gq = gun.getRotationWorld([0, 0, 0, 1]);
+    c.holdGrip(gs, gun.getPositionWorld([0, 0, 0]), gq, pole(gs, gs === 'R' ? 1 : -1));
+    if (twoHand) c.holdGrip(os, gunPoint(gun, spec.fore || [0, 0, -0.3]), gq, pole(os, os === 'R' ? 1 : -1));
+    else c.openHand(os, off.pos, off.quat, pole(os, os === 'R' ? 1 : -1));
   }
   poseRemotes(dt) {
     for (const r of this.remotes.values()) {
@@ -504,7 +520,8 @@ export class Game {
       if (down) { c.legs(0, false); c.die(1); setActive(r.show.gun, false); continue; }
       c.legs(P.mv ? (r.walk = (r.walk || 0) + dt * 7) : 0, !!P.mv); setActive(r.show.gun, true);
       const gh = (P.hand || 'R') === 'R' ? P.r : P.l; r.show.gun.setPositionWorld(gh.slice(0, 3)); r.show.gun.setRotationWorld(gh.slice(3, 7));
-      const rr = right(y); if (c.b.upL) { c.reach('L', P.l.slice(0, 3), add(addScaled(c.b.upL.getPositionWorld([0, 0, 0]), rr, -0.4), [0, -0.5, 0])); c.reach('R', P.r.slice(0, 3), add(addScaled(c.b.upR.getPositionWorld([0, 0, 0]), rr, 0.4), [0, -0.5, 0])); }
+      const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', op = os === 'R' ? P.r : P.l;
+      this.poseHands(c, y, gs, os, r.show.gun, P.w === 'pistol' ? PISTOL : RIFLE, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th);
     }
   }
   netTick(dt) {
@@ -513,7 +530,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId, hand: this.opts.hand, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
+      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId, hand: this.opts.hand, th: this.twoHand && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }

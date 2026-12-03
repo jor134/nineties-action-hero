@@ -2,7 +2,7 @@
 // Each bone is turned so it points where we want (world space), parent first: legs for walking / kneeling,
 // two-bone IK so the hands hold the rifle or reach the player's controllers.
 import { setActive } from './gfx.js';
-import { sub, add, norm, scale, addScaled, cross, qrot, qmul, qfromTo, qyaw, qaxis, ikElbow, forward, right, dist } from '../math.js';
+import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, ikElbow, forward, right, dist } from '../math.js';
 
 const N = s => s.replace(/_\d+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const MIXAMO = { hips: 'mixamorighips', spine: 'mixamorigspine1', neck: 'mixamorigneck', head: 'mixamorighead',
@@ -45,6 +45,56 @@ export class Character {
       this.len['arm' + s] = [dist(u, f), dist(f, h)]; this.len['leg' + s] = [dist(th, sh), dist(sh, ft)];
     }
     this.fall = 0; this.visible = true;
+    // finger chains (mixamo rigs): [joint1, joint2, joint3, tip]
+    this.fingers = { L: {}, R: {} };
+    for (const [side, nm] of [['L', 'left'], ['R', 'right']]) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
+      const ch = [1, 2, 3, 4].map(k => byName.get(`mixamorig${nm}hand${f}${k}`)); if (ch.every(Boolean)) this.fingers[side][f] = ch;
+    }
+    this.hasFingers = ['L', 'R'].every(s2 => ['index', 'middle', 'pinky'].every(f => this.fingers[s2][f]));
+  }
+  // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
+  handFrame(s) {
+    const F = this.fingers[s], h = this.b['hand' + s].getPositionWorld([0, 0, 0]);
+    const fwd = norm(sub(F.middle[0].getPositionWorld([0, 0, 0]), h)), across = norm(sub(F.index[0].getPositionWorld([0, 0, 0]), F.pinky[0].getPositionWorld([0, 0, 0])));
+    const palm = norm(cross(fwd, across)); if (s === 'L') scale(palm, -1, palm);
+    return { fwd, palm };
+  }
+  // turn the hand so its forward and palm point along the given world directions
+  orientHand(s, fwd, palm) {
+    const hand = this.b['hand' + s]; if (!hand || !this.hasFingers) return;
+    const cur = this.handFrame(s), q1 = qfromTo(cur.fwd, norm(fwd)), p1 = qrot(q1, cur.palm), f = norm(fwd);
+    const a = norm(sub(p1, scale(f, dot(p1, f)))), b = norm(sub(palm, scale(f, dot(palm, f))));
+    const ang = Math.atan2(dot(cross(a, b), f), dot(a, b)), q = qmul(qaxis(f, ang), q1);
+    hand.setRotationWorld(qmul(q, hand.getRotationWorld([0, 0, 0, 1])));
+  }
+  // curl the fingers once into a grip (local rotations persist while the arm is posed every frame).
+  // amount per joint in radians; trigger: how far the index finger curls (0..1 of the others)
+  grip(s, amount = [0.95, 1.15, 0.8], trigger = 0.55) {
+    if (!this.hasFingers || this.gripped && this.gripped[s]) return; (this.gripped = this.gripped || {})[s] = true;
+    const { fwd, palm } = this.handFrame(s), axis = norm(cross(fwd, palm));   // rotating about this turns fingers towards the palm
+    for (const [f, ch] of Object.entries(this.fingers[s])) {
+      if (f === 'thumb') { for (let k = 0; k < 2; k++) { const j = ch[k + 1]; j.setRotationWorld(qmul(qaxis(fwd, (s === 'R' ? 1 : -1) * 0.35), j.getRotationWorld([0, 0, 0, 1]))); } continue; }
+      const k0 = f === 'index' ? trigger : 1;
+      for (let k = 0; k < 3; k++) {
+        const j = ch[k], tip0 = ch[3].getPositionWorld([0, 0, 0]), base = ch[0].getPositionWorld([0, 0, 0]);
+        let q = qaxis(axis, amount[k] * k0);
+        // make sure the curl goes towards the palm (rigs differ in which way the axis points)
+        const test = qrot(q, sub(tip0, j.getPositionWorld([0, 0, 0])));
+        if (dot(test, palm) < dot(sub(tip0, j.getPositionWorld([0, 0, 0])), palm)) q = qaxis(axis, -amount[k] * k0);
+        j.setRotationWorld(qmul(q, j.getRotationWorld([0, 0, 0, 1]))); void base;
+      }
+    }
+  }
+  // put hand s on a grip: point is where the palm closes, q the gun's world rotation (barrel along -Z), side +1 right hand / -1 left
+  holdGrip(s, point, q, pole) {
+    const sg = s === 'R' ? 1 : -1, wrist = add(point, qrot(q, [sg * 0.022, -0.05, 0.075]));
+    this.reach(s, wrist, pole);
+    this.orientHand(s, qrot(q, norm([-sg * 0.3, -0.5, -0.8])), qrot(q, [-sg, 0, 0]));
+  }
+  // an empty hand at a controller pose (q: aim orientation)
+  openHand(s, pos, q, pole) {
+    const sg = s === 'R' ? 1 : -1; this.reach(s, add(pos, qrot(q, [0, 0, 0.07])), pole);
+    this.orientHand(s, qrot(q, [0, -0.2, -1]), qrot(q, [-sg, 0, 0]));
   }
   setVisible(v) { if (this.visible === v) return; this.visible = v; setActive(this.root, v); }
   place(pos, yaw) { this.yaw = yaw; this.root.setPositionWorld(pos); this.root.setRotationWorld(qyaw(yaw)); this.pos = pos; }
