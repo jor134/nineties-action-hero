@@ -4,47 +4,47 @@
             "name": "Player",
             "parent": null,
             "translation": [
-                0,
-                0,
+                0.0,
+                0.0,
                 2.5
             ],
             "rotation": [
-                0,
-                0,
-                0,
-                1
+                0.0,
+                0.0,
+                0.0,
+                1.0
             ],
             "scaling": [
-                1,
-                1,
-                1
+                1.0,
+                1.0,
+                1.0
             ]
         },
         "1002": {
             "name": "NonVrCamera",
             "parent": "1001",
             "translation": [
-                0,
+                0.0,
                 1.7,
-                0
+                0.0
             ],
             "rotation": [
-                0,
-                0,
-                0,
-                1
+                0.0,
+                0.0,
+                0.0,
+                1.0
             ],
             "scaling": [
-                1,
-                1,
-                1
+                1.0,
+                1.0,
+                1.0
             ],
             "components": [
                 {
                     "type": "view",
                     "view": {
                         "fov": 75.0,
-                        "near": 0.03,
+                        "near": 0.0299999,
                         "far": 900.0
                     }
                 }
@@ -57,7 +57,7 @@
                 {
                     "type": "view",
                     "view": {
-                        "near": 0.03,
+                        "near": 0.0299999,
                         "far": 900.0
                     }
                 },
@@ -76,7 +76,7 @@
                 {
                     "type": "view",
                     "view": {
-                        "near": 0.03,
+                        "near": 0.0299999,
                         "far": 900.0
                     }
                 },
@@ -100,9 +100,9 @@
             "name": "Sun",
             "parent": null,
             "translation": [
-                0,
-                30,
-                0
+                0.0,
+                30.0,
+                0.0
             ],
             "rotation": [
                 -0.3535534,
@@ -111,9 +111,9 @@
                 0.8535534
             ],
             "scaling": [
-                1,
-                1,
-                1
+                1.0,
+                1.0,
+                1.0
             ],
             "components": [
                 {
@@ -123,7 +123,7 @@
                         "intensity": 2.2,
                         "color": [
                             1.0,
-                            0.95,
+                            0.9499999,
                             0.86
                         ],
                         "shadows": true,
@@ -206,21 +206,9 @@
         }
     },
     "shaders": {
-        "1": {
-            "link": {
-                "name": "DistanceFieldVector Textured.frag",
-                "file": "default"
-            }
-        },
         "2": {
             "link": {
                 "name": "Flat.frag",
-                "file": "default"
-            }
-        },
-        "3": {
-            "link": {
-                "name": "Flat Textured.frag",
                 "file": "default"
             }
         },
@@ -236,33 +224,15 @@
                 "file": "default"
             }
         },
-        "6": {
-            "link": {
-                "name": "Phong Textured.frag",
-                "file": "default"
-            }
-        },
         "28": {
             "link": {
                 "name": "Dynamic.vert",
                 "file": "default"
             }
         },
-        "29": {
-            "link": {
-                "name": "Particle Textured.frag",
-                "file": "default"
-            }
-        },
         "30": {
             "link": {
                 "name": "Skinning.vert",
-                "file": "default"
-            }
-        },
-        "31": {
-            "link": {
-                "name": "Static.frag",
                 "file": "default"
             }
         },
@@ -326,111 +296,15 @@
                 "file": "default"
             }
         },
-        "56": {
+        "94": {
             "link": {
-                "name": "lib\\Color.glsl",
+                "name": "AtmosphericSky.frag",
                 "file": "default"
             }
         },
-        "57": {
+        "95": {
             "link": {
-                "name": "lib\\Compatibility.frag",
-                "file": "default"
-            }
-        },
-        "58": {
-            "link": {
-                "name": "lib\\CoordinateSystems.glsl",
-                "file": "default"
-            }
-        },
-        "59": {
-            "link": {
-                "name": "lib\\GI.frag",
-                "file": "default"
-            }
-        },
-        "60": {
-            "link": {
-                "name": "lib\\Inputs.frag",
-                "file": "default"
-            }
-        },
-        "61": {
-            "link": {
-                "name": "lib\\Lights.frag",
-                "file": "default"
-            }
-        },
-        "62": {
-            "link": {
-                "name": "lib\\Materials.frag",
-                "file": "default"
-            }
-        },
-        "63": {
-            "link": {
-                "name": "lib\\Math.glsl",
-                "file": "default"
-            }
-        },
-        "64": {
-            "link": {
-                "name": "lib\\Packing.frag",
-                "file": "default"
-            }
-        },
-        "65": {
-            "link": {
-                "name": "lib\\Quaternion.glsl",
-                "file": "default"
-            }
-        },
-        "66": {
-            "link": {
-                "name": "lib\\Slug.frag",
-                "file": "default"
-            }
-        },
-        "67": {
-            "link": {
-                "name": "lib\\Slug.vert",
-                "file": "default"
-            }
-        },
-        "68": {
-            "link": {
-                "name": "lib\\Surface.frag",
-                "file": "default"
-            }
-        },
-        "69": {
-            "link": {
-                "name": "lib\\Textures.frag",
-                "file": "default"
-            }
-        },
-        "71": {
-            "link": {
-                "name": "lib\\Uniforms.glsl",
-                "file": "default"
-            }
-        },
-        "90": {
-            "link": {
-                "name": "lib\\Tonemapping.glsl",
-                "file": "default"
-            }
-        },
-        "92": {
-            "link": {
-                "name": "lib\\MorphTargets.glsl",
-                "file": "default"
-            }
-        },
-        "93": {
-            "link": {
-                "name": "lib\\PhysicalBSDF.glsl",
+                "name": "Color.frag",
                 "file": "default"
             }
         }
@@ -440,39 +314,53 @@
             "name": "NinetiesActionHero",
             "version": [
                 1,
-                2,
-                0
+                6,
+                1
             ]
-        },
-        "vr": {
-            "leftEyeObject": "1003",
-            "rightEyeObject": "1004",
-            "framebufferScaleFactor": 1.0
         },
         "scripting": {
-            "sourcePaths": [
-                "js/components/"
-            ],
-            "bundlingType": "esbuild",
             "libraryPaths": [
                 "/js/lib/"
-            ]
+            ],
+            "application": {
+                "output": "NinetiesActionHero-bundle.js",
+                "bundling": "esbuild",
+                "esbuildFlags": "--format=esm",
+                "entryPoint": "js/index.js"
+            },
+            "components": {
+                "sourcePaths": [
+                    "js/components/"
+                ],
+                "bundling": "none"
+            }
         },
         "rendering": {
             "sky": {
                 "enabled": false
             },
-            "hdr": {
-                "exposure": 1.0
-            }
+            "environment": {
+                "bakingMode": "sky",
+                "material": null
+            },
+            "textureAtlasSize": [
+                8192,
+                8192
+            ]
         },
         "runtime": {
             "enableRuntimeGltf": true,
+            "loadUncompressedImagesAsBitmap": false
+        },
+        "xr": {
+            "leftEyeObject": "1003",
+            "rightEyeObject": "1004",
             "webxr": {
                 "optionalFeatures": {
                     "local-floor": true,
                     "hand-tracking": true
-                }
+                },
+                "framebufferScaleFactor": 1.0
             }
         }
     },
@@ -551,12 +439,18 @@
             "link": {
                 "name": "Physical Opaque",
                 "file": "default"
+            },
+            "features": {
+                "SEPARATE_OCCLUSION_TEXTURE": true
             }
         },
         "48": {
             "link": {
                 "name": "Physical Opaque Textured",
                 "file": "default"
+            },
+            "features": {
+                "SEPARATE_OCCLUSION_TEXTURE": true
             }
         },
         "51": {
@@ -590,7 +484,8 @@
                 "file": "default"
             },
             "features": {
-                "DEPRECATED_LIGHT_ATTENUATION": true
+                "DEPRECATED_LIGHT_ATTENUATION": true,
+                "WITH_EMISSIVE": true
             }
         },
         "73": {
@@ -599,7 +494,8 @@
                 "file": "default"
             },
             "features": {
-                "DEPRECATED_LIGHT_ATTENUATION": true
+                "DEPRECATED_LIGHT_ATTENUATION": true,
+                "WITH_EMISSIVE": true
             }
         },
         "78": {
@@ -612,6 +508,24 @@
                 "GRADIENT": true,
                 "TEXTURED": false
             }
+        },
+        "79": {
+            "link": {
+                "name": "Color",
+                "file": "default"
+            }
+        },
+        "80": {
+            "link": {
+                "name": "VertexColor",
+                "file": "default"
+            }
+        },
+        "81": {
+            "link": {
+                "name": "AtmosphericSky",
+                "file": "default"
+            }
         }
     },
     "fonts": {
@@ -623,5 +537,126 @@
             "outline": true
         }
     },
-    "languages": {}
+    "languages": {},
+    "audioClips": {},
+    "shaderChunks": {
+        "1": {
+            "link": {
+                "name": "lib\\Color.glsl",
+                "file": "default"
+            }
+        },
+        "2": {
+            "link": {
+                "name": "lib\\Compatibility.glsl",
+                "file": "default"
+            }
+        },
+        "3": {
+            "link": {
+                "name": "lib\\CoordinateSystems.glsl",
+                "file": "default"
+            }
+        },
+        "4": {
+            "link": {
+                "name": "lib\\GI.glsl",
+                "file": "default"
+            }
+        },
+        "5": {
+            "link": {
+                "name": "lib\\Inputs.glsl",
+                "file": "default"
+            }
+        },
+        "6": {
+            "link": {
+                "name": "lib\\Lights.glsl",
+                "file": "default"
+            }
+        },
+        "7": {
+            "link": {
+                "name": "lib\\Materials.glsl",
+                "file": "default"
+            }
+        },
+        "8": {
+            "link": {
+                "name": "lib\\Math.glsl",
+                "file": "default"
+            }
+        },
+        "9": {
+            "link": {
+                "name": "lib\\MorphTargets.glsl",
+                "file": "default"
+            }
+        },
+        "10": {
+            "link": {
+                "name": "lib\\Packing.glsl",
+                "file": "default"
+            }
+        },
+        "11": {
+            "link": {
+                "name": "lib\\PhysicalBSDF.glsl",
+                "file": "default"
+            }
+        },
+        "12": {
+            "link": {
+                "name": "lib\\Quaternion.glsl",
+                "file": "default"
+            }
+        },
+        "13": {
+            "link": {
+                "name": "lib\\SkyProcedural.glsl",
+                "file": "default"
+            }
+        },
+        "14": {
+            "link": {
+                "name": "lib\\Slug.frag.glsl",
+                "file": "default"
+            }
+        },
+        "15": {
+            "link": {
+                "name": "lib\\Slug.vert.glsl",
+                "file": "default"
+            }
+        },
+        "16": {
+            "link": {
+                "name": "lib\\Surface.glsl",
+                "file": "default"
+            }
+        },
+        "17": {
+            "link": {
+                "name": "lib\\Textures.glsl",
+                "file": "default"
+            }
+        },
+        "18": {
+            "link": {
+                "name": "lib\\Uniforms.glsl",
+                "file": "default"
+            }
+        },
+        "19": {
+            "link": {
+                "name": "lib\\VertexAttributes.glsl",
+                "file": "default"
+            }
+        }
+    },
+    "morphTargets": {},
+    "particleEffects": {},
+    "probeVolumeScenarios": {},
+    "plugins": {}
 }

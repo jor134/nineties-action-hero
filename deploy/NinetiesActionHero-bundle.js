@@ -6697,9 +6697,8 @@ var DOJO = {
   targets: [[-5, -11], [-2.2, -13], [0.6, -10.5], [3.4, -12.5], [-3.6, -18], [1.8, -19], [5, -17.5], [-0.8, -23]],
   mover: { z: -15.5, x0: -5.5, x1: 5.5, speed: 2.2 },
   sky: [0.02, 0.03, 0.02, 1],
-  lights: [-4.5, 4.5].flatMap((x) => [2, -6, -14, -21].map((z) => [x, 3.6, z]))
-  // indoor: the roof blocks the sun. 8 lamps: Wonderland
-  // draws about 11 lights at once, and the lamps, the sun and the weapon light must all fit
+  lights: [-4.5, 4.5].flatMap((x) => [3, -3, -9, -15, -21].map((z) => [x, 3.6, z]))
+  // indoor: the roof blocks the sun
 };
 function buildDojo(world) {
   const S = DOJO.size, G = { tatami: new Geo(), wood: new Geo(), dark: new Geo(), shoji: new Geo(), red: new Geo(), sand: new Geo(), stone: new Geo() };
@@ -6749,6 +6748,7 @@ var DAM = {
   title: "MISSION 01: THE DAM",
   time: 600,
   terrain: "assets/dam.glb",
+  parts: "assets/dam_parts.json",
   height: "assets/dam_height.bin",
   rails: "assets/dam_rails.json",
   sky: [0.55, 0.68, 0.82, 1],
@@ -6899,9 +6899,6 @@ var SNAP = Math.PI / 6;
 var SPEED = 2.6;
 var DESK_EYE = 1.7;
 var HOLSTER = { rifle: [0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
-var TORCH_I = 0.4;
-var TORCH_UP = 0.55;
-var TORCH_RANGE = 30;
 var store = { get: (k, d) => {
   try {
     const v = localStorage.getItem("nah_" + k);
@@ -6974,6 +6971,7 @@ var Game = class {
       flash: G.glow([1, 0.75, 0.3, 1]),
       laser: G.glow([0.2, 1, 0.4, 1]),
       dot: G.glow([1, 0.12, 0.06, 1]),
+      lens: G.glow([1, 0.97, 0.85, 1]),
       ledR: G.glow([1, 0.05, 0.05, 1]),
       ledG: G.glow([0.1, 1, 0.3, 1]),
       charge: G.color([0.18, 0.17, 0.15, 1]),
@@ -7006,14 +7004,8 @@ var Game = class {
     setActive(this.zoneMark, false);
     this.zoneTag = new TextPanel(G, null, 0.2, 0.04, 256, "zone-tag");
     this.zoneTag.show(false);
-    {
-      const o = G.node(null, "weapon-light"), c = o.addComponent("light", { lightType: 0 });
-      if (c) {
-        c.color = [1, 0.95, 0.87];
-        c.intensity = 0;
-        this.torch = { o, c };
-      }
-    }
+    this.lens = G.draw(null, new Geo().box([-0.013, -0.013, -4e-3], [0.013, 0.013, 2e-3], 1), this.mat.lens, "weapon-light-lens");
+    setActive(this.lens, false);
     this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 72e-4, 94e-4, 40).ring([0, 0, 0], 3e-4, 34e-4, 16), this.mat.dot, "red-dot");
     setActive(this.reticle, false);
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
@@ -7084,7 +7076,7 @@ var Game = class {
       o.setPositionWorld(p);
       const l = o.addComponent("light", { lightType: 0 });
       if (l) {
-        l.intensity = 3.6;
+        l.intensity = 3;
         l.color = [1, 0.9, 0.75];
       }
     }
@@ -7119,7 +7111,6 @@ var Game = class {
     }
     this.spawn(DOJO.start, DOJO.startYaw);
     this.tuneMaterials([0, 0, 0, 0]);
-    this.refreshLights();
     this.say("WELCOME TO THE DOJO");
   }
   async enterMission(seed = 1) {
@@ -7142,8 +7133,16 @@ var Game = class {
           console.warn("no railings", e);
         }
       }
-      if (!this.prefabs.dam)
-        this.prefabs.dam = await this.engine.loadGLTF(DAM.terrain);
+      if (!this.prefabs.dam) {
+        let files = [DAM.terrain];
+        try {
+          const r = await fetch(DAM.parts);
+          if (r.ok)
+            files = JSON.parse(new TextDecoder().decode(await r.arrayBuffer())).map((f) => "assets/" + f);
+        } catch (e) {
+        }
+        this.prefabs.dam = await Promise.all(files.map((f) => this.engine.loadGLTF(f)));
+      }
     } catch (e) {
       console.error(e);
       this.say("COULD NOT LOAD THE DAM");
@@ -7157,8 +7156,10 @@ var Game = class {
     this.world = new World({ hf: this.damHF });
     const L = buildDam(this.world, this.damRails);
     this.L = L;
-    const t = this.engine.scene.instantiate(this.prefabs.dam).root;
-    t.parent = this.levelRoot;
+    for (const pf of [].concat(this.prefabs.dam)) {
+      const t = this.engine.scene.instantiate(pf).root;
+      t.parent = this.levelRoot;
+    }
     this.drawGeo(L.geo, (k) => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky;
     this.sunShadows(true);
@@ -7190,7 +7191,6 @@ var Game = class {
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
     this.sunDir(DAM.sun.dir);
     this.tuneMaterials([DAM.sky[0], DAM.sky[1], DAM.sky[2], 4e-3]);
-    this.refreshLights();
     this.say(DAM.title);
     setTimeout(() => this.say("DISARM 3 CHARGES - FREE THE HOSTAGES"), 3500);
     this.sfx.hum(false);
@@ -7797,31 +7797,14 @@ var Game = class {
     this.zoneTag.set([{ rifle: "RIFLE", pistol: "PISTOL", pouch: "MAGAZINE x" + G.reserve, rack: "CHARGING HANDLE", fore: "FOREGRIP" }[z]], { center: true });
     this.zoneTag.flush();
   }
-  // The weapon light, switched by its intensity (You Can't Hide: showing / hiding lights costs a shader rebuild). Wonderland's spot
-  // lights draw nothing with this project's pipelines, so the beam is a point light riding just in front of whatever the gun points
-  // at: the same pool of light a torch throws, dimming with distance and gone past TORCH_RANGE.
+  // the weapon light: its lens glows while it is on (see boot for why no light is cast)
   flashlight(obj, pose) {
-    const L = this.torch;
-    if (!L)
+    const on = this.lensOn = !!(obj && this.light && this.mode !== "loading");
+    setActive(this.lens, on);
+    if (!on)
       return;
-    const on = !!(obj && this.light && this.mode !== "loading");
-    if (!on) {
-      L.c.intensity = 0;
-      return;
-    }
-    const o = gunPoint(obj, pose.spec.light), d = gunDir(obj), hit = this.world.ray(o, d, TORCH_RANGE), t = hit ? hit.t : TORCH_RANGE;
-    L.o.setPositionWorld(addScaled(o, d, Math.max(0.05, t - Math.min(TORCH_UP, t * 0.3))));
-    L.c.intensity = hit ? TORCH_I * clamp2(1.15 - t / TORCH_RANGE, 0.15, 1) : 0;
-  }
-  // Wonderland only draws a limited number of lights (about 11), and lights switched on later go to the back of the queue: after a
-  // level adds its lamps, switch the lamps off for a frame and back on so the weapon light is ahead of them (in the dojo it was
-  // left out). Toggling the weapon light itself does not help: checked in the editor preview.
-  refreshLights() {
-    const all = this.levelRoot.children.filter((o) => o.name === "lamp").map((o) => o.getComponent("light")).filter(Boolean);
-    for (const c of all)
-      c.active = false;
-    this.lightsBack = all;
-    this.lightsWait = 0;
+    this.lens.setPositionWorld(gunPoint(obj, pose.spec.light));
+    this.lens.setRotationWorld(pose.quat);
   }
   // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
   // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
@@ -8121,14 +8104,6 @@ var Game = class {
     if (this.needTune && this.fog) {
       this.needTune = false;
       this.tuneMaterials(this.fog);
-    }
-    if (this.lightsBack) {
-      if (this.lightsWait = (this.lightsWait || 0) + 1, this.lightsWait > 1) {
-        for (const c of this.lightsBack)
-          c.active = true;
-        this.lightsBack = null;
-        this.lightsWait = 0;
-      }
     }
     I.endFrame();
   }
