@@ -19,7 +19,8 @@ export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLW
 const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
 // You Can't Hide's rig: where the rifle, the pistol and the magazine pouch sit, from the head (-z forward, x to the gun side)
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
-const TORCH_I = 4, TORCH_RANGE = 30;   // weapon light: brightness of the pool it throws, how far it reaches
+const TORCH_I = 0.4, TORCH_UP = 0.55, TORCH_RANGE = 30;   // weapon light: brightness of its pool, how far off the surface it rides, reach
+// (tuned on the dam walkway: Wonderland's point-light falloff is gentle, so a brighter or higher light washes over the whole view)
 const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('nah_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
 export class Game {
@@ -404,14 +405,15 @@ export class Game {
     const L = this.torch; if (!L) return; const on = !!(obj && this.light && this.mode !== 'loading');
     if (!on) { L.c.intensity = 0; return; }
     const o = gunPoint(obj, pose.spec.light), d = gunDir(obj), hit = this.world.ray(o, d, TORCH_RANGE), t = hit ? hit.t : TORCH_RANGE;
-    L.o.setPositionWorld(addScaled(o, d, Math.max(0.05, t - Math.min(0.5, t * 0.3))));
+    L.o.setPositionWorld(addScaled(o, d, Math.max(0.05, t - Math.min(TORCH_UP, t * 0.3))));
     L.c.intensity = hit ? TORCH_I * clamp(1.15 - t / TORCH_RANGE, 0.15, 1) : 0;
   }
-  // Wonderland only draws a limited number of lights and settles which ones when lights are switched on or off: after a level adds
-  // its lamps, switch every light off for a frame and back on so the weapon light is in the set (it was left out in the dojo).
+  // Wonderland only draws a limited number of lights (about 11), and lights switched on later go to the back of the queue: after a
+  // level adds its lamps, switch the lamps off for a frame and back on so the weapon light is ahead of them (in the dojo it was
+  // left out). Toggling the weapon light itself does not help: checked in the editor preview.
   refreshLights() {
-    const all = [...this.levelRoot.children.filter(o => o.name === 'lamp').map(o => o.getComponent('light')), this.torch && this.torch.c, ...((this.engine.scene.findByName && this.engine.scene.findByName('Sun')) || []).map(o => o.getComponent('light'))].filter(Boolean);
-    for (const c of all) c.active = false; this.lightsBack = all;
+    const all = this.levelRoot.children.filter(o => o.name === 'lamp').map(o => o.getComponent('light')).filter(Boolean);
+    for (const c of all) c.active = false; this.lightsBack = all; this.lightsWait = 0;
   }
   // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
   // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
