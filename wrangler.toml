@@ -4,6 +4,10 @@ name = "nineties-action-hero"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
 
+[build]
+# copies static/ into deploy/ before upload, whatever deploy command Cloudflare runs
+command = "node tools/prep-deploy.mjs"
+
 [assets]
 directory = "./deploy"
 binding = "ASSETS"
