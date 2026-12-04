@@ -33,14 +33,18 @@ export class Game {
 
   async boot() {
     const G = this.gfx;
-    this.tex = {}; for (const k of ['tatami', 'wood', 'dark', 'shoji', 'sand', 'crate', 'concrete', 'house', 'floor', 'target']) this.tex[k] = G.canvasTexture(paint(k, 256));
+    this.tex = {}; for (const k of ['tatami', 'wood', 'dark', 'shoji', 'sand', 'crate', 'target']) this.tex[k] = G.canvasTexture(paint(k, 256));
+    for (const k of ['concrete', 'house', 'floor', 'stone', 'metal', 'rail', 'roof', 'carpaint', 'trim', 'hazard', 'plastic']) this.tex[k] = G.canvasTexture(paint(k, 512));
     this.mat = {
       tatami: G.textured(this.tex.tatami, 'tatami'), wood: G.textured(this.tex.wood, 'wood'), dark: G.textured(this.tex.dark, 'dark'), shoji: G.textured(this.tex.shoji, 'shoji'),
-      sand: G.textured(this.tex.sand, 'sand'), crate: G.textured(this.tex.crate, 'crate'), concrete: G.textured(this.tex.concrete, 'concrete'), house: G.textured(this.tex.house, 'house'),
-      floor: G.textured(this.tex.floor, 'floor'), roof: G.color([0.22, 0.2, 0.18, 1]), metal: G.color([0.32, 0.34, 0.36, 1], { shine: 0.4 }), screen: G.glow([0.1, 0.6, 0.25, 1]),
-      lz: G.color([0.95, 0.78, 0.1, 1]), rail: G.color([0.2, 0.22, 0.2, 1], { shine: 0.3 }), trim: G.color([0.55, 0.12, 0.08, 1]), red: G.color([0.62, 0.08, 0.06, 1]), stone: G.color([0.35, 0.34, 0.32, 1]),
+      sand: G.textured(this.tex.sand, 'sand'), crate: G.textured(this.tex.crate, 'crate'), concrete: G.textured(this.tex.concrete, 'concrete', [1, 1, 1, 1], { shine: 0.08, gloss: 14 }), house: G.textured(this.tex.house, 'house', [1, 1, 1, 1], { shine: 0.1, gloss: 16 }),
+      floor: G.textured(this.tex.floor, 'floor', [1, 1, 1, 1], { shine: 0.28, gloss: 30 }),   // sealed concrete floor
+      roof: G.textured(this.tex.roof, 'roof'), metal: G.textured(this.tex.metal, 'metal', [1, 1, 1, 1], { shine: 0.6, gloss: 48 }), screen: G.glow([0.1, 0.6, 0.25, 1]),
+      lz: G.textured(this.tex.hazard, 'lz', [1, 1, 1, 1], { shine: 0.2, gloss: 20 }), rail: G.textured(this.tex.rail, 'rail', [1, 1, 1, 1], { shine: 0.45, gloss: 36 }),
+      trim: G.textured(this.tex.trim, 'trim', [1, 1, 1, 1], { shine: 0.3, gloss: 28 }), red: G.textured(this.tex.carpaint, 'carpaint', [1, 1, 1, 1], { shine: 0.75, gloss: 80 }),   // car paint
+      stone: G.textured(this.tex.stone, 'stone'),
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
-      lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.color([0.18, 0.17, 0.15, 1]), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
+      lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
     const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
@@ -119,7 +123,7 @@ export class Game {
     } catch (e) { console.error(e); this.say('COULD NOT LOAD THE DAM'); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false);
     this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, seed); this.L = L; this.missionSeed = seed;
-    for (const pf of [].concat(this.prefabs.dam)) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; }
+    for (const pf of [].concat(this.prefabs.dam)) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); }
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
@@ -145,6 +149,13 @@ export class Game {
   }
   // Imported models come in with no ambient light and every material has black fog at full density by default:
   // set both for everything in the scene (fog per level: none indoors, a light haze in the sky colour outside)
+  // the map's materials arrive from glTF as plain Phong: give the shiny ones their highlights (objects are named 'dam-<material>')
+  glossMap(root) {
+    const G = { window: [0.9, 96], metal: [0.6, 48], water: [0.75, 72], water_far: [0.7, 64], wall: [0.22, 22], fence: [0.28, 24], orange: [0.35, 30], teal: [0.35, 30], purple: [0.35, 30],
+      yellow: [0.15, 16], paint: [0.15, 16], asphalt: [0.07, 10], carpark: [0.08, 10], roof: [0.12, 14], trim: [0.1, 14], concrete: [0.08, 12], dam: [0.06, 10], trunk: [0.03, 6], tree: [0.05, 8], grass: [0.03, 6], rock: [0.05, 8], dirt: [0.03, 6] };
+    const walk = o => { const k = (o.name || '').startsWith('dam-') ? o.name.slice(4) : null; if (k && G[k]) for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, G[k][0], G[k][1]); for (const c of o.children) walk(c); };
+    walk(root);
+  }
   tuneMaterials(fog) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if (a && a[0] + a[1] + a[2] < 0.01) mt.setAmbientColor([0.3, 0.31, 0.34, 1]); } } catch (e) { /* pipeline without these */ } } walk(c); } };

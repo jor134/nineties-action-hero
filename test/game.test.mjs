@@ -63,6 +63,13 @@ assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.p
 
 // ---- mission ----
 await g.enterMission(1); assert.equal(g.mode, 'mission');
+{ // the map's shiny materials get their gloss, matte ones stay matte
+  const mat = n => g.engine.scene.findByName('dam-' + n)[0].getComponents('mesh')[0].material.params;
+  assert(mat('window').specularColor[0] > 0.8 && mat('window').shininess > 60, 'glass is glossy');
+  assert(mat('metal').specularColor[0] > 0.5 && mat('water').specularColor[0] > 0.6, 'metal and water shine');
+  assert(mat('grass').specularColor[0] < 0.1, 'grass stays matte');
+  assert(g.mat.red.params.specularColor[0] > 0.6 && g.mat.red.params.diffuseTexture, 'car paint is textured and glossy');
+}
 assert(g.enemyChars.every(e => e.c && e.c.ok), 'terrorist rigs found: ' + g.enemyChars.map(e => e.c && e.c.kind + ':' + e.c.ok));
 assert(g.hostageChars.every(c => c && c.ok), 'hostage rigs found');
 step(g, 72);

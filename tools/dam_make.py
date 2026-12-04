@@ -54,30 +54,8 @@ def dam_face(d, im):
 def lines(d, im):
     d.rectangle([0, 0, 512, 512], fill=(70, 70, 74))
 def markings(d, im): pass
-TEX = {   # name: (image, metres per repeat)
-    'wall': (tex((150, 62, 45), 14, seed=1, extra=ribs), 4.0),
-    'trim': (tex((205, 195, 172), 10, seed=2, extra=panels), 4.0),
-    'window': (tex((38, 52, 66), 6, seed=3, extra=windows), 2.0),
-    'roof': (tex((96, 96, 98), 14, seed=4), 8.0),
-    'concrete': (tex((172, 170, 162), 16, seed=5, extra=panels), 6.0),
-    'asphalt': (tex((72, 72, 76), 22, (16, 4, 2), seed=6), 6.0),
-    'carpark': (tex((152, 142, 168), 16, (32, 8, 2), seed=7), 6.0),
-    'paint': (tex((235, 232, 220), 4, seed=8), 2.0),
-    'yellow': (tex((235, 195, 40), 4, seed=9), 2.0),
-    'grass': (tex((96, 150, 72), 30, (64, 16, 4), seed=10), 10.0),
-    'dirt': (tex((150, 132, 108), 22, seed=11), 10.0),
-    'rock': (tex((158, 126, 98), 26, (64, 16, 4), seed=12, extra=strata), 24.0),
-    'water': (tex((60, 120, 170), 10, seed=13, extra=ripples), 30.0),
-    'fence': (tex((44, 118, 106), 8, seed=14, extra=fence), 3.0),
-    'metal': (tex((120, 125, 132), 10, seed=15), 2.0),
-    'orange': (tex((214, 152, 58), 10, seed=16), 2.0),
-    'teal': (tex((62, 150, 140), 10, seed=17), 2.0),
-    'purple': (tex((126, 110, 168), 10, seed=18), 2.0),
-    'tree': (tex((62, 122, 62), 26, (16, 4), seed=19), 4.0),
-    'trunk': (tex((104, 74, 52), 14, seed=20), 2.0),
-    'dam': (tex((192, 187, 176), 12, seed=21, extra=dam_face), 12.0),
-    'water_far': (tex((70, 130, 175), 8, seed=22), 60.0),
-}
+sys.path.insert(0, HERE); from dam_textures import make as make_textures
+TEX = make_textures()   # name: (image, metres per repeat)
 
 # ---------------- mesh building ----------------
 MESH = {k: [] for k in TEX}   # per material: list of triangles [(p0,p1,p2)]

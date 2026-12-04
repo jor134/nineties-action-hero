@@ -40,12 +40,14 @@ export class Gfx {
     this.mats.set(k, m); return m;
   }
   // lit textured (canvas or image)
-  textured(tex, key, tint = [1, 1, 1, 1]) {
+  // shine: specular strength 0..1, gloss: Phong shininess (higher = tighter, glossier highlight)
+  textured(tex, key, tint = [1, 1, 1, 1], { shine = 0.05, gloss = 12 } = {}) {
     if (key && this.mats.has(key)) return this.mats.get(key);
     const m = this.newMat(['Phong Opaque Textured', 'Physical Opaque Textured', 'Flat Opaque Textured']);
-    if (m) { Gfx.set(m, 'diffuseTexture', tex) || Gfx.set(m, 'albedoTexture', tex) || Gfx.set(m, 'flatTexture', tex); Gfx.set(m, 'diffuseColor', tint); Gfx.set(m, 'ambientColor', [0.45, 0.45, 0.45, 1]); Gfx.set(m, 'specularColor', [0.05, 0.05, 0.05, 1]); }
+    if (m) { Gfx.set(m, 'diffuseTexture', tex) || Gfx.set(m, 'albedoTexture', tex) || Gfx.set(m, 'flatTexture', tex); Gfx.set(m, 'diffuseColor', tint); Gfx.set(m, 'ambientColor', [0.45, 0.45, 0.45, 1]); Gfx.gloss(m, shine, gloss); }
     if (key) this.mats.set(key, m); return m;
   }
+  static gloss(m, shine, gloss) { Gfx.set(m, 'specularColor', [shine, shine, shine, 1]); Gfx.set(m, 'shininess', gloss); Gfx.set(m, 'roughnessFactor', Math.max(0.05, 1 - shine)); }
   // unlit textured: screens and UI panels
   screen(tex) {
     const m = this.newMat(['Flat Opaque Textured', 'Phong Opaque Textured']);
@@ -92,10 +94,29 @@ export function paint(kind, size = 256) {
     g.fillStyle = '#3b2a1c'; const n = 4; for (let k = 0; k <= n; k++) { g.fillRect(k * size / n - 3, 0, 6, size); g.fillRect(0, k * size / n - 3, size, 6); }
   } else if (kind === 'sand') {
     fill('#8a7350'); for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${r(60, 160) | 0},${r(50, 130) | 0},${r(30, 90) | 0},0.5)`; g.fillRect(r(0, size), r(0, size), 2, 2); }
-  } else if (kind === 'concrete' || kind === 'house' || kind === 'floor') {
-    fill(kind === 'house' ? '#b8b2a2' : kind === 'floor' ? '#7d7a72' : '#9a9890');
-    for (let i = 0; i < 2500; i++) { const v = r(-40, 40) | 0; g.fillStyle = `rgba(${128 + v},${128 + v},${128 + v},0.12)`; g.fillRect(r(0, size), r(0, size), r(1, 4), r(1, 4)); }
-    for (let i = 0; i < 6; i++) { const x = r(0, size); g.fillStyle = 'rgba(60,55,45,0.10)'; g.fillRect(x, 0, r(3, 10), size); }
+  } else if (kind === 'concrete' || kind === 'house' || kind === 'floor' || kind === 'stone') {
+    fill(kind === 'house' ? '#bdb6a5' : kind === 'floor' ? '#7f7b72' : kind === 'stone' ? '#5a5853' : '#9c9a92');
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${r(40, 90) | 0},${r(40, 85) | 0},${r(35, 75) | 0},${r(0.03, 0.08)})`; const s = r(20, 90); g.fillRect(r(0, size), r(0, size), s, s * r(0.4, 1.6)); }   // stains
+    for (let i = 0; i < size * 14; i++) { const v = r(-50, 50) | 0; g.fillStyle = `rgba(${128 + v},${126 + v},${122 + v},0.16)`; g.fillRect(r(0, size), r(0, size), r(1, 3), r(1, 3)); }   // aggregate
+    if (kind === 'house') { for (let i = 0; i < 10; i++) { g.fillStyle = 'rgba(70,64,52,0.06)'; g.fillRect(r(0, size), 0, r(2, 8), size); } g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, size / 2 - 1, size, 2); g.fillRect(size / 2 - 1, 0, 2, size); }   // painted block, rain streaks, panel joints
+    else { g.fillStyle = 'rgba(0,0,0,0.32)'; for (const k of [0, size / 2]) { g.fillRect(0, k, size, 2); g.fillRect(k, 0, 2, size); } }   // saw-cut joints
+    if (kind === 'floor') { g.fillStyle = 'rgba(230,200,40,0.85)'; g.fillRect(0, size - 14, size, 7); }   // painted walkway line
+  } else if (kind === 'metal' || kind === 'rail') {
+    fill(kind === 'rail' ? '#2f3a32' : '#555b62');
+    for (let y = 0; y < size; y++) { g.fillStyle = `rgba(${r(150, 210) | 0},${r(150, 210) | 0},${r(155, 215) | 0},${r(0.02, 0.09)})`; g.fillRect(0, y, size, 1); }   // brushed grain
+    g.strokeStyle = 'rgba(200,205,210,0.25)'; g.lineWidth = 1; for (let i = 0; i < 25; i++) { const x = r(0, size), y = r(0, size); g.beginPath(); g.moveTo(x, y); g.lineTo(x + r(-30, 30), y + r(-8, 8)); g.stroke(); }   // scratches
+    g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(0, 0, size, 2); g.fillRect(0, size / 2, size, 2);
+    g.fillStyle = 'rgba(190,195,200,0.6)'; for (let x = 8; x < size; x += size / 8) { g.fillRect(x, 5, 3, 3); g.fillRect(x, size / 2 + 5, 3, 3); }   // rivets
+  } else if (kind === 'roof') {
+    fill('#3a3835'); for (let i = 0; i < size * 30; i++) { const v = r(-40, 40) | 0; g.fillStyle = `rgba(${90 + v},${88 + v},${84 + v},0.35)`; g.fillRect(r(0, size), r(0, size), 1, 1); }
+    g.fillStyle = 'rgba(0,0,0,0.35)'; for (let y = 0; y < size; y += size / 4) g.fillRect(0, y, size, 2);
+  } else if (kind === 'carpaint' || kind === 'trim' || kind === 'hazard' || kind === 'plastic') {
+    fill({ carpaint: '#9e1410', trim: '#8a1f14', hazard: '#e8bd16', plastic: '#2c2a26' }[kind]);
+    for (let i = 0; i < size * 4; i++) { g.fillStyle = `rgba(255,255,255,${r(0, 0.05)})`; g.fillRect(r(0, size), r(0, size), 1, 1); }   // flake / orange peel
+    for (let y = 0; y < size; y += 4) { g.fillStyle = `rgba(0,0,0,${0.03 + 0.03 * Math.sin(y * 0.07)})`; g.fillRect(0, y, size, 4); }
+    if (kind === 'hazard') { g.fillStyle = 'rgba(20,20,20,0.9)'; for (let x = -size; x < size; x += 48) { g.beginPath(); g.moveTo(x, size); g.lineTo(x + 24, size); g.lineTo(x + 24 + size * 0.4, size * 0.6); g.lineTo(x + size * 0.4, size * 0.6); g.fill(); } }
+    if (kind === 'trim' || kind === 'carpaint') { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, size * 0.7, size, 2); }
+    for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(60,55,50,0.5)'; g.fillRect(r(0, size), r(0, size), r(2, 6), r(1, 3)); }   // chips
   } else if (kind === 'target') {
     fill('#d8cfb0'); g.fillStyle = '#1b1b1b';
     g.beginPath(); g.arc(size / 2, size * 0.2, size * 0.12, 0, 7); g.fill();   // head
