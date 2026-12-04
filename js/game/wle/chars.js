@@ -100,14 +100,17 @@ export class Character {
     this.cur = this.cur || {}; const c = this.cur[s] = this.cur[s] || { i: 0.1, g: 0.1, t: 0.1 }, k = Math.min(1, dt * 22);
     c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k;
     const rest = this.fRest[s]; for (const [f, ch] of Object.entries(this.fingers[s])) ch.forEach((j, n) => j.setRotationLocal(rest[f][n]));
-    const { fwd, palm } = this.handFrame(s), axis = norm(cross(fwd, palm)), sg = s === 'R' ? 1 : -1;
+    const { fwd, palm } = this.handFrame(s), axis = norm(cross(fwd, palm)), sg = s === 'R' ? 1 : -1;   // turning +angle about axis takes fwd toward the palm
     for (const [f, ch] of Object.entries(this.fingers[s])) {
       if (f === 'thumb') { let th = 0.15; for (let n = 1; n < 3; n++) { th += c.t * [0.5, 0.45][n - 1]; const j = ch[n]; if (j) j.setRotationWorld(qmulN(qaxis(fwd, sg * th * 0.6), j.getRotationWorld([0, 0, 0, 1]))); } continue; }
-      const a = f === 'index' ? CURL[0] : CURL[1], v = f === 'index' ? c.i : c.g;
+      // absolute bends: each joint ends up a[n] * v from straight (the hero's rest pose already has curled fingers - adding to it
+      // over-bent the last joints and left "open" hands half closed). Bend is measured about the hand's side axis, toward the palm.
+      const a = f === 'index' ? CURL[0] : CURL[1], v = f === 'index' ? c.i : c.g, P = o => o.getPositionWorld([0, 0, 0]);
       for (let n = 0; n < 3; n++) {
-        const j = ch[n], tip = ch[3] || ch[2], d0 = sub(tip.getPositionWorld([0, 0, 0]), j.getPositionWorld([0, 0, 0]));
-        let q = qaxis(axis, a[n] * v); if (dot(qrot(q, d0), palm) < dot(d0, palm)) q = qaxis(axis, -a[n] * v);   // rigs differ in which way the axis points
-        j.setRotationWorld(qmulN(q, j.getRotationWorld([0, 0, 0, 1])));
+        const j = ch[n], parent = n === 0 ? fwd : norm(sub(P(ch[n]), P(ch[n - 1]))), seg = sub(P(ch[n + 1]), P(j));
+        const flat = norm(sub(seg, scale(axis, dot(seg, axis)))), pf = norm(sub(parent, scale(axis, dot(parent, axis))));
+        const now = Math.atan2(dot(cross(pf, flat), axis), dot(pf, flat));
+        j.setRotationWorld(qmulN(qaxis(axis, a[n] * v - now), j.getRotationWorld([0, 0, 0, 1])));
       }
     }
   }

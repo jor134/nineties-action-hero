@@ -42,3 +42,11 @@ const out = { hero: dump(g.body.inst.parent === g.body.holder ? (() => { const p
   head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId };
 void gunInst;
 writeFileSync('/tmp/pose.json', JSON.stringify(out)); console.log('pose dumped', mode, 'twoHand', out.twoHand, 'gun', !!out.gun, 'head', out.head.map(v => v.toFixed(2)).join(','));
+if (process.env.FINGERS) {
+  const c = g.body;
+  for (const sd of ['R', 'L']) { const f = c.handFrame(sd), P = o => o.getPositionWorld([0, 0, 0]);
+    for (const fn of ['index', 'middle', 'pinky', 'thumb']) { const ch = c.fingers[sd][fn]; const segs = [0, 1, 2].map(i => M.norm(M.sub(P(ch[i + 1]), P(ch[i]))));
+      const bend = [0, 1].map(i => (Math.acos(Math.max(-1, Math.min(1, M.dot(segs[i], segs[i + 1])))) * 180 / Math.PI).toFixed(0));
+      const tipSide = M.dot(M.norm(M.sub(P(ch[3]), P(ch[0]))), f.palm).toFixed(2), b0 = (Math.acos(Math.max(-1, Math.min(1, M.dot(segs[0], f.fwd)))) * 180 / Math.PI).toFixed(0);
+      console.log(sd, fn, 'base vs hand fwd', b0, 'joint bends', bend.join('/'), 'tip toward palm', tipSide, 'cur', JSON.stringify(c.cur && c.cur[sd])); } }
+}

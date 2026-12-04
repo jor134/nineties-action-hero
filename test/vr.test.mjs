@@ -118,7 +118,14 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // palms face the grips: right palm toward the gun's left (-x), left palm toward its right (+x)
   const gx = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [1, 0, 0]);
   assert(M.dot(g.body.handFrame('R').palm, gx) < -0.3, 'right palm faces the grip'); assert(M.dot(g.body.handFrame('L').palm, gx) > 0.3, 'left palm faces the foregrip');
-  press(SL, 1, false); g.body.stretchArms = true; step(2);
+  // fingers: wrapped round the grips but never folded past what a finger does
+  const bends = sd => { const P = o => o.getPositionWorld([0, 0, 0]), f = g.body.handFrame(sd), out = [];
+    for (const fn of ['index', 'middle', 'ring', 'pinky']) { const ch = g.body.fingers[sd][fn]; if (!ch) continue; let prev = f.fwd;
+      for (let i = 0; i < 3; i++) { const d = M.norm(M.sub(P(ch[i + 1]), P(ch[i]))); out.push(Math.acos(Math.max(-1, Math.min(1, M.dot(prev, d)))) * 180 / Math.PI); prev = d; } } return out; };
+  for (const sd of ['L', 'R']) { const b = bends(sd); assert(Math.max(...b) < 100, sd + ' finger joint bent ' + Math.max(...b).toFixed(0) + ' deg'); assert(b.filter(x => x > 45).length >= 6, sd + ' hand wraps the grip'); }
+  press(SL, 1, false); step(40);
+  assert(Math.max(...bends('L')) < 30, 'a free hand opens: ' + Math.max(...bends('L')).toFixed(0) + ' deg');
+  g.body.stretchArms = true; step(2);
   console.log('arms ok: drift', worst.toFixed(2), 'deg, wrist twist R', wristTwist('R').toFixed(0), 'L', wristTwist('L').toFixed(0));
 }
 console.log('ok');
