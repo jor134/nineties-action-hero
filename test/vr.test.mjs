@@ -85,4 +85,40 @@ pose.L.p = toLocal(c.pos); step(1); press(SL, 1); step(72 * 3.3); press(SL, 1, f
 assert(!g.mission.charges[1].armed, 'grip disarms the charge');
 // pause with the left menu button
 press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.visible, 'menu button pauses');
+
+// ---- arms and hands stay healthy (they used to wring out over time, and the palms were back to front) ----
+{
+  const { Character } = await import('../js/game/wle/chars.js');
+  const B = g.body.b, rots = () => { const rq = M.qconj((B.spine || B.hips).getRotationWorld([0, 0, 0, 1])); return ['upR', 'foreR', 'handR', 'upL', 'foreL', 'handL'].map(k => M.qmul(rq, B[k].getRotationWorld([0, 0, 0, 1]))); };   // relative to the torso (the body turns to follow you)
+  const qang = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180 / Math.PI;
+  const wristTwist = s => { const rest = g.body.armRest[s], f = B['fore' + s], h = B['hand' + s];
+    const ax = M.qrot(M.qconj(f.getRotationWorld([0, 0, 0, 1])), M.norm(M.sub(h.getPositionWorld([0, 0, 0]), f.getPositionWorld([0, 0, 0]))));
+    const d = M.qmul(h.getRotationLocal([0, 0, 0, 1]), M.qconj(rest[2])); return Math.abs(2 * Math.atan2(M.dot([d[0], d[1], d[2]], ax), d[3]) * 180 / Math.PI); };
+  // the palm is the side the fingers curl to (checked on the hero's rest pose, which has curled fingers)
+  const c = new Character(g.gfx, g.prefabs.hero, 'hero'); c.place([0, 0, 0], 0);
+  for (const sd of ['L', 'R']) { const f = c.handFrame(sd), ch = c.fingers[sd].middle, P = o => o.getPositionWorld([0, 0, 0]), curl = M.sub(P(ch[3]), P(ch[0]));
+    assert(M.dot(f.palm, M.norm(M.sub(curl, M.scale(f.fwd, M.dot(curl, f.fwd))))) > 0.8, 'palm on the curl side of the ' + sd + ' hand'); }
+  // same controllers -> same arms, however they moved in between (arm stretching off: it adapts to your reach on purpose)
+  press(SL, 6); step(1); press(SL, 6, false); step(1); assert(!g.paused, 'unpaused');
+  const st = g.L.start[0]; g.gunId = 'rifle'; g.body.stretchArms = false; g.p.body = st.slice(); g.p.feet = st.slice(); g.p.yaw = 0; g.placeRig();
+  const home = { L: { p: [-0.15, 1.3, -0.45], q: [0, 0, 0, 1] }, R: { p: [0.12, 1.25, -0.2], q: [0, 0, 0, 1] } };
+  pose.L = { ...home.L }; pose.R = { ...home.R }; g.bodyYaw = 0; step(10); const A = rots();
+  let seed = 7; const rnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+  for (let i = 0; i < 600; i++) { pose.R = { p: [rnd(0, 0.3), rnd(1, 1.5), rnd(-0.5, -0.1)], q: M.qnorm([rnd(-0.4, 0.4), rnd(-0.6, 0.6), rnd(-0.4, 0.4), 1]) }; pose.L = { p: [rnd(-0.4, 0), rnd(1, 1.5), rnd(-0.6, -0.2)], q: M.qnorm([rnd(-0.4, 0.4), rnd(-0.6, 0.6), rnd(-0.4, 0.4), 1]) }; step(1); }
+  pose.L = { ...home.L }; pose.R = { ...home.R }; g.bodyYaw = 0; step(10);   // the body's facing lags your hands on purpose: start both from the same
+  const A2 = rots(), worst = Math.max(...A.map((q, i) => qang(q, A2[i])));
+  assert(worst < 3, 'arms come back to the same pose: worst bone off by ' + worst.toFixed(1) + ' deg');
+  // holding the rifle two-handed: wrists not wrung, hands on the grips
+  pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; pose.L = { p: [0.02, 1.4, -0.62], q: [0, 0, 0, 1] }; press(SL, 1); step(40);
+  assert(g.support, 'support hand on the handguard');
+  for (const sd of ['L', 'R']) assert(wristTwist(sd) < 50, sd + ' wrist twist ' + wristTwist(sd).toFixed(0) + ' deg');
+  const kn = sd => g.body.fingers[sd].middle[0].getPositionWorld([0, 0, 0]);
+  assert(M.dist(kn('R'), gunPoint(g.gunObj.rifle, [0, -0.04, 0])) < 0.09, 'gun hand knuckles at the pistol grip');
+  assert(M.dist(kn('L'), gunPoint(g.gunObj.rifle, RIFLE.fore)) < 0.09, 'support hand knuckles at the foregrip');
+  // palms face the grips: right palm toward the gun's left (-x), left palm toward its right (+x)
+  const gx = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [1, 0, 0]);
+  assert(M.dot(g.body.handFrame('R').palm, gx) < -0.3, 'right palm faces the grip'); assert(M.dot(g.body.handFrame('L').palm, gx) > 0.3, 'left palm faces the foregrip');
+  press(SL, 1, false); g.body.stretchArms = true; step(2);
+  console.log('arms ok: drift', worst.toFixed(2), 'deg, wrist twist R', wristTwist('R').toFixed(0), 'L', wristTwist('L').toFixed(0));
+}
 console.log('ok');

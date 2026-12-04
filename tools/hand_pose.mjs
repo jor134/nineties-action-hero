@@ -1,0 +1,44 @@
+// dev tool (node --import ./test/stub-loader.mjs tools/hand_pose.mjs [rifle2|rifle1|pistol]; python3 tools/hand_render.py ...): pose the own body holding a gun (VR, mock engine) and dump the world transforms of every glTF node of the hero and the
+// gun, for tools-side skinning and rendering (/tmp/pose.json). Not part of npm test.
+import { readFileSync, writeFileSync } from 'node:fs';
+const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const { makeEngine, FakeCanvas } = await import('../test/mock-wle.mjs');
+globalThis.OffscreenCanvas = FakeCanvas;
+globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+const { Game } = await import('../js/game/game.js');
+const M = await import('../js/game/math.js');
+const engine = makeEngine(ROOT); const s = engine.scene;
+const player = s.addObject(null); player.name = 'Player';
+const g = new Game(engine, { player, cam: s.addObject(player), left: s.addObject(player), right: s.addObject(player) }); await g.boot();
+const mode = process.argv[2] || 'rifle2';
+// controllers: right hand at the chest, aiming forward; left hand under the handguard (two hands) or out to the side
+const yawQ = a => M.qaxis([0, 1, 0], a), pitch = a => M.qaxis([1, 0, 0], a);
+const pose = { head: { p: [0, 1.7, 0], q: [0, 0, 0, 1] }, R: { p: [0.16, 1.38, -0.28], q: M.qmul(yawQ(0.05), pitch(-0.1)) }, L: { p: [0.02, 1.4, -0.62], q: M.qmul(yawQ(-0.3), pitch(0.2)) } };
+if (mode === 'pistol' || mode === 'rifle1') pose.L = { p: [-0.3, 1.05, -0.15], q: pitch(0.6) };
+const btn = () => Array.from({ length: 7 }, () => ({ pressed: false, value: 0 }));
+const src = h => ({ handedness: h === 'L' ? 'left' : 'right', gripSpace: { h }, targetRaySpace: { h }, gamepad: { buttons: btn(), axes: [0, 0, 0, 0], hapticActuators: [{ pulse() { } }] } });
+const SL = src('L'), SR = src('R');
+const tf = x => ({ transform: { position: { x: x.p[0], y: x.p[1], z: x.p[2] }, orientation: { x: x.q[0], y: x.q[1], z: x.q[2], w: x.q[3] } } });
+engine.xr = { session: { inputSources: [SL, SR] }, currentReferenceSpace: {}, frame: { getViewerPose: () => tf(pose.head), getPose: sp => tf(pose[sp.h]) } };
+const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
+g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
+if (mode === 'pistol') { g.gunId = 'pistol'; }
+if (mode === 'rifle2') { SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }   // grip the handguard
+step(40);
+const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
+function dump(rootObj, file) {
+  const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};
+  const kids = o => o.children;
+  const walk = (i, o) => { out[i] = mat(o); const n = j.nodes[i], ch = kids(o); (n.children || []).forEach((c, k) => walk(c, ch[k])); };
+  const roots = j.scenes[j.scene || 0].nodes, top = kids(rootObj);
+  roots.forEach((r, k) => walk(r, top[k]));
+  return { file, nodes: out };
+}
+const gun = g.gunObj[g.gunId], gunInst = gun.children.find(c => c.children.length) || gun;
+// the gun model's glTF instance root: the object made by instantiate (named after the file)
+const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
+const gInst = findInst(gun, g.gunId === 'pistol' ? 'pistol.glb' : 'rifle.glb');
+const out = { hero: dump(g.body.inst.parent === g.body.holder ? (() => { const p = { children: [g.body.inst] }; return g.body.inst; })() : g.body.inst, 'assets/models/hero.glb'), gun: gInst ? dump(gInst, 'assets/models/' + (g.gunId === 'pistol' ? 'pistol' : 'rifle') + '.glb') : null,
+  head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId };
+void gunInst;
+writeFileSync('/tmp/pose.json', JSON.stringify(out)); console.log('pose dumped', mode, 'twoHand', out.twoHand, 'gun', !!out.gun, 'head', out.head.map(v => v.toFixed(2)).join(','));

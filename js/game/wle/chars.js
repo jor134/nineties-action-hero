@@ -2,7 +2,7 @@
 // Each bone is turned so it points where we want (world space), parent first: legs for walking / kneeling,
 // two-bone IK so the hands hold the rifle or reach the player's controllers.
 import { setActive } from './gfx.js';
-import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, ikElbow, forward, right, dist } from '../math.js';
+import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, qconj as conj, ikElbow, forward, right, dist } from '../math.js';
 
 const N = s => s.replace(/_\d+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const MIXAMO = { hips: 'mixamorighips', spine: 'mixamorigspine1', neck: 'mixamorigneck', head: 'mixamorighead',
@@ -44,6 +44,13 @@ function aim(bone, child, dir) {
   const q = qfromTo(scale(cur, 1 / l), norm(dir)); bone.setRotationWorld(qmulN(q, bone.getRotationWorld([0, 0, 0, 1])));
 }
 
+// rotation taking direction a0 to a1 and, about it, side vector b0 to b1 (b vectors need not be exactly perpendicular)
+function alignFrame(a0, b0, a1, b1) {
+  const q1 = qfromTo(a0, a1), p = qrot(q1, b0);
+  const x = norm(sub(p, scale(a1, dot(p, a1)))), y = norm(sub(b1, scale(a1, dot(b1, a1))));
+  return qmul(qaxis(a1, Math.atan2(dot(cross(x, y), a1), dot(x, y))), q1);
+}
+
 export class Character {
   // prefab: loaded glTF (engine.loadGLTF); kind: key of RIGS
   constructor(gfx, prefab, kind, parent = null) {
@@ -74,7 +81,7 @@ export class Character {
   handFrame(s) {
     const F = this.fingers[s], h = this.b['hand' + s].getPositionWorld([0, 0, 0]);
     const fwd = norm(sub(F.middle[0].getPositionWorld([0, 0, 0]), h)), across = norm(sub(F.index[0].getPositionWorld([0, 0, 0]), F.pinky[0].getPositionWorld([0, 0, 0])));
-    const palm = norm(cross(fwd, across)); if (s === 'L') scale(palm, -1, palm);
+    const palm = norm(cross(across, fwd)); if (s === 'L') scale(palm, -1, palm);   // checked against the rest pose: the fingers curl toward it
     return { fwd, palm };
   }
   // turn the hand so its forward and palm point along the given world directions
@@ -113,7 +120,19 @@ export class Character {
     const knuckle = add(pos, qrot(q, [sx * HAND_KN[0], HAND_KN[1], HAND_KN[2]]));
     this.reach(s, addScaled(knuckle, f1, -this.palmLen[s]), pole);
     this.orientHand(s, f1, scale(b1, -1));
+    this.shareTwist(s, () => this.orientHand(s, f1, scale(b1, -1)));
     if (fingers) this.pose(s, fingers, dt);
+  }
+  // A forearm turns with the wrist (radius over ulna): give the forearm part of the hand's twist about the forearm so the skin at
+  // the wrist doesn't wring like a sweet wrapper, then put the hand back where it was. reorient: re-applies the hand's rotation.
+  shareTwist(s, reorient, share = 0.6) {
+    const fore = this.b['fore' + s], hand = this.b['hand' + s]; if (!fore || !hand) return;
+    const rest = this.armRest && this.armRest[s]; if (!rest) return;
+    const axW = norm(sub(hand.getPositionWorld([0, 0, 0]), fore.getPositionWorld([0, 0, 0]))), axL = qrot(conj(fore.getRotationWorld([0, 0, 0, 1])), axW);
+    const relF = qmul(hand.getRotationLocal([0, 0, 0, 1]), conj(rest[2]));   // the hand's turn away from rest, in the forearm's frame
+    const tw = 2 * Math.atan2(dot([relF[0], relF[1], relF[2]], axL), relF[3]);
+    const t = Math.atan2(Math.sin(tw), Math.cos(tw)) * share;
+    fore.setRotationWorld(qmulN(qaxis(axW, t), fore.getRotationWorld([0, 0, 0, 1]))); reorient();
   }
   // older callers (enemies, the dojo display): a hand on a gun at its grip, or an open hand at a controller pose
   holdGrip(s, point, q, pole) { this.atController(s, point, q, pole, POSE.gun); }
@@ -154,7 +173,19 @@ export class Character {
       const r = this.rest[s]; up.setScalingLocal(r.up.map(v => v * k)); hand.setScalingLocal(r.hand.map(v => v / k)); a *= k; b *= k;
     }
     const E = ikElbow(S, T, a, b, P);
-    aim(up, fore, sub(E, S)); aim(fore, hand, sub(T, fore.getPositionWorld([0, 0, 0])));
+    // Start from the rest pose every frame: turning bones from where they were last frame lets twist about each bone's length
+    // build up (the arms got more and more wrung out the longer you played).
+    this.armRest = this.armRest || {}; if (!this.armRest[s]) this.armRest[s] = [up, fore, hand].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1])));
+    const R = this.armRest[s]; up.setRotationLocal(R[0]); fore.setRotationLocal(R[1]); hand.setRotationLocal(R[2]);
+    // upper arm: along shoulder -> elbow, rolled so the elbow bends in the plane of shoulder, elbow and hand, then the forearm hinges
+    // to the hand. The elbow's hinge axis comes from the rest pose: the hero's rest pose is already bent (a rifle hold), the enemy
+    // rigs rest with straight arms, where the hinge is the one that swings the forearm forward.
+    const F0 = fore.getPositionWorld([0, 0, 0]), u0 = norm(sub(F0, S)), f0 = norm(sub(hand.getPositionWorld([0, 0, 0]), F0));
+    let n0 = cross(u0, f0); n0 = Math.hypot(n0[0], n0[1], n0[2]) > 0.25 ? norm(n0) : norm(cross(u0, forward(this.yaw ?? 0)));
+    const u = norm(sub(E, S)), fd = sub(T, E); let n = cross(u, fd);
+    if (Math.hypot(n[0], n[1], n[2]) < 1e-5) n = cross(u, forward(this.yaw ?? 0)); n = norm(n);
+    up.setRotationWorld(qmulN(alignFrame(u0, n0, u, n), up.getRotationWorld([0, 0, 0, 1])));
+    aim(fore, hand, sub(T, fore.getPositionWorld([0, 0, 0])));
   }
   armsDown() {
     if (!this.ok) return;
