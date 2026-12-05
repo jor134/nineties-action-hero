@@ -23,9 +23,12 @@ function readHand(frame, hand, space, fy) {
   const wj = hand.get('wrist'), wp = wj && frame.getJointPose(wj, space); if (!wp) return null;
   const o = wp.transform.orientation, q = [o.x, o.y, o.z, o.w], x = q[0], y = q[1], z = q[2], w = q[3];
   const dorsal = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)];   // the wrist joint's +Y: out of the back of the hand
-  const flex = [], tips = [];
-  for (const ch of FINGERS) { const P = ch.map(pos); if (P.some(v => !v)) return null; flex.push(flexFrom(P, dorsal)); tips.push(P[P.length - 1]); }
-  return { flex, tips, wrist: [wp.transform.position.x, wp.transform.position.y + fy, wp.transform.position.z], quat: q, pinch: Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]) };
+  const flex = [], tips = [], pts = [[wp.transform.position.x, wp.transform.position.y + fy, wp.transform.position.z]], rad = [wp.radius || 0.02];
+  for (const ch of FINGERS) {
+    const P = ch.map(pos); if (P.some(v => !v)) return null; flex.push(flexFrom(P, dorsal)); tips.push(P[P.length - 1]);
+    for (let k = 0; k < ch.length; k++) { pts.push(P[k]); const j = hand.get(ch[k]), jp = j && frame.getJointPose(j, space); rad.push((jp && jp.radius) || 0.008); }
+  }
+  return { flex, tips, pts, rad, wrist: [wp.transform.position.x, wp.transform.position.y + fy, wp.transform.position.z], quat: q, pinch: Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]) };
 }
 
 export class Input {

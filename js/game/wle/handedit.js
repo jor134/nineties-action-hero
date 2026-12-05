@@ -3,14 +3,25 @@
 // how the hand sits on the controller. Poke the buttons with a fingertip (or point a controller and pull the trigger).
 // SAVE keeps it on this headset; EXPORT sends it to the server (PIN: the Worker secret HANDS_PIN) for everyone.
 import { Panel, GREEN, DIM } from './ui.js';
-import { qrot, qconj, sub } from '../math.js';
+import { qrot, qconj, sub, add, scale, norm, qfromTo, dist } from '../math.js';
+import { setActive } from './gfx.js';
+import { Geo } from '../geo.js';
 import { HEROES } from '../heroes.js';
 import { FINGER_NAMES, handsFor, setHands } from '../hands.js';
 
 const D2R = Math.PI / 180;
+// WebXR's 25 hand joints: 0 wrist, then the thumb (4), index, middle, ring, little finger (5 each); bones between them and across the knuckles
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [8, 9], [0, 10], [10, 11], [11, 12], [12, 13], [13, 14], [0, 15], [15, 16], [16, 17], [17, 18], [18, 19], [0, 20], [20, 21], [21, 22], [22, 23], [23, 24], [6, 11], [11, 16], [16, 21]];
 export class HandEditor {
   constructor(game) {
     this.g = game; this.panel = new Panel(game.gfx, null, 1.0, 0.75, 1024, 'hand-editor'); this.panel.show(false);
+    // the ghost hands (as in PitSide): your tracked hand as joints and bones in cyan, laid over the hero's hand, with the hero's own
+    // joints (where each bends from) as orange dots, so you can line his up with yours
+    const G = game.gfx, cube = G.mesh(new Geo().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 1).finish()), stick = G.mesh(new Geo().box([-0.5, -0.5, 0], [0.5, 0.5, 1], 1).finish());
+    const cyan = G.glow([0.25, 0.95, 1, 1]), tip = G.glow([1, 1, 1, 1]), orange = G.glow([1, 0.55, 0.1, 1]);
+    const mk = (mesh, mat) => { const o = G.node(null, 'ghost'); o.addComponent('mesh', { mesh, material: mat }); setActive(o, false); return o; };
+    this.ghost = ['L', 'R'].map(() => ({ joints: Array.from({ length: 25 }, (_, k) => mk(cube, [4, 9, 14, 19, 24].includes(k) ? tip : cyan)), bones: BONES.map(() => mk(stick, cyan)), hero: Array.from({ length: 16 }, () => mk(cube, orange)) }));
+    this.ghostOn = true;
     this.active = false; this.view = 'live'; this.f = 1; this.n = 0; this.page = 'main'; this.pin = ''; this.status = ''; this.poke = {}; this.cool = 0; this.hover = -1;
   }
   get rig() { return (HEROES[this.g.heroId] || {}).rig; }
@@ -19,7 +30,8 @@ export class HandEditor {
     const h = g.headWorld(), y = g.headYaw(), f = [-Math.sin(y), 0, -Math.cos(y)];
     this.panel.place([h[0] + f[0] * 0.55, h[1] - 0.42, h[2] + f[2] * 0.55], y); this.panel.show(true); this.draw();
   }
-  close() { this.active = false; this.panel.show(false); }
+  close() { this.active = false; this.panel.show(false); this.hideGhost(); }
+  hideGhost() { for (const H of this.ghost) for (const o of [...H.joints, ...H.bones, ...H.hero]) setActive(o, false); }
   hero(step) {
     const ids = Object.keys(HEROES), i = (ids.indexOf(this.g.heroId) + step + ids.length) % ids.length;
     this.g.setHero(ids[i]); if (this.g.movesBoard) this.g.movesBoard.show(false); this.d = handsFor(this.rig); this.status = 'EDITING ' + HEROES[ids[i]].name;
@@ -50,6 +62,7 @@ export class HandEditor {
       b(212, 470, 230, 80, 'DELETE', () => { this.pin = this.pin.slice(0, -1); }); b(456, 470, 230, 80, 'SEND', () => this.export()); b(700, 470, 110, 80, 'BACK', () => { this.page = 'main'; });
       return B;
     }
+    b(410, 14, 142, 52, this.ghostOn ? 'GHOST ON' : 'GHOST OFF', () => { this.ghostOn = !this.ghostOn; if (!this.ghostOn) this.hideGhost(); }, this.ghostOn);
     b(560, 14, 140, 52, '< HERO', () => this.hero(-1)); b(708, 14, 140, 52, 'HERO >', () => this.hero(1)); b(856, 14, 150, 52, 'CLOSE', () => this.g.closeHandEditor());
     ['live', 'open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 150, 84, 140, 52, v.toUpperCase(), () => { this.view = v; }, this.view === v));
     ['open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 200, 152, 190, 52, 'SNAP ' + v.toUpperCase(), () => this.snap(v)));
@@ -80,7 +93,7 @@ export class HandEditor {
     const P = this.panel, g = P.g, W = P.cw, H = P.ch; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(0,12,4,0.94)'; g.fillRect(0, 0, W, H);
     g.strokeStyle = GREEN; g.lineWidth = 4; g.strokeRect(3, 3, W - 6, H - 6);
     const hero = HEROES[this.g.heroId] || {}, d = this.d, deg = v => Math.round(v / D2R) + '°', mm = v => Math.round(v * 1000) + 'MM';
-    P.text('HAND EDITOR', 24, 40, 34, '#d8ffe0'); P.text(hero.name || '', 300, 40, 22, GREEN);
+    P.text('HAND EDITOR', 24, 40, 34, '#d8ffe0'); P.text(hero.name || '', 245, 40, 18, GREEN);
     if (this.page === 'pin') { P.text('EXPORT PIN (THE WORKER SECRET HANDS_PIN)', W / 2, 150, 28, '#ffffff', 'center'); P.text('*'.repeat(this.pin.length) || '-', W / 2, 210, 40, GREEN, 'center'); }
     else {
       const lab = (s, y) => P.text(s, 24, y + 26, 20, DIM);
@@ -122,6 +135,28 @@ export class HandEditor {
       if (i >= 0 && I.pressed(g.gunHand, 'trigger')) { this.lastPoke = g.gunSide; this.press(i); }
     }
     if (this.dirty) { this.dirty = false; this.draw(); }
+    if (this.ghostOn) this.drawGhost();
+  }
+  drawGhost() {
+    const g = this.g, I = g.input;
+    ['L', 'R'].forEach((s, hi) => {
+      const H = this.ghost[hi], t = I[s].tracked;
+      if (!t || !t.pts) { for (const o of [...H.joints, ...H.bones]) setActive(o, false); }
+      else {
+        const W = t.pts.map(p => g.toWorld(p));
+        W.forEach((p, k) => { const o = H.joints[k], r = Math.max(0.006, (t.rad[k] || 0.008) * (k === 0 ? 1 : 1.6)); setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]); });
+        BONES.forEach(([a, b], k) => { const o = H.bones[k], d = sub(W[b], W[a]), l = Math.hypot(d[0], d[1], d[2]); if (l < 1e-4) { setActive(o, false); return; } setActive(o, true); o.setPositionWorld(W[a]); o.setRotationWorld(qfromTo([0, 0, 1], norm(d))); o.setScalingLocal([0.004, 0.004, l]); });
+      }
+      // the hero's joints: where each one bends from now (moved pivots included)
+      const Y = g.body && g.body.Y && g.body.Y[s], hj = Y ? [...Y.thumb, ...Y.fingers.flat()] : [];
+      H.hero.forEach((o, k) => {
+        const J = hj[k]; if (!J) { setActive(o, false); return; }
+        const f5 = k < Y.thumb.length ? 0 : 1 + Math.floor((k - Y.thumb.length) / 3), n = k < Y.thumb.length ? k : (k - Y.thumb.length) % 3, d = this.d && this.d.pivot[f5] && this.d.pivot[f5][n];
+        let p = J.j.getPositionWorld([0, 0, 0]);
+        if (d && (d[0] || d[1] || d[2]) && J.par) p = add(p, qrot(J.par.getRotationWorld([0, 0, 0, 1]), scale(add(add(scale(J.bf, d[0]), scale(J.bb, d[1])), scale(J.bc, d[2])), 1)));
+        const sel = f5 === this.f && n === this.n, r = sel ? 0.009 : 0.006; setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]);
+      });
+    });
   }
 }
 // the tracked wrist as the hand solve wants it (world): position, toward the fingers, out of the back of the hand

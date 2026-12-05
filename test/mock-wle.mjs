@@ -12,7 +12,8 @@ export class Obj {
   addComponent(type, params = {}) { this.check(); const c = { type, active: true, object: this, ...params }; this.comps.push(c); return c; }
   getComponents(t) { return t ? this.comps.filter(c => c.type === t) : this.comps; }
   getComponent(t) { return this.comps.find(c => c.type === t) || null; }
-  set active(b) { for (const c of this.comps) c.active = b; }
+  set active(b) { this._active = b; for (const c of this.comps) c.active = b; }
+  get active() { return this._active !== false; }
   check() { if (this.destroyed) throw new Error('used a destroyed object ' + this.name); }
   wT() { if (!this._parent) return { t: this.t, r: this.r, s: this.s }; const P = this._parent.wT(); return { t: add(P.t, qrot(P.r, [this.t[0] * P.s[0], this.t[1] * P.s[1], this.t[2] * P.s[2]])), r: qmul(P.r, this.r), s: [P.s[0] * this.s[0], P.s[1] * this.s[1], P.s[2] * this.s[2]] }; }
   getPositionWorld(o = [0, 0, 0]) { this.check(); const w = this.wT().t; o[0] = w[0]; o[1] = w[1]; o[2] = w[2]; return o; }

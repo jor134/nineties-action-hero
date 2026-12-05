@@ -337,6 +337,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   const fist = [[0.1, 0.4, 0.3], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7]];
   hands.R = makeHand([0.2, 1.2, -0.35], fist); SR.hand = mkSrc('R'); const gpR = SR.gamepad; delete SR.gamepad; step(2);
   const tr = g.input.R.tracked; assert(tr && Math.abs(tr.flex[1][0] - 1.0) < 0.02 && Math.abs(tr.flex[1][1] - 1.2) < 0.02, 'tracked bends read from the joints: ' + (tr && tr.flex[1].map(v => v.toFixed(2))));
+  const GR = g.handEditor.ghost[1]; assert(GR.joints.every(o => o.active) && GR.hero.slice(0, 15).every(o => o.active), 'ghost hand: your 25 joints and his 15 drawn');
+  assert(M.dist(GR.joints[9].getPositionWorld([0, 0, 0]), g.toWorld(g.input.R.tracked.pts[9])) < 1e-6, 'your index tip where it is tracked');
   // LIVE: the hero's index finger bends as far as yours
   const idx = g.body.Y.R.fingers[0][1], q0 = idx.rl, q1 = idx.j.getRotationLocal([0, 0, 0, 1]), dq = Math.abs(M.qmul(M.qconj(q0), q1)[3]);
   const bentBy = 2 * Math.acos(Math.min(1, dq)); assert(Math.abs(bentBy - (1.2 - idx.bend)) < 0.08, 'live: his index middle joint bends like yours: ' + bentBy.toFixed(2));
