@@ -46,6 +46,24 @@ export const HEROES = {
 // a hero without abilities of his own yet gets the martial-arts hero's
 for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (!h[k]) h[k] = HEROES.jcvd[k];
 
+// What a hero can do and how, for the moves board in the dojo and the pause menu: [name, how (VR), desktop key]. Built from his
+// numbers, so a new hero or a changed ability shows up without touching the text.
+export function heroMoves(id) {
+  const h = HEROES[id] || HEROES.jcvd, out = [];
+  if (h.noGuns) out.push(['NO GUNS', 'claws and darts only', '']);
+  if (h.primary === 'mg') out.push(['MACHINE GUN', 'free hand on the wooden handle on top; charging handle at the back', '']);
+  if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
+  if (h.cloak) out.push(['CLOAK', `tap a wrist with your other hand: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
+  if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
+  if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);
+  if (h.dart) out.push(['DARTS', 'flick an open hand forward: a dart flies where it points (2 to the body or 1 to the head kills)', 'CLICK']);
+  if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
+    : ['PUNCH', 'make a fist (grip + trigger) and swing it into a terrorist: 3 punches drop him', 'G']);
+  if (h.kick) out.push(['KICK', 'pull the trigger of the hand without a gun' + (h.punch && h.punch.dmg < 100 ? '; 2 punches then a kick finishes him' : ''), 'F']);
+  if (h.bleed) out.push(['WEAKNESS', `once shot you bleed (about ${Math.round(100 / h.bleed.rate)} s to empty); every kill heals ${h.bleed.heal} and stops it`, '']);
+  return out;
+}
+
 export class Abilities {
   constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.cloakT = 0; this.cloakCharge = 1; this.dartCool = 0; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; this.fuel = 1; this.flying = false; }
   // click: the sprint button was pressed this frame; moving: the move stick is pushed. Returns the speed multiplier.

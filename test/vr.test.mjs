@@ -293,6 +293,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 {
   g.gunId = null; g.setHero('predator'); step(3);
   assert(g.hero.noGuns && !g.gunId && !g.gunObj.rifle.active && !g.gunObj.pistol.active, 'no guns on the Predator');
+  assert(g.movesBoard.visible && /CLOAK/.test(g.movesBoard.key) && /DARTS/.test(g.movesBoard.key) && /tap a wrist/.test(g.movesBoard.key), 'picking him shows his moves and how to do them');
   pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(3);
   const R = g.hand(g.input.R), wrist = M.add(R.pos, M.qrot(R.quat, [0, 0, 0.07])); pose.L = { p: toLocal(wrist), q: [0, 0, 0, 1] }; step(2);
   assert(g.abil.cloaked, 'tapping the right wrist with the left hand cloaks him'); pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2);

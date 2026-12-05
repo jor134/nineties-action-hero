@@ -3,7 +3,7 @@
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
-import { MatrixMenu, TextPanel } from './wle/ui.js';
+import { MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
 import { KICK_T } from './wle/chars.js';
 import { Character, RIGS, RIFLE, MG, PISTOL, KNIFE, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
@@ -12,7 +12,7 @@ import { Mission, Drill, PHASE } from './mission.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
 import { Net, newCode, CODE_CHARS } from './net.js';
-import { Abilities, HEROES } from './heroes.js';
+import { Abilities, HEROES , heroMoves } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
 import { DAM, buildDam } from './levels/dam.js';
@@ -86,6 +86,7 @@ export class Game {
     this.wrist = new TextPanel(G, null, 0.16, 0.085, 512, 'wrist');
     this.banner = new TextPanel(G, null, 1.3, 0.16, 1024, 'banner'); this.banner.show(false);
     this.label = new TextPanel(G, null, 0.5, 0.12, 512, 'label'); this.label.show(false);
+    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false);   // the hero's moves, shown when you pick him (and from the menus)
     // pools for shots
     const tracerGeo = this.gfx.mesh(new Geo().box([-0.004, -0.004, -1], [0.004, 0.004, 0], 1).finish()), puffGeo = this.gfx.mesh(new Geo().box([-0.04, -0.04, -0.04], [0.04, 0.04, 0.04], 1).finish()), flashGeo = this.gfx.mesh(new Geo().box([-0.035, -0.035, -0.06], [0.035, 0.035, 0.02], 1).finish());
     const pool = (n, mesh, mat) => Array.from({ length: n }, () => { const o = this.gfx.node(null, 'fx'); o.addComponent('mesh', { mesh, material: mat }); setActive(o, false); return { o, t: 0 }; });
@@ -104,6 +105,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    if (this.movesBoard) this.movesBoard.show(false);
     for (const r of this.remotes.values()) this.dropRemoteVisual(r);
     if (this.levelRoot) this.levelRoot.destroy();
     this.levelRoot = this.gfx.node(null, 'level'); this.chars = []; this.mission = null; this.drill = null; this.charges = []; this.heli = null; this.hostageChars = []; this.enemyChars = [];
@@ -246,6 +248,7 @@ export class Game {
       online ? { id: 'noop', label: 'SHARE THE CODE: ' + this.net.code, disabled: true } : { id: 'join', label: 'CO-OP: JOIN A ROOM' },
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
+      { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
     ]); M.draw();
   }
   // BODY FIT (as You Can't Hide): slide your own body forward/back and up/down under the headset, and the vest and belt gear with
@@ -268,7 +271,7 @@ export class Game {
   }
   menuPause() {
     const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : (this.levelDef || DAM).title;
-    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
+    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
   }
   menuEnd(won, why) {
     const M = this.menu, host = this.net.isHost; M.page = 'end'; M.title = won ? 'MISSION COMPLETE' : 'MISSION FAILED'; M.sub = why;
@@ -293,7 +296,8 @@ export class Game {
     else if (id === 'fit') this.menuFit();
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuMain(); else { this.fitStep(k); this.menuFit(); } }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuMain(); }
-    else if (id === 'resume') { this.paused = false; this.menu.show(false); }
+    else if (id === 'moves') this.showMoves(true);
+    else if (id === 'resume') { this.paused = false; this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); }
     else if (id === 'restart') { const seed = (this.r() * 1e6) | 0, lv = this.levelId || 'dam'; if (this.net.online) this.net.send({ t: 'start', level: lv, seed }); this.enterMission(seed, lv); }
     else if (id === 'dojo') { if (this.net.online) this.net.send({ t: 'dojo' }); this.enterDojo(); }
   }
@@ -352,7 +356,16 @@ export class Game {
   setHero(id) {
     if (!HEROES[id] || id === this.heroId) return false;
     this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0;
-    this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); return true;
+    this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); this.showMoves(); return true;
+  }
+  // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
+  // away when you walk off (3 m) or start a mission
+  showMoves(besideMenu = false) {
+    const B = this.movesBoard; if (!B) return;
+    B.set(this.hero.name + '  ' + (this.hero.tag || ''), 'YOUR MOVES  -  WALK AWAY TO CLOSE', heroMoves(this.heroId));
+    const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), off = besideMenu ? 2.5 : 0.75, d = besideMenu ? 1.9 : 1.5;
+    const pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
+    B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
   }
   dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show = null; } }
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
@@ -848,6 +861,7 @@ export class Game {
     this.pointer();
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
+    if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     if (this.mode === 'dojo') this.tickDojo(dt);

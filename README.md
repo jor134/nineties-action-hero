@@ -31,6 +31,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Left stick click while moving: sprint burst (JCVD; meter on the wrist, refills when you stop) | Shift |
 | Trigger of the hand without the gun (grip open): karate kick (close range, knocks back and stuns) | F |
 | Empty hand, grip + trigger (a fist), swing it into a terrorist: punch. 3 punches drop one; 2 punches then a kick is a finishing combo. Try it on the dojo dummies | G |
+| Every hero: when you pick him (grip his pedestal) a board in front of you lists his moves and how to do them; it's also on the terminal and the pause menu as YOUR HERO'S MOVES | |
 | Neo only: hold B (right controller) to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
 | Rambo only: the knife instead of the pistol (draw it from the hip): drive the blade into a terrorist, one stab kills, silently | G or click with the knife out |
 | Predator only (no guns): tap a wrist with the other hand to cloak for 10 s (recharges in 20 s; a dart or a slash drops it), flick an open hand forward to fire a dart, make a fist and swing to slash (one hit kills). Shot, he bleeds about 2 HP a second until he kills (+35 HP) | C cloak, click dart, G slash |

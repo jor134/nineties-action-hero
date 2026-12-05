@@ -92,3 +92,32 @@ export class TextPanel extends Panel {
     this.dirty = true;
   }
 }
+
+// the moves board: a hero's name, then each ability in white with how to do it, wrapped to the panel's width
+export class MovesBoard extends Panel {
+  constructor(gfx, parent, w = 1.5, h = 1.2) { super(gfx, parent, w, h, 1024, 'moves-board'); this.key = null; }
+  set(title, sub, rows) {
+    const key = JSON.stringify([title, sub, rows]); if (key === this.key) return; this.key = key;
+    const g = this.g, W = this.cw, H = this.ch; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(0,12,4,0.92)'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = GREEN; g.lineWidth = 4; g.strokeRect(3, 3, W - 6, H - 6);
+    g.shadowColor = GREEN; g.shadowBlur = 12; this.text(title, W / 2, 46, 40, '#d8ffe0', 'center'); g.shadowBlur = 0;
+    this.text(sub, W / 2, 86, 22, DIM, 'center');
+    // wrap at the panel's width; shrink everything a step if it doesn't fit
+    for (const fs of [24, 22, 20, 18, 16]) {
+      const lh = fs * 1.25, lines = [];
+      g.font = `bold ${fs}px monospace`; const maxW = W - 70;
+      for (const [name, how, key] of rows) {
+        lines.push({ t: name + (key ? `   [KEY ${key}]` : ''), head: true });
+        let cur = '';
+        for (const w of how.split(' ')) { const nx = cur ? cur + ' ' + w : w; if (((g.measureText(nx) || {}).width ?? nx.length * fs * 0.6) > maxW && cur) { lines.push({ t: cur }); cur = w; } else cur = nx; }
+        if (cur) lines.push({ t: cur });
+      }
+      const total = lines.length * lh + rows.length * fs * 0.5;
+      if (total > H - 130 && fs > 16) continue;
+      let y = 128;
+      for (const L of lines) { if (L.head && y > 128) y += fs * 0.5; this.text(L.t, L.head ? 30 : 50, y, L.head ? fs + 2 : fs, L.head ? '#ffffff' : GREEN); y += lh; }
+      break;
+    }
+    this.dirty = true;
+  }
+}
