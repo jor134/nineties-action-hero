@@ -90,6 +90,7 @@ gcc -O2 -o /tmp/qem tools/qem.c -lm
 python3 tools/dam_make.py /tmp/dam_src.glb      # the dam map, made from scratch on js/game/levels/dam_layout.js
 python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin   # doorways, breaches, walkable height field
 python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx static/assets/models/trees.glb   # the pines (dam_make.py writes their spots)
+python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
 # after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)
