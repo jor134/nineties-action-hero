@@ -328,6 +328,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
       }
     });
     if (tipAt) J['index-finger-tip'] = tipAt.slice();
+    if (tipAt && tipAt.pinch) J['thumb-tip'] = tipAt.slice();
     return J;
   };
   const hands = {}, mkSrc = sd => ({ get: n => ({ n, sd }) });
@@ -352,6 +353,14 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   E.d.pivot[2][0] = [0.004, 0.003, 0]; E.d.open[2] = [0, 0, 0]; E.commit(); E.view = 'open'; step(2);
   const mid = g.body.Y.R.fingers[1][0]; assert(M.dist(mid.j.getPositionLocal([0, 0, 0]), mid.t0) < 1e-6 + 0.0 || Math.abs(mid.bend) > 0.01, 'a pivot moves nothing at no bend');
   E.d.open[2] = [0.8, 0, 0]; E.commit(); step(2); assert(M.dist(mid.j.getPositionLocal([0, 0, 0]), mid.t0) > 1e-5, 'bent about the moved pivot, the joint shifts');
+  // pinch an orange dot with the left hand and drag it 1 cm: that joint's pivot moves 1 cm
+  E.view = 'open'; E.d.open[2] = [0, 0, 0]; E.commit(); step(2);
+  const dot = E.dots.find(D => D.f5 === 3 && D.n === 1), at = (w) => { const l = toLocal(w); l.pinch = true; return l; };
+  hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), at(dot.pos)); step(2);
+  assert(E.grab && E.grab.f5 === 3 && E.grab.n === 1, 'pinching his RING 2 dot grabs it');
+  hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), at(M.add(dot.pos, [0.01, 0, 0]))); step(2);
+  const pv = E.d.pivot[3][1]; assert(Math.abs(Math.hypot(...pv) - 0.01) < 0.002 && HANDS().pivot[3][1] === pv, 'dragged 1 cm: pivot ' + pv.map(v => v.toFixed(4)));
+  hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), toLocal(M.add(dot.pos, [0, 0.1, 0]))); step(2); assert(!E.grab, 'let go: dropped');
   // EXPORT with the PIN
   const sent = []; const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (o && o.method === 'POST') { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, json: async () => ({ ok: true, rev: 3 }) }; } return f0(u, o); };
   g.store.set('handsPin', ''); E.press(E.buttons().findIndex(b => b.label === 'EXPORT (ALL)')); assert.equal(E.page, 'pin', 'asks for the PIN');

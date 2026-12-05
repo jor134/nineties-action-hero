@@ -21,7 +21,7 @@ export class HandEditor {
     const cyan = G.glow([0.25, 0.95, 1, 1]), tip = G.glow([1, 1, 1, 1]), orange = G.glow([1, 0.55, 0.1, 1]);
     const mk = (mesh, mat) => { const o = G.node(null, 'ghost'); o.addComponent('mesh', { mesh, material: mat }); setActive(o, false); return o; };
     this.ghost = ['L', 'R'].map(() => ({ joints: Array.from({ length: 25 }, (_, k) => mk(cube, [4, 9, 14, 19, 24].includes(k) ? tip : cyan)), bones: BONES.map(() => mk(stick, cyan)), hero: Array.from({ length: 16 }, () => mk(cube, orange)) }));
-    this.ghostOn = true;
+    this.ghostOn = true; this.side = 'R'; this.dots = []; this.grab = null;   // side: the hand you're fitting (the other one is mirrored); the other hand pinches his orange dots
     this.active = false; this.view = 'live'; this.f = 1; this.n = 0; this.page = 'main'; this.pin = ''; this.status = ''; this.poke = {}; this.cool = 0; this.hover = -1;
   }
   get rig() { return (HEROES[this.g.heroId] || {}).rig; }
@@ -65,6 +65,7 @@ export class HandEditor {
     b(410, 14, 142, 52, this.ghostOn ? 'GHOST ON' : 'GHOST OFF', () => { this.ghostOn = !this.ghostOn; if (!this.ghostOn) this.hideGhost(); }, this.ghostOn);
     b(560, 14, 140, 52, '< HERO', () => this.hero(-1)); b(708, 14, 140, 52, 'HERO >', () => this.hero(1)); b(856, 14, 150, 52, 'CLOSE', () => this.g.closeHandEditor());
     ['live', 'open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 150, 84, 140, 52, v.toUpperCase(), () => { this.view = v; }, this.view === v));
+    b(790, 84, 214, 52, this.side === 'R' ? 'FIT: RIGHT HAND' : 'FIT: LEFT HAND', () => { this.side = this.side === 'R' ? 'L' : 'R'; this.hideGhost(); this.status = 'FITTING YOUR ' + (this.side === 'R' ? 'RIGHT' : 'LEFT') + ' HAND - PINCH HIS ORANGE DOTS WITH THE OTHER'; });
     ['open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 200, 152, 190, 52, 'SNAP ' + v.toUpperCase(), () => this.snap(v)));
     FINGER_NAMES.forEach((nm, i) => b(180 + i * 122, 220, 114, 52, nm, () => { this.f = i; }, this.f === i));
     [0, 1, 2].forEach(i => b(810 + i * 66, 220, 58, 52, String(i + 1), () => { this.n = i; }, this.n === i));
@@ -136,11 +137,34 @@ export class HandEditor {
     }
     if (this.dirty) { this.dirty = false; this.draw(); }
     if (this.ghostOn) this.drawGhost();
+    this.pinchDrag();
+  }
+  // the other hand: pinch an orange dot (thumb and index tips together, within 3 cm of it) and drag it; the joint then bends from
+  // there. Release to drop it. Clamped to 3 cm from the joint.
+  pinchDrag() {
+    const g = this.g, other = this.side === 'R' ? 'L' : 'R', t = g.input[other].tracked;
+    if (!t) { this.grab = null; return; }
+    const p = g.toWorld([(t.tips[0][0] + t.tips[1][0]) / 2, (t.tips[0][1] + t.tips[1][1]) / 2, (t.tips[0][2] + t.tips[1][2]) / 2]);
+    if (!this.grab) {
+      if (t.pinch > 0.02 || this.pinchHeld) { this.pinchHeld = t.pinch < 0.035; return; }
+      this.pinchHeld = true; let best = null, bd = 0.03;
+      for (const D of this.dots) { const d = dist(D.pos, p); if (d < bd) { bd = d; best = D; } }
+      if (!best) return;
+      this.grab = best; this.f = best.f5; this.n = best.n; this.status = 'MOVING ' + FINGER_NAMES[best.f5] + ' ' + (best.n + 1) + ' - LET GO TO DROP IT'; this.dirty = true;
+      return;
+    }
+    if (t.pinch > 0.035) { this.grab = null; this.pinchHeld = false; this.status = 'DROPPED - BEND YOUR FINGER TO CHECK, SAVE TO KEEP'; this.dirty = true; return; }
+    const D = this.grab, J = D.J, jw = J.j.getPositionWorld([0, 0, 0]), pq = qconj(J.par.getRotationWorld([0, 0, 0, 1])), v = qrot(pq, sub(p, jw));
+    let d = [v[0] * J.bf[0] + v[1] * J.bf[1] + v[2] * J.bf[2], v[0] * J.bb[0] + v[1] * J.bb[1] + v[2] * J.bb[2], v[0] * J.bc[0] + v[1] * J.bc[1] + v[2] * J.bc[2]];
+    const l = Math.hypot(d[0], d[1], d[2]); if (l > 0.03) d = d.map(x => x * 0.03 / l);
+    this.d.pivot[D.f5][D.n] = d.map(x => Math.round(x * 2000) / 2000); setHands(this.rig, this.d); this.dirty = true;
   }
   drawGhost() {
     const g = this.g, I = g.input;
+    this.dots = [];
     ['L', 'R'].forEach((s, hi) => {
       const H = this.ghost[hi], t = I[s].tracked;
+      if (s !== this.side) { for (const o of [...H.joints, ...H.bones, ...H.hero]) setActive(o, false); return; }   // only the hand being fitted
       if (!t || !t.pts) { for (const o of [...H.joints, ...H.bones]) setActive(o, false); }
       else {
         const W = t.pts.map(p => g.toWorld(p));
@@ -154,14 +178,14 @@ export class HandEditor {
         const f5 = k < Y.thumb.length ? 0 : 1 + Math.floor((k - Y.thumb.length) / 3), n = k < Y.thumb.length ? k : (k - Y.thumb.length) % 3, d = this.d && this.d.pivot[f5] && this.d.pivot[f5][n];
         let p = J.j.getPositionWorld([0, 0, 0]);
         if (d && (d[0] || d[1] || d[2]) && J.par) p = add(p, qrot(J.par.getRotationWorld([0, 0, 0, 1]), scale(add(add(scale(J.bf, d[0]), scale(J.bb, d[1])), scale(J.bc, d[2])), 1)));
-        const sel = f5 === this.f && n === this.n, r = sel ? 0.009 : 0.006; setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]);
+        const sel = f5 === this.f && n === this.n, r = sel ? (this.grab ? 0.012 : 0.009) : 0.006; setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]);
+        this.dots.push({ f5, n, J, pos: p });
       });
     });
   }
 }
 // the tracked wrist as the hand solve wants it (world): position, toward the fingers, out of the back of the hand
 export function trackedWrist(game, t) {
-  const rq = game.rootQuat(), q = t.quat;
-  const f = qrot(rq, qrot(q, [0, 0, -1])), b = qrot(rq, qrot(q, [0, 1, 0]));
+  const rq = game.rootQuat(), f = qrot(rq, t.fwd), b = qrot(rq, t.back);   // the frame from the tracked joints (not the joint axes)
   return { pos: game.toWorld(t.wrist), f, b };
 }

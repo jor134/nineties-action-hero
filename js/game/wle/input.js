@@ -17,18 +17,20 @@ export function flexFrom(P, dorsal) {
   while (out.length < 3) out.unshift(0.15);   // the thumb has one bone fewer: its first bend is a small fixed one
   return out.slice(-3);
 }
-function readHand(frame, hand, space, fy) {
+function readHand(frame, raw, space, fy, side = 'right') {
   if (!frame.getJointPose) return null;
-  const pos = n => { const j = hand.get(n), p = j && frame.getJointPose(j, space); return p ? [p.transform.position.x, p.transform.position.y + fy, p.transform.position.z] : null; };
-  const wj = hand.get('wrist'), wp = wj && frame.getJointPose(wj, space); if (!wp) return null;
-  const o = wp.transform.orientation, q = [o.x, o.y, o.z, o.w], x = q[0], y = q[1], z = q[2], w = q[3];
-  const dorsal = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)];   // the wrist joint's +Y: out of the back of the hand
-  const flex = [], tips = [], pts = [[wp.transform.position.x, wp.transform.position.y + fy, wp.transform.position.z]], rad = [wp.radius || 0.02];
-  for (const ch of FINGERS) {
-    const P = ch.map(pos); if (P.some(v => !v)) return null; flex.push(flexFrom(P, dorsal)); tips.push(P[P.length - 1]);
-    for (let k = 0; k < ch.length; k++) { pts.push(P[k]); const j = hand.get(ch[k]), jp = j && frame.getJointPose(j, space); rad.push((jp && jp.radius) || 0.008); }
-  }
-  return { flex, tips, pts, rad, wrist: [wp.transform.position.x, wp.transform.position.y + fy, wp.transform.position.z], quat: q, pinch: Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]) };
+  const jp = n => { const j = raw.get(n); return j ? frame.getJointPose(j, space) : null; }, at = p => [p.transform.position.x, p.transform.position.y + fy, p.transform.position.z];
+  const wp = jp('wrist'); if (!wp) return null;
+  const pts = [at(wp)], rad = [wp.radius || 0.02], tips = [];
+  for (const ch of FINGERS) for (const n of ch) { const p = jp(n); if (!p) return null; pts.push(at(p)); rad.push(p.radius || 0.008); }
+  // the hand's frame from the joints themselves (whatever the runtime's joint axes): toward the fingers, out of the back of the hand
+  const nz = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, W0 = pts[0], I1 = pts[6], M1 = pts[11], K1 = pts[21];
+  const fwd = nz([M1[0] - W0[0], M1[1] - W0[1], M1[2] - W0[2]]), ac = [I1[0] - K1[0], I1[1] - K1[1], I1[2] - K1[2]], sg = side === 'left' ? -1 : 1;
+  const back = nz([sg * (fwd[1] * ac[2] - fwd[2] * ac[1]), sg * (fwd[2] * ac[0] - fwd[0] * ac[2]), sg * (fwd[0] * ac[1] - fwd[1] * ac[0])]);
+  const flex = []; let k = 1;
+  for (const ch of FINGERS) { const P = pts.slice(k, k + ch.length); k += ch.length; flex.push(flexFrom(P, back)); tips.push(P[P.length - 1]); }
+  const o = wp.transform.orientation;
+  return { flex, tips, pts, rad, fwd, back, wrist: pts[0], quat: [o.x, o.y, o.z, o.w], pinch: Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]) };
 }
 
 export class Input {
@@ -65,7 +67,7 @@ export class Input {
       // exactly as You Can't Hide (game.js): position from the grip space, rotation from the target ray, times the player's tilt
       // setting (default 0). The grip space's own rotation is pitched steeply up on Quest: using it pointed the gun at the sky.
       const R = rp || pp, o = R.transform.orientation; h.quat = qmul([o.x, o.y, o.z, o.w], qaxis([1, 0, 0], (this.tilt || 0) * Math.PI / 180)); h.ray = { pos: [R.transform.position.x, R.transform.position.y + this.floorOffset, R.transform.position.z], quat: [R.transform.orientation.x, R.transform.orientation.y, R.transform.orientation.z, R.transform.orientation.w] };
-      h.tracked = src.hand ? readHand(frame, src.hand, space, this.floorOffset) : null;   // hand tracking (controllers put down)
+      h.tracked = src.hand ? readHand(frame, src.hand, space, this.floorOffset, src.handedness) : null;   // hand tracking (controllers put down)
       const g = src.gamepad; if (!g) continue; const b = i => !!(g.buttons[i] && g.buttons[i].pressed), v = i => (g.buttons[i] ? g.buttons[i].value : 0);
       h.trigger = v(0); h.squeeze = v(1); h.stickBtn = b(3); h.a = b(4); h.b = b(5); h.menu = b(6) || (src.handedness === 'left' && b(12));
       h.stick = [g.axes[2] || 0, g.axes[3] || 0];

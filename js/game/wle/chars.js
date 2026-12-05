@@ -124,7 +124,7 @@ export class Character {
         // frame (along, back, across) in its parent's space with the parent's units per metre (moving the joint's pivot)
         const pq = conj((n === 0 ? hand : ch[n - 1]).getRotationWorld([0, 0, 0, 1])), cl = Array.from(ch[n + 1].getPositionLocal([0, 0, 0])), cll = Math.hypot(cl[0], cl[1], cl[2]) || 1;
         const ul = cll / Math.max(1e-6, dist(P(ch[n + 1]), P(j))), pl = Array.from(j.getPositionLocal([0, 0, 0])), plw = dist(P(j), P(n === 0 ? hand : ch[n - 1])), pll = Math.hypot(pl[0], pl[1], pl[2]);
-        return { j, rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), ax)), bend, dir: scale(cl, 1 / cll), t0: pl,
+        return { j, par: n === 0 ? hand : ch[n - 1], rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), ax)), bend, dir: scale(cl, 1 / cll), t0: pl,
           pul: pll > 1e-6 && plw > 1e-6 ? pll / plw : ul, bf: qrot(pq, fn), bb: qrot(pq, b), bc: qrot(pq, curl) };
       });
       this.Y[s] = { f0: toM(fn), b0: toM(b), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
