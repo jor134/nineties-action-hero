@@ -15,6 +15,7 @@ import { Net, newCode, CODE_CHARS } from './net.js';
 import { Abilities } from './heroes.js';
 import { DOJO, buildDojo } from './levels/dojo.js';
 import { DAM, buildDam } from './levels/dam.js';
+import { TREES } from './levels/dam_trees.js';
 import { add, sub, scale, addScaled, norm, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng } from './math.js';
 
 export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"' };   // one place to rename the hero before a store release
@@ -51,7 +52,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
@@ -141,6 +142,7 @@ export class Game {
       o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
       this.carGloss(o);
     }
+    this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
@@ -167,6 +169,24 @@ export class Game {
   // Imported models come in with no ambient light and every material has black fog at full density by default:
   // set both for everything in the scene (fog per level: none indoors, a light haze in the sky colour outside)
   // the map's materials arrive from glTF as plain Phong: give the shiny ones their highlights (objects are named 'dam-<material>')
+  // Pines round the town: You Can't Hide's Grand Prix trees (tools/gp_trees.py), photo cut-outs on crossed cards, 9 m at scale 1.
+  // They need the material to discard the cut-away pixels (alphaMaskThreshold); a pipeline without it would draw the cards as
+  // solid boards, so then the low-poly pine (You Can't Hide's nature pack, CC0) stands in. Trunks are colliders.
+  plantTrees(list, y0) {
+    if (!list || !list.length || !(this.prefabs.trees || this.prefabs.pineLow)) return;
+    const make = (pf, keep) => { const o = this.gfx.node(this.levelRoot, 'tree'), inst = this.engine.scene.instantiate(pf).root; inst.parent = o; if (keep) for (const ch of inst.children.slice()) if (ch.name !== keep) ch.destroy(); return o; };
+    const masked = o => { let ok = false; const w = x => { for (const m of x.getComponents('mesh')) { const mt = m.material; try { if (mt && mt.hasParameter('alphaMaskThreshold')) { mt.alphaMaskThreshold = 0.5; ok = true; } } catch (e) { /* no such parameter */ } } x.children.forEach(w); }; w(o); return ok; };
+    let cards = null;
+    list.forEach(([x, z, s], i) => {
+      const h = 9 * s, y = this.world.ground(x, z, y0 + 5); const gy = y === -Infinity ? y0 : y;
+      let o = null;
+      if (cards !== false && this.prefabs.trees) { o = make(this.prefabs.trees, i % 3 === 2 ? 'pine2' : 'pine1'); if (cards === null) cards = masked(o); if (!cards) { o.destroy(); o = null; } else masked(o); }
+      if (o) { o.setPositionWorld([x, gy - 0.05, z]); o.setScalingLocal([h, h, h]); o.setRotationWorld(qyaw(i * 2.39)); }
+      else if (this.prefabs.pineLow) { const k = h / 5.42; o = make(this.prefabs.pineLow); o.setPositionWorld([x, gy + 0.11 * k - 0.05, z]); o.setScalingLocal([k, k, k]); o.setRotationWorld(qyaw(i * 2.39)); }
+      this.world.addBox([x - 0.2, gy - 0.3, z - 0.2], [x + 0.2, gy + 2.5, z + 0.2], 'trunk');
+    });
+    this.treeCards = !!cards;
+  }
   // gloss for the car pack's materials by name: paint and glass shine, tyres don't
   carGloss(o) {
     const g = n => /^Glass/.test(n) ? [0.9, 96] : /^Body/.test(n) ? [0.6, 64] : /^Optics/.test(n) ? [0.8, 80] : /^Whee/.test(n) ? [0.05, 6] : [0.3, 24];

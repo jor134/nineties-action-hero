@@ -268,8 +268,11 @@ for x in (-218, -199, -180):
     box('teal', [x + 4.7, F + 8.4, 62.2], [x + 5.3, F + 9.0, 83.8], 'tbxXzZ')
 
 # ================= around: trees, a few town buildings, the visitor centre on the rim =================
+# The trees are not in the model: the game draws the Grand Prix pines (tools/gp_trees.py) at these spots, written to
+# js/game/levels/dam_trees.js as [x, z, scale] (the random draws stay the same, so the rest of the map doesn't move)
+TREES = []
 def tree(x, z, s=1.0):
-    cyl('trunk', (x, z), 0.35 * s, F, F + 2.2 * s, 6, cap=False); cone('tree', (x, z), 2.6 * s, F + 1.6 * s, F + 7.5 * s, 8)
+    TREES.append([round(float(x), 2), round(float(z), 2), round(float(s), 3)])
 for x, z in [(-300, -95), (-270, -98), (-230, -96), (-180, -95), (-140, -97), (-110, -92), (-300, 5), (-285, -15), (-255, -20), (-170, -12), (-140, 5), (-120, -20),
              (-345, 40), (-350, 120), (-345, 180), (-290, 175), (-250, 178), (-170, 180), (-120, 130), (-110, 70), (-108, 40), (-300, -140), (-200, -140), (-130, -150)]:
     tree(x + R.uniform(-2, 2), z + R.uniform(-2, 2), R.uniform(0.85, 1.3))
@@ -278,6 +281,8 @@ for (x0, x1, z0, z1, h) in ((-420, -380, -120, -80, 12), (-420, -390, 40, 90, 16
 building(-130, -100, -360, -330, F + 10)   # visitor centre on the west rim, looking at the dam
 box('trim', [-134, F, -336], [-96, F + 0.3, -326], 'txXzZ')
 
+open(os.path.join(HERE, '..', 'js', 'game', 'levels', 'dam_trees.js'), 'w').write(
+    '// Tree spots round the dam town, written by tools/dam_make.py: [x, z, scale] on the plateau (the game draws the pines)\nexport const TREES = ' + json.dumps(TREES) + ';\n')
 # ---------------- write the glTF (positions, normals, planar texture coordinates) ----------------
 blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []
 def view(b, target=None):

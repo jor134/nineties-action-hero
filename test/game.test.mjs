@@ -71,6 +71,15 @@ assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.p
 
 // ---- mission ----
 await g.enterMission(1); assert.equal(g.mode, 'mission');
+// trees: the Grand Prix pines (or the low-poly stand-in) at every spot round the town, trunks you can't walk through
+{
+  const { TREES } = await import('../js/game/levels/dam_trees.js');
+  const count = o => (o.name === 'tree' ? 1 : 0) + o.children.reduce((n, c) => n + count(c), 0);
+  assert.equal(count(g.levelRoot), TREES.length, 'a tree at every spot');
+  const [tx, tz] = TREES[TREES.length - 1], gy = g.world.ground(tx, tz, 60);
+  assert(gy > g.L.floorY + 1.5, 'trunk collider stands at ' + tx + ',' + tz);
+  console.log('trees', TREES.length, g.treeCards ? 'cards (alpha mask)' : 'low-poly stand-in');
+}
 { const l = g.engine.scene.findByName('Sun')[0].getComponent('light'); assert(l.shadows && l.shadowRange >= 150 && l.cascadeCount >= 3, 'sun shadows reach the tall buildings'); }
 { // the map's shiny materials get their gloss, matte ones stay matte
   const mat = n => g.engine.scene.findByName('dam-' + n)[0].getComponents('mesh')[0].material.params;
