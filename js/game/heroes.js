@@ -2,6 +2,8 @@
 // Sprint: click the move stick (desktop: Shift) for a short burst of speed that drains a meter and recharges when you stop.
 // Kick: pull the trigger of the hand without the gun (desktop: F) to kick the nearest terrorist in front of you: damage, a knock back
 // and a short stun.
+// Fly (Neo): hold the off-hand B/Y (desktop: Space) to fly for up to `time` s: toward where you look with the move stick, hovering
+// without it; let go and you fall. The meter refills on the ground.
 // Punch: close an empty hand into a fist (grip + trigger) and swing it into a terrorist (desktop: G). Three punches drop one; two
 // punches and then a kick on the same terrorist is a combo that finishes him. Pure logic here so the tests run it without the engine.
 export const HEROES = {
@@ -12,11 +14,19 @@ export const HEROES = {
     // punch: 34 damage (3 drop a terrorist at 100), fist at least `speed` m/s toward him and within `reach` m of his body,
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
+  },  // Neo: everything the martial-arts hero has, and flight
+  neo: {
+    name: 'KEY NEO', tag: '"THE ONE"', rig: 'neo',
+    sprint: { mult: 2.1, time: 2.5, recharge: 6, minStart: 0.25 },
+    kick: { range: 1.9, cone: 0.5, dmg: 55, cool: 1.1, stun: 1.6, push: 1.2 },
+    punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
+    fly: { time: 5, recharge: 8, speed: 4.5, minStart: 0.2 },   // seconds of flight from full, seconds to refill, m/s
   },
+
 };
 
 export class Abilities {
-  constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; }
+  constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; this.fuel = 1; this.flying = false; }
   // click: the sprint button was pressed this frame; moving: the move stick is pushed. Returns the speed multiplier.
   sprint(dt, click, moving) {
     const S = this.hero.sprint;
@@ -26,6 +36,16 @@ export class Abilities {
     if (this.sprinting) this.meter = Math.max(0, this.meter - dt / S.time);
     else this.meter = Math.min(1, this.meter + dt / S.recharge);
     return this.sprinting ? S.mult : 1;
+  }
+  // flight: hold = the fly button is held, grounded = standing on something. Returns whether you are flying this frame.
+  fly(dt, hold, grounded) {
+    const F = this.hero.fly; if (!F) return false;
+    if (!hold) this.flyLatch = false;   // after the fuel runs out, take off again only with a fresh press
+    if (hold && !this.flying && !this.flyLatch && this.fuel >= F.minStart) this.flying = true;
+    if (this.flying && (!hold || this.fuel <= 0)) { if (hold) this.flyLatch = true; this.flying = false; }
+    if (this.flying) this.fuel = Math.max(0, this.fuel - dt / F.time);
+    else if (grounded) this.fuel = Math.min(1, this.fuel + dt / F.recharge);
+    return this.flying;
   }
   tick(dt) {
     this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt);
@@ -75,6 +95,7 @@ export class Abilities {
   // wrist panel line
   label() {
     const n = Math.round(this.meter * 6), bar = '#'.repeat(n) + '-'.repeat(6 - n);
-    return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}`;
+    const fly = this.hero.fly ? '  FLY ' + '#'.repeat(Math.round(this.fuel * 4)) + '-'.repeat(4 - Math.round(this.fuel * 4)) : '';
+    return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}`;
   }
 }

@@ -213,4 +213,22 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 // BODY FIT moves your own body under the headset
 { step(2); const y0 = g.body.root.getPositionWorld([0, 0, 0])[1]; g.fitStep('up'); g.fitStep('up'); step(2);
   assert(Math.abs(g.body.root.getPositionWorld([0, 0, 0])[1] - y0 - 0.04) < 0.005, 'body up 4 cm'); g.fitStep('reset'); step(1); }
+// Neo: his rig works as your own body (hands at the controllers, fingers found), and he flies for about 5 s, then falls
+{
+  assert(g.setHero('neo') && g.heroId === 'neo' && g.body && g.body.kind === 'neo' && g.body.ok, 'became Neo with his own rig');
+  assert(g.body.Y && g.body.Y.L.fingers.length === 4 && g.body.Y.R.thumb.length === 3, 'his fingers and thumbs are rigged');
+  pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.3, -0.35], q: [0, 0, 0, 1] }; step(20);
+  for (const sd of ['L', 'R']) { const h = g.hand(g.input[sd]), sx = sd === 'R' ? 1 : -1;
+    const gap = M.dist(g.body.fingers[sd].middle[0].getPositionWorld([0, 0, 0]), M.add(h.pos, M.qrot(h.quat, [sx * 0.018, -0.012, -0.01])));
+    assert(gap < 0.05, 'Neo\'s ' + sd + ' knuckles at the controller: ' + gap.toFixed(3) + ' m'); }
+  const y0 = g.headWorld()[1]; SL.gamepad.axes[3] = 0; press(SL, 5); step(72);
+  assert(g.abil.flying && g.p.air > 0.3 && g.headWorld()[1] > y0 + 0.3, 'holding B/Y he lifts off: ' + g.p.air.toFixed(2) + ' m, flying ' + g.abil.flying + ', head ' + (g.headWorld()[1] - y0).toFixed(2));
+  pose.head = { p: [0, 1.7, 0], q: M.qaxis([1, 0, 0], 0.6) }; SL.gamepad.axes[3] = -1; const a1 = g.p.air; step(36); assert(g.p.air > a1 + 0.3, 'looking up and pushing the stick, he climbs');
+  pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; SL.gamepad.axes[3] = 0;
+  step(72 * 4.5); assert(!g.abil.flying && g.abil.fuel < 0.15, 'the flight runs out after about 5 s');
+  assert.equal(g.p.air, 0, 'and he falls back to the ground'); step(72 * 2); assert(!g.abil.flying, 'still holding the button: no take-off until a fresh press'); press(SL, 5, false); step(2);
+  step(72 * 9); assert(g.abil.fuel > 0.99, 'the meter refills on the ground');
+  assert(/FLY/.test(g.abil.label()), 'wrist shows the flight meter');
+  g.setHero('jcvd'); step(2); assert(g.body.kind === 'hero', 'and back to the first hero');
+}
 console.log('ok');

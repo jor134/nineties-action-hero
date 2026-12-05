@@ -13,7 +13,7 @@ export const RING = { x: 0, z: 6, half: 3.5, h: 0.15 };                         
 // Hero wings: side = the hall wall it opens from (east / west / south), at = where the doorway sits along that wall.
 // Free walls for more wings: west (the menu is at z 12, so a west wing goes at z 4) and south (x 0, behind the start).
 export const WINGS = [
-  { id: 'heroes', side: 'east', at: 6, title: 'ACTION HEROES', heroes: ['jcvd'] },
+  { id: 'heroes', side: 'east', at: 6, title: 'ACTION HEROES', heroes: ['jcvd', 'neo'] },
 ];
 const WING = { width: 7, h: 5, door: 3, first: 3, step: 4.5, end: 1.5, min: 9 };   // metres: corridor width, doorway, alcove spacing
 

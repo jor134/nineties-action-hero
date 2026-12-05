@@ -27,6 +27,8 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Left stick click while moving: sprint burst (JCVD; meter on the wrist, refills when you stop) | Shift |
 | Trigger of the hand without the gun (grip open): karate kick (close range, knocks back and stuns) | F |
 | Empty hand, grip + trigger (a fist), swing it into a terrorist: punch. 3 punches drop one; 2 punches then a kick is a finishing combo. Try it on the dojo dummies | G |
+| Neo only: hold the off-hand B/Y to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
+| Pick your hero: in the dojo's hero wing, grip a hero on his pedestal | |
 | Left A: weapon light (the lens lights up) | T |
 | A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |
 | Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |
@@ -91,6 +93,7 @@ python3 tools/dam_make.py /tmp/dam_src.glb      # the dam map, made from scratch
 python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin   # doorways, breaches, walkable height field
 python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx static/assets/models/trees.glb   # the pines (dam_make.py writes their spots)
 python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)
+python3 tools/neo_rig.py neo_pintura.glb static/assets/models/hero.glb /tmp/neo_rigged.glb && KEEP='{"StingrayPBS5": 1.0, "StingrayPBS1": 0.8, "StingrayPBS3": 0.7, "StingrayPBS4": 0.6}' python3 tools/rig_glb.py /tmp/neo_rigged.glb /tmp/neo_s.glb 0.25 512 && python3 tools/double_side.py /tmp/neo_s.glb static/assets/models/neo.glb   # Neo
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
 # after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)

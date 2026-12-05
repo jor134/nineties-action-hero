@@ -21,6 +21,7 @@ const SL = src('L'), SR = src('R');
 const tf = x => ({ transform: { position: { x: x.p[0], y: x.p[1], z: x.p[2] }, orientation: { x: x.q[0], y: x.q[1], z: x.q[2], w: x.q[3] } } });
 engine.xr = { session: { inputSources: [SL, SR] }, currentReferenceSpace: {}, frame: { getViewerPose: () => tf(pose.head), getPose: sp => tf(pose[sp.h]) } };
 const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
+if (process.env.HERO) g.setHero(process.env.HERO);   // HERO=neo: pose that hero
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }
 if (mode === 'rifle2') { SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }   // grip the handguard
@@ -42,7 +43,7 @@ const gun = g.gunObj[g.gunId], gunInst = gun.children.find(c => c.children.lengt
 // the gun model's glTF instance root: the object made by instantiate (named after the file)
 const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
 const gInst = findInst(gun, g.gunId === 'pistol' ? 'pistol.glb' : 'rifle.glb');
-const out = { hero: dump(g.body.inst.parent === g.body.holder ? (() => { const p = { children: [g.body.inst] }; return g.body.inst; })() : g.body.inst, 'assets/models/hero.glb'), gun: gInst ? dump(gInst, 'assets/models/' + (g.gunId === 'pistol' ? 'pistol' : 'rifle') + '.glb') : null,
+const out = { hero: dump(g.body.inst, (await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file), gun: gInst ? dump(gInst, 'assets/models/' + (g.gunId === 'pistol' ? 'pistol' : 'rifle') + '.glb') : null,
   head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId };
 void gunInst;
 writeFileSync('/tmp/pose.json', JSON.stringify(out)); console.log('pose dumped', mode, 'twoHand', out.twoHand, 'gun', !!out.gun, 'head', out.head.map(v => v.toFixed(2)).join(','));

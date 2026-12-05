@@ -13,6 +13,7 @@ game's store listing and in an in-game credits screen before release.
 | `static/assets/models/pine_lowpoly.glb` | pine_tree_1 from "low poly nature pack" | flo-bit | CC0 | stand-in if trees.glb is missing |
 | `static/assets/models/cars.glb` | "Generic passenger car pack" | Comrade1280 | CC BY 4.0 | from You Can't Hide: each car gathered with its wheels into one node, ground disc dropped, textures re-encoded to 512 px JPEG; here the glass is drawn opaque and dark |
 | `static/assets/models/rifle.glb`, `rifle_lo.glb` | "Assault rifle M4A1" | bobeer | CC BY 4.0 | simplified (`tools/slim_static.py`) |
+| `static/assets/models/neo.glb` | "Neo Pintura" | Nerorule (https://sketchfab.com/Nerorule) | CC BY 4.0 | rigged with the hero's Mixamo skeleton fitted to the body and skin weights by bone distance (`tools/neo_rig.py`), welded, simplified (`tools/rig_glb.py`), back faces added (`tools/double_side.py`) |
 | `static/assets/models/pistol.glb` | "Pistol 9mm Custom" | ~D-Try~ (https://sketchfab.com/DTry) | CC BY 4.0 | from You Can't Hide: the assembled pistol without the suppressor and the red dot's lens, baked to the game's gun frame, base colour only (`tools/pistol9.py`) |
 | `static/assets/models/heli.glb` | "Bell Huey helicopter" https://sketchfab.com/3d-models/bell-huey-helicopter-755d8518a06e41b19752c1b54c0da588 | Duane's Mind | CC BY 4.0 | from You Can't Hide |
 | `static/assets/sfx/*` | see `static/assets/sfx/CREDITS.md` | Free Firearm Sound Library, Kenney | CC0 | from You Can't Hide |

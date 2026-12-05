@@ -32,7 +32,8 @@ export class Game {
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
-    this.abil = new Abilities('jcvd');   // the hero's special abilities (heroes.js): sprint burst, kick
+    this.heroId = HEROES[store.get('hero')] ? store.get('hero') : 'jcvd';   // which hero you play (grip one on his pedestal in the dojo)
+    this.abil = new Abilities(this.heroId);   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
     this.p = { feet: [0, 0, 2.5], yaw: 0, pitch: 0, hp: 100, alive: true, body: [0, 0, 2.5], stepAcc: 0, revive: 0 };
     this.mode = 'boot'; this.level = null; this.world = new World({ floorY: 0 }); this.mission = null; this.drill = null;
     this.remotes = new Map(); this.fx = []; this.msgs = []; this.netT = 0; this.snapT = 0; this.workAcc = {}; this.kick = 0; this.support = false; this.rackG = null; this.light = false; this.bodyYaw = null; this.heldMag = null; this.paused = false; this.r = rng(Date.now() & 0xffff);
@@ -53,14 +54,14 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
     // the player's guns and body
     this.guns = { rifle: new Gun('rifle'), pistol: new Gun('pistol') }; this.gunId = 'rifle';
     this.gunObj = { rifle: gunModel(G, this.prefabs.rifle, RIFLE, null), pistol: gunModel(G, this.prefabs.pistol, PISTOL, null) };
-    this.body = this.prefabs.hero ? new Character(G, this.prefabs.hero, 'hero') : null; if (this.body) { this.body.hideHead(); this.body.stretchArms = true; }
+    this.body = null; this.makeBody();
     this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);   // pistol magazine
     // the rifle's magazine is its own piece (tools/split_mag.py, as You Can't Hide): hidden in the gun once dropped, a loose copy for
     // the one in your hand and the ones falling to the floor
@@ -146,7 +147,7 @@ export class Game {
       if (!this.damHF) { const r = await fetch(DAM.height); this.damHF = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.prefabs.dam) this.prefabs.dam = await this.engine.loadGLTF(DAM.terrain);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD THE DAM'); this.enterDojo(); return; }
-    this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities('jcvd');
+    this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId);
     this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs.dam)) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); }
     // parked cars (You Can't Hide's car pack): one copy of the pack per car, keeping only that car's kind
@@ -235,7 +236,7 @@ export class Game {
   menuMain() {
     const M = this.menu, online = this.net.online, host = this.net.isHost;
     M.page = 'main'; M.title = 'NINETIES ACTION HERO'; M.sub = online ? `CO-OP ROOM ${this.net.code}  -  ${this.net.peers.size + 1}/3 HEROES${host ? '  -  YOU ARE HOST' : ''}` : 'SELECT YOUR MISSION';
-    M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${HERO.name} ${HERO.tag}`];
+    M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'drill', label: 'TRAINING DRILL', note: this.opts.best !== null ? 'BEST ' + this.opts.best : '' },
       { id: 'dam', label: DAM.title, disabled: online && !host, note: online && !host ? 'HOST STARTS' : '20 MIN' },
@@ -281,10 +282,10 @@ export class Game {
     const id = item.id;
     if (id === 'drill') { this.drill.start(); this.drillShots = 0; this.say('DRILL: SHOOT THE TARGETS'); this.sfx.play('power_1'); }
     else if (id === 'dam') { const seed = 1 + ((this.r() * 1e6) | 0); if (this.net.online) this.net.send({ t: 'start', level: 'dam', seed }); this.enterMission(seed); }
-    else if (id === 'host') { this.net.connect(newCode(this.r), HERO.name); this.menu.status = 'CONNECTING...'; }
+    else if (id === 'host') { this.net.connect(newCode(this.r), this.hero.name); this.menu.status = 'CONNECTING...'; }
     else if (id === 'leave') { this.net.close(); this.dropRemotes(); this.menuMain(); }
     else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
-    else if (id[0] === 'k' && this.menu.page === 'join') { this.joinCode += id.slice(1); if (this.joinCode.length >= 4) { this.net.connect(this.joinCode, HERO.name); this.menu.status = 'JOINING ' + this.joinCode + '...'; this.menuMain(); } else this.menuJoin(); }
+    else if (id[0] === 'k' && this.menu.page === 'join') { this.joinCode += id.slice(1); if (this.joinCode.length >= 4) { this.net.connect(this.joinCode, this.hero.name); this.menu.status = 'JOINING ' + this.joinCode + '...'; this.menuMain(); } else this.menuJoin(); }
     else if (id === 'back') { this.joinCode = this.joinCode.slice(0, -1); this.menuJoin(); }
     else if (id === 'cancel') this.menuMain();
     else if (id === 'fit') this.menuFit();
@@ -316,6 +317,19 @@ export class Game {
     N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = 50; this.say('BACK ON YOUR FEET'); } });
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, 0.9); });
   }
+  get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
+  // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
+  makeBody() {
+    if (this.body) { this.body.root.destroy(); this.body = null; }
+    const rig = this.hero.rig || 'hero', pf = this.prefabs[rig] || this.prefabs.hero; if (!pf) return;
+    this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
+  }
+  // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
+  setHero(id) {
+    if (!HEROES[id] || id === this.heroId) return false;
+    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.p.air = 0; this.p.vy = 0;
+    this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); return true;
+  }
   dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show = null; } }
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
 
@@ -326,7 +340,8 @@ export class Game {
   get gunHand() { return this.gunSide === 'R' ? this.input.R : this.input.L; }
   get offHand() { return this.gunSide === 'R' ? this.input.L : this.input.R; }
   rootQuat() { return qyaw(this.p.yaw); }
-  toWorld(local) { return add(this.p.feet, qrot(this.rootQuat(), local)); }
+  // tracking space -> world: the play space stands on your feet, lifted by a kick's hop and by flight (the rig is placed the same way)
+  toWorld(local) { const w = add(this.p.feet, qrot(this.rootQuat(), local)); w[1] += this.hopY() + (this.p.air || 0); return w; }
   headLocal() { return this.input.xr ? this.input.head.pos : [0, DESK_EYE, 0]; }
   headWorld() { return this.toWorld(this.headLocal()); }
   headQuat() { return this.input.xr ? qmul(this.rootQuat(), this.input.head.quat) : qmul(qyaw(this.p.yaw), qaxis([1, 0, 0], this.p.pitch)); }
@@ -343,7 +358,7 @@ export class Game {
   // height of the kick's hop this frame (up to 15 cm, a smooth arc over the kick)
   hopY() { return this.hopT > 0 ? 0.15 * Math.sin(Math.PI * (1 - this.hopT / KICK_T)) : 0; }
   placeRig(teleport = false) {
-    const hy = this.hopY(); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
+    const hy = this.hopY() + (this.p.air || 0); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
     if (this.rig.cam) { this.rig.cam.setPositionLocal([0, DESK_EYE, 0]); this.rig.cam.setRotationLocal(qaxis([1, 0, 0], this.p.pitch)); }
     void teleport;
   }
@@ -362,7 +377,14 @@ export class Game {
     // sprint burst: click the move stick (desktop: Shift); it drains a meter and stops when you let go of the stick
     const moveHand = this.opts.hand === 'R' ? I.L : I.R, l = Math.hypot(mx, mz);
     const boost = this.abil.sprint(dt, this.p.alive && (xr ? I.pressed(moveHand, 'stickBtn') : I.keyPressed('ShiftLeft') || I.keyPressed('ShiftRight')), this.p.alive && l > 0.3);
-    const sp = this.p.alive ? SPEED * boost : 0.4;
+    let sp = this.p.alive ? SPEED * boost : 0.4;
+    // flight (Neo): hold the off-hand B/Y (desktop: Space); fly where you look with the stick, hover without it; let go and you fall
+    const P_ = this.p; P_.air = P_.air || 0; P_.vy = P_.vy || 0;
+    const flying = this.abil.fly(dt, this.p.alive && (xr ? I.down(this.offHand, 'b') : I.key('Space')), P_.air <= 0.001);
+    if (flying) {
+      const F = this.hero.fly, f3 = qrot(this.headQuat(), [0, 0, -1]), stickF = xr ? -moveStick[1] : (I.key('KeyW') ? 1 : 0) - (I.key('KeyS') ? 1 : 0);
+      sp = F.speed; P_.vy = 0; P_.air = clamp(P_.air + f3[1] * stickF * F.speed * dt + (P_.air < 0.4 ? 1.5 * dt : 0), 0, this.mode === 'dojo' ? 3.4 : 9);   // a little lift off the ground
+    } else if (P_.air > 0) { P_.vy -= 9.8 * dt; P_.air += P_.vy * dt; if (P_.air <= 0) { P_.air = 0; P_.vy = 0; this.sfx.play(['step_concrete_1', 'step_concrete_2'], this.p.body, 0.6); } }
     if (l > 1e-3) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
     this.p.feet[1] = this.p.body[1];
     if (this.p.stepAcc > 0.62) { this.p.stepAcc = 0; this.sfx.play(this.mode === 'dojo' ? ['step_wood_1', 'step_wood_2', 'step_wood_3', 'step_wood_4'] : ['step_concrete_1', 'step_concrete_2', 'step_concrete_3', 'step_concrete_4'], this.p.body, 0.35); }
@@ -760,6 +782,11 @@ export class Game {
       D.gun.setPositionWorld(g); D.gun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
       this.poseHands(D.c, y, 'R', 'L', D.gun, RIFLE, null, null, true);
     }
+    // grip a hero on his pedestal (an empty hand within reach of his chest) to become him
+    for (const D of this.displays || []) {
+      const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]];
+      for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) this.setHero(D.slot.id);
+    }
     this.tickSpar(dt);
   }
   // the sparring partner: squares up, throws telegraphed punches, staggers when you land one
@@ -825,7 +852,7 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1] + this.hopY(), { stride: 0.5 });   // your own legs step, smaller (You Can't Hide)
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1] + this.hopY() + (this.p.air || 0), { stride: 0.5, still: (this.p.air || 0) > 0.05 });   // your own legs step, smaller (You Can't Hide)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
@@ -859,7 +886,9 @@ export class Game {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
-      if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { c: Object.assign(new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot), { stretchArms: true }), gun: gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot), w: P.w };
+      const rk = (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';
+      if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
+      if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rk, this.levelRoot), { stretchArms: true }), gun: gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot), w: P.w };
       if (!r.show) continue;
       if ((P.w === 'rifle' || P.w === 'pistol') && r.show.w !== P.w) { r.show.gun.destroy(); r.show.gun = gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot); r.show.w = P.w; }
       const c = r.show.c, head = P.h.slice(0, 3), y = yawOf(norm(((f) => [f[0], 0, f[2]])(qrot(P.h.slice(3, 7), [0, 0, -1]))));
@@ -879,7 +908,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
+      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }
