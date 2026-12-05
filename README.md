@@ -102,6 +102,7 @@ python3 tools/mg_extract.py terminatorlewis-dieselgun.glb static/assets/models/m
 python3 tools/neo_rig.py neo_pintura.glb static/assets/models/hero.glb /tmp/neo_rigged.glb && python3 tools/hero_pack.py /tmp/neo_rigged.glb static/assets/models/neo.glb   # Neo
 python3 tools/slim_textures.py in.glb out.glb 512   # colour textures only, capped: everything shares Wonderland's 8192 px texture atlas (keep the total well under 67 Mtexel)
 python3 tools/auto_rig.py <id> <model>.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/hero_<id>.glb 24000 1024 [nolock]   # the other heroes: one texture, seams locked
+python3 tools/blend_shoulders.py static/assets/models/hero_<id>.glb && python3 tools/fix_hand_weights.py static/assets/models/hero_<id>.glb   # then: no gaps at the shoulders, no arm weight in the fingers
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
 # after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)

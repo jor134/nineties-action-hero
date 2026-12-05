@@ -114,7 +114,7 @@ export class Game {
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
-    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
+    for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 1.9; l.color = [1, 0.9, 0.75]; } }   // 3 bleached the tatami, the guns and your hands white near the lamps
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
     this.displays = []; this.addDisplays();

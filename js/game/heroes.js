@@ -15,14 +15,14 @@ export const HEROES = {
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
-  rambo: { name: 'UNNAMED HERO', tag: '(RAMBO MODEL: name and abilities to come)', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife',   // primary: his long gun; sidearm: a knife instead of the pistol
+  rambo: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife',   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
-  mcclane: { name: 'UNNAMED HERO', tag: '(MCCLANE MODEL: name and abilities to come)', rig: 'hero_mcclane', base: true },
-  t800: { name: 'UNNAMED HERO', tag: '(TERMINATOR MODEL: name and abilities to come)', rig: 'hero_t800', base: true },
-  noir: { name: 'UNNAMED HERO', tag: '(SPIDER NOIR MODEL: name and abilities to come)', rig: 'hero_noir', base: true },
-  cruise: { name: 'UNNAMED HERO', tag: '(CRUISE MODEL: name and abilities to come)', rig: 'hero_cruise', base: true },
-  blade: { name: 'UNNAMED HERO', tag: '(BLADE MODEL: name and abilities to come)', rig: 'hero_blade', base: true },
-  predator: { name: 'UNNAMED HERO', tag: '(PREDATOR MODEL: name and abilities to come)', rig: 'hero_predator', base: true },
+  mcclane: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_mcclane', base: true },
+  t800: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_t800', base: true },
+  noir: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_noir', base: true },
+  cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
+  blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
+  predator: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_predator', base: true },
   // Neo: everything the martial-arts hero has, and flight
   neo: {
     name: 'KEY NEO', tag: '"THE ONE"', rig: 'neo',

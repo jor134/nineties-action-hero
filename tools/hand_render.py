@@ -64,4 +64,4 @@ def render(eye, tgt, out, W=900, H=700, fov=1.0):
             img[y0:y1 + 1, x0:x1 + 1][m] = col * sh[k]
     Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out)
 for a in sys.argv[1:]:
-    v = a.split(','); render([float(t) for t in v[0:3]], [float(t) for t in v[3:6]], v[6])
+    v = a.split(","); render([float(t) for t in v[0:3]], [float(t) for t in v[3:6]], v[6], fov=float(v[7]) * 3.14159 / 180 if len(v) > 7 else 1.0)

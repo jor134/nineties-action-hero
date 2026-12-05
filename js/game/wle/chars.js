@@ -47,7 +47,7 @@ export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fo
 // Finger poses (You Can't Hide): i index, g the other three, t thumb; 0 open, 1 fully curled
 export const POSE = { gun: { i: 0.3, g: 0.95, t: 0.85 }, fore: { i: 0.75, g: 0.85, t: 0.5 }, mag: { i: 0.8, g: 0.88, t: 0.7 }, pinch: { i: 0.9, g: 0.9, t: 0.8 } };
 const qmulN = (a, b) => qnorm(qmul(a, b));   // composed every frame: keep rotations unit length
-const CURL = [[1.25, 1.5, 0.95], [1.4, 1.65, 1.05]];   // radians per joint at full curl: index, other fingers
+const CURL = [[1.1, 1.3, 0.8], [1.2, 1.4, 0.85]];   // radians per joint at full curl: index, other fingers
 export const KICK_T = 0.55;   // a karate kick's length in seconds (Character.walk)
 const RELAX = [[0.18, 0.3, 0.15], [0.26, 0.38, 0.2], [0.34, 0.45, 0.24], [0.42, 0.52, 0.28]];   // a relaxed open hand: index to pinky
 // a hand round a controller (You Can't Hide, actors.js): knuckles forward and a little down, back of the hand out and a little up,

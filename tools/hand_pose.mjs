@@ -24,6 +24,11 @@ const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
 if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); }   // HERO=neo: pose that hero (after the background loading)
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }
+// open / fist: no gun, both hands up in front of the chest, palms in (fist: grip and trigger held on both)
+if (mode === 'open' || mode === 'fist') {
+  g.gunId = null; pose.R = { p: [0.2, 1.3, -0.45], q: M.qmul(yawQ(0.2), M.qaxis([0, 0, 1], 0.3)) }; pose.L = { p: [-0.2, 1.3, -0.45], q: M.qmul(yawQ(-0.2), M.qaxis([0, 0, 1], -0.3)) };
+  if (mode === 'fist') for (const S of [SL, SR]) for (const b of [0, 1]) { S.gamepad.buttons[b].pressed = true; S.gamepad.buttons[b].value = 1; }
+}
 if (mode === 'rifle2') {   // put the support controller on the long gun's fore-grip zone, then grip it
   step(5); const sp = g.gunSpec('rifle'), fw = (await import('../js/game/wle/chars.js')).gunPoint(g.gunObj.rifle, sp.fore);
   const loc = M.qrot(M.qconj(M.qyaw(g.p.yaw)), M.sub(fw, g.p.feet)); pose.L = { p: [loc[0], loc[1] + (sp.supportDrop ? 0.02 : -0.01), loc[2]], q: pose.L.q }; step(2);
@@ -44,10 +49,10 @@ function dump(rootObj, file) {
   roots.forEach((r, k) => walk(r, top[k]));
   return { file, nodes: out };
 }
-const gun = g.gunObj[g.gunId], gunInst = gun.children.find(c => c.children.length) || gun;
+const gun = g.gunObj[g.gunId || 'rifle'], gunInst = gun.children.find(c => c.children.length) || gun;
 // the gun model's glTF instance root: the object made by instantiate (named after the file)
 const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
-const gFile = g.gunSpec(g.gunId).file, gInst = findInst(gun, gFile.split('/').pop());   // the hero's long gun (Rambo: mg.glb)
+const gFile = g.gunSpec(g.gunId || 'rifle').file, gInst = g.gunId ? findInst(gun, gFile.split('/').pop()) : null;   // the hero's long gun (Rambo: mg.glb)
 const out = { hero: dump(g.body.inst, (await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file), gun: gInst ? dump(gInst, gFile) : null,
   head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId };
 void gunInst;

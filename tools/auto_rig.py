@@ -14,7 +14,8 @@ import numpy as np
 
 CFG = {
     'rambo': {'rot': [0, 90, 0]},
-    'noir': {}, 'cruise': {}, 'mcclane': {}, 'predator': {},
+    'noir': {}, 'cruise': {}, 'mcclane': {},
+    'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.45},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
     'blade': {'drop': ['Object_9', 'Object_13']},                      # the swords in his hands (the sheath on his back stays)
     't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
     't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
@@ -255,7 +256,7 @@ for q in parts:
                 names_ = [seg[i][0] for i in ok]
                 if al < 0: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
                 elif al < pl * 0.9: cand = [k for k, n in enumerate(names_) if n == S + 'Hand']
-                else: cand = [k for k, n in enumerate(names_) if (n == S + 'Hand') if C.get('claw')] or [k for k, n in enumerate(names_) if n.startswith(S + 'Hand') and n != S + 'Hand']
+                else: cand = [k for k, n in enumerate(names_) if (n == S + 'Hand') if C.get('claw') or (C.get('knuckle') and (np.linalg.norm(ext) > 0.12 or min(dseg(cen_[None], seg[i][1], seg[i][2])[0] for i in ok if fingers(seg[i][0]) and seg[i][0].startswith(S)) > 0.03))] or [k for k, n in enumerate(names_) if n.startswith(S + 'Hand') and n != S + 'Hand']   # knuckle: big pieces (wrist blades) and pieces off the fingers (blade tips) on the hand; claws on their finger
                 if cand: b0 = min(cand, key=lambda k: dseg(cen_[None], seg[ok[k]][1], seg[ok[k]][2])[0])
             top4[idx] = b0; w[idx] = 0; w[idx, 0] = 1
     Jq = np.array(ok)[top4]
