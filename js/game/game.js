@@ -931,10 +931,11 @@ export class Game {
   }
   tickDojo(dt) {
     const D = this.drill; D.update(dt);
+    this.moverT = (this.moverT || 0) + dt;   // game time, not the wall clock (the tests run faster than real time; a hitch doesn't jump it)
     this.targets.forEach((t, i) => {
       if (t.downT > 0) { t.downT -= dt; if (t.downT <= 0 && D.state !== 'run') t.up = true; }
       t.rise += ((t.up ? 1 : 0) - t.rise) * Math.min(1, dt * 10);
-      if (t.mover) { const M = DOJO.mover, x = (M.x0 + M.x1) / 2 + Math.sin(performance.now() / 1000 * M.speed / ((M.x1 - M.x0) / 2)) * (M.x1 - M.x0) / 2; t.o.setPositionWorld([x, 0.5, M.z]); }
+      if (t.mover) { const M = DOJO.mover, x = (M.x0 + M.x1) / 2 + Math.sin(this.moverT * M.speed / ((M.x1 - M.x0) / 2)) * (M.x1 - M.x0) / 2; t.o.setPositionWorld([x, 0.5, M.z]); }
       t.board.setRotationLocal(qaxis([1, 0, 0], -(1 - t.rise) * Math.PI / 2)); void i;
     });
     if (D.state === 'done' && !this.drillShown) { this.drillShown = true; const s = D.score(); if (this.opts.best === null || s > this.opts.best) { this.opts.best = s; store.set('best', s); } this.say(`DRILL ${D.hits}/10 IN ${D.t.toFixed(1)} S - SCORE ${s}`); this.menuMain(); for (const t of this.targets) t.up = true; }

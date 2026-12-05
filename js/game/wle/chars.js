@@ -148,8 +148,13 @@ export class Character {
     // The hero's arms are short for a real person (0.45 m shoulder to wrist; people are 0.55-0.6): when you reach further, the arm
     // stretches so the hand stays on the controller (worked out fresh each frame, so nothing carries over). The hand keeps its size.
     // An empty hand stretches up to 30%; a hand holding the gun up to `maxStretch`, so it never lets go of the grip (You Can't Hide).
-    const st = this.stretchArms === false ? 1 : Math.min(maxStretch, Math.max(1, dist(S0, wp) / (L1 + L2 - 0.002)));
-    if (st > 1) { up.setScalingLocal(scale(Y.rs[0], st)); hand.setScalingLocal(scale(Y.rs[1], 1 / st)); L1 *= st; L2 *= st; }
+    // Hand tracking (the hand editor): the arm stretches as far as it takes to put his wrist on yours, and his hand is sized to
+    // yours (your palm length over his), so his fingers lie over your tracked ones.
+    if (want.wrist) maxStretch = 3;
+    const hs = want.wrist && want.wrist.palm > 0.03 && palm > 1e-3 ? Math.min(1.6, Math.max(0.5, want.wrist.palm / palm)) : 1;
+    const st = this.stretchArms === false && !want.wrist ? 1 : Math.min(maxStretch, Math.max(1, dist(S0, wp) / (L1 + L2 - 0.002)));
+    if (st > 1) { up.setScalingLocal(scale(Y.rs[0], st)); L1 *= st; L2 *= st; }
+    if (st > 1 || hs !== 1) hand.setScalingLocal(scale(Y.rs[1], hs / st));
     const out = s === 'R' ? -1 : 1, pole = M([out * 0.5, -0.75, -0.45]), pole0 = M([0, 0, -1]);
     // elbowAt (actors.js): along the shoulder-wrist line, then out toward the pole
     const d0 = sub(wp, S0), ln = Math.max(0.02, Math.hypot(d0[0], d0[1], d0[2])), d = scale(d0, 1 / ln), dd = Math.min(ln, L1 + L2 - 0.002);
