@@ -245,6 +245,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     const toward = M.norm([D.slot.pos[0] - DOJO.hall.x0, 0, 0]); void toward;
     g.p.body = [D.slot.pos[0] - M.forward(D.slot.yaw)[0] * -1.1, 0, D.slot.pos[2] - M.forward(D.slot.yaw)[2] * -1.1]; g.p.feet = g.p.body.slice(); g.p.yaw = D.slot.yaw + Math.PI; g.placeRig();
     pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(2);
+    if (D.hi) assert(D.c === D.hi && D.hi.visible && (!D.lo || !D.lo.visible), id + ': standing at his pedestal shows the full model');
+    assert(g.displays.filter(E => E.hi && E.c === E.hi).length <= 2, 'never more than two full heroes on pedestals');
     const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]]; g.gunId = null; pose.L.p = toLocal(chest); step(1); press(SL, 1); step(1); press(SL, 1, false); step(2);
     if (id !== 'jcvd' || g.heroId !== 'jcvd') assert.equal(g.heroId, id, 'gripping ' + id + ' on his pedestal picks him');
     g.setHero(id); g.gunId = 'rifle'; step(2);

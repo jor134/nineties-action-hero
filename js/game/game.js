@@ -23,6 +23,7 @@ import { JUNGLE, buildJungle } from './levels/jungle.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
 const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' } };
 import { TREES } from './levels/dam_trees.js';
+const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 import { add, sub, scale, addScaled, norm, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng } from './math.js';
 
 export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"' };   // one place to rename the hero before a store release
@@ -260,7 +261,7 @@ export class Game {
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
       { id: 'handedit', label: 'DEV: HAND EDITOR', note: 'HAND TRACKING' },
-      { id: 'rig', label: 'DEV: RIG A MODEL', note: 'NEW HEROES' },
+      { id: 'rig', label: 'DEV: RIG A MODEL', note: 'IN THE RIG BAY' },
     ]); M.draw();
   }
   // BODY FIT (as You Can't Hide): slide your own body forward/back and up/down under the headset, and the vest and belt gear with
@@ -338,27 +339,44 @@ export class Game {
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, 0.9); });
   }
   // heroes on their pedestals: one per slot whose model has loaded (the rest load in the background and step up when they arrive)
+  // Level of detail: every pedestal keeps a light copy (10k triangles) and, once it has loaded, the full hero; the two pedestals
+  // nearest you within LOD_NEAR metres show the full one, the rest the light one (nine full heroes kept the dojo at 30 fps).
   addDisplays() {
     if (this.mode !== 'dojo') return;
     for (const sl of DOJO.heroSlots) {
-      if (this.displays.some(D => D.slot === sl)) continue;
-      const H = HEROES[sl.id] || {}, pf = this.prefabs['lo_' + H.rig] || this.prefabs[H.rig]; if (!pf) continue;
-      const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw);
-      const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
-      plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
-      this.displays.push({ c, slot: sl });   // no rifle on display: the full rifle is 116k triangles, nine of them cost more than the heroes
+      const H = HEROES[sl.id] || {}, lo = this.prefabs['lo_' + H.rig], hi = this.prefabs[H.rig];
+      let D = this.displays.find(D => D.slot === sl);
+      if (!D) {
+        if (!lo && !hi) continue;
+        const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
+        plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
+        D = { slot: sl, lo: null, hi: null, c: null, near: false }; this.displays.push(D);   // no rifle on display: the full rifle is 116k triangles
+      }
+      const make = pf => { const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw); c.setVisible(false); return c; };
+      if (lo && !D.lo) D.lo = make(lo);
+      if (hi && !D.hi && hi !== lo) D.hi = make(hi);
+      this.pickLod(D);
     }
     this.display = this.displays[0] ? this.displays[0].c : null;
     this.needTune = true;
   }
+  pickLod(D) {
+    const c = (D.near && D.hi) || D.lo || D.hi; if (c === D.c) return;
+    if (D.c) D.c.setVisible(false); c.setVisible(true); D.c = c;
+  }
+  tickLod() {
+    const head = this.headWorld(), by = this.displays.map(D => [D, Math.hypot(D.slot.pos[0] - head[0], D.slot.pos[2] - head[2])]).sort((a, b) => a[1] - b[1]);
+    by.forEach(([D, d], i) => { D.near = i < LOD_MAX && d < (D.near ? LOD_NEAR + 0.75 : LOD_NEAR); this.pickLod(D); });   // 0.75 m of slack so it doesn't flicker on the line
+  }
   // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
   async loadHeroes() {
     for (const H of Object.values(HEROES)) {
-      if (!H.rig || this.prefabs[H.rig] || !RIGS[H.rig]) continue;
+      if (!H.rig || !RIGS[H.rig] || (this.prefabs[H.rig] && this.prefabs['lo_' + H.rig] !== undefined)) continue;
       // the pedestals show a light copy (10k triangles, 512 px: tools/hero_pack.py on the hero itself, in models/lo/); nine full
       // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
-      try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { /* no light copy: the full one */ }
+      try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + H.rig] = null; /* no light copy: the full one */ }
       this.addDisplays();
+      if (this.prefabs[H.rig]) continue;   // the starting hero is already loaded
       try { this.prefabs[H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file); } catch (e) { console.error('hero model failed', H.rig, e); continue; }
       this.addDisplays();
     }
@@ -921,6 +939,7 @@ export class Game {
     });
     if (D.state === 'done' && !this.drillShown) { this.drillShown = true; const s = D.score(); if (this.opts.best === null || s > this.opts.best) { this.opts.best = s; store.set('best', s); } this.say(`DRILL ${D.hits}/10 IN ${D.t.toFixed(1)} S - SCORE ${s}`); this.menuMain(); for (const t of this.targets) t.up = true; }
     if (D.state === 'run') this.drillShown = false;
+    if (this.displays && this.displays.length) this.tickLod();
     for (const D of this.displays || []) {   // each hero stands relaxed on his pedestal, arms at his sides, turning a little
       const y = D.slot.yaw + Math.sin(performance.now() / 3000 + D.slot.pos[0]) * 0.35, base = [D.slot.pos[0], 0.25, D.slot.pos[2]];
       D.c.place(base, y); D.c.legs(0, false); D.c.armsDown();

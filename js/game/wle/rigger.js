@@ -8,7 +8,7 @@ import { setActive } from './gfx.js';
 import { Geo } from '../geo.js';
 import { qrot, qconj, qyaw, sub, add, scale, norm, dist, qfromTo } from '../math.js';
 import { parseGlb, skinJoints, sceneMesh } from '../glb.js';
-import { RING } from '../levels/dojo.js';
+import { RING, DOJO } from '../levels/dojo.js';
 
 const MIRROR = n => n.startsWith('Left') ? 'Right' + n.slice(4) : n.startsWith('Right') ? 'Left' + n.slice(5) : null;
 export class Rigger {
@@ -21,8 +21,14 @@ export class Rigger {
   }
   async open() {
     const g = this.g; this.active = true; this.status = 'LOADING THE MODEL LIST...';
-    const y = g.headYaw(), h = g.headWorld(), f = [-Math.sin(y), 0, -Math.cos(y)];
-    this.panel.place([h[0] + f[0] * 0.6 - Math.cos(y) * 0.45, h[1] - 0.35, h[2] + f[2] * 0.6 + Math.sin(y) * 0.45], y + 0.5); this.panel.show(true); this.draw();
+    const B = DOJO.rigBay;
+    if (B) {   // everything happens in the rig bay at the end of a hero wing, away from the ring (and its sparring partner)
+      this.panel.place(B.panel, B.yaw + Math.PI - 0.45); this.panel.show(true); this.draw();
+      const h = g.headWorld(); if (Math.hypot(h[0] - B.pos[0], h[2] - B.pos[2]) > 5) g.say('WALK TO THE ' + B.title + ' WING - THE RIG BAY IS AT THE FAR END');
+    } else {
+      const y = g.headYaw(), h = g.headWorld(), f = [-Math.sin(y), 0, -Math.cos(y)];
+      this.panel.place([h[0] + f[0] * 0.6 - Math.cos(y) * 0.45, h[1] - 0.35, h[2] + f[2] * 0.6 + Math.sin(y) * 0.45], y + 0.5); this.panel.show(true); this.draw();
+    }
     try { const r = await fetch('assets/rigroom/index.json'); this.list = r.ok ? await r.json() : []; } catch (e) { this.list = []; }
     if (!this.list.length) { this.status = 'NO MODELS YET - SEND ONE TO CLAUDE TO ADD IT'; this.draw(); return; }
     await this.load(this.i % this.list.length);
@@ -37,8 +43,9 @@ export class Rigger {
       const saved = g.store.get('rig_' + M.id, null); if (saved && saved.length === this.joints.length) saved.forEach((p, k) => { this.joints[k].pos = p.slice(); });
       const pf = await g.engine.loadGLTF(M.file); this.model = g.engine.scene.instantiate(pf).root; g.needTune = true;
     } catch (e) { console.error(e); this.status = 'COULD NOT LOAD ' + M.name; this.draw(); return; }
-    // stand it in the ring, facing you; height is whatever the model is (tools/rigroom_add.py makes it 1.8 m)
-    this.yaw = g.headYaw() + Math.PI; this.base = [RING.x, RING.h, RING.z];
+    // stand it in the rig bay; height is whatever the model is (tools/rigroom_add.py makes it 1.8 m)
+    const B = DOJO.rigBay;   // in the rig bay facing back up the corridor (no bay: in the ring, facing you)
+    if (B) { this.yaw = B.yaw; this.base = B.pos.slice(); } else { this.yaw = g.headYaw() + Math.PI; this.base = [RING.x, RING.h, RING.z]; }
     for (const j of this.joints) { const o = g.gfx.node(null, 'rig-joint'); o.addComponent('mesh', { mesh: this.cube, material: this.mOrange }); this.dots.push(o); }
     for (const j of this.joints) { const o = g.gfx.node(null, 'rig-bone'); o.addComponent('mesh', { mesh: this.stick, material: this.mCyan }); this.bones.push(o); if (j.parent < 0) setActive(o, false); }
     this.status = M.name + ': PINCH OR GRIP AN ORANGE DOT AND DRAG IT INTO PLACE'; this.place(); this.draw();

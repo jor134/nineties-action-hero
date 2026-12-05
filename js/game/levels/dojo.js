@@ -13,14 +13,14 @@ export const RING = { x: 0, z: 6, half: 3.5, h: 0.15 };                         
 // Hero wings: side = the hall wall it opens from (east / west / south), at = where the doorway sits along that wall.
 // Free wall for another wing: south (x 0, behind the start). The west wing sits at z 4, clear of the menu (z 12).
 export const WINGS = [
-  { id: 'heroes', side: 'east', at: 6, title: 'ACTION HEROES', heroes: ['jcvd', 'neo', 'rambo', 'mcclane', 't800'] },
+  { id: 'heroes', side: 'east', at: 6, title: 'ACTION HEROES', heroes: ['jcvd', 'neo', 'rambo', 'mcclane', 't800'], bay: 6 },   // bay: the rig bay at the far end (DEV: RIG A MODEL)
   { id: 'heroes2', side: 'west', at: 4, title: 'MORE ACTION HEROES', heroes: ['noir', 'cruise', 'blade', 'predator'] },
 ];
 const WING = { width: 7, h: 5, door: 3, first: 3, step: 4.5, end: 1.5, min: 9 };   // metres: corridor width, doorway, alcove spacing
 
 // a wing's frame: u = metres along the corridor away from the hall, v = metres across it (+v is to your right walking in)
 export function wingFrame(w) {
-  const len = Math.max(WING.min, WING.first + Math.ceil(w.heroes.length / 2) * WING.step + WING.end);
+  const len = Math.max(WING.min, WING.first + Math.ceil(w.heroes.length / 2) * WING.step + WING.end) + (w.bay || 0);
   const o = w.side === 'east' ? [HALL.x1, w.at] : w.side === 'west' ? [HALL.x0, w.at] : [w.at, HALL.z1];
   const U = w.side === 'east' ? [1, 0] : w.side === 'west' ? [-1, 0] : [0, 1], V = [-U[1], U[0]];
   const at = (u, v) => [o[0] + U[0] * u + V[0] * v, o[1] + U[1] * u + V[1] * v];
@@ -28,7 +28,10 @@ export function wingFrame(w) {
   // pedestals: alternating left and right, facing across the corridor
   const slots = w.heroes.map((id, i) => { const u = WING.first + Math.floor(i / 2) * WING.step, v = (i % 2 ? 1 : -1) * (WING.width / 2 - 0.9), p = at(u, v), f = at(u, 0);
     return { id, wing: w.id, pos: [p[0], 0, p[1]], yaw: Math.atan2(-(f[0] - p[0]), -(f[1] - p[1])) }; });
-  return { w, len, at, rect, U, slots };
+  // the rig bay: an empty stretch past the last pedestal; the model stands near the end wall, facing back up the corridor at you
+  const bay = w.bay ? (() => { const u = len - 2, p = at(u, 0), pl = at(u + 0.2, WING.width / 2 - 1.3);
+    return { pos: [p[0], 0, p[1]], yaw: Math.atan2(U[0], U[1]), panel: [pl[0], 1.45, pl[1]], stand: at(u - 2.6, 0), title: w.title }; })() : null;
+  return { w, len, at, rect, U, slots, bay };
 }
 const FRAMES = WINGS.map(wingFrame);
 
@@ -38,6 +41,7 @@ export const DOJO = {
   start: [[0, 0, 13.5], [-1.2, 0, 14.2], [1.2, 0, 14.2]], startYaw: 0,          // south end of the hall, facing the ring
   menu: { pos: [HALL.x0 + 0.3, 1.75, 12], yaw: -Math.PI / 2, w: 3.2, h: 2.0 },   // faces +X (into the hall)
   heroSlots: FRAMES.flatMap(F => F.slots),
+  rigBay: (FRAMES.find(F => F.bay) || {}).bay || null,
   wings: FRAMES.map(F => ({ id: F.w.id, title: F.w.title, side: F.w.side, len: F.len, sign: F.at(0.6, 0) })),
   firingLine: -6.2,
   // pop-up targets [x, z]; the moving target runs along z = -15 between x0 and x1
@@ -48,7 +52,8 @@ export const DOJO = {
   // four lamps in the hall, one in the range, one down the middle of each wing: every point light is paid for on every pixel
   // (14 of them helped keep the dojo at 30 frames a second)
   lights: [[-4.5, 4.8, 3.5], [4.5, 4.8, 3.5], [-4.5, 4.8, 10.5], [4.5, 4.8, 10.5], [0, 3.8, -14],
-    ...FRAMES.map(F => { const p = F.at(WING.first + Math.ceil(F.slots.length / 2) * WING.step / 2, 0); return [p[0], 4.2, p[1]]; })],
+    ...FRAMES.map(F => { const p = F.at(WING.first + Math.ceil(F.slots.length / 2) * WING.step / 2, 0); return [p[0], 4.2, p[1]]; }),
+    ...FRAMES.filter(F => F.bay).map(F => [F.bay.stand[0] + (F.bay.pos[0] - F.bay.stand[0]) * 0.4, 4.2, F.bay.stand[1] + (F.bay.pos[2] - F.bay.stand[1]) * 0.4])],   // the rig bay
 };
 DOJO.hero = DOJO.heroSlots[0] || { pos: [0, 0, 0], yaw: 0 };   // the first hero (the game's single display for now)
 
