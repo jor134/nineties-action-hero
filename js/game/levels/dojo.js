@@ -11,9 +11,10 @@ const HALL = { x0: -11, x1: 11, z0: -4, z1: 16, h: 6 };
 const RANGE = { x0: -8, x1: 8, z0: -26, z1: -4, h: 5, door: [-1.6, 1.6] };       // north of the hall, the doorway in the shared wall
 export const RING = { x: 0, z: 6, half: 3.5, h: 0.15 };                          // raised tatami square, centred in the hall
 // Hero wings: side = the hall wall it opens from (east / west / south), at = where the doorway sits along that wall.
-// Free walls for more wings: west (the menu is at z 12, so a west wing goes at z 4) and south (x 0, behind the start).
+// Free wall for another wing: south (x 0, behind the start). The west wing sits at z 4, clear of the menu (z 12).
 export const WINGS = [
-  { id: 'heroes', side: 'east', at: 6, title: 'ACTION HEROES', heroes: ['jcvd', 'neo'] },
+  { id: 'heroes', side: 'east', at: 6, title: 'ACTION HEROES', heroes: ['jcvd', 'neo', 'rambo', 'mcclane', 't800'] },
+  { id: 'heroes2', side: 'west', at: 4, title: 'MORE ACTION HEROES', heroes: ['noir', 'cruise', 'blade', 'predator'] },
 ];
 const WING = { width: 7, h: 5, door: 3, first: 3, step: 4.5, end: 1.5, min: 9 };   // metres: corridor width, doorway, alcove spacing
 
@@ -88,9 +89,9 @@ export function buildDojo(world) {
   // the terminal frame round the menu screen
   const m = DOJO.menu; G.dark.box([H.x0, m.pos[1] - m.h / 2 - 0.12, m.pos[2] - m.w / 2 - 0.12], [H.x0 + 0.22, m.pos[1] + m.h / 2 + 0.12, m.pos[2] + m.w / 2 + 0.12], 1);
   G.dark.box([H.x0, 0, m.pos[2] - 0.6], [H.x0 + 0.6, 0.8, m.pos[2] + 0.6], 1);
-  // wooden practice dummies along the west wall (punches and kicks)
+  // wooden practice dummies in the north corners of the hall (punches and kicks)
   const dummies = [];
-  for (const [x, z] of [[-8.5, 1.5], [-8.5, 5.5]]) { dummies.push({ id: dummies.length, pos: [x, 0, z], alive: true }); G.wood.cyl([x, 0, z], 0.16, 1.7, 10); G.dark.box([x - 0.45, 1.2, z - 0.05], [x + 0.45, 1.28, z + 0.05], 1); world.addBox([x - 0.18, 0, z - 0.18], [x + 0.18, 1.7, z + 0.18], 'wood'); }
+  for (const [x, z] of [[-8.5, -1.8], [8.5, -1.8]]) { dummies.push({ id: dummies.length, pos: [x, 0, z], alive: true }); G.wood.cyl([x, 0, z], 0.16, 1.7, 10); G.dark.box([x - 0.45, 1.2, z - 0.05], [x + 0.45, 1.28, z + 0.05], 1); world.addBox([x - 0.18, 0, z - 0.18], [x + 0.18, 1.7, z + 0.18], 'wood'); }
 
   // ---- the range ----
   const Q = RANGE, fl = DOJO.firingLine;

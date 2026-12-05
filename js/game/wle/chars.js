@@ -12,7 +12,14 @@ const MIXAMO = { hips: 'mixamorighips', spine: 'mixamorigspine1', neck: 'mixamor
 export const RIGS = {
   hero: { file: 'assets/models/hero.glb', k: 1.0, roles: MIXAMO },
   boss: { file: 'assets/models/boss.glb', k: 1.78 / 1.6365, roles: MIXAMO },
-  neo: { file: 'assets/models/neo.glb', k: 1.0, roles: MIXAMO },   // Neo Pintura (Nerorule, CC BY 4.0), rigged by tools/neo_rig.py
+  neo: { file: 'assets/models/neo.glb', k: 1.0, roles: MIXAMO },
+  hero_rambo: { file: 'assets/models/hero_rambo.glb', k: 1.0, roles: MIXAMO },
+  hero_mcclane: { file: 'assets/models/hero_mcclane.glb', k: 1.0, roles: MIXAMO },
+  hero_t800: { file: 'assets/models/hero_t800.glb', k: 1.0, roles: MIXAMO },
+  hero_noir: { file: 'assets/models/hero_noir.glb', k: 1.0, roles: MIXAMO },
+  hero_cruise: { file: 'assets/models/hero_cruise.glb', k: 1.0, roles: MIXAMO },
+  hero_blade: { file: 'assets/models/hero_blade.glb', k: 1.0, roles: MIXAMO },
+  hero_predator: { file: 'assets/models/hero_predator.glb', k: 1.0, roles: MIXAMO },   // Neo Pintura (Nerorule, CC BY 4.0), rigged by tools/neo_rig.py
   thug: { file: 'assets/models/thug.glb', k: 1.8 / 185.155, roles: { hips: 'hip', spine: 'chest', neck: 'neck', head: 'head', upL: 'larm', foreL: 'lelbow', handL: 'lwrist', upR: 'rarm', foreR: 'relbow', handR: 'rwrist', thighL: 'lleg', shinL: 'lknee', footL: 'lankle', thighR: 'rleg', shinR: 'rknee', footR: 'rankle' } },
   gunman: { file: 'assets/models/gunman.glb', k: 1.78 / 0.019466, roles: { hips: 'roothips', spine: 'spineupper1', neck: 'headnecklower', head: 'headneckupper', upL: 'armleftshoulder2', foreL: 'armleftelbow', handL: 'armleftwrist', upR: 'armrightshoulder2', foreR: 'armrightelbow', handR: 'armrightwrist', thighL: 'legleftthigh', shinL: 'legleftknee', footL: 'legleftankle', thighR: 'legrightthigh', shinR: 'legrightknee', footR: 'legrightankle' } },
 };

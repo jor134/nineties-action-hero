@@ -231,4 +231,32 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert(/FLY/.test(g.abil.label()), 'wrist shows the flight meter');
   g.setHero('jcvd'); step(2); assert(g.body.kind === 'hero', 'and back to the first hero');
 }
+// every hero: on his pedestal in the dojo, selectable, his rig drives your body (hands at the controllers, fingers rigged), he walks
+{
+  await g.heroesLoaded; g.enterDojo(); step(3);
+  const { HEROES } = await import('../js/game/heroes.js'), { DOJO } = await import('../js/game/levels/dojo.js');
+  assert.equal(g.displays.length, DOJO.heroSlots.length, 'a hero on every pedestal: ' + g.displays.length + ' of ' + DOJO.heroSlots.length);
+  const report = [];
+  for (const D of g.displays) {
+    const id = D.slot.id; assert(D.c.ok, id + ' display rig complete');
+    // walk up to him and grip him
+    const toward = M.norm([D.slot.pos[0] - DOJO.hall.x0, 0, 0]); void toward;
+    g.p.body = [D.slot.pos[0] - M.forward(D.slot.yaw)[0] * -1.1, 0, D.slot.pos[2] - M.forward(D.slot.yaw)[2] * -1.1]; g.p.feet = g.p.body.slice(); g.p.yaw = D.slot.yaw + Math.PI; g.placeRig();
+    pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(2);
+    const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]]; g.gunId = null; pose.L.p = toLocal(chest); step(1); press(SL, 1); step(1); press(SL, 1, false); step(2);
+    if (id !== 'jcvd' || g.heroId !== 'jcvd') assert.equal(g.heroId, id, 'gripping ' + id + ' on his pedestal picks him');
+    g.setHero(id); g.gunId = 'rifle'; step(2);
+    const b = g.body; assert(b && b.ok, id + ': body rig complete'); assert(b.Y && b.Y.L.fingers.length === 4 && b.Y.R.thumb.length === 3, id + ': fingers rigged');
+    pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.3, -0.35], q: [0, 0, 0, 1] }; step(20);
+    let worst = 0; for (const sd of ['L', 'R']) { const h = g.hand(g.input[sd]), sx = sd === 'R' ? 1 : -1;
+      worst = Math.max(worst, M.dist(b.fingers[sd].middle[0].getPositionWorld([0, 0, 0]), M.add(h.pos, M.qrot(h.quat, [sx * 0.018, -0.012, -0.01])))); }
+    assert(worst < 0.06, id + ': knuckles at the controllers (' + worst.toFixed(3) + ' m)');
+    const foot = sd => b.b['foot' + sd].getPositionWorld([0, 0, 0]); let mn = 1e9, mx = -1e9; const fwd = M.forward(b.yaw);
+    SL.gamepad.axes[3] = -1; for (let k = 0; k < 90; k++) { step(1); const d = M.dot(M.sub(foot('L'), foot('R')), M.forward(b.yaw)); mn = Math.min(mn, d); mx = Math.max(mx, d); } SL.gamepad.axes[3] = 0; void fwd;
+    assert(mx - mn > 0.2, id + ': his legs step when he walks (' + (mx - mn).toFixed(2) + ' m)');
+    report.push(id);
+  }
+  console.log('heroes ok:', report.join(' '));
+  g.setHero('jcvd'); step(2);
+}
 console.log('ok');

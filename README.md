@@ -94,6 +94,7 @@ python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/
 python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx static/assets/models/trees.glb   # the pines (dam_make.py writes their spots)
 python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)
 python3 tools/neo_rig.py neo_pintura.glb static/assets/models/hero.glb /tmp/neo_rigged.glb && KEEP='{"StingrayPBS5": 1.0, "StingrayPBS1": 0.8, "StingrayPBS3": 0.7, "StingrayPBS4": 0.6}' python3 tools/rig_glb.py /tmp/neo_rigged.glb /tmp/neo_s.glb 0.25 512 && python3 tools/double_side.py /tmp/neo_s.glb static/assets/models/neo.glb   # Neo
+python3 tools/auto_rig.py <id> <model>.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/rig_glb.py /tmp/r.glb /tmp/s.glb <16000/triangles> 512 && python3 tools/double_side.py /tmp/s.glb static/assets/models/hero_<id>.glb   # the other heroes (per-model options in CFG)
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
 python3 tools/hero_restyle.py swat_remaster.glb /tmp/hero_full.glb && python3 tools/rig_glb.py /tmp/hero_full.glb static/assets/models/hero.glb 1.0 1024
 # after double_side.py on the guns: take the glass out of the red-dot sights (Wonderland draws it solid and it hid the dot)

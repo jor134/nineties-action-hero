@@ -14,7 +14,15 @@ export const HEROES = {
     // punch: 34 damage (3 drop a terrorist at 100), fist at least `speed` m/s toward him and within `reach` m of his body,
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
-  },  // Neo: everything the martial-arts hero has, and flight
+  },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
+  rambo: { name: 'UNNAMED HERO', tag: '(RAMBO MODEL: name and abilities to come)', rig: 'hero_rambo', base: true },
+  mcclane: { name: 'UNNAMED HERO', tag: '(MCCLANE MODEL: name and abilities to come)', rig: 'hero_mcclane', base: true },
+  t800: { name: 'UNNAMED HERO', tag: '(TERMINATOR MODEL: name and abilities to come)', rig: 'hero_t800', base: true },
+  noir: { name: 'UNNAMED HERO', tag: '(SPIDER NOIR MODEL: name and abilities to come)', rig: 'hero_noir', base: true },
+  cruise: { name: 'UNNAMED HERO', tag: '(CRUISE MODEL: name and abilities to come)', rig: 'hero_cruise', base: true },
+  blade: { name: 'UNNAMED HERO', tag: '(BLADE MODEL: name and abilities to come)', rig: 'hero_blade', base: true },
+  predator: { name: 'UNNAMED HERO', tag: '(PREDATOR MODEL: name and abilities to come)', rig: 'hero_predator', base: true },
+  // Neo: everything the martial-arts hero has, and flight
   neo: {
     name: 'KEY NEO', tag: '"THE ONE"', rig: 'neo',
     sprint: { mult: 2.1, time: 2.5, recharge: 6, minStart: 0.25 },
@@ -24,6 +32,9 @@ export const HEROES = {
   },
 
 };
+
+// a hero without abilities of his own yet gets the martial-arts hero's
+for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (!h[k]) h[k] = HEROES.jcvd[k];
 
 export class Abilities {
   constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; this.fuel = 1; this.flying = false; }

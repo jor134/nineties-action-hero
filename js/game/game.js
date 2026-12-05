@@ -54,7 +54,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
@@ -96,6 +96,7 @@ export class Game {
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
     this.netHandlers();
     this.enterDojo();
+    this.heroesLoaded = this.loadHeroes();   // the rest of the heroes, in the background
   }
 
   // ---------- levels ----------
@@ -113,13 +114,7 @@ export class Game {
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
-    this.displays = DOJO.heroSlots.map(sl => {
-      const H = HEROES[sl.id] || {}, pf = this.prefabs[H.rig] || this.prefabs.hero; if (!pf) return null;
-      const c = new Character(this.gfx, pf, H.rig || 'hero', this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw);
-      const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
-      plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
-      return { c, gun: gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot), slot: sl };
-    }).filter(Boolean);
+    this.displays = []; this.addDisplays();
     this.display = this.displays[0] ? this.displays[0].c : null; this.displayGun = this.displays[0] ? this.displays[0].gun : null;
     for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign'), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
       const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
@@ -316,6 +311,28 @@ export class Game {
     N.on('dmg', m => this.hurt(m.amt));
     N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = 50; this.say('BACK ON YOUR FEET'); } });
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, 0.9); });
+  }
+  // heroes on their pedestals: one per slot whose model has loaded (the rest load in the background and step up when they arrive)
+  addDisplays() {
+    if (this.mode !== 'dojo') return;
+    for (const sl of DOJO.heroSlots) {
+      if (this.displays.some(D => D.slot === sl)) continue;
+      const H = HEROES[sl.id] || {}, pf = this.prefabs[H.rig]; if (!pf) continue;
+      const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw);
+      const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
+      plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
+      this.displays.push({ c, gun: gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot), slot: sl });
+    }
+    this.display = this.displays[0] ? this.displays[0].c : null; this.displayGun = this.displays[0] ? this.displays[0].gun : null;
+    this.needTune = true;
+  }
+  // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
+  async loadHeroes() {
+    for (const H of Object.values(HEROES)) {
+      if (!H.rig || this.prefabs[H.rig] || !RIGS[H.rig]) continue;
+      try { this.prefabs[H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file); } catch (e) { console.error('hero model failed', H.rig, e); continue; }
+      this.addDisplays();
+    }
   }
   get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
   // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
