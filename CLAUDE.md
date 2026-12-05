@@ -21,6 +21,15 @@ Two people work on this repo: Jordan (jor134) and his friend. Read README.md for
 - `Object3D.active` only affects that object's own components: use `setActive()` from `gfx.js` for subtrees.
 - The dojo is indoors: sun shadows off, ceiling lights on.
 
+## Gun and hands: copy You Can't Hide, don't reinterpret it
+The reference is the code in jor134/breachline (public/js/game.js placeGuns, public/js/actors.js poseSkin), not any write-up of it.
+- Controller pose = grip-space POSITION + target-ray ROTATION (times a tilt setting, default 0). Never the grip space's rotation:
+  on Quest it is pitched steeply up and the gun points at the sky (`input.js`; a VR test checks this).
+- The gun sits at the gun hand's controller; two-handed it looks from there at the support controller minus 2 cm along "up".
+- Every hand is drawn at its own controller (`Character.armYCH`), never snapped onto the gun. Our hero's arms are short, so they
+  stretch up to 30%, recomputed each frame (never carry pose state between frames: it drifted badly before).
+- Check visually with `tools/hand_pose.mjs` + `tools/hand_render.py` (skins the hero in a pose and renders it).
+
 ## Rules for working together
 - Pull before you start, commit small, push often.
 - Only one person edits the scene in the Wonderland Editor at a time (the .wlp merges badly). Say so before you do.
