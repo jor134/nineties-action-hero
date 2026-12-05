@@ -62,6 +62,25 @@ atlas = Image.new('RGB', (W, W), (40, 40, 40))
 for k, (x, y, s_) in place.items(): atlas.paste(pics[k]['img'].resize((s_, s_), Image.LANCZOS), (x, y))
 print('texture', W, 'px:', len(keys), 'pictures packed at', round(scale, 2), 'of their share')
 
+# ---- each part facing out, decided per part (never per triangle: good models came out with 30% of their triangles turned) ----
+# out = away from the nearest bone. A part whose triangles mostly face in is turned over; a part whose normals mostly disagree with
+# its triangles gets its normals turned. Parts that already agree are left exactly as made. (Predator's and the Terminator's normals
+# pointed inward, which showed as see-through patches.)
+sk0 = J['skins'][0]; IB = acc(sk0['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1); jp = {j: np.linalg.inv(IB[k])[:3, 3] for k, j in enumerate(sk0['joints'])}
+segs = [(jp[j], jp[c]) for j in sk0['joints'] for c in J['nodes'][j].get('children', []) if c in jp]
+def outward(X):
+    best = np.full(len(X), 1e9); out = np.zeros_like(X)
+    for a_, b_ in segs:
+        ab = b_ - a_; t = np.clip(((X - a_) @ ab) / max(1e-12, ab @ ab), 0, 1); q_ = a_ + t[:, None] * ab; dd = np.linalg.norm(X - q_, axis=1); m_ = dd < best; best[m_] = dd[m_]; out[m_] = (X - q_)[m_]
+    return out
+turned = 0
+for q in parts:
+    t3 = q['I'].reshape(-1, 3); Pq = q['P']; fn = np.cross(Pq[t3[:, 1]] - Pq[t3[:, 0]], Pq[t3[:, 2]] - Pq[t3[:, 0]]); c_ = Pq[t3].mean(1)
+    if len(t3) == 0: continue
+    if ((fn * outward(c_)).sum(1) > 0).mean() < 0.35: q['I'] = t3[:, [0, 2, 1]].ravel(); fn = -fn; turned += 1
+    if ((fn * q['N'][t3].sum(1)).sum(1) > 0).mean() < 0.5: q['N'] = -q['N']
+print('parts turned over:', turned, 'of', len(parts))
+
 # ---- one mesh: texture coordinates into the packed picture, then weld ----
 allP, allN, allUV, allJ, allW, allI = [], [], [], [], [], []; base = 0
 for q in parts:
@@ -87,18 +106,7 @@ if nt0 > TRIS:
         P2 = np.frombuffer(r, np.float64, nv2 * 3, o).reshape(-1, 3); o += nv2 * 24; I2 = np.frombuffer(r, np.int32, nt2 * 3, o).astype(np.int64); o += nt2 * 12
         orig = np.frombuffer(r, np.int32, nv2, o).astype(np.int64)
     P, N, UV, Jn, Wt, I = P2, N[orig], UV[orig], Jn[orig], Wt[orig], I2
-# ---- which way is out: away from the nearest bone (some models' own normals point inward) ----
-sk0 = J['skins'][0]; IB = acc(sk0['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1); jp = {j: np.linalg.inv(IB[k])[:3, 3] for k, j in enumerate(sk0['joints'])}
-segs = [(jp[j], jp[c]) for j in sk0['joints'] for c in J['nodes'][j].get('children', []) if c in jp]
-def outward(X):
-    best = np.full(len(X), 1e9); out = np.zeros_like(X)
-    for a, b in segs:
-        ab = b - a; t = np.clip(((X - a) @ ab) / max(1e-12, ab @ ab), 0, 1); q = a + t[:, None] * ab; dd = np.linalg.norm(X - q, axis=1); m = dd < best; best[m] = dd[m]; out[m] = (X - q)[m]
-    return out
-ov = outward(P); N[(N * ov).sum(1) < 0] *= -1                      # vertex normals pointing out
-t3 = I.reshape(-1, 3).copy(); fn = np.cross(P[t3[:, 1]] - P[t3[:, 0]], P[t3[:, 2]] - P[t3[:, 0]]); vn = N[t3].sum(1)
-flip = (fn * vn).sum(1) < 0; t3[flip] = t3[flip][:, [0, 2, 1]]; I = t3.ravel()
-print('triangles', nt0, '->', len(I) // 3, '(', int(flip.sum()), 'turned to face out )')
+print('triangles', nt0, '->', len(I) // 3)
 
 # ---- write: same skeleton, one skinned mesh, one material ----
 blob = bytearray(); views, accs = [], []

@@ -115,7 +115,7 @@ export class Game {
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
     this.displays = []; this.addDisplays();
-    this.display = this.displays[0] ? this.displays[0].c : null; this.displayGun = this.displays[0] ? this.displays[0].gun : null;
+    this.display = this.displays[0] ? this.displays[0].c : null;
     for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign'), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
       const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
     // the ring: a sparring partner, and a score board over the ring's north side facing the hall
@@ -321,9 +321,9 @@ export class Game {
       const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw);
       const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
       plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
-      this.displays.push({ c, gun: gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot), slot: sl });
+      this.displays.push({ c, slot: sl });   // no rifle on display: the full rifle is 116k triangles, nine of them cost more than the heroes
     }
-    this.display = this.displays[0] ? this.displays[0].c : null; this.displayGun = this.displays[0] ? this.displays[0].gun : null;
+    this.display = this.displays[0] ? this.displays[0].c : null;
     this.needTune = true;
   }
   // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
@@ -793,11 +793,9 @@ export class Game {
     });
     if (D.state === 'done' && !this.drillShown) { this.drillShown = true; const s = D.score(); if (this.opts.best === null || s > this.opts.best) { this.opts.best = s; store.set('best', s); } this.say(`DRILL ${D.hits}/10 IN ${D.t.toFixed(1)} S - SCORE ${s}`); this.menuMain(); for (const t of this.targets) t.up = true; }
     if (D.state === 'run') this.drillShown = false;
-    for (const D of this.displays || []) {   // each hero on his pedestal holds a rifle at the ready (same grip code as your own hands)
-      const y = D.slot.yaw + Math.sin(performance.now() / 3000) * 0.6, base = [D.slot.pos[0], 0.25, D.slot.pos[2]]; D.c.place(base, y); D.c.legs(0, false);
-      const f = forward(y), g = add(addScaled(addScaled(base, f, 0.2), right(y), 0.1), [0, 1.2, 0]);
-      D.gun.setPositionWorld(g); D.gun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
-      this.poseHands(D.c, y, 'R', 'L', D.gun, RIFLE, null, null, true);
+    for (const D of this.displays || []) {   // each hero stands relaxed on his pedestal, arms at his sides, turning a little
+      const y = D.slot.yaw + Math.sin(performance.now() / 3000 + D.slot.pos[0]) * 0.35, base = [D.slot.pos[0], 0.25, D.slot.pos[2]];
+      D.c.place(base, y); D.c.legs(0, false); D.c.armsDown();
     }
     // grip a hero on his pedestal (an empty hand within reach of his chest) to become him
     for (const D of this.displays || []) {

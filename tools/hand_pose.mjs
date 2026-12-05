@@ -30,6 +30,8 @@ if (mode === 'reach') { pose.R = { p: [0.16, 1.4, -0.62], q: M.qaxis([0, 0, 1], 
 step(40);
 if (mode === 'walk') { SL.gamepad.axes[3] = -1; step(+(process.env.WALKF || 37)); }
 if (mode === 'kick') { g.body.kickLeg(); g.hopT = 0.55; step(+(process.env.KICKF || 24)); }
+// DISPLAY=<hero id>: dump that hero as he stands on his pedestal in the dojo (instead of your own body)
+if (process.env.DISPLAY_HERO) { await g.heroesLoaded; g.enterDojo(); step(5); const D = g.displays.find(x => x.slot.id === process.env.DISPLAY_HERO); g.body = D.c; g.gunId = 'rifle'; }
 const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
 function dump(rootObj, file) {
   const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};
