@@ -147,4 +147,15 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.body.stretchArms = true; step(2);
   console.log('arms ok: drift', worst.toFixed(2), 'deg, hands on their controllers');
 }
+// either hand draws either gun from its holster (no gun-hand setting)
+{
+  g.gunId = 'rifle'; g.gunSide = 'R'; g.support = false; step(2);
+  pose.R = { p: [0.3, 1.1, 0.2], q: [0, 0, 0, 1] }; press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, null, 'rifle holstered');
+  pose.L.p = toLocal(g.holsterPose('rifle').pos); step(1); press(SL, 1); step(1); press(SL, 1, false); step(2);
+  assert(g.gunId === 'rifle' && g.gunSide === 'L', 'left hand drew the rifle');
+  assert(M.dist(g.gunObj.rifle.getPositionWorld([0, 0, 0]), g.hand(g.input.L).pos) < 0.3, 'the rifle is in the left hand');
+  pose.L = { p: [-0.4, 1.1, 0.2], q: [0, 0, 0, 1] }; step(1); press(SL, 1); step(1); press(SL, 1, false); step(1); assert.equal(g.gunId, null, 'left hand holsters it');
+  pose.R.p = toLocal(g.holsterPose('pistol').pos); step(1); press(SR, 1); step(1); press(SR, 1, false); step(2);
+  assert(g.gunId === 'pistol' && g.gunSide === 'R', 'right hand drew the pistol');
+}
 console.log('ok');

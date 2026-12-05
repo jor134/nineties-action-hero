@@ -25,7 +25,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { turn: store.get('turn', 'snap'), hand: store.get('hand', 'R'), best: store.get('best', null) };
+    this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null) };
     this.p = { feet: [0, 0, 2.5], yaw: 0, pitch: 0, hp: 100, alive: true, body: [0, 0, 2.5], stepAcc: 0, revive: 0 };
     this.mode = 'boot'; this.level = null; this.world = new World({ floorY: 0 }); this.mission = null; this.drill = null;
     this.remotes = new Map(); this.fx = []; this.msgs = []; this.netT = 0; this.snapT = 0; this.workAcc = {}; this.kick = 0; this.support = false; this.rackG = null; this.light = false; this.bodyYaw = null; this.heldMag = null; this.paused = false; this.r = rng(Date.now() & 0xffff);
@@ -184,7 +184,6 @@ export class Game {
       online ? { id: 'leave', label: `LEAVE ROOM ${this.net.code}` } : { id: 'host', label: 'CO-OP: HOST A ROOM', note: 'UP TO 3' },
       online ? { id: 'noop', label: 'SHARE THE CODE: ' + this.net.code, disabled: true } : { id: 'join', label: 'CO-OP: JOIN A ROOM' },
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
-      { id: 'hand', label: 'GUN HAND: ' + (this.opts.hand === 'R' ? 'RIGHT' : 'LEFT') },
     ]); M.draw();
   }
   menuJoin() {
@@ -216,7 +215,6 @@ export class Game {
     else if (id === 'back') { this.joinCode = this.joinCode.slice(0, -1); this.menuJoin(); }
     else if (id === 'cancel') this.menuMain();
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuMain(); }
-    else if (id === 'hand') { this.opts.hand = this.opts.hand === 'R' ? 'L' : 'R'; store.set('hand', this.opts.hand); this.menuMain(); }
     else if (id === 'resume') { this.paused = false; this.menu.show(false); }
     else if (id === 'restart') { const seed = (this.r() * 1e6) | 0; if (this.net.online) this.net.send({ t: 'start', level: 'dam', seed }); this.enterMission(seed); }
     else if (id === 'dojo') { if (this.net.online) this.net.send({ t: 'dojo' }); this.enterDojo(); }
@@ -246,8 +244,11 @@ export class Game {
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
 
   // ---------- player ----------
-  get gunHand() { return this.opts.hand === 'R' ? this.input.R : this.input.L; }
-  get offHand() { return this.opts.hand === 'R' ? this.input.L : this.input.R; }
+  // Either hand can draw either gun from its holster; the hand holding it is the gun hand until it's holstered again.
+  get gunSide() { return this._gunSide || 'R'; }
+  set gunSide(s) { this._gunSide = s; }
+  get gunHand() { return this.gunSide === 'R' ? this.input.R : this.input.L; }
+  get offHand() { return this.gunSide === 'R' ? this.input.L : this.input.R; }
   rootQuat() { return qyaw(this.p.yaw); }
   toWorld(local) { return add(this.p.feet, qrot(this.rootQuat(), local)); }
   headLocal() { return this.input.xr ? this.input.head.pos : [0, DESK_EYE, 0]; }
@@ -361,7 +362,7 @@ export class Game {
     const gh = this.hand(this.gunHand), oh = this.hand(this.offHand);
     this.flashlight(obj, pose); this.reticleTick(obj, pose);
     // grab zones: marker and name next to whichever hand is in one
-    const zg = xr ? this.zoneFor(true, gh.pos) : null, zo = xr ? this.zoneFor(false, oh.pos) : null;
+    const zg = xr ? this.zoneFor(true, gh.pos) : null, zh = xr && !id ? this.zoneFor(true, oh.pos) : null, zo = xr ? (zh || this.zoneFor(false, oh.pos)) : null;   // empty-handed, the other hand can draw too
     if (zg !== this.zoneG && zg) I.haptic(this.gunHand, 0.25, 15); if (zo !== this.zoneO && zo) I.haptic(this.offHand, 0.25, 15); this.zoneG = zg; this.zoneO = zo;
     this.zoneHint(zo || zg);
     if (this.menuActive()) { if (G) G.held = xr ? I.down(this.gunHand, 'trigger') : I.mouse.down; return; }   // a menu press must not also fire
@@ -371,6 +372,7 @@ export class Game {
         if (id && !this.nearWork(gh.pos)) { this.gunId = null; this.support = false; this.rackG = null; this.sfx.play('clink_1', gh.pos, 0.5); I.haptic(this.gunHand, 0.4, 30); return; }
         if (!id && zg) { this.gunId = zg; this.sfx.play('clink_1', gh.pos, 0.6); I.haptic(this.gunHand, 0.5, 30); return; }
       }
+      if (!id && zh && I.pressed(this.offHand, 'squeeze')) { const h = this.offHand; this.gunSide = this.gunSide === 'R' ? 'L' : 'R'; this.gunId = zh; this.sfx.play('clink_1', oh.pos, 0.6); I.haptic(h, 0.5, 30); return; }
       // support hand grip: charging handle, fore-grip, or a magazine from the pouch
       if (I.pressed(this.offHand, 'squeeze') && zo) {
         I.haptic(this.offHand, 0.5, 30);
@@ -638,7 +640,7 @@ export class Game {
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
     this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y); this.body.legs(0, false);
-    const gs = this.opts.hand, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
+    const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
     this.poseHands(this.body, y, gs, os, gun, spec, this.hand(GH), this.hand(OH), this.support && this.gunId === 'rifle', this.gunId === 'pistol',
@@ -689,7 +691,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.opts.hand, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
+      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }
