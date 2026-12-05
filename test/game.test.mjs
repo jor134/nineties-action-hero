@@ -91,6 +91,10 @@ await g.enterMission(1); assert.equal(g.mode, 'mission');
 }
 assert(g.enemyChars.every(e => e.c && e.c.ok), 'terrorist rigs found: ' + g.enemyChars.map(e => e.c && e.c.kind + ':' + e.c.ok));
 assert(g.hostageChars.every(c => c && c.ok), 'hostage rigs found');
+{ const L = g.hostageChars[0]; assert(L.lo !== L.hi, 'hostages have a light copy');
+  L.lod(30); assert(L.c === L.lo && !L.hi.visible, 'far: light copy'); L.lod(5); assert(L.c === L.hi && !L.lo.visible, 'near: full model');
+  L.lod(15.5); assert(L.c === L.hi, 'no flicker just past the line'); L.lod(17); assert(L.c === L.lo, 'and back to the light copy');
+  assert(g.enemyChars.some(e => e.c && e.c.kind === 'thug' && e.c.lo !== e.c.hi) || !g.enemyChars.some(e => e.c && e.c.kind === 'thug'), 'thugs have a light copy'); }
 step(g, 72);
 const M = g.mission;
 // kill every terrorist from close range (teleport next to each, aim at the head)

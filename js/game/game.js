@@ -6,6 +6,7 @@ import { Sfx, SFX_LIST } from './wle/audio.js';
 import { MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
 import { HandEditor, trackedWrist } from './wle/handedit.js';
 import { Rigger } from './wle/rigger.js';
+import { LodChar } from './wle/lodchar.js';
 import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
 import { Character, RIGS, RIFLE, MG, PISTOL, KNIFE, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
@@ -24,6 +25,7 @@ import { JUNGLE, buildJungle } from './levels/jungle.js';
 const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' } };
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
+const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 import { add, sub, scale, addScaled, norm, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng } from './math.js';
 
 export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"' };   // one place to rename the hero before a store release
@@ -61,7 +63,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, knife: KNIFE.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, knife: KNIFE.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
@@ -178,10 +180,10 @@ export class Game {
     for (const g of Object.values(this.guns)) g.reset();
     // terrorists with rifles, hostages
     this.enemyChars = this.mission.enemies.map(e => {
-      const kind = this.prefabs[e.model] ? e.model : 'thug', c = this.prefabs[kind] ? new Character(this.gfx, this.prefabs[kind], kind, this.levelRoot) : null;
+      const kind = this.prefabs[e.model] ? e.model : 'thug', c = this.prefabs[kind] ? this.lodChar(kind) : null;
       return { c, gun: gunModel(this.gfx, this.prefabs.rifleLo || this.prefabs.rifle, RIFLE, this.levelRoot) };   // 7k-triangle rifle for NPCs
     });
-    this.hostageChars = this.mission.hostages.map(() => { const k = this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? new Character(this.gfx, this.prefabs[k], k, this.levelRoot) : null; });
+    this.hostageChars = this.mission.hostages.map(() => { const k = this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? this.lodChar(k) : null; });
     this.charges = this.mission.charges.map(c => {
       const o = this.gfx.node(this.levelRoot, 'charge'); o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
       this.gfx.draw(o, new Geo().box([-0.22, -0.16, -0.08], [0.22, 0.16, 0.08], 1).box([-0.2, -0.12, 0.08], [-0.08, 0.12, 0.14], 1).box([0.08, -0.12, 0.08], [0.2, 0.12, 0.14], 1), this.mat.charge);
@@ -337,6 +339,11 @@ export class Game {
     N.on('dmg', m => this.hurt(m.amt));
     N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = 50; this.say('BACK ON YOUR FEET'); } });
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, 0.9); });
+  }
+  // a terrorist or hostage: full model within NPC_NEAR metres, the light copy (models/lo/, where there is one) beyond
+  lodChar(kind) {
+    const hi = new Character(this.gfx, this.prefabs[kind], kind, this.levelRoot), lp = this.prefabs['lo_' + kind];
+    return new LodChar(hi, lp ? new Character(this.gfx, lp, kind, this.levelRoot) : null, NPC_NEAR);
   }
   // heroes on their pedestals: one per slot whose model has loaded (the rest load in the background and step up when they arrive)
   // Level of detail: every pedestal keeps a light copy (10k triangles) and, once it has loaded, the full hero; the two pedestals
@@ -985,7 +992,7 @@ export class Game {
     // terrorists
     const head = this.headWorld();
     m.enemies.forEach((e, i) => {
-      const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, far = dist(head, e.pos) > 70;
+      const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos), far = d > 70; if (c) c.lod(d);
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { setActive(ec.gun, false); return; } c.place(e.pos, e.yaw); }
       if (e.state === 'dead') { if (c) { c.legs(0, false); c.die(e.deadT); } setActive(ec.gun, false); return; }
       setActive(ec.gun, true);
@@ -997,7 +1004,7 @@ export class Game {
     });
     // hostages
     m.hostages.forEach((h, i) => {
-      const c = this.hostageChars[i]; if (!c) return; c.setVisible(!h.safe); if (h.safe) return;
+      const c = this.hostageChars[i]; if (!c) return; c.lod(dist(head, h.pos)); c.setVisible(!h.safe); if (h.safe) return;
       c.place(h.dead ? h.pos : h.freed ? h.pos : add(h.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), 0]), h.yaw);
       if (h.dead) { c.legs(0, false); c.die(h.deadT = (h.deadT || 0) + dt); }
       else if (h.freed) { c.walk(dt, h.pos[1]); c.armsDown(); }
