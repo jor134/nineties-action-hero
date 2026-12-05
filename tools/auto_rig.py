@@ -16,7 +16,7 @@ CFG = {
     'rambo': {'rot': [0, 90, 0]},
     'noir': {}, 'cruise': {}, 'mcclane': {}, 'predator': {},
     'blade': {'drop': ['Object_9', 'Object_13']},                      # the swords in his hands (the sheath on his back stays)
-    't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun']},
+    't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
     't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
 }
 hid, src, hero_p, out = sys.argv[1:5]; C = CFG.get(hid, {})
@@ -153,24 +153,36 @@ for S, sx in (('Left', 1), ('Right', -1)):   # model faces +Z: its left is +X
     hu = np.cross(ha, hl_); hu *= np.sign(hu[1]); u_ = np.cross(a, l); u_ *= np.sign(u_[1])
     sc_h = palm / (np.linalg.norm(HW[S + 'HandMiddle1'] - HW[S + 'Hand']) * 0.95)
     tmpl = lambda n: wr + sc_h * (a * ((HW[n] - HW[S + 'Hand']) @ ha) + l * ((HW[n] - HW[S + 'Hand']) @ hl_) + u_ * ((HW[n] - HW[S + 'Hand']) @ hu))
+    tlen = lambda fn: np.linalg.norm(HW[S + 'Hand' + fn + '4'] - HW[S + 'Hand' + fn + '1']) * sc_h
+    for fn in ['Index', 'Middle', 'Ring', 'Pinky']:
+        for j in [1, 2, 3, 4]: J[S + 'Hand' + fn + str(j)] = tmpl(S + 'Hand' + fn + str(j))   # the hero's hand first, measured fingers over it where believable
+    used = 0
     if good:
         order = np.argsort(-cen); fpts = hp[fz]
         for k, fn in zip(order, ['Index', 'Middle', 'Ring', 'Pinky']):
             P = fpts[lab == k]; ps = (P - wr) @ a
             tip = P[ps >= np.percentile(ps, 92)].mean(0); base = wr + a * palm + l * cen[k]; bb = slab(hp, base[1], 0.03); base[1] = bb[1] if bb is not None else base[1]
+            L_ = np.linalg.norm(tip - base); dirok = ((tip - base) @ a) / max(L_, 1e-9) > 0.6
+            if not (0.6 * tlen(fn) < L_ < 1.5 * tlen(fn) and dirok): continue   # too short, too long or not pointing out of the hand: keep the hero's
+            ch = []
             for j, t in zip([1, 2, 3, 4], [0, 0.42, 0.72, 1.0]):
-                p = base + (tip - base) * t; near = P[np.linalg.norm(P - p, axis=1) < 0.012]
-                J[S + 'Hand' + fn + str(j)] = near.mean(0) if (len(near) > 3 and j > 1) else p
-    else:
-        print('  ', S, 'hand: fingers not separable, the hero\'s hand copied')
+                p = base + (tip - base) * t; near = P[np.linalg.norm(P - p, axis=1) < 0.012]; ch.append(near.mean(0) if (len(near) > 3 and j > 1) else p)
+            if min(np.linalg.norm(ch[i + 1] - ch[i]) for i in range(3)) > 0.008: used += 1; [J.__setitem__(S + 'Hand' + fn + str(j), ch[j - 1]) for j in (1, 2, 3, 4)]
+    if used < 3:   # a mix of measured and copied fingers splays unevenly: all the hero's then
         for fn in ['Index', 'Middle', 'Ring', 'Pinky']:
             for j in [1, 2, 3, 4]: J[S + 'Hand' + fn + str(j)] = tmpl(S + 'Hand' + fn + str(j))
-        cen = np.array([0.0])
+        used = 0
+    print('  ', S, 'hand:', used, 'of 4 fingers measured' + ('' if used else ' (the hero\'s hand fitted instead)'))
+    if not good: cen = np.array([0.0])
     th = hp[(ta > cen.max() + 0.012) & (sa < palm + 0.03)] if good else np.zeros((0, 3))
+    tth = np.linalg.norm(HW[S + 'HandThumb4'] - HW[S + 'HandThumb1']) * sc_h; thumb_ok = False
     if len(th) > 10:
         dd = np.linalg.norm(th - wr, axis=1); tip = th[dd >= np.percentile(dd, 90)].mean(0); base = th[dd <= np.percentile(dd, 25)].mean(0)
-        for j, t in zip([1, 2, 3, 4], [0, 0.4, 0.72, 1.0]): J[S + 'HandThumb' + str(j)] = base + (tip - base) * t
-    else:
+        L_ = np.linalg.norm(tip - base); out_ = (tip - base) @ (0.6 * a + 0.8 * l) / max(L_, 1e-9)
+        thumb_ok = 0.6 * tth < L_ < 1.6 * tth and out_ > 0.3      # long enough and pointing out of the hand, toward the fingers' side
+        if thumb_ok:
+            for j, t in zip([1, 2, 3, 4], [0, 0.4, 0.72, 1.0]): J[S + 'HandThumb' + str(j)] = base + (tip - base) * t
+    if not thumb_ok:
         for j in [1, 2, 3, 4]: J[S + 'HandThumb' + str(j)] = tmpl(S + 'HandThumb' + str(j))
     print(S, 'arm', np.round(sh, 3), '->', np.round(wr, 3), 'fingers at', np.round(np.sort(cen), 3))
 
@@ -199,7 +211,7 @@ for q in parts:
     # past the wrist only that hand and its fingers; behind the wrist (2 cm) never that hand or its fingers
     for S in ('Left', 'Right'):
         a = J[S + 'Hand'] - J[S + 'ForeArm']; a /= np.linalg.norm(a); rel = q['P'] - J[S + 'Hand']; along = rel @ a
-        off = np.linalg.norm(rel - np.outer(along, a), axis=1); in_hand = (along > 0.005) & (along < 0.3) & (off < 0.12)   # near the arm's line (A-pose legs are "past the wrist" too)
+        off = np.linalg.norm(rel - np.outer(along, a), axis=1); in_hand = (along > 0.005) & (along < 0.3) & (off < 0.12) & (np.abs(q['P'][:, 0] - cx) > 0.24)   # never the hips/thighs an A-pose hand hangs beside   # near the arm's line (A-pose legs are "past the wrist" too)
         mine = np.array([seg[i][0] == S + 'Hand' or (fingers(seg[i][0]) and seg[i][0].startswith(S)) for i in ok])
         D[np.ix_(in_hand, ~mine)] = 9; D[np.ix_(~in_hand, mine)] = 9
     # the head and hair go on the head (hidden with it on your own body), the neck between head and neck
@@ -207,9 +219,45 @@ for q in parts:
     above = q['P'][:, 1] > J['Head'][1] + 0.02; neckz = (q['P'][:, 1] > J['Neck'][1]) & ~above
     near_mid = np.abs(q['P'][:, 0] - cx) < 0.16
     D[np.ix_(above & near_mid, ~headb)] = 9; D[np.ix_(neckz & near_mid, ~neckb)] = 9; D0 = D.copy()
+    # a part worn on the torso (shirt, vest, harness, holsters) never follows the arms, or it is dragged up when they move
+    if np.abs(q['P'][:, 0] - cx).max() < 0.26 and q['P'][:, 1].min() > 0.75:
+        D[:, np.array([any(k_ in seg[i][0] for k_ in ('Arm', 'Hand')) and 'UpLeg' not in seg[i][0] for i in ok])] = 9; D0 = D.copy()
     lost = D.min(1) > 5; D[lost] = D0[lost]   # nothing left (a coat sleeve past the wrist): the nearest allowed bones after all
     top4 = np.argsort(D, 1)[:, :4]; dv = np.take_along_axis(D, top4, 1); w = 1 / np.maximum(dv, 0.006) ** 6
     w[(dv > 5) | (dv > dv[:, :1] * 2 + 0.02)] = 0; w /= w.sum(1, keepdims=True)   # only bones about as near as the nearest
+    # smooth along the surface (3 passes over each vertex's neighbours) so shoulders and hips blend instead of folding
+    dense = np.zeros((len(q['P']), len(ok))); np.put_along_axis(dense, top4, w, 1)
+    t3_ = q['I'].reshape(-1, 3); ed = np.vstack([t3_[:, [0, 1]], t3_[:, [1, 2]], t3_[:, [2, 0]]]); ed = np.vstack([ed, ed[:, ::-1]])
+    deg = np.bincount(ed[:, 0], minlength=len(q['P'])).astype(float)
+    hand_cols = np.array([any(k_ in seg[i][0] for k_ in ('HandThumb', 'HandIndex', 'HandMiddle', 'HandRing', 'HandPinky')) for i in ok])
+    for _ in range(3):
+        acc_ = np.zeros_like(dense); np.add.at(acc_, ed[:, 0], dense[ed[:, 1]])
+        sm = (dense + acc_) / (1 + deg)[:, None]
+        sm[:, hand_cols] = dense[:, hand_cols]     # fingers keep their own (neighbouring fingers must not bleed into each other)
+        dense = sm / np.maximum(1e-9, sm.sum(1, keepdims=True))
+    top4 = np.argsort(-dense, 1)[:, :4]; w = np.take_along_axis(dense, top4, 1); w /= np.maximum(1e-9, w.sum(1, keepdims=True))
+    if C.get('rigid'):   # each loose piece (under rigid_max, 25 cm) follows the one bone most of it belongs to (blending stretched metal into shards)
+        par_ = np.arange(len(q['P']))
+        def fd(x):
+            while par_[x] != x: par_[x] = par_[par_[x]]; x = par_[x]
+            return x
+        for a_, b_ in t3_[:, [0, 1]].tolist() + t3_[:, [1, 2]].tolist(): ra, rb = fd(a_), fd(b_); par_[ra] = rb if ra != rb else par_[ra]
+        roots = np.array([fd(i) for i in range(len(q['P']))])
+        for r in np.unique(roots):
+            idx = np.where(roots == r)[0]; ext = q['P'][idx].max(0) - q['P'][idx].min(0)
+            if np.linalg.norm(ext) > C.get('rigid_max', 0.25): continue
+            sc = np.zeros(len(ok)); np.add.at(sc, top4[idx].ravel(), w[idx].ravel()); b0 = int(sc.argmax())
+            cen_ = q['P'][idx].mean(0)
+            for S in ('Left', 'Right'):   # in a hand: by where the piece sits, not by its vertices' votes
+                av = J[S + 'Hand'] - J[S + 'ForeArm']; av /= np.linalg.norm(av); al = (cen_ - J[S + 'Hand']) @ av; off_ = np.linalg.norm((cen_ - J[S + 'Hand']) - al * av)
+                if off_ > 0.12 or al > 0.3 or abs(cen_[0] - cx) < 0.24: continue   # not the hip pieces an A-pose hand hangs beside
+                pl = np.linalg.norm(J[S + 'HandMiddle1'] - J[S + 'Hand'])
+                names_ = [seg[i][0] for i in ok]
+                if al < 0: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
+                elif al < pl * 0.9: cand = [k for k, n in enumerate(names_) if n == S + 'Hand']
+                else: cand = [k for k, n in enumerate(names_) if (n == S + 'Hand') if C.get('claw')] or [k for k, n in enumerate(names_) if n.startswith(S + 'Hand') and n != S + 'Hand']
+                if cand: b0 = min(cand, key=lambda k: dseg(cen_[None], seg[ok[k]][1], seg[ok[k]][2])[0])
+            top4[idx] = b0; w[idx] = 0; w[idx, 0] = 1
     Jq = np.array(ok)[top4]
     if Jq.shape[1] < 4: Jq = np.pad(Jq, ((0, 0), (0, 4 - Jq.shape[1])), mode='edge'); w = np.pad(w, ((0, 0), (0, 4 - w.shape[1])))   # always 4 per vertex
     q['J'] = Jq; q['W'] = w
