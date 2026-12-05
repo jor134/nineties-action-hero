@@ -400,4 +400,37 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert(sent.length === 1 && sent[0][0] === '/api/rigs' && sent[0][1].data.joints.length === R.joints.length, 'exported the joints');
   g.closeRigger(); step(1); assert(!R.active && !R.model, 'closed');
 }
+// DEV: MESH EDITOR: an uploaded model (here the boss, unrigged in spirit) stands in the rig bay; the slider and buttons set its
+// triangle count live; SAVE + RIG IT uploads the reduced .glb and opens the rig room on it (standard skeleton if not rigged)
+{
+  const { DOJO } = await import('../js/game/levels/dojo.js'), f0 = globalThis.fetch, puts = [];
+  let saved = null;
+  globalThis.fetch = async (u, o = {}) => {
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (u === '/api/models') return ok([{ id: 'boss', name: 'BOSS', tris: 20608, ...(saved ? { saved: { tris: saved.tris } } : {}) }]);
+    if (u === '/api/models/boss.glb') return f0('assets/models/boss.glb');
+    if (u === '/api/models/boss/saved.glb') return { ok: true, arrayBuffer: async () => saved.body };
+    if (o.method === 'PUT') { puts.push(u); saved = { tris: +u.split('tris=')[1], body: o.body }; return ok({ ok: true }); }
+    return f0(u, o);
+  };
+  const lg = g.engine.loadGLTF; g.engine.loadGLTF = (u) => lg(u === '/api/models/boss/saved.glb' ? 'assets/models/boss.glb' : u);
+  g.enterDojo(); step(2); g.pick({ id: 'meshedit' });
+  const E = g.meshEditor; for (let k = 0; k < 300 && !E.S; k++) await new Promise(r => setTimeout(r, 10));
+  assert(E.active && E.S && E.parts.length > 0 && E.tris === 20608, 'the mesh editor shows the uploaded model at full count');
+  const rp = E.root.getPositionWorld([0, 0, 0]); assert(Math.hypot(rp[0] - DOJO.rigBay.pos[0], rp[2] - DOJO.rigBay.pos[2]) < 0.5, 'in the rig bay');
+  E.buttons().find(b => b.label === '10K').act(); assert(Math.abs(E.tris - 10000) < 50, 'the 10K button: ' + E.tris);
+  E.buttons().find(b => b.label === '-1K').act(); assert(Math.abs(E.tris - 9000) < 50, '-1K: ' + E.tris);
+  const R0 = E.bar(); E.press({ x: R0.x + R0.w * 0.5, y: R0.y + R0.h / 2 }, true); const mid = (E.S.min + E.S.max) / 2;
+  assert(Math.abs(E.tris - mid) < 100, 'halfway along the slider: ' + E.tris + ' vs ' + mid);
+  E.set(6000); const glb = E.glb(), { parseGlb, scenePrims } = await import('../js/game/glb.js'), back = scenePrims(parseGlb(glb));
+  assert(Math.abs(back.I.length / 3 - E.tris) < 2 && back.P.length === E.M.P.length, 'the saved .glb has the reduced triangles over the same vertices');
+  g.store.set('handsPin', '4321'); await E.buttons().find(b => b.label === 'SAVE + RIG IT').act();
+  for (let k = 0; k < 300 && !(g.rigger.joints && g.rigger.model); k++) await new Promise(r => setTimeout(r, 10));
+  assert(puts.length === 1 && puts[0].startsWith('/api/models/boss/saved?tris='), 'saved to the server');
+  const R = g.rigger; assert(!E.active && R.active && R.list[R.i].id === 'boss' && R.joints.length >= 60, 'and the rig room opened on it');
+  const hip = R.toW(R.joints.find(j => /^Hips/.test(j.name)).pos); assert(hip[1] > 0.7 && hip[1] < 1.2, 'its skeleton stands at a person\'s height: hips ' + hip[1].toFixed(2));
+  const T = await R.template([-50, 0, -10], [50, 180, 10]), th = T.find(j => j.name === 'Hips').pos, tt = T.find(j => j.name === 'HeadTop_End');
+  assert(T.length >= 60 && th[1] > 80 && th[1] < 110 && (!tt || tt.pos[1] > 165), 'an unrigged model gets the standard skeleton at its size: hips ' + th[1].toFixed(0));
+  g.closeRigger(); globalThis.fetch = f0; g.engine.loadGLTF = lg;
+}
 console.log('ok');

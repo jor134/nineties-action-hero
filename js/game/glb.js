@@ -52,12 +52,14 @@ export function sceneMesh(G) {
 }
 // a skin's joints: names (without the mixamorig prefix), parent joint indices, bind positions in scene space
 export function skinJoints(G, si = 0) {
-  const S = G.json.skins[si], { par } = worldMatrices(G), ib = accessor(G, S.inverseBindMatrices), N = G.json.nodes;
+  const S = G.json.skins[si], { par, W } = worldMatrices(G), ib = accessor(G, S.inverseBindMatrices), N = G.json.nodes;
+  const mn = N.findIndex(n => n.skin === si), MW = mn >= 0 ? W[mn] : null;   // bind space is the skinned mesh node's: to scene space
   const idx = new Map(S.joints.map((j, k) => [j, k]));
   return S.joints.map((j, k) => {
     const m = Float64Array.from(ib.subarray(k * 16, k * 16 + 16)), inv = invert(m);
     let p = par[j]; while (p >= 0 && !idx.has(p)) p = par[p];
-    return { name: N[j].name.split(':').pop().replace(/^mixamorig_?/, ''), parent: p >= 0 ? idx.get(p) : -1, pos: [inv[12], inv[13], inv[14]] };
+    const b = [inv[12], inv[13], inv[14]];
+    return { name: N[j].name.split(':').pop().replace(/^mixamorig_?/, ''), parent: p >= 0 ? idx.get(p) : -1, pos: MW ? mpt(MW, b) : b };
   });
 }
 function invert(m) {   // rigid-ish 4x4 inverse (general)
@@ -72,3 +74,58 @@ function invert(m) {   // rigid-ish 4x4 inverse (general)
   return o;
 }
 export { invert };
+// Everything the mesh editor needs to draw a model as it stands (bind pose, no skinning): all primitives merged into one
+// vertex list in scene space (positions, normals, UVs) and one index list, with each primitive's triangle range and its
+// colour (base colour factor and texture image, as bytes + mime type).
+export function scenePrims(G) {
+  const { W } = worldMatrices(G), P = [], N = [], UV = [], I = [], prims = []; let base = 0;
+  const J = G.json, mats = J.materials || [];
+  const image = ti => { const t = J.textures && J.textures[ti], im = t && J.images && J.images[t.source]; if (!im || im.bufferView === undefined) return null;
+    const v = J.bufferViews[im.bufferView]; return { mime: im.mimeType || 'image/png', bytes: G.bin.slice(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength), key: t.source }; };
+  (J.nodes || []).forEach((n, ni) => {
+    if (n.mesh === undefined) return;
+    const m = W[ni];
+    for (const pr of J.meshes[n.mesh].primitives) {
+      if (pr.attributes.POSITION === undefined || (pr.mode !== undefined && pr.mode !== 4)) continue;
+      const pos = accessor(G, pr.attributes.POSITION), cnt = pos.length / 3, nor = pr.attributes.NORMAL !== undefined ? accessor(G, pr.attributes.NORMAL) : null;
+      const uv = pr.attributes.TEXCOORD_0 !== undefined ? accessor(G, pr.attributes.TEXCOORD_0) : null;
+      for (let k = 0; k < cnt; k++) {
+        P.push(...mpt(m, [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]));
+        if (nor) { const x = nor[k * 3], y = nor[k * 3 + 1], z = nor[k * 3 + 2], w = [m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z], l = Math.hypot(...w) || 1; N.push(w[0] / l, w[1] / l, w[2] / l); }
+        else N.push(0, 1, 0);
+        UV.push(uv ? uv[k * 2] : 0, uv ? uv[k * 2 + 1] : 0);
+      }
+      const idx = pr.indices !== undefined ? accessor(G, pr.indices) : Float32Array.from({ length: cnt }, (_, k) => k), start = I.length / 3;
+      for (const v of idx) I.push(v + base); base += cnt;
+      const mt = mats[pr.material] || {}, pb = mt.pbrMetallicRoughness || {};
+      prims.push({ start, count: idx.length / 3, vbase: base - cnt, vcount: cnt, node: ni, mesh: n.mesh, prim: J.meshes[n.mesh].primitives.indexOf(pr), color: pb.baseColorFactor || [1, 1, 1, 1], image: pb.baseColorTexture ? image(pb.baseColorTexture.index) : null });
+    }
+  });
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < P.length; k += 3) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], P[k + c]); hi[c] = Math.max(hi[c], P[k + c]); }
+  return { P: Float32Array.from(P), N: Float32Array.from(N), UV: Float32Array.from(UV), I: Uint32Array.from(I), prims, lo, hi };
+}
+// The same .glb with new triangle lists: idx = [{ mesh, prim, I (local vertex indices) }]. The new index data is added to
+// the end of the binary chunk; everything else (vertices, skin, textures) is kept as it was.
+export function withIndices(G, idx) {
+  const J = JSON.parse(JSON.stringify(G.json)), parts = [G.bin]; let off = G.bin.byteLength;
+  const pad = n => (4 - (n % 4)) % 4;
+  for (const { mesh, prim, I } of idx) {
+    let max = 0; for (const v of I) if (v > max) max = v;
+    const arr = max > 65535 ? Uint32Array.from(I) : Uint16Array.from(I), bytes = new Uint8Array(arr.buffer);
+    const p0 = pad(off); if (p0) { parts.push(new Uint8Array(p0)); off += p0; }
+    J.bufferViews.push({ buffer: 0, byteOffset: off, byteLength: bytes.byteLength, target: 34963 });
+    J.accessors.push({ bufferView: J.bufferViews.length - 1, componentType: max > 65535 ? 5125 : 5123, count: arr.length, type: 'SCALAR' });
+    J.meshes[mesh].primitives[prim].indices = J.accessors.length - 1;
+    parts.push(bytes); off += bytes.byteLength;
+  }
+  const p1 = pad(off); if (p1) { parts.push(new Uint8Array(p1)); off += p1; }
+  J.buffers = [{ byteLength: off }];
+  let js = new TextEncoder().encode(JSON.stringify(J)); const jp = pad(js.length); if (jp) { const t = new Uint8Array(js.length + jp).fill(0x20); t.set(js); js = t; }
+  const out = new Uint8Array(12 + 8 + js.length + 8 + off), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, js.length, true); dv.setUint32(16, 0x4E4F534A, true); out.set(js, 20);
+  let o = 20 + js.length; dv.setUint32(o, off, true); dv.setUint32(o + 4, 0x004E4942, true); o += 8;
+  for (const p of parts) { out.set(p, o); o += p.byteLength; }
+  return out.buffer;
+}

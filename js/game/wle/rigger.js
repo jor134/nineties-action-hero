@@ -17,9 +17,9 @@ export class Rigger {
     this.panel = new Panel(game.gfx, null, 1.0, 0.5, 1024, 'rigger'); this.panel.show(false);
     const G = game.gfx; this.cube = G.mesh(new Geo().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 1).finish()); this.stick = G.mesh(new Geo().box([-0.5, -0.5, 0], [0.5, 0.5, 1], 1).finish());
     this.mOrange = G.glow([1, 0.55, 0.1, 1]); this.mCyan = G.glow([0.25, 0.95, 1, 1]); this.mWhite = G.glow([1, 1, 1, 1]);
-    this.dots = []; this.bones = [];
+    this.dots = []; this.bones = []; this.k = 1;
   }
-  async open() {
+  async open(pick = null) {   // pick: an uploaded model's id (the mesh editor's SAVE + RIG IT)
     const g = this.g; this.active = true; this.status = 'LOADING THE MODEL LIST...';
     const B = DOJO.rigBay;
     if (B) {   // everything happens in the rig bay at the end of a hero wing, away from the ring (and its sparring partner)
@@ -30,8 +30,17 @@ export class Rigger {
       this.panel.place([h[0] + f[0] * 0.6 - Math.cos(y) * 0.45, h[1] - 0.35, h[2] + f[2] * 0.6 + Math.sin(y) * 0.45], y + 0.5); this.panel.show(true); this.draw();
     }
     try { const r = await fetch('assets/rigroom/index.json'); this.list = r.ok ? await r.json() : []; } catch (e) { this.list = []; }
-    if (!this.list.length) { this.status = 'NO MODELS YET - SEND ONE TO CLAUDE TO ADD IT'; this.draw(); return; }
+    // plus the models uploaded at /upload.html and saved in the mesh editor (their reduced copy)
+    try { const r = await fetch('/api/models'); const L = r.ok ? await r.json() : []; for (const m of L) if (m.saved) this.list.unshift({ id: m.id, name: m.name, file: '/api/models/' + m.id + '/saved.glb', uploaded: true }); } catch (e) { /* offline: the built-in list */ }
+    if (pick) { const k = this.list.findIndex(m => m.id === pick); if (k >= 0) this.i = k; }
+    if (!this.list.length) { this.status = 'NO MODELS YET - UPLOAD ONE AT ' + location.host.toUpperCase() + '/UPLOAD.HTML'; this.draw(); return; }
     await this.load(this.i % this.list.length);
+  }
+  // the hero's 65 Mixamo joints, scaled to the model's height and centred on it: a starting point to drag into place
+  async template(lo, hi) {
+    if (!this.tpl) { const r = await fetch('assets/models/hero.glb'), G = parseGlb(await r.arrayBuffer()), m = sceneMesh(G); this.tpl = { J: skinJoints(G), lo: m.lo, hi: m.hi }; }
+    const T = this.tpl, s = (hi[1] - lo[1]) / (T.hi[1] - T.lo[1]), cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2, tx = (T.lo[0] + T.hi[0]) / 2, tz = (T.lo[2] + T.hi[2]) / 2;
+    return T.J.map(j => ({ name: j.name.replace(/_\d+$/, ''), parent: j.parent, pos: [cx + (j.pos[0] - tx) * s, lo[1] + (j.pos[1] - T.lo[1]) * s, cz + (j.pos[2] - tz) * s] }));
   }
   close() { this.active = false; this.panel.show(false); this.clear(); }
   clear() { if (this.model) { this.model.destroy(); this.model = null; } for (const o of [...this.dots, ...this.bones]) o.destroy(); this.dots = []; this.bones = []; }
@@ -39,7 +48,8 @@ export class Rigger {
     const g = this.g, M = this.list[i]; this.i = i; this.clear(); this.status = 'LOADING ' + M.name + '...'; this.draw();
     try {
       const r = await fetch(M.file), buf = await r.arrayBuffer(), G = parseGlb(buf), mesh = sceneMesh(G);
-      this.joints = skinJoints(G).map(j => ({ ...j, pos: j.pos.slice() })); this.lo = mesh.lo; this.hi = mesh.hi;
+      this.lo = mesh.lo; this.hi = mesh.hi; const hgt = this.hi[1] - this.lo[1]; this.k = hgt > 1.2 && hgt < 2.4 ? 1 : 1.8 / Math.max(1e-6, hgt);   // any units: shown 1.8 m tall
+      this.joints = G.json.skins && G.json.skins.length ? skinJoints(G).map(j => ({ ...j, pos: j.pos.slice() })) : await this.template(this.lo, this.hi);   // not rigged: the standard skeleton, fitted to it
       const saved = g.store.get('rig_' + M.id, null); if (saved && saved.length === this.joints.length) saved.forEach((p, k) => { this.joints[k].pos = p.slice(); });
       const pf = await g.engine.loadGLTF(M.file); this.model = g.engine.scene.instantiate(pf).root; g.needTune = true;
     } catch (e) { console.error(e); this.status = 'COULD NOT LOAD ' + M.name; this.draw(); return; }
@@ -51,12 +61,12 @@ export class Rigger {
     this.status = M.name + ': PINCH OR GRIP AN ORANGE DOT AND DRAG IT INTO PLACE'; this.place(); this.draw();
   }
   // model space (the .glb's) <-> world: in the ring, turned to face you, times SIZE
-  toW(p) { const c = [(this.lo[0] + this.hi[0]) / 2, this.lo[1], (this.lo[2] + this.hi[2]) / 2]; return add(this.base, qrot(qyaw(this.yaw), scale(sub(p, c), this.zoom))); }
-  toM(w) { const c = [(this.lo[0] + this.hi[0]) / 2, this.lo[1], (this.lo[2] + this.hi[2]) / 2]; return add(c, scale(qrot(qconj(qyaw(this.yaw)), sub(w, this.base)), 1 / this.zoom)); }
+  toW(p) { const c = [(this.lo[0] + this.hi[0]) / 2, this.lo[1], (this.lo[2] + this.hi[2]) / 2]; return add(this.base, qrot(qyaw(this.yaw), scale(sub(p, c), this.zoom * this.k))); }
+  toM(w) { const c = [(this.lo[0] + this.hi[0]) / 2, this.lo[1], (this.lo[2] + this.hi[2]) / 2]; return add(c, scale(qrot(qconj(qyaw(this.yaw)), sub(w, this.base)), 1 / (this.zoom * this.k))); }
   place() {
     if (!this.model) return;
     const c = [(this.lo[0] + this.hi[0]) / 2, this.lo[1], (this.lo[2] + this.hi[2]) / 2], q = qyaw(this.yaw);
-    this.model.setRotationWorld(q); this.model.setScalingLocal([this.zoom, this.zoom, this.zoom]); this.model.setPositionWorld(sub(this.base, qrot(q, scale(c, this.zoom))));
+    const z = this.zoom * this.k; this.model.setRotationWorld(q); this.model.setScalingLocal([z, z, z]); this.model.setPositionWorld(sub(this.base, qrot(q, scale(c, z))));
     this.drawJoints();
   }
   drawJoints() {

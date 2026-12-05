@@ -49,3 +49,11 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
 - Split work by file where possible (e.g. one person on `levels/dam.js`, the other on `mission.js`).
 - Before pushing: `npm test` (logic on the real dam data, full game on a mock engine, VR input paths) must print ok 3 times.
 - The hero's display name is the `HERO` constant in `game.js` (rename before a store release).
+
+## Uploaded models (mesh editor, rig room)
+- `/upload.html` (any device) uploads a .glb to the R2 bucket `nah-models` (binding MODELS) through `/api/models` (HANDS_PIN).
+- In the dojo: DEV: MESH EDITOR (rig bay, end of the Action Heroes wing) sets the triangle count live (`js/game/mesh-simplify.js`
+  in the web worker `static/simplify-worker.js`; prep-deploy copies the module next to it) and SAVEs `saved/<id>.glb`.
+  SAVE + RIG IT opens the rig room on it; unrigged models start from the hero's skeleton scaled to fit.
+- To build one: `gh workflow run pull-models.yml`, `git pull`, then `imports/<id>_saved.glb` + `imports/rigs.json` → `tools/rig_build.py`.
+- Preview textures are shrunk to 1024 px and freed on close (the shared atlas).

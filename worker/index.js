@@ -3,6 +3,8 @@
 // - adds the web-app manifest and service worker to index.html (so the game installs as an app, also on Quest)
 // - /ws/<CODE>: a co-op room for up to 3 players (Durable Object). The first player in is the host and runs the mission;
 //   the room just relays messages and tells everyone who the host is.
+// - /api/models: models uploaded from /upload.html (any phone or computer) for the in-game mesh editor and rig room, in the R2
+//   bucket nah-models: src/<id>.glb as uploaded, saved/<id>.glb as reduced in the headset. Writing needs the HANDS_PIN too.
 // - /api/hands, /api/rigs: the heroes' hand settings and the rig room's joint placements from the in-game hand editor (Durable Object Store). Anyone can read them (the game
 //   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
 //   Variables and Secrets). No PIN set: writing is refused.
@@ -18,6 +20,7 @@ export default {
       const id = env.ROOMS.idFromName(m[1]);
       return env.ROOMS.get(id).fetch(req);
     }
+    if (url.pathname.startsWith('/api/models')) return models(req, env, url);
     const api = url.pathname.match(/^\/api\/(hands|rigs)$/);   // hands: the hand editor; rigs: joint placements from the rig room
     if (api) return env.STORE.get(env.STORE.idFromName(api[1])).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-pin-ok': env.HANDS_PIN ? '1' : '0', 'x-pin': env.HANDS_PIN || '' } }));
     // Wonderland's page imports its engine API from /node_modules/..., but the asset uploader skips node_modules
@@ -92,4 +95,36 @@ export class Store {
     await this.state.storage.put('hands', doc);
     return new Response(JSON.stringify({ ok: true, rev: doc.rev }), { headers: cors });
   }
+}
+
+// ---- uploaded models (R2) ----
+const J = { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
+const jres = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: J });
+async function models(req, env, url) {
+  if (!env.MODELS) return jres({ error: 'no R2 bucket bound (MODELS)' }, 500);
+  const p = url.pathname.slice('/api/models'.length);   // '', '/<id>.glb', '/<id>/saved.glb', '/<id>', '/<id>/saved'
+  if (req.method === 'GET' && (p === '' || p === '/')) {
+    const out = {}, list = async (prefix) => { let cur; do { const r = await env.MODELS.list({ prefix, cursor: cur, include: ['customMetadata'] }); for (const o of r.objects) {
+      const id = o.key.slice(prefix.length).replace(/\.glb$/, ''), e = out[id] || (out[id] = { id }), m = o.customMetadata || {};
+      if (prefix === 'src/') Object.assign(e, { name: m.name || id, tris: +m.tris || 0, size: o.size, at: o.uploaded }); else e.saved = { tris: +m.tris || 0, size: o.size, at: o.uploaded };
+    } cur = r.truncated ? r.cursor : null; } while (cur); };
+    await list('src/'); await list('saved/');
+    return jres(Object.values(out).filter(e => e.name).sort((a, b) => String(b.at).localeCompare(String(a.at))));
+  }
+  let m = p.match(/^\/([a-z0-9_]{1,32})(\/saved)?\.glb$/);
+  if (req.method === 'GET' && m) {
+    const o = await env.MODELS.get((m[2] ? 'saved/' : 'src/') + m[1] + '.glb'); if (!o) return new Response('not found', { status: 404 });
+    return new Response(o.body, { headers: { 'content-type': 'model/gltf-binary', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' } });
+  }
+  m = p.match(/^\/([a-z0-9_]{1,32})(\/saved)?$/);
+  if (!m || !['PUT', 'POST', 'DELETE'].includes(req.method)) return jres({ error: 'not found' }, 404);
+  if (!env.HANDS_PIN) return jres({ error: 'no HANDS_PIN secret set on the Worker (Cloudflare dashboard: Worker > Settings > Variables and Secrets)' }, 403);
+  if ((req.headers.get('x-pin') || '') !== env.HANDS_PIN) return jres({ error: 'wrong PIN' }, 401);
+  const key = (m[2] ? 'saved/' : 'src/') + m[1] + '.glb';
+  if (req.method === 'DELETE') { await env.MODELS.delete('src/' + m[1] + '.glb'); await env.MODELS.delete('saved/' + m[1] + '.glb'); return jres({ ok: true }); }
+  const len = +(req.headers.get('content-length') || 0); if (len > 95e6) return jres({ error: 'over 95 MB' }, 413);
+  const body = await req.arrayBuffer(); if (new DataView(body).getUint32(0, true) !== 0x46546C67) return jres({ error: 'not a .glb file' }, 400);
+  const meta = { tris: String(Math.round(+(url.searchParams.get('tris') || 0))) }; if (!m[2]) meta.name = String(url.searchParams.get('name') || m[1]).slice(0, 40).toUpperCase();
+  await env.MODELS.put(key, body, { httpMetadata: { contentType: 'model/gltf-binary' }, customMetadata: meta });
+  return jres({ ok: true, id: m[1], key, size: body.byteLength });
 }

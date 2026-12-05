@@ -22,6 +22,11 @@ class_name = "Room"
 name = "STORE"
 class_name = "Store"
 
+# models uploaded from /upload.html for the mesh editor and rig room
+[[r2_buckets]]
+binding = "MODELS"
+bucket_name = "nah-models"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]

@@ -1,0 +1,31 @@
+# Copies the models uploaded at /upload.html (and their mesh-editor saves) from the Worker's R2 bucket into imports/ in
+# the repo, so Claude can build them into heroes (tools/rig_build.py). Run by hand: Actions > Pull uploaded models, or
+#   gh workflow run pull-models.yml
+# The commit says [skip ci], so it doesn't redeploy; imports/ is not part of the game.
+name: Pull uploaded models
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        run: |
+          set -e
+          SITE=https://nineties-action-hero.jor134.workers.dev
+          mkdir -p imports
+          curl -sf "$SITE/api/models" > imports/index.json
+          for id in $(jq -r '.[].id' imports/index.json); do
+            curl -sf "$SITE/api/models/$id.glb" -o "imports/$id.glb"
+            if [ "$(jq -r --arg id "$id" '.[] | select(.id==$id) | has("saved")' imports/index.json)" = "true" ]; then curl -sf "$SITE/api/models/$id/saved.glb" -o "imports/${id}_saved.glb"; fi
+          done
+          curl -sf "$SITE/api/rigs" > imports/rigs.json || true
+          ls -la imports
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add imports
+          git diff --cached --quiet || git commit -m "Pull uploaded models from R2 [skip ci]"
+          git push

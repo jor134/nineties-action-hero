@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload a model - Nineties Action Hero</title>
+<style>
+  :root { --g: #33ff66; --d: #0b120d; --dim: #1d7a3a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--g); font: 16px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 22px; letter-spacing: .08em; margin: 0 0 4px; }
+  p.sub { color: var(--dim); margin: 0 0 24px; }
+  label { display: block; margin: 16px 0 6px; letter-spacing: .06em; font-size: 13px; color: #8affaa; }
+  input[type=text], input[type=password] { width: 100%; padding: 12px; background: var(--d); color: var(--g); border: 1px solid var(--dim); font: inherit; text-transform: uppercase; }
+  .drop { border: 2px dashed var(--dim); padding: 28px 16px; text-align: center; cursor: pointer; background: var(--d); }
+  .drop.on { border-color: var(--g); }
+  .drop input { display: none; }
+  button { margin-top: 22px; width: 100%; padding: 14px; background: var(--g); color: #000; border: 0; font: inherit; font-weight: 700; letter-spacing: .1em; cursor: pointer; }
+  button:disabled { background: var(--dim); color: #000; cursor: default; }
+  .info { margin-top: 12px; color: #8affaa; white-space: pre-line; }
+  .err { color: #ff5544; }
+  .bar { height: 6px; background: var(--d); margin-top: 12px; } .bar i { display: block; height: 100%; width: 0; background: var(--g); }
+  h2 { font-size: 15px; letter-spacing: .08em; margin: 40px 0 8px; border-top: 1px solid var(--dim); padding-top: 18px; }
+  ul { list-style: none; padding: 0; margin: 0; } li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid #0f2a17; }
+  li small { color: var(--dim); display: block; } li button { width: auto; margin: 0; padding: 6px 10px; background: transparent; color: #ff5544; border: 1px solid #ff5544; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UPLOAD A MODEL</h1>
+  <p class="sub">For the in-game mesh editor and rig room. Upload here first, then in the dojo pick DEV: MESH EDITOR from the menu and walk to the rig bay at the end of the Action Heroes wing.</p>
+
+  <label>MODEL FILE (.GLB)</label>
+  <div class="drop" id="drop">Tap to choose a .glb, or drop it here<input type="file" id="file" accept=".glb,model/gltf-binary"></div>
+  <div class="info" id="info"></div>
+
+  <label for="name">NAME</label>
+  <input type="text" id="name" maxlength="40" placeholder="E.G. SNAKE PLISSKEN">
+
+  <label for="pin">PIN</label>
+  <input type="password" id="pin" autocomplete="current-password" placeholder="THE SAME PIN AS THE HAND EDITOR">
+
+  <button id="go" disabled>UPLOAD</button>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="info" id="status"></div>
+
+  <h2>UPLOADED</h2>
+  <ul id="list"><li>Loading...</li></ul>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let file = null, tris = 0;
+try { $('pin').value = localStorage.getItem('nahPin') || ''; } catch (e) {}
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'model';
+
+// read the glTF header: triangles, textures and the biggest one (every texture in the game shares one atlas)
+async function inspect(f) {
+  const buf = await f.arrayBuffer(), dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('That is not a .glb file (export as glTF Binary).');
+  const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
+  let t = 0; for (const m of J.meshes || []) for (const p of m.primitives) { if (p.mode !== undefined && p.mode !== 4) continue; const a = J.accessors[p.indices !== undefined ? p.indices : p.attributes.POSITION]; t += Math.floor(a.count / 3); }
+  return { tris: t, images: (J.images || []).length, skinned: !!(J.skins && J.skins.length), joints: J.skins && J.skins[0] ? J.skins[0].joints.length : 0 };
+}
+async function pick(f) {
+  file = null; $('go').disabled = true; $('info').textContent = ''; $('info').className = 'info';
+  if (!f) return;
+  try {
+    const r = await inspect(f); file = f; tris = r.tris;
+    $('info').textContent = `${f.name}  ${(f.size / 1e6).toFixed(1)} MB\n${r.tris.toLocaleString()} triangles, ${r.images} texture${r.images === 1 ? '' : 's'}, ${r.skinned ? 'rigged (' + r.joints + ' joints)' : 'not rigged (the rig room starts it from the standard skeleton)'}` +
+      (f.size > 95e6 ? '\nToo big: 95 MB at most.' : '');
+    if (f.size > 95e6) { file = null; $('info').className = 'info err'; }
+    if (!$('name').value) $('name').value = f.name.replace(/\.glb$/i, '').replace(/[_-]+/g, ' ').toUpperCase();
+  } catch (e) { $('info').textContent = e.message; $('info').className = 'info err'; }
+  $('go').disabled = !file;
+}
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => pick(e.target.files[0]);
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('on'); };
+$('drop').ondragleave = () => $('drop').classList.remove('on');
+$('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('on'); pick(e.dataTransfer.files[0]); };
+
+$('go').onclick = () => {
+  const name = $('name').value.trim() || 'MODEL', pin = $('pin').value; if (!file) return;
+  try { localStorage.setItem('nahPin', pin); } catch (e) {}
+  const x = new XMLHttpRequest(); $('go').disabled = true; $('status').className = 'info'; $('status').textContent = 'Uploading...';
+  x.open('PUT', `/api/models/${slug(name)}?name=${encodeURIComponent(name)}&tris=${tris}`); x.setRequestHeader('x-pin', pin);
+  x.upload.onprogress = e => { if (e.lengthComputable) $('bar').style.width = (100 * e.loaded / e.total) + '%'; };
+  x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 200) { $('status').textContent = `Uploaded ${name}. In the headset: dojo menu > DEV: MESH EDITOR.`; refresh(); }
+    else { $('status').className = 'info err'; $('status').textContent = r.error || ('Upload failed (' + x.status + ')'); }
+    $('go').disabled = false; };
+  x.onerror = () => { $('status').className = 'info err'; $('status').textContent = 'Upload failed (network).'; $('go').disabled = false; };
+  x.send(file);
+};
+async function refresh() {
+  try {
+    const L = await (await fetch('/api/models')).json();
+    $('list').innerHTML = L.length ? '' : '<li>None yet.</li>';
+    for (const m of L) {
+      const li = document.createElement('li');
+      li.innerHTML = `<span>${m.name}<small>${m.tris.toLocaleString()} triangles${m.saved ? ' - saved at ' + m.saved.tris.toLocaleString() : ''}</small></span>`;
+      const b = document.createElement('button'); b.textContent = 'DELETE';
+      b.onclick = async () => { if (!confirm('Delete ' + m.name + '?')) return; const r = await fetch('/api/models/' + m.id, { method: 'DELETE', headers: { 'x-pin': $('pin').value } }); if (!r.ok) alert((await r.json()).error || 'failed'); refresh(); };
+      li.appendChild(b); $('list').appendChild(li);
+    }
+  } catch (e) { $('list').innerHTML = '<li class="err">Could not load the list.</li>'; }
+}
+refresh();
+</script>
+</body>
+</html>
