@@ -12,8 +12,9 @@ import { Mission, Drill, PHASE } from './mission.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
 import { Net, newCode, CODE_CHARS } from './net.js';
-import { Abilities } from './heroes.js';
-import { DOJO, buildDojo } from './levels/dojo.js';
+import { Abilities, HEROES } from './heroes.js';
+import { Sparring, SPAR } from './spar.js';
+import { DOJO, buildDojo, RING } from './levels/dojo.js';
 import { DAM, buildDam } from './levels/dam.js';
 import { TREES } from './levels/dam_trees.js';
 import { add, sub, scale, addScaled, norm, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng } from './math.js';
@@ -110,10 +111,21 @@ export class Game {
     this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
-    // hero on the pedestal
-    if (this.prefabs.hero) { this.display = new Character(this.gfx, this.prefabs.hero, 'hero', this.levelRoot); this.display.place([DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]], DOJO.hero.yaw); this.displayGun = gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot); }
-    const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([DOJO.hero.pos[0], 2.35, DOJO.hero.pos[2]], Math.atan2(-DOJO.hero.pos[0], DOJO.start[0][2] - DOJO.hero.pos[2]));
-    plate.set([HERO.name, HERO.tag], { center: true }); plate.flush();
+    // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
+    this.displays = DOJO.heroSlots.map(sl => {
+      const H = HEROES[sl.id] || {}, pf = this.prefabs[H.rig] || this.prefabs.hero; if (!pf) return null;
+      const c = new Character(this.gfx, pf, H.rig || 'hero', this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw);
+      const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
+      plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
+      return { c, gun: gunModel(this.gfx, this.prefabs.rifle, RIFLE, this.levelRoot), slot: sl };
+    }).filter(Boolean);
+    this.display = this.displays[0] ? this.displays[0].c : null; this.displayGun = this.displays[0] ? this.displays[0].gun : null;
+    for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign'), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
+      const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
+    // the ring: a sparring partner, and a score board over the ring's north side facing the hall
+    this.spar = new Sparring(RING); this.pvp = { you: 0, them: 0 };
+    const sk = this.prefabs.thug ? 'thug' : null; this.sparChar = sk ? new Character(this.gfx, this.prefabs[sk], sk, this.levelRoot) : null;
+    this.ringBoard = new TextPanel(this.gfx, this.levelRoot, 3.2, 0.5, 1024, 'ring-board'); this.ringBoard.place([RING.x, 4.4, RING.z - RING.half - 1.5], Math.PI);
     // pop-up targets and the mover
     const tg = new Geo().box([-0.28, 0, -0.01], [0.28, 0.85, 0.01], 1), post = new Geo().box([-0.02, -0.5, -0.02], [0.02, 0, 0.02], 1);
     const tgMesh = this.gfx.mesh(tg.finish()), postMesh = this.gfx.mesh(post.finish());
@@ -295,6 +307,7 @@ export class Game {
     N.on('dojo', m => { if (m.f === N.host && this.mode !== 'dojo') this.enterDojo(); });
     N.on('s', m => { if (this.mission && !N.isHost && m.f === N.host) this.mission.applySnapshot(m.s); });
     N.on('ev', m => { if (!N.isHost) for (const e of m.list) this.onEvent(e, true); });
+    N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null); });
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p); });
@@ -363,7 +376,15 @@ export class Game {
     this.placeRig();
   }
   // what a punch or kick can land on: the terrorists on a mission, the wooden dummies in the dojo
-  strikeTargets() { return this.mode === 'mission' && this.mission ? this.mission.enemies : this.mode === 'dojo' ? this.dummies || [] : []; }
+  strikeTargets() {
+    if (this.mode === 'mission' && this.mission) return this.mission.enemies;
+    if (this.mode !== 'dojo') return [];
+    const list = (this.dummies || []).slice();
+    if (this.spar && this.spar.over <= 0) list.push(this.spar.partner);
+    // friends standing in the ring (when you are in it too) can be hit: first to 3 (no damage)
+    if (this.spar && this.spar.inRing(this.p.body)) for (const r of this.remotes.values()) if (r.pose && r.pose.b && this.spar.inRing(r.pose.b)) list.push({ id: 'p:' + r.id, remote: r.id, pos: r.pose.b.slice(0, 3), alive: true });
+    return list;
+  }
   // karate kick: the trigger of the hand without the gun (desktop: F). Lands on the nearest terrorist in front within reach.
   // A trigger pulled while that hand grips (a fist, the fore-grip, a magazine) is no kick, so the kick waits 0.1 s to be sure.
   tryKick(dt) {
@@ -406,10 +427,17 @@ export class Game {
       if (k) this.landStrike(k, 'impact_1');
     }
   }
+  // friend sparring: first to 3 hits
+  pvpCheck() {
+    const P = this.pvp; if (P.you < SPAR.pvpWin && P.them < SPAR.pvpWin) return;
+    this.say(P.you >= SPAR.pvpWin ? 'YOU WIN THE BOUT' : 'YOUR FRIEND WINS THE BOUT'); P.you = 0; P.them = 0;
+  }
   // a punch or kick that landed: on a dummy only the thud; on a terrorist damage, stun and knock back (the host runs the mission)
   landStrike(k, sound) {
     const t = k.target, at = [t.pos[0], t.pos[1] + 1.2, t.pos[2]];
     this.sfx.play(sound, at, 1);
+    if (t.spar && this.spar) { this.spar.hit(k); if (this.spar.over > 0) this.say(this.spar.label()); return; }
+    if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); this.pvp.you++; this.pvpCheck(); return; }
     if (this.mode !== 'mission' || !this.mission) return;
     const me = this.net.id || 'me';
     if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push);
@@ -726,12 +754,34 @@ export class Game {
     });
     if (D.state === 'done' && !this.drillShown) { this.drillShown = true; const s = D.score(); if (this.opts.best === null || s > this.opts.best) { this.opts.best = s; store.set('best', s); } this.say(`DRILL ${D.hits}/10 IN ${D.t.toFixed(1)} S - SCORE ${s}`); this.menuMain(); for (const t of this.targets) t.up = true; }
     if (D.state === 'run') this.drillShown = false;
-    if (this.display) {   // the hero on his pedestal holds a rifle at the ready (same grip code as your own hands)
-      const y = DOJO.hero.yaw + Math.sin(performance.now() / 3000) * 0.6, base = [DOJO.hero.pos[0], 0.25, DOJO.hero.pos[2]]; this.display.place(base, y); this.display.legs(0, false);
+    for (const D of this.displays || []) {   // each hero on his pedestal holds a rifle at the ready (same grip code as your own hands)
+      const y = D.slot.yaw + Math.sin(performance.now() / 3000) * 0.6, base = [D.slot.pos[0], 0.25, D.slot.pos[2]]; D.c.place(base, y); D.c.legs(0, false);
       const f = forward(y), g = add(addScaled(addScaled(base, f, 0.2), right(y), 0.1), [0, 1.2, 0]);
-      this.displayGun.setPositionWorld(g); this.displayGun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
-      this.poseHands(this.display, y, 'R', 'L', this.displayGun, RIFLE, null, null, true);
+      D.gun.setPositionWorld(g); D.gun.setRotationWorld(qlook(norm(add(f, [0, -0.35, 0]))));
+      this.poseHands(D.c, y, 'R', 'L', D.gun, RIFLE, null, null, true);
     }
+    this.tickSpar(dt);
+  }
+  // the sparring partner: squares up, throws telegraphed punches, staggers when you land one
+  tickSpar(dt) {
+    const S = this.spar; if (!S) return;
+    for (const e of S.update(dt, { head: this.headWorld(), body: this.p.body })) {
+      if (e.t === 'swing') this.sfx.play('ui_1', S.partner.pos, 0.25);
+      else if (e.t === 'hitYou') { this.sfx.play('impact_3', this.headWorld(), 0.9); this.input.haptic(this.input.L, 1, 90); this.input.haptic(this.input.R, 1, 90); }
+      else if (e.t === 'round') this.say(S.label());
+    }
+    const P = S.partner, c = this.sparChar;
+    if (c) {
+      c.place(P.pos, P.yaw); c.walk(dt, RING.h);
+      // guard up; the punching hand drives at your head through the wind-up and strike; staggered: arms drop a little
+      const f = forward(P.yaw), r = right(P.yaw), sh = add(P.pos, [0, 1.45, 0]), SW = SPAR.windup + SPAR.strike;
+      for (const [s, sg] of [['L', -1], ['R', 1]]) {
+        let T = add(addScaled(addScaled(sh, f, 0.32), r, sg * 0.14), [0, P.stun > 0 ? -0.35 : 0.05, 0]);
+        if (P.swing > 0 && P.hand === s && P.punchAt) { const u = 1 - P.swing / SW, k = u < 0.75 ? -0.15 * (u / 0.75) : (u - 0.75) / 0.25; T = k < 0 ? addScaled(T, f, k) : add(T, scale(sub(P.punchAt, T), Math.min(1, k) * 0.85)); }
+        c.reach(s, T, add(add(sh, scale(r, sg * 0.6)), [0, -0.6, 0]));
+      }
+    }
+    if (this.ringBoard) { const P2 = this.pvp, txt = this.remotes.size && (P2.you || P2.them) ? [S.label(), `BOUT  YOU ${P2.you} - ${P2.them} FRIEND`] : [S.label(), 'STEP INTO THE RING']; this.ringBoard.set(txt, { center: true }); this.ringBoard.flush(); }
   }
   tickMission(dt) {
     const m = this.mission, N = this.net;

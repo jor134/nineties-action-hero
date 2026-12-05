@@ -26,6 +26,7 @@ globalThis.WebSocket = class {
   close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) room.splice(i, 1); this.readyState = 3; }
 };
 const { Game } = await import('../js/game/game.js');
+const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const { PHASE } = await import('../js/game/mission.js');
 const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js');
 
@@ -43,7 +44,7 @@ const g = await newGame();
 assert.equal(g.mode, 'dojo'); assert(g.display && g.display.ok, 'hero rig found in hero.glb');
 step(g, 30);
 // desktop: walk forward with W, the firing line stops you
-g.input.keys.add('KeyW'); step(g, 72 * 6); g.input.keys.delete('KeyW');
+g.input.keys.add('KeyW'); step(g, 72 * 10); g.input.keys.delete('KeyW');   // from the south end of the hall, over the ring, through the range doorway
 assert(g.p.body[2] > -6.0 && g.p.body[2] < -5.0, 'stopped at the firing line, z=' + g.p.body[2].toFixed(2));
 // shoot a target in free practice
 const t0 = g.targets[2], tp = t0.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; shootAt(g, tp);
@@ -56,9 +57,9 @@ for (let k = 0; k < 4000 && g.drill.state === 'run'; k++) {
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // menu pointer: looking at the terminal and clicking picks an item
-g.p.body = [-5.5, 0, 0.2]; g.p.feet = g.p.body.slice(); g.placeRig();
+g.p.body = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.p.feet = g.p.body.slice(); g.placeRig();
 const rects = g.menu.layout(), r = rects[4]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
-lookAt(g, [-7.7, 1.75 + py * m.h, 0.2 - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
+lookAt(g, [DM.pos[0], 1.75 + py * m.h, DM.pos[2] - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
 assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' });
 // BODY FIT: body and gear nudge 2 cm a press, kept, and reset
 { const hp0 = g.holsterPose('pistol').pos, by0 = (g.tick(1 / 72), g.body.root.getPositionWorld([0, 0, 0])[1]);

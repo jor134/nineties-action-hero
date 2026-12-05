@@ -165,4 +165,26 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
   for (let i = 0; i < 3; i++) M.hitEnemy(1, 'body', A.hero.punch.dmg, 'me');
   assert(!x.alive, 'three punches drop a terrorist');
 }
+// dojo: the hero wing grows with its heroes; sparring partner rules
+{
+  const D = await import('../js/game/levels/dojo.js');
+  assert(D.DOJO.heroSlots.length === D.WINGS.reduce((n, w) => n + w.heroes.length, 0), 'a pedestal per hero');
+  const w = new World({ floorY: 0 }); D.buildDojo(w);
+  for (const sl of D.DOJO.heroSlots) assert(w.ground(sl.pos[0], sl.pos[2], 1) >= 0.24, 'pedestal under ' + sl.id);
+  const one = D.wingFrame({ side: 'east', at: 6, heroes: ['a'] }), seven = D.wingFrame({ side: 'east', at: 6, heroes: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] });
+  assert(seven.len > one.len + 10 && seven.slots.length === 7, 'more heroes, a longer wing: ' + one.len + ' m -> ' + seven.len + ' m');
+  assert(new Set(seven.slots.map(q => q.pos.join())).size === 7, 'every hero his own pedestal');
+  const west = D.wingFrame({ side: 'west', at: 4, heroes: ['a', 'b'] }); assert(west.slots.every(q => q.pos[0] < D.DOJO.hall.x0), 'a west wing grows west');
+  const { Sparring, SPAR } = await import('../js/game/spar.js');
+  const S = new Sparring(D.RING, 5), you = { head: [D.RING.x, 1.7, D.RING.z + 0.2], body: [D.RING.x, 0.15, D.RING.z + 0.2] };
+  let swings = 0, hits = 0;
+  for (let i = 0; i < 72 * 12; i++) for (const e of S.update(1 / 72, you)) { if (e.t === 'swing') swings++; if (e.t === 'hitYou') hits++; }
+  assert(swings >= 3 && hits >= 1, 'standing still in the ring, the partner swings and lands: ' + swings + ' swings, ' + hits + ' hits');
+  const S2 = new Sparring(D.RING, 5); let dodged = 0;
+  for (let i = 0; i < 72 * 12; i++) { const ev = S2.update(1 / 72, you); if (ev.some(e => e.t === 'swing')) you.head = [you.head[0] + 0.4, 1.7, you.head[2]]; if (ev.some(e => e.t === 'miss')) { dodged++; you.head = [D.RING.x, 1.7, D.RING.z + 0.2]; } }
+  assert(dodged >= 2 && S2.score.it === 0, 'leaning away when it winds up: every punch misses');
+  const S3 = new Sparring(D.RING); for (let i = 0; i < SPAR.win; i++) S3.hit({ push: [0, 0, -0.1] });
+  assert(S3.over > 0 && /YOU WIN/.test(S3.label()), 'five hits win the round');
+  assert.equal(new Sparring(D.RING).update(1, { head: [0, 1.7, 30], body: [0, 0, 30] }).length, 0, 'outside the ring it waits');
+}
 console.log('ok');
