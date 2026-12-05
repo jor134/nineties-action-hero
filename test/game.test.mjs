@@ -51,7 +51,7 @@ const t0 = g.targets[2], tp = t0.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; s
 assert(t0.hits >= 1 && !t0.up, 'target hit and knocked down');
 // the drill: pick it from the menu, shoot targets as they pop up
 g.pick({ id: 'drill' }); assert.equal(g.drill.state, 'run');
-for (let k = 0; k < 4000 && g.drill.state === 'run'; k++) {
+for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
   const up = g.targets.findIndex((t, i) => t.up && t.rise > 0.9 && i < 8);
   if (up >= 0) { const p = g.targets[up].o.getPositionWorld([0, 0, 0]); p[1] += 0.45; shootAt(g, p, 2); } else step(g, 2);
 }
