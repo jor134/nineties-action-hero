@@ -229,7 +229,7 @@ export class Game {
     if (on) { try { l.shadowRange = SUN_SHADOW.range; l.cascadeCount = SUN_SHADOW.cascades; } catch (e) { console.warn('sun shadow settings', e); } }
   }
   spawn(starts, yaw, i = 0) {
-    const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = 100; this.p.alive = true; this.p.pitch = 0;
+    const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = 100; this.bleeding = false; this.p.alive = true; this.p.pitch = 0;
     this.placeRig(true);
   }
 
@@ -467,6 +467,7 @@ export class Game {
       const k = this.abil.punch(side, fist, vel, this.strikeTargets());
       if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
     }
+    if (this.hero.dart || this.hero.cloak) this.predator(dt);
     // Rambo's knife: the blade tip driven into a terrorist (desktop: G or a click with the knife out stabs straight ahead)
     const kn = this.knifeOut && this.gunObj.pistol, tip = kn ? gunPoint(kn, KNIFE.tip) : null, lastTip = this.tipLast; this.tipLast = tip && I.xr ? qrot(qconj(qyaw(this.p.yaw)), sub(tip, this.toWorld([0, 0, 0]))) : null;
     if (tip && this.p.alive && dt > 0) {
@@ -481,6 +482,40 @@ export class Game {
       const k = this.abil.punch('R', fist, scale(f, 4), this.strikeTargets());
       if (k) this.landStrike(k, 'impact_1');
     }
+  }
+  // The Predator's gestures. Cloak: tap a wrist with the other hand (desktop C). Darts: flick an open hand forward (desktop: click),
+  // one flies where that hand points. Both are silent.
+  predator(dt) {
+    const I = this.input; this.tapCool = Math.max(0, (this.tapCool || 0) - dt); this.dartLast = this.dartLast || {};
+    if (!this.p.alive) return;
+    let tap = false;
+    if (I.xr) {
+      for (const [a, b] of [['L', 'R'], ['R', 'L']]) {
+        const A = this.hand(I[a]), wrist = addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.07), near = dist(this.hand(I[b]).pos, wrist) < 0.09, k = 'w' + a;
+        if (near && !this[k] && this.tapCool <= 0) tap = true; this[k] = near;
+      }
+    } else tap = I.keyPressed('KeyC');
+    if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
+    if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
+    for (const side of ['L', 'R']) {
+      const h = I[side], last = this.dartLast[side]; this.dartLast[side] = I.xr ? h.pos.slice() : null;
+      if (!I.xr || !last || dt <= 0 || h.squeeze > 0.25 || h.trigger > 0.25) continue;
+      const vel = qrot(qyaw(this.p.yaw), scale(sub(h.pos, last), 1 / dt)), W = this.hand(h), d = qrot(W.quat, [0, 0, -1]);
+      if (W.pos[1] < this.headWorld()[1] - 0.75) continue;   // not an arm swinging at your side
+      if (this.abil.dart(vel[0] * d[0] + vel[1] * d[1] + vel[2] * d[2])) { this.fireDart(addScaled(W.pos, d, 0.08), d); I.haptic(h, 0.7, 40); }
+    }
+    if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart(99)) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
+  }
+  fireDart(o, d) {
+    const D = this.hero.dart, hit = this.raycastShot(o, d, D.range), hp = addScaled(o, d, hit ? hit.t : D.range);
+    this.sfx.play('snip_1', o, 0.8); this.shotFx(o, hp, 'dart', true);
+    if (this.net.online) this.net.send({ t: 'shot', o: o.map(r3), h: hp.map(r3), w: 'dart' });
+    if (!hit) return;
+    if (hit.kind === 'enemy') {
+      const dmg = D.dmg * (hit.part === 'head' ? D.headMul : 1); this.sfx.play('impact_1', hp, 0.6);
+      if (this.net.isHost || !this.net.online) this.mission.hitEnemy(hit.id, hit.part, dmg, this.net.id || 'me'); else this.net.send({ t: 'hit', e: hit.id, part: hit.part, dmg });
+    } else if (hit.kind === 'hostage') { if (this.net.isHost || !this.net.online) this.mission.hitHostage(hit.id, 'me'); else this.net.send({ t: 'hhit', h: hit.id }); }
+    else if (hit.kind === 'target') { const t = this.targets[hit.id]; t.hits++; if (!t.mover) { t.up = false; t.downT = 2.5; } }
   }
   // friend sparring: first to 3 hits
   pvpCheck() {
@@ -500,6 +535,7 @@ export class Game {
   }
   hurt(amt) {
     if (!this.p.alive || this.mode !== 'mission') return;
+    if (this.hero.bleed && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);
     if (this.p.hp <= 0) { this.p.hp = 0; this.p.alive = false; this.say(this.net.online && this.net.peers.size ? 'YOU ARE DOWN - A TEAMMATE CAN REVIVE YOU' : 'YOU ARE DOWN'); }
   }
@@ -569,6 +605,11 @@ export class Game {
   nearWork(pos) { return (this.workSpots || []).some(p => dist(pos, p) < 0.5); }
   weapons(dt) {
     const I = this.input, xr = I.xr;
+    if (this.hero.noGuns) {   // the Predator carries no guns: claws and darts (tryPunch)
+      this.gunId = null; this.support = false; this.rackG = null; if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; }
+      for (const k of ['rifle', 'pistol']) setActive(this.gunObj[k], false);
+      setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.flashlight(null, null); this.reticleTick(null, null); this.zoneHint(null); this.magDrops(dt); return;
+    }
     if (!xr && !this.gunId) this.gunId = 'rifle';   // desktop: always a gun in hand
     const id = this.gunId, G = id && this.guns[id], obj = id && this.gunObj[id];
     this.kick *= Math.exp(-14 * dt);
@@ -780,7 +821,10 @@ export class Game {
       else if (e.hit && !remote && this.net.isHost && this.net.online) this.net.send({ t: 'dmg', to: e.hit, amt: e.dmg });
       void en;
     } else if (e.t === 'say') this.say(e.msg);
-    else if (e.t === 'kill') this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
+    else if (e.t === 'kill') {
+      this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
+      if (this.hero.bleed && e.by === (this.net.id || 'me') && this.p.alive) { this.p.hp = Math.min(100, this.p.hp + this.hero.bleed.heal); if (this.bleeding) this.say('BLEEDING STOPPED'); this.bleeding = false; }   // the Predator heals on a kill
+    }
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
     else if (e.t === 'freed') this.sfx.play('unlock', m && m.hostages[e.id].pos);
@@ -803,6 +847,7 @@ export class Game {
     this.locomotion(dt);
     this.pointer();
     if (this.mode !== 'loading') this.weapons(dt);
+    if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     if (this.mode === 'dojo') this.tickDojo(dt);
@@ -870,8 +915,8 @@ export class Game {
   tickMission(dt) {
     const m = this.mission, N = this.net;
     if (N.isHost) {
-      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive }];
-      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false });
+      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive, cloak: this.abil.cloaked ? this.hero.cloak.see : 0 }];
+      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, cloak: r.pose.ck ? 1.5 : 0 });
       const evs = m.update(dt, players).slice();
       for (const e of evs) this.onEvent(e);
       if (N.online && evs.length) N.send({ t: 'ev', list: evs.filter(e => e.t !== 'shout').map(e => e.o ? { ...e, o: e.o.map(r3), to: e.to.map(r3) } : e) });
@@ -958,6 +1003,7 @@ export class Game {
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       if (down) { c.legs(0, false); c.die(1); setActive(r.show.gun, false); continue; }
+      c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); continue; }   // a cloaked Predator: unseen by his friends too
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.walk(dt, P.b[1]); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
@@ -970,7 +1016,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId });
+      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0 });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }
@@ -979,7 +1025,7 @@ export class Game {
     // wrist display over the left forearm (desktop: low left of the view)
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
-    const ammo = this.knifeOut ? 'KNIFE' : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : 'HOLSTERED';
+    const ammo = this.hero.noGuns ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : this.knifeOut ? 'KNIFE' : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : 'HOLSTERED';
     if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo, this.abil.label()], { color: this.p.hp < 35 ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo]); }
     // banner in front of the head

@@ -22,7 +22,16 @@ export const HEROES = {
   noir: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_noir', base: true },
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
-  predator: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_predator', base: true },
+  // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts flicked
+  // from an open hand, claws that kill in one slash (a fist swung into a terrorist). Shot, he bleeds until he kills again.
+  predator: {
+    name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_predator', base: true, noGuns: true,
+    sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 },
+    punch: { dmg: 1000, speed: 1.4, reach: 0.4, cool: 0.35, stun: 0, push: 0.2, combo: 3 },        // the claws: one slash kills
+    cloak: { time: 10, recharge: 20, see: 1.5 },     // terrorists only see him within `see` m while cloaked
+    dart: { dmg: 55, headMul: 2.5, cool: 0.6, range: 45, speed: 2.4 },   // flick: an open hand moving forward at `speed` m/s or faster
+    bleed: { rate: 100 / 45, heal: 35 },             // HP a second once shot (dead in about 45 s from full), HP back per kill (and it stops)
+  },
   // Neo: everything the martial-arts hero has, and flight
   neo: {
     name: 'KEY NEO', tag: '"THE ONE"', rig: 'neo',
@@ -38,7 +47,7 @@ export const HEROES = {
 for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (!h[k]) h[k] = HEROES.jcvd[k];
 
 export class Abilities {
-  constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; this.fuel = 1; this.flying = false; }
+  constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.cloakT = 0; this.cloakCharge = 1; this.dartCool = 0; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; this.fuel = 1; this.flying = false; }
   // click: the sprint button was pressed this frame; moving: the move stick is pushed. Returns the speed multiplier.
   sprint(dt, click, moving) {
     const S = this.hero.sprint;
@@ -60,7 +69,8 @@ export class Abilities {
     return this.flying;
   }
   tick(dt) {
-    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt);
+    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); this.dartCool = Math.max(0, this.dartCool - dt);
+    const C = this.hero.cloak; if (C) { if (this.cloakT > 0) { this.cloakT = Math.max(0, this.cloakT - dt); this.cloakCharge = this.cloakT / C.time; } else this.cloakCharge = Math.min(1, this.cloakCharge + dt / C.recharge); }
     for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
     if (this.combo && this.t - this.combo.t > this.hero.punch.combo) this.combo = null;
   }
@@ -78,11 +88,17 @@ export class Abilities {
       if (d < bd) { bd = d; best = e; }
     }
     if (!best) return null;
-    this.punchCool[side] = P.cool;
+    this.punchCool[side] = P.cool; this.uncloak();
     if (this.combo && this.combo.id === best.id) { this.combo.n++; this.combo.t = this.t; } else this.combo = { id: best.id, n: 1, t: this.t };
     const h = Math.hypot(vel[0], vel[2]) || 1;
     return { target: best, dmg: P.dmg, stun: P.stun, push: [vel[0] / h * P.push, 0, vel[2] / h * P.push], combo: this.combo.n };
   }
+  // Predator: cloak on (a full charge needed) or off; any attack drops it
+  get cloaked() { return this.cloakT > 0; }
+  toggleCloak() { const C = this.hero.cloak; if (!C) return false; if (this.cloakT > 0) { this.cloakT = 0; return false; } if (this.cloakCharge < 0.999) return false; this.cloakT = C.time; return true; }
+  uncloak() { if (this.cloakT > 0) { this.cloakT = 0; return true; } return false; }
+  // a dart: an open hand flicked forward (hand velocity along where it points, m/s); returns true when one flies
+  dart(alongSpeed) { const D = this.hero.dart; if (!D || this.dartCool > 0 || alongSpeed < D.speed) return false; this.dartCool = D.cool; this.uncloak(); return true; }
   // Rambo's knife: the blade tip moving into a terrorist's body kills him in one stab. Same rules as a punch, from the tip, and
   // anywhere from the thigh to the head. Silent (no shot for the others to hear).
   stab(tip, vel, enemies) {
@@ -116,7 +132,7 @@ export class Abilities {
   kick(at, yaw, enemies) {
     if (this.kickCool > 0) return null;
     const K = this.hero.kick; this.kickCool = K.cool;
-    const t = this.kickTarget(at, yaw, enemies); if (!t) return { target: null };
+    const t = this.kickTarget(at, yaw, enemies); if (!t) return { target: null }; this.uncloak();
     const dx = t.pos[0] - at[0], dz = t.pos[2] - at[2], d = Math.hypot(dx, dz) || 1;
     const finish = !!(this.combo && this.combo.id === t.id && this.combo.n >= 2); this.combo = null;   // two punches, then the kick
     return { target: t, dmg: finish ? 999 : K.dmg, stun: K.stun, push: [dx / d * K.push, 0, dz / d * K.push], finish };
@@ -125,6 +141,7 @@ export class Abilities {
   label() {
     const n = Math.round(this.meter * 6), bar = '#'.repeat(n) + '-'.repeat(6 - n);
     const fly = this.hero.fly ? '  FLY ' + '#'.repeat(Math.round(this.fuel * 4)) + '-'.repeat(4 - Math.round(this.fuel * 4)) : '';
-    return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}`;
+    const ck = this.hero.cloak ? '  CLOAK ' + (this.cloakT > 0 ? Math.ceil(this.cloakT) + 'S' : '#'.repeat(Math.round(this.cloakCharge * 4)) + '-'.repeat(4 - Math.round(this.cloakCharge * 4))) : '';
+    return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}`;
   }
 }

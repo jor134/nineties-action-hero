@@ -24,7 +24,7 @@ export class Mission {
     this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
     this.events = []; this.noise = []; this.kills = 0; this.radioDown = false; this.callT = 0; this.called = false; this.shotsHit = 0; this.extractT = 0;
   }
-  // players: [{ id, head:[x,y,z], feet:[x,y,z], alive }]
+  // players: [{ id, head:[x,y,z], feet:[x,y,z], alive, cloak? (metres he can be seen from while cloaked) }]
   update(dt, players) {
     this.events.length = 0;
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
@@ -89,7 +89,7 @@ export class Mission {
       const d = dist(eye, p.head); if (d > 60) continue;
       const dir = norm(sub(p.head, eye)), facing = dir[0] * fwd[0] + dir[2] * fwd[2];
       const inView = (facing > (e.state === 'alert' ? -0.2 : 0.4) && (e.state === 'alert' || d < (this.def.sight || 40))) || d < 2.5;
-      if (!inView || !this.world.los(eye, p.head)) continue;
+      if (!inView || (p.cloak && d > p.cloak) || !this.world.los(eye, p.head)) continue;   // cloaked (the Predator): seen only within p.cloak m
       if (d < bd) { bd = d; best = p; }
     }
     if (!best && e.state !== 'alert') for (const n of this.noise) if (dist(n.pos, e.pos) < e.hearing) { e.state = 'alert'; e.lastSeen = n.pos.slice(); e.react = 0.4 + this.r() * 0.4; break; }

@@ -187,4 +187,18 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
   assert(S3.over > 0 && /YOU WIN/.test(S3.label()), 'five hits win the round');
   assert.equal(new Sparring(D.RING).update(1, { head: [0, 1.7, 30], body: [0, 0, 30] }).length, 0, 'outside the ring it waits');
 }
+// the Predator: cloak (full charge, 10 s, recharge), attacks drop it, darts cool down, claws kill in one slash; cloaked he is unseen
+{
+  const { Abilities, HEROES } = await import('../js/game/heroes.js');
+  const A = new Abilities('predator');
+  assert(HEROES.predator.noGuns, 'no guns');
+  assert(A.toggleCloak() && A.cloaked, 'cloak on'); A.tick(5); assert(A.cloaked, 'still cloaked at 5 s'); A.tick(5.1); assert(!A.cloaked, 'cloak runs out after 10 s');
+  assert(!A.toggleCloak(), 'no cloak until it has recharged'); for (let t = 0; t < 21; t += 0.5) A.tick(0.5); assert(A.toggleCloak(), 'recharged after 20 s');
+  assert(!A.dart(1.0), 'a slow hand fires no dart'); assert(A.dart(3) && !A.cloaked, 'a flick fires a dart and drops the cloak'); assert(!A.dart(3), 'darts cool down');
+  const e = { id: 0, pos: [0, 0, -1], alive: true }, k = A.punch('R', [0, 1.3, -0.8], [0, 0, -3], [e]); assert(k && k.dmg >= 100, 'the claws kill in one slash');
+  const m = new Mission(L.def, world, 6), e0 = m.enemies[0], head = [e0.pos[0] + 0.0, e0.pos[1] + 1.6, e0.pos[2]], f = [Math.sin(e0.yaw) * -6, 0, Math.cos(e0.yaw) * -6];
+  const pl = { id: 'p', head: [head[0] + f[0], head[1], head[2] + f[2]], feet: [e0.pos[0] + f[0], e0.pos[1], e0.pos[2] + f[2]], alive: true, cloak: 1.5 };
+  for (let t = 0; t < 6; t += 0.1) m.update(0.1, [pl]); assert(e0.state !== 'alert', 'cloaked 6 m in front of him: not spotted');
+  pl.cloak = 0; for (let t = 0; t < 6; t += 0.1) m.update(0.1, [pl]); assert.equal(e0.state, 'alert', 'uncloaked: spotted');
+}
 console.log('ok');
