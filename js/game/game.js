@@ -395,9 +395,9 @@ export class Game {
     const moveHand = this.opts.hand === 'R' ? I.L : I.R, l = Math.hypot(mx, mz);
     const boost = this.abil.sprint(dt, this.p.alive && (xr ? I.pressed(moveHand, 'stickBtn') : I.keyPressed('ShiftLeft') || I.keyPressed('ShiftRight')), this.p.alive && l > 0.3);
     let sp = this.p.alive ? SPEED * boost : 0.4;
-    // flight (Neo): hold the off-hand B/Y (desktop: Space); fly where you look with the stick, hover without it; let go and you fall
+    // flight (Neo): hold B on the right controller (desktop: Space); fly where you look with the stick, hover without it; let go and you fall
     const P_ = this.p; P_.air = P_.air || 0; P_.vy = P_.vy || 0;
-    const flying = this.abil.fly(dt, this.p.alive && (xr ? I.down(this.offHand, 'b') : I.key('Space')), P_.air <= 0.001);
+    const flying = this.abil.fly(dt, this.p.alive && (xr ? I.down(I.R, 'b') : I.key('Space')), P_.air <= 0.001);
     if (flying) {
       const F = this.hero.fly, f3 = qrot(this.headQuat(), [0, 0, -1]), stickF = xr ? -moveStick[1] : (I.key('KeyW') ? 1 : 0) - (I.key('KeyS') ? 1 : 0);
       sp = F.speed; P_.vy = 0; P_.air = clamp(P_.air + f3[1] * stickF * F.speed * dt + (P_.air < 0.4 ? 1.5 * dt : 0), 0, this.mode === 'dojo' ? 3.4 : 9);   // a little lift off the ground
@@ -624,7 +624,8 @@ export class Game {
       if (!xr) this.deskReload = 1.1;
     }
     if (this.deskReload > 0) { this.deskReload -= dt; if (this.deskReload <= 0 && G.quickReload()) { this.sfx.play(G.def.magIn, pose.pos); this.sfx.play(G.def.rack, pose.pos, 0.6); } }
-    if (xr && I.pressed(this.gunHand, 'b') && G.release()) { this.sfx.play(G.def.rack, pose.pos, 0.7); I.haptic(this.gunHand, 0.6, 40); }
+    if (xr && I.pressed(this.gunHand, 'b') && !(this.hero.fly && this.gunHand === I.R) && G.release())   // Neo's B is flight: he releases the bolt by racking
+      { this.sfx.play(G.def.rack, pose.pos, 0.7); I.haptic(this.gunHand, 0.6, 40); }
     if ((xr ? I.pressed(this.opts.hand === 'R' ? I.R : I.L, 'stickBtn') : I.keyPressed('KeyV')) && G.def.auto) { G.toggleMode(); this.sfx.play('click', pose.pos, 0.5); this.say(G.mode === 'auto' ? 'FULL AUTO' : 'SEMI AUTO'); }
     // fire
     const down = xr ? I.down(this.gunHand, 'trigger') : I.mouse.down && I.mouse.locked;

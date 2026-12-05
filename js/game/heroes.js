@@ -2,7 +2,7 @@
 // Sprint: click the move stick (desktop: Shift) for a short burst of speed that drains a meter and recharges when you stop.
 // Kick: pull the trigger of the hand without the gun (desktop: F) to kick the nearest terrorist in front of you: damage, a knock back
 // and a short stun.
-// Fly (Neo): hold the off-hand B/Y (desktop: Space) to fly for up to `time` s: toward where you look with the move stick, hovering
+// Fly (Neo): hold B on the right controller (desktop: Space) to fly for up to `time` s: toward where you look with the move stick, hovering
 // without it; let go and you fall. The meter refills on the ground.
 // Punch: close an empty hand into a fist (grip + trigger) and swing it into a terrorist (desktop: G). Three punches drop one; two
 // punches and then a kick on the same terrorist is a combo that finishes him. Pure logic here so the tests run it without the engine.

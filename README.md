@@ -27,7 +27,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Left stick click while moving: sprint burst (JCVD; meter on the wrist, refills when you stop) | Shift |
 | Trigger of the hand without the gun (grip open): karate kick (close range, knocks back and stuns) | F |
 | Empty hand, grip + trigger (a fist), swing it into a terrorist: punch. 3 punches drop one; 2 punches then a kick is a finishing combo. Try it on the dojo dummies | G |
-| Neo only: hold the off-hand B/Y to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
+| Neo only: hold B (right controller) to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
 | Pick your hero: in the dojo's hero wing, grip a hero on his pedestal | |
 | Left A: weapon light (the lens lights up) | T |
 | A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |
