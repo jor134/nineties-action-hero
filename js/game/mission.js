@@ -58,6 +58,7 @@ export class Mission {
 
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
+    if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     e.cool = Math.max(0, e.cool - dt);
     // who can I see?
     let best = null, bd = 1e9;
@@ -104,8 +105,11 @@ export class Mission {
     this.events.push({ t: 'eshot', e: e.id, o, to: aim, hit: hit ? p.id : null, dmg: hit ? 6 + Math.floor(this.r() * 5) : 0 });
   }
   // a player's shot hit enemy id in part ('head' | 'body' | 'limb')
-  hitEnemy(id, part, dmg, by) {
+  // (stun: seconds it can't move or shoot; push: [x,0,z] metres it is knocked back, from a kick)
+  hitEnemy(id, part, dmg, by, stun = 0, push = null) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
+    if (stun) e.stun = Math.max(e.stun || 0, stun);
+    if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
     if (e.hp <= 0) { e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); }
     return true;

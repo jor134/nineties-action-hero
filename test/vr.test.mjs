@@ -82,6 +82,18 @@ assert(Math.abs(g.p.yaw - y0 + Math.PI / 6) < 1e-6 && M.dist(h0, g.headWorld()) 
 SL.gamepad.axes[3] = -1; step(72); SL.gamepad.axes[3] = 0; assert(M.dist(h0, g.headWorld()) > 1, 'stick moves');
 // mission: grip next to a charge disarms it
 await g.enterMission(2); step(2);
+// JCVD abilities: click the move stick (left) while moving to sprint, without touching semi / auto (that is the turn stick);
+// pull the trigger of the hand without the gun to kick the terrorist in front
+{
+  const mode = g.guns.rifle.mode; SL.gamepad.axes[3] = -1; step(2); press(SL, 3); step(1); press(SL, 3, false); step(6);
+  assert(g.abil.sprinting && g.abil.meter < 1, 'move-stick click sprints'); assert.equal(g.guns.rifle.mode, mode, 'sprint click leaves the fire mode alone');
+  SL.gamepad.axes[3] = 0; step(2); assert(!g.abil.sprinting, 'sprint ends when the stick is let go');
+  const e = g.mission.enemies.find(x => x.alive), f = M.forward(g.headYaw());
+  e.pos = [g.p.body[0] + f[0] * 1.1, g.p.body[1], g.p.body[2] + f[2] * 1.1]; const hp = e.hp;
+  press(SL, 0); step(1); press(SL, 0, false); step(1);
+  assert(e.hp < hp && e.stun > 0, 'off-hand trigger kicks the terrorist in front: hurt and stunned');
+  assert(/RUN .* KICK/.test(g.wrist.lines), 'wrist shows the sprint meter and kick');
+}
 const c = g.mission.charges[1], fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), sx = c.pos[0] + fx * 0.55, sz = c.pos[2] + fz * 0.55; g.p.yaw = Math.atan2(fx, fz); g.p.body = g.world.move([sx, g.world.ground(sx, sz, c.pos[1] - 0.8), sz], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 g.mission.enemies.forEach(e => g.mission.hitEnemy(e.id, 'head', 999, 'me'));
 pose.L.p = toLocal(c.pos); step(1); press(SL, 1); step(72 * 3.3); press(SL, 1, false); step(2);

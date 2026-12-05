@@ -14,7 +14,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 
 ## Controls
 
-| VR (right-handed; swap in the menu) | Desktop test (click the view to capture the mouse) |
+| VR (draw a gun with either hand) | Desktop test (click the view to capture the mouse) |
 |---|---|
 | Left stick: walk · Right stick: snap turn (or smooth) | WASD + mouse |
 | Trigger: shoot / pick a menu item (point at the terminal) | Left click |
@@ -24,6 +24,8 @@ served by a **Cloudflare Worker**, installable as a web app.
 | A: drop the magazine · left grip at the left belt pouch: take one · push it into the mag well | R (whole reload) |
 | B: bolt release (after a new magazine on an empty gun) · left grip on the charging handle / slide and pull back: rack | – |
 | Right stick click: semi / full auto (rifle starts on semi) | V |
+| Left stick click while moving: sprint burst (JCVD; meter on the wrist, refills when you stop) | Shift |
+| Trigger of the hand without the gun: karate kick (close range, knocks back and stuns) | F |
 | Left A: weapon light (the lens lights up) | T |
 | A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |
 | Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |

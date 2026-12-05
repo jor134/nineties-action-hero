@@ -125,4 +125,28 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
     assert(world.ground(c.pos[0], c.pos[2], c.pos[1] + 3) > c.pos[1] + 0.9, 'car collider stands up to roof height at ' + c.kind);
   }
 }
+// hero abilities (JCVD): sprint burst drains and refills; the kick lands in front only, stuns and knocks back
+{
+  const { Abilities } = await import('../js/game/heroes.js');
+  const A = new Abilities('jcvd');
+  assert.equal(A.sprint(0.1, true, false), 1, 'no sprint standing still');
+  assert(A.sprint(0.1, true, true) > 2, 'click while moving sprints');
+  let t = 0; while (A.sprinting && t < 10) { A.sprint(0.1, false, true); t += 0.1; }
+  assert(t > 2 && t < 3, 'burst lasts about 2.5 s, got ' + t.toFixed(1));
+  assert.equal(A.sprint(0.1, true, true), 1, 'empty meter: no sprint');
+  for (let i = 0; i < 70; i++) A.sprint(0.1, false, false);
+  assert(A.meter > 0.99, 'meter refills');
+  A.sprint(0.1, true, true); A.sprint(0.1, false, false); assert(!A.sprinting, 'letting go of the stick stops the sprint');
+  const en = [{ id: 0, pos: [0, 0, -1.5], alive: true }, { id: 1, pos: [0, 0, 1.0], alive: true }, { id: 2, pos: [0, 0, -1.0], alive: false }];
+  const k = A.kick([0, 0, 0], 0, en); assert.equal(k.target.id, 0, 'kick lands on the one in front, not behind or dead');
+  assert.equal(A.kick([0, 0, 0], 0, en), null, 'kick cools down');
+  A.tick(2); assert.equal(A.kick([0, 0, 0], Math.PI, [en[0]]).target, null, 'facing away: a whiff');
+  assert(/RUN .* KICK/.test(A.label()), 'wrist label');
+  // on a real mission: kicked terrorist takes damage, is pushed back and stands still while stunned
+  const M = new Mission(L.def, world, 3), e = M.enemies[0], p0 = e.pos.slice();
+  M.hitEnemy(0, 'body', 55, 'me', 1.6, [0.8, 0, 0]);
+  assert.equal(e.hp, 45, 'kick damage');
+  const p1 = e.pos.slice(); M.update(1.0, [{ id: 'me', head: [e.pos[0] + 3, e.pos[1] + 1.7, e.pos[2]], feet: [e.pos[0] + 3, e.pos[1], e.pos[2]], alive: true }]);
+  assert.deepEqual(e.pos, p1, 'stunned terrorist does not move'); assert(e.stun > 0, 'still stunned after 1 s');
+}
 console.log('ok');
