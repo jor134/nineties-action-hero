@@ -158,4 +158,16 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   pose.R.p = toLocal(g.holsterPose('pistol').pos); step(1); press(SR, 1); step(1); press(SR, 1, false); step(2);
   assert(g.gunId === 'pistol' && g.gunSide === 'R', 'right hand drew the pistol');
 }
+// your own legs step as you move (You Can't Hide's gait) and stand on the ground
+{
+  const st = g.L.start[0]; g.p.body = st.slice(); g.p.feet = st.slice(); g.p.yaw = 0; g.placeRig(); pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(30);
+  const foot = sd => g.body.b['foot' + sd].getPositionWorld([0, 0, 0]), fwd = M.forward(g.body.yaw);
+  let mn = 1e9, mx = -1e9, lowest = 1e9, highest = -1e9;
+  SL.gamepad.axes[3] = -1; for (let k = 0; k < 150; k++) { step(1); const d = M.dot(M.sub(foot('L'), foot('R')), fwd); mn = Math.min(mn, d); mx = Math.max(mx, d); for (const sd of ['L', 'R']) { const y = foot(sd)[1] - g.p.feet[1]; lowest = Math.min(lowest, y); highest = Math.max(highest, y); } }
+  SL.gamepad.axes[3] = 0;
+  assert(mx > 0.12 && mn < -0.12, 'the feet take turns in front: ' + mn.toFixed(2) + '..' + mx.toFixed(2));
+  assert(lowest > -0.05 && highest < 0.35, 'feet stay on the ground while stepping: ' + lowest.toFixed(2) + '..' + highest.toFixed(2));
+  step(90); const gap = Math.abs(M.dot(M.sub(foot('L'), foot('R')), fwd));
+  assert(gap < 0.15, 'standing still, the feet come together: ' + gap.toFixed(2));
+}
 console.log('ok');

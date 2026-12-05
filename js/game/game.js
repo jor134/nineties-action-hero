@@ -571,7 +571,7 @@ export class Game {
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     if (this.mode === 'dojo') this.tickDojo(dt);
     this.interact(dt);
-    this.poseBody(); this.poseRemotes(dt); this.tickFx(dt); this.hud(dt);
+    this.poseBody(dt); this.poseRemotes(dt); this.tickFx(dt); this.hud(dt);
     this.menu.update(dt); this.menu.flush(); this.wrist.flush(); this.banner.flush(); this.label.flush();
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
@@ -626,14 +626,14 @@ export class Game {
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
       if (alert && Math.abs(aim[0] * f[0] + aim[2] * f[2]) < 0.4) aim = f;
       ec.gun.setPositionWorld(grip); ec.gun.setRotationWorld(qlook(aim));
-      if (c) { c.legs(e.walkPhase, e.moving); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
+      if (c) { c.walk(dt, e.pos[1]); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
     });
     // hostages
     m.hostages.forEach((h, i) => {
       const c = this.hostageChars[i]; if (!c) return; c.setVisible(!h.safe); if (h.safe) return;
       c.place(h.dead ? h.pos : h.freed ? h.pos : add(h.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), 0]), h.yaw);
       if (h.dead) { c.legs(0, false); c.die(h.deadT = (h.deadT || 0) + dt); }
-      else if (h.freed) { c.legs((h.walk = (h.walk || 0) + dt * 8), true); c.armsDown(); }
+      else if (h.freed) { c.walk(dt, h.pos[1]); c.armsDown(); }
       else { c.kneel(); c.handsOnHead(); }
     });
     // charges blink until disarmed
@@ -644,11 +644,11 @@ export class Game {
       if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6)); }
     }
   }
-  poseBody() {
+  poseBody(dt = 1 / 72) {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y); this.body.legs(0, false);
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1], { stride: 0.5 });   // your own legs step, smaller (You Can't Hide)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
@@ -688,7 +688,7 @@ export class Game {
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       if (down) { c.legs(0, false); c.die(1); setActive(r.show.gun, false); continue; }
-      const armed = P.w === 'rifle' || P.w === 'pistol'; c.legs(P.mv ? (r.walk = (r.walk || 0) + dt * 7) : 0, !!P.mv); setActive(r.show.gun, armed);
+      const armed = P.w === 'rifle' || P.w === 'pistol'; c.walk(dt, P.b[1]); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
       this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? PISTOL : RIFLE, { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');

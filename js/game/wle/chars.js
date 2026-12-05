@@ -78,6 +78,7 @@ export class Character {
     }
     this.hasFingers = ['L', 'R'].every(s2 => ['index', 'middle', 'pinky'].every(f => this.fingers[s2][f]));
     if (this.ok && this.hasFingers && this.fingers.L.thumb && this.fingers.R.thumb) this.captureYCH();
+    if (this.ok) this.captureLegs();
   }
   // ---------- You Can't Hide's arm and hand solve (breachline public/js/actors.js, poseSkin), ported line for line ----------
   // Everything is measured once in the rest pose, in the model's frame (the holder: +Z forward, -X its right), then each frame:
@@ -194,16 +195,57 @@ export class Character {
   setVisible(v) { if (this.visible === v) return; this.visible = v; setActive(this.root, v); }
   place(pos, yaw) { this.yaw = yaw; this.root.setPositionWorld(pos); this.root.setRotationWorld(qyaw(yaw)); this.pos = pos; }
   hideHead() { if (this.b.head) this.b.head.setScalingLocal([0.001, 0.001, 0.001]); }   // own body: the camera sits in the head
-  legs(walkPhase = 0, moving = false) {
-    if (!this.ok) return;
-    const f = forward(this.yaw), r = right(this.yaw);
-    for (const [s, ph] of [['L', 0], ['R', Math.PI]]) {
-      const sw = moving ? Math.sin(walkPhase + ph) * 0.45 : 0, bend = moving ? Math.max(0, -Math.cos(walkPhase + ph)) * 0.7 : 0.03;
-      const th = addScaled(scale(DOWN, Math.cos(sw)), f, Math.sin(sw)); aim(this.b['thigh' + s], this.b['shin' + s], th);
-      const a = sw - bend; aim(this.b['shin' + s], this.b['foot' + s], addScaled(scale(DOWN, Math.cos(a)), f, Math.sin(a)));
-      void r;
+  // ---------- legs: You Can't Hide's gait (actors.js gaitFeet + the leg solve), ported ----------
+  // Feet are placed each frame from how fast and which way the body is really moving over the ground (so forward, back and sideways
+  // all step the right way, stride matching speed), they step round to catch up when you turn on the spot, shift weight when you
+  // stand, and stand on the ground even when the hips are lower (crouching). Each leg is a two-bone solve, knee toward the front,
+  // bones turned from their rest rotations every frame (nothing carried over, so no drift).
+  captureLegs() {
+    const H = this.holder, iR = conj(H.getRotationWorld([0, 0, 0, 1])), hp = H.getPositionWorld([0, 0, 0]), P = o => o.getPositionWorld([0, 0, 0]), toM = v => qrot(iR, v);
+    this.L2 = {};
+    for (const s of ['L', 'R']) {
+      const th = this.b['thigh' + s], sh = this.b['shin' + s], ft = this.b['foot' + s]; if (!th || !sh || !ft) return;
+      this.L2[s] = { foot0: toM(sub(P(ft), hp)), d0: toM(norm(sub(P(sh), P(th)))), s0: toM(norm(sub(P(ft), P(sh)))), rq: [th, sh].map(o => qmul(iR, o.getRotationWorld([0, 0, 0, 1]))),
+        rl: [th, sh, ft].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1]))), len: [dist(P(th), P(sh)), dist(P(sh), P(ft))] };
+    }
+    this.gait = { vx: 0, vz: 0, ph: 0, lag: 0, step: 0, idle: 0, kick: 0, last: null, lastYaw: null };
+  }
+  // dt: frame time; groundY: the floor under the character; o: { stride (1 = full, your own legs 0.5), still (dead / down) }
+  walk(dt, groundY, o = {}) {
+    if (!this.L2 || !this.L2.L || !this.L2.R) return;
+    const Gt = this.gait, H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]), iR = conj(R), hp = H.getPositionWorld([0, 0, 0]), yaw = this.yaw ?? 0;
+    for (const s of ['L', 'R']) { const L = this.L2[s]; this.b['thigh' + s].setRotationLocal(L.rl[0]); this.b['shin' + s].setRotationLocal(L.rl[1]); this.b['foot' + s].setRotationLocal(L.rl[2]); }
+    // velocity over the ground (smoothed), turning since last frame
+    if (Gt.last && dt > 0) { const vx = (hp[0] - Gt.last[0]) / Math.max(dt, 1e-3), vz = (hp[2] - Gt.last[2]) / Math.max(dt, 1e-3), k = Math.min(1, dt * 10); if (Math.hypot(vx, vz) < 12) { Gt.vx += (vx - Gt.vx) * k; Gt.vz += (vz - Gt.vz) * k; } }
+    Gt.last = hp.slice(); const spd = Math.hypot(Gt.vx, Gt.vz); Gt.idle += dt;
+    if (Gt.lastYaw !== null) { let dy = yaw - Gt.lastYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; Gt.lag = Math.max(-1.2, Math.min(1.2, Gt.lag - dy)); }
+    Gt.lastYaw = yaw;
+    const still = !!o.still, scaleS = o.stride ?? 1, w = still ? 0 : Math.min(1, spd / 0.9), run = Math.max(0, Math.min(1, (spd - 2.2) / 1.6));
+    const lv = qrot(iR, [Gt.vx, 0, Gt.vz]); let A = still || spd < 0.15 ? 0 : Math.min(0.4, 0.1 + spd * 0.15) * scaleS, dx = 0, dz = 1;
+    if (spd > 0.01) { dx = lv[0] / spd; dz = lv[2] / spd; }
+    if (A > 0) Gt.ph += (spd * dt) / (4 * Math.max(0.08, A / scaleS)) * 2 * Math.PI;
+    if (A > 0 || still) Gt.lag *= Math.exp(-dt * 8); else if (Math.abs(Gt.lag) > 0.45 && Gt.step <= 0) Gt.step = 0.42;   // turning on the spot: step round
+    if (Gt.step > 0) { Gt.step -= dt; Gt.lag *= Math.exp(-dt * 9); }
+    const lift = (0.07 + 0.09 * run) * w * scaleS, sh = Gt.step > 0 ? Math.sin(Math.PI * (1 - Gt.step / 0.42) * 2) : 0, shift = A > 0 || still ? 0 : Math.sin(Gt.idle * 0.33);
+    const kick = Gt.kick > 0 ? Math.sin(Math.PI * (1 - Gt.kick / 0.5)) : 0; if (Gt.kick > 0) Gt.kick -= dt;
+    const cl = Math.cos(Gt.lag), sl = Math.sin(Gt.lag), knee = qrot(R, [0, 0, 1]);
+    for (const [k, s] of [[0, 'L'], [1, 'R']]) {
+      const L = this.L2[s], ph = Gt.ph + (k ? Math.PI : 0), f0 = L.foot0, f = [f0[0] * cl - f0[2] * sl, f0[1], f0[0] * sl + f0[2] * cl];
+      f[0] += dx * A * Math.sin(ph); f[2] += dz * A * Math.sin(ph); f[1] += lift * Math.max(0, Math.cos(ph)) + (Gt.step > 0 ? Math.max(0, k ? -sh : sh) * 0.08 : 0);
+      if (shift) { const relax = Math.max(0, k ? -shift : shift); f[1] += 0.035 * relax; f[2] += 0.05 * relax; }
+      if (k === 1 && kick) { f[2] += 0.55 * kick; f[1] += 0.5 * kick; }   // a kick with the right boot
+      const fw = add(hp, qrot(R, f)); fw[1] = groundY + f0[1] + (f[1] - f0[1]);   // on the floor, wherever the hips are
+      const th = this.b['thigh' + s], shn = this.b['shin' + s], hip = th.getPositionWorld([0, 0, 0]), [L1, L2] = L.len;
+      const d0 = sub(fw, hip), ln = Math.max(0.02, Math.hypot(d0[0], d0[1], d0[2])), d = scale(d0, 1 / ln), dd = Math.min(ln, L1 + L2 - 0.002);
+      const along = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd), hh = Math.sqrt(Math.max(0, L1 * L1 - along * along)), tb = norm(sub(knee, scale(d, dot(knee, d))));
+      const kp = add(addScaled(hip, d, along), scale(tb, hh));
+      th.setRotationWorld(qnorm(qmul(alignFrame(qrot(R, L.d0), knee, sub(kp, hip), knee), qmul(R, L.rq[0]))));
+      shn.setRotationWorld(qnorm(qmul(alignFrame(qrot(R, L.s0), knee, sub(fw, shn.getPositionWorld([0, 0, 0])), knee), qmul(R, L.rq[1]))));
     }
   }
+  kickLeg() { if (this.gait) this.gait.kick = 0.5; }
+  // legs at rest (stateless): for poses that don't walk (dead, the dojo display)
+  legs() { if (!this.L2) return; for (const s of ['L', 'R']) { const L = this.L2[s]; if (!L) continue; this.b['thigh' + s].setRotationLocal(L.rl[0]); this.b['shin' + s].setRotationLocal(L.rl[1]); this.b['foot' + s].setRotationLocal(L.rl[2]); } }
   kneel() {
     if (!this.ok) return;
     const f = forward(this.yaw);

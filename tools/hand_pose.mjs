@@ -25,6 +25,7 @@ g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5)
 if (mode === 'pistol') { g.gunId = 'pistol'; }
 if (mode === 'rifle2') { SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }   // grip the handguard
 step(40);
+if (mode === 'walk') { SL.gamepad.axes[3] = -1; step(+(process.env.WALKF || 37)); }
 const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
 function dump(rootObj, file) {
   const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};
