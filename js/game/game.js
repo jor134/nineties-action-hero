@@ -46,7 +46,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
@@ -54,7 +54,12 @@ export class Game {
     this.guns = { rifle: new Gun('rifle'), pistol: new Gun('pistol') }; this.gunId = 'rifle';
     this.gunObj = { rifle: gunModel(G, this.prefabs.rifle, RIFLE, null), pistol: gunModel(G, this.prefabs.pistol, PISTOL, null) };
     this.body = this.prefabs.hero ? new Character(G, this.prefabs.hero, 'hero') : null; if (this.body) { this.body.hideHead(); this.body.stretchArms = true; }
-    this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);
+    this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);   // pistol magazine
+    // the rifle's magazine is its own piece (tools/split_mag.py, as You Can't Hide): hidden in the gun once dropped, a loose copy for
+    // the one in your hand and the ones falling to the floor
+    this.rifleMagNode = this.gunObj.rifle.findByNameRecursive ? (this.gunObj.rifle.findByNameRecursive('rifle-mag')[0] || null) : null;
+    this.looseMag = () => { const o = G.node(null, 'loose-mag'); if (this.prefabs.rifleMag) { const i = this.engine.scene.instantiate(this.prefabs.rifleMag).root; i.parent = o; } this.needTune = true; return o; };
+    this.heldRifleMag = this.looseMag(); setActive(this.heldRifleMag, false); this.drops = [];
     this.laser = G.draw(null, new Geo().box([-0.003, -0.003, -1], [0.003, 0.003, 0], 1), this.mat.laser, 'laser'); setActive(this.laser, false);
     // handling: the grab-zone marker and its name, the weapon light, the red dot (sized per metre of distance: ring and centre dot)
     this.zoneMark = G.draw(null, new Geo().box([-0.012, -0.012, -0.012], [0.012, 0.012, 0.012], 1), this.mat.laser, 'zone'); setActive(this.zoneMark, false);
@@ -349,6 +354,8 @@ export class Game {
       setActive(o, show); if (!show || inHand) continue;
       const hp = this.holsterPose(k); o.setPositionWorld(hp.pos); o.setRotationWorld(hp.quat);
     }
+    if (this.rifleMagNode) setActive(this.rifleMagNode, !!this.guns.rifle.hasMag);
+    this.magDrops(dt);
     let pose = null;
     if (obj) { pose = this.gunPose(); obj.setPositionWorld(pose.pos); obj.setRotationWorld(pose.quat); }
     const gh = this.hand(this.gunHand), oh = this.hand(this.offHand);
@@ -378,21 +385,22 @@ export class Game {
       if (I.keyPressed('KeyQ')) { this.gunId = id === 'rifle' ? 'pistol' : 'rifle'; this.sfx.play('clink_1', pose.pos, 0.6); return; }
       if (I.keyPressed('KeyT')) { this.light = !this.light; this.sfx.play('click', pose.pos, 0.4); }
     }
-    if (!G) { setActive(this.magObj, false); return; }
+    if (!G) { setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.magDrops(dt); return; }
     // charging handle: pulled 4.5 cm back along the gun and let go chambers a round (a live one flies out)
     if (this.rackG && !this.rackG.done && this.gunLocal(obj, oh.pos)[2] - this.rackG.start[2] > 0.045) {
       this.rackG.done = true; G.rack(); this.sfx.play(G.def.rack, pose.pos, 0.8); I.haptic(this.offHand, 0.8, 50); I.haptic(this.gunHand, 0.4, 50);
     }
     // a magazine in the support hand goes in at the mag well
     if (this.heldMag) {
-      setActive(this.magObj, true); this.magObj.setPositionWorld(oh.pos); this.magObj.setRotationWorld(oh.quat); this.magObj.setScalingLocal(this.heldMag === 'pistol' ? [0.8, 0.45, 0.65] : [1, 1, 1]);
+      const mo = this.heldMag === 'rifle' ? this.heldRifleMag : this.magObj; setActive(this.heldMag === 'rifle' ? this.magObj : this.heldRifleMag, false);
+      setActive(mo, true); mo.setPositionWorld(oh.pos); mo.setRotationWorld(oh.quat); if (mo === this.magObj) this.magObj.setScalingLocal([0.8, 0.45, 0.65]);   // at the controller, as You Can't Hide
       if (this.heldMag === id && !G.hasMag && dist(oh.pos, gunPoint(obj, pose.spec.well)) < 0.1 && G.seatMag()) {
         this.heldMag = null; this.sfx.play(G.def.magIn, pose.pos); I.haptic(this.offHand, 0.8, 40); I.haptic(this.gunHand, 0.5, 40);
       }
-    } else setActive(this.magObj, false);
+    } else { setActive(this.magObj, false); setActive(this.heldRifleMag, false); }
     // gun hand buttons: A / X drops the magazine, B / Y releases the bolt, stick click semi / auto. Desktop: R reloads, V mode.
     if (xr ? I.pressed(this.gunHand, 'a') : I.keyPressed('KeyR')) {
-      if (G.ejectMag()) { this.sfx.play(G.def.magOut, pose.pos); this.dropFx(gunPoint(obj, pose.spec.well)); I.haptic(this.gunHand, 0.4, 30); }
+      if (G.ejectMag()) { this.sfx.play(G.def.magOut, pose.pos); this.dropMag(id, obj, pose); I.haptic(this.gunHand, 0.4, 30); }
       if (!xr) this.deskReload = 1.1;
     }
     if (this.deskReload > 0) { this.deskReload -= dt; if (this.deskReload <= 0 && G.quickReload()) { this.sfx.play(G.def.magIn, pose.pos); this.sfx.play(G.def.rack, pose.pos, 0.6); } }
@@ -472,6 +480,22 @@ export class Game {
     const fl = this.take('flash', 0.045); if (fl) { fl.o.setPositionWorld(o); fl.o.setRotationWorld(q); }
     const pf = this.take('puff', 0.3); if (pf) { pf.o.setPositionWorld(h); pf.o.setScalingLocal([1, 1, 1]); }
     void w; void mine;
+  }
+  // a dropped magazine falls out of the mag well and lies on the floor for a while (at most 8)
+  dropMag(id, obj, pose) {
+    const o = id === 'rifle' ? this.looseMag() : this.gfx.draw(null, new Geo().box([-0.014, -0.05, -0.03], [0.014, 0, 0.03], 1), this.mat.mag, 'dropped-mag');
+    const q = obj.getRotationWorld([0, 0, 0, 1]), p = id === 'rifle' ? gunPoint(obj, [0, 0.06, -0.14]) : gunPoint(obj, pose.spec.well);
+    o.setPositionWorld(p); o.setRotationWorld(q); this.drops.push({ o, v: qrot(q, [0, -1.2, 0]), t: 0, rest: false });
+    if (this.drops.length > 8) this.drops.shift().o.destroy();
+  }
+  magDrops(dt) {
+    for (const d of this.drops) {
+      d.t += dt; if (d.rest) continue;
+      d.v[1] -= 9.8 * dt; const p = addScaled(d.o.getPositionWorld([0, 0, 0]), d.v, dt), g = this.world ? this.world.ground(p[0], p[2], p[1] + 0.3) : -Infinity;
+      if (isFinite(g) && p[1] <= g + 0.02) { p[1] = g + 0.02; d.rest = true; d.o.setRotationWorld(qmul(qyaw(d.t * 7), qaxis([0, 0, 1], Math.PI / 2))); this.sfx.play('clink_1', p, 0.35); }
+      d.o.setPositionWorld(p);
+    }
+    while (this.drops.length && this.drops[0].t > 40) this.drops.shift().o.destroy();
   }
   dropFx(p) { const pf = this.take('puff', 0.6); if (pf) { pf.o.setPositionWorld(p); pf.o.setScalingLocal([0.4, 1.4, 0.8]); pf.fall = 0; } }
   take(kind, life) { const pool = this.pools[kind], it = pool.find(x => x.t <= 0) || pool[0]; it.t = life; setActive(it.o, true); it.fall = undefined; return it; }

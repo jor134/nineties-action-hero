@@ -40,10 +40,15 @@ press(SR, 0); step(3); press(SR, 0, false); step(2);
 assert(g.guns.rifle.mag < 30 && tg.hits > 0, 'VR shot hit the target');
 // reload, as in You Can't Hide: A drops the mag, the support hand grips at the belt pouch, brings it to the mag well
 press(SR, 4); step(1); press(SR, 4, false); step(1); assert(!g.guns.rifle.hasMag && g.guns.rifle.chamber, 'magazine dropped, round still chambered');
+const shown = o => { let on = false; const w = x => { for (const c of x.getComponents('mesh')) if (c.active !== false) on = true; x.children.forEach(w); }; w(o); return on; };
+assert(g.rifleMagNode && !shown(g.rifleMagNode) && g.drops.length === 1, 'the magazine leaves the rifle and drops');
+{ const d = g.drops[0], y0 = d.o.getPositionWorld([0, 0, 0])[1]; step(90); const p = d.o.getPositionWorld([0, 0, 0]); assert(d.rest && p[1] < y0 - 0.3 && Math.abs(p[1] - g.world.ground(p[0], p[2], p[1] + 0.3)) < 0.05, 'dropped magazine falls to the floor'); }
 pose.L.p = toLocal(g.zonePos('pouch')); step(1); assert.equal(g.zoneO, 'pouch', 'pouch lit'); press(SL, 1); step(2); assert.equal(g.heldMag, 'rifle', 'took a magazine from the pouch');
+assert(shown(g.heldRifleMag) && M.dist(g.heldRifleMag.getPositionWorld([0, 0, 0]), g.hand(g.input.L).pos) < 0.01, 'the magazine shows in the support hand');
 for (let k = 0; k < 30 && !g.guns.rifle.hasMag; k++) { pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.well)); step(1); }
 press(SL, 1, false); step(1);
 assert(g.guns.rifle.hasMag && g.guns.rifle.mag === 30 && g.guns.rifle.reserve === 4, 'magazine inserted');
+step(1); assert(shown(g.rifleMagNode) && !shown(g.heldRifleMag), 'the magazine is back in the rifle, not in the hand');
 // charging handle: grip it with the support hand, pull back along the gun: the live round flies out, a new one is chambered
 const rk = gunPoint(g.gunObj.rifle, RIFLE.rack); pose.L.p = toLocal(rk); step(1); assert.equal(g.zoneO, 'rack', 'charging handle lit'); press(SL, 1); step(1);
 const back = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, 1]); for (let k = 1; k <= 6; k++) { pose.L.p = toLocal(M.addScaled(rk, back, 0.012 * k)); step(1); }
