@@ -31,7 +31,7 @@ const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js')
 
 async function newGame() {
   const engine = makeEngine(ROOT); const s = engine.scene;
-  const player = s.addObject(null); player.name = 'Player'; const cam = s.addObject(player); cam.name = 'NonVrCamera';
+  const player = s.addObject(null); player.name = 'Player'; { const sun = s.addObject(null); sun.name = 'Sun'; sun.addComponent('light', { shadows: false, shadowRange: 40 }); } const cam = s.addObject(player); cam.name = 'NonVrCamera';
   const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); await g.boot(); g.guns.rifle.mode = 'auto'; return g;   // the rifle starts on semi; these runs hold the trigger
 }
 const step = (g, n = 1, dt = 1 / 72) => { for (let i = 0; i < n; i++) g.tick(dt); };
@@ -63,6 +63,7 @@ assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.p
 
 // ---- mission ----
 await g.enterMission(1); assert.equal(g.mode, 'mission');
+{ const l = g.engine.scene.findByName('Sun')[0].getComponent('light'); assert(l.shadows && l.shadowRange >= 150 && l.cascadeCount >= 3, 'sun shadows reach the tall buildings'); }
 { // the map's shiny materials get their gloss, matte ones stay matte
   const mat = n => g.engine.scene.findByName('dam-' + n)[0].getComponents('mesh')[0].material.params;
   assert(mat('window').specularColor[0] > 0.8 && mat('window').shininess > 60, 'glass is glossy');

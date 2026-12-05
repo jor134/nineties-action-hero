@@ -21,6 +21,8 @@ const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16] };
 const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('nah_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
+const SUN_SHADOW = { range: 160, cascades: 3 };   // metres around you that cast sun shadows; cascades (near ones sharper)
+
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
@@ -167,7 +169,14 @@ export class Game {
     walk(this.engine.scene); this.fog = fog;
   }
   sunDir(dir) { const sun = (this.engine.scene.findByName('Sun') || [])[0]; if (sun) sun.setRotationWorld(qlook(norm(dir))); }
-  sunShadows(on) { const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (l) l.shadows = on; }
+  // Sun shadows. The scene's shadow range was 40 m: anything outside it casts no shadow, so the turbine hall's 24 m-high roof let the
+  // sun light the walls inside ("bleeding"). Outdoors the range covers the whole building around you, split into cascades so the
+  // shadows near you stay sharp. (Thicker walls wouldn't help: nothing beyond the range was casting at all.)
+  sunShadows(on) {
+    const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;
+    l.shadows = on;
+    if (on) { try { l.shadowRange = SUN_SHADOW.range; l.cascadeCount = SUN_SHADOW.cascades; } catch (e) { console.warn('sun shadow settings', e); } }
+  }
   spawn(starts, yaw, i = 0) {
     const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = 100; this.p.alive = true; this.p.pitch = 0;
     this.placeRig(true);
