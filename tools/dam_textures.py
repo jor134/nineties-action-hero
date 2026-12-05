@@ -147,7 +147,7 @@ def dam_concrete(sz=1024, seed=131):
 def make():
     return {
         'wall': (cladding(), 6.0), 'trim': (precast(), 6.0), 'window': (glass(), 2.0), 'roof': (roof(), 8.0),
-        'concrete': (slab(), 6.0), 'asphalt': (asphalt(), 8.0), 'carpark': (asphalt(base=(150, 140, 166), seed=57), 8.0),
+        'concrete': (slab(), 6.0), 'asphalt': (asphalt(), 8.0), 'carpark': (asphalt(base=(104, 100, 112), seed=57), 8.0),
         'paint': (paint((236, 233, 222), 141), 2.0), 'yellow': (paint((236, 196, 42), 142), 2.0),
         'grass': (grass(), 12.0), 'dirt': (slab(512, (150, 132, 108), 151, 1), 10.0), 'rock': (rock(), 30.0),
         'water': (water(), 24.0), 'fence': (panel_fence(), 3.0), 'metal': (brushed(), 2.0),

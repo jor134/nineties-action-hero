@@ -46,6 +46,7 @@ function aim(bone, child, dir) {
 
 // rotation taking direction a0 to a1 and, about it, side vector b0 to b1 (b vectors need not be exactly perpendicular)
 function alignFrame(a0, b0, a1, b1) {
+  a0 = norm(a0); a1 = norm(a1);
   const q1 = qfromTo(a0, a1), p = qrot(q1, b0);
   const x = norm(sub(p, scale(a1, dot(p, a1)))), y = norm(sub(b1, scale(a1, dot(b1, a1))));
   return qmul(qaxis(a1, Math.atan2(dot(cross(x, y), a1), dot(x, y))), q1);
@@ -76,6 +77,55 @@ export class Character {
       const ch = [1, 2, 3, 4].map(k => byName.get(`mixamorig${nm}hand${f}${k}`)); if (ch.every(Boolean)) this.fingers[side][f] = ch;
     }
     this.hasFingers = ['L', 'R'].every(s2 => ['index', 'middle', 'pinky'].every(f => this.fingers[s2][f]));
+    if (this.ok && this.hasFingers && this.fingers.L.thumb && this.fingers.R.thumb) this.captureYCH();
+  }
+  // ---------- You Can't Hide's arm and hand solve (breachline public/js/actors.js, poseSkin), ported line for line ----------
+  // Everything is measured once in the rest pose, in the model's frame (the holder: +Z forward, -X its right), then each frame:
+  // the hand is a fist round the controller (knuckles forward and a little down, back of the hand out and up), the wrist one palm
+  // length behind the knuckles, the elbow from a two-bone solve bent toward (out 0.5, down 0.75, back 0.45), each bone turned from
+  // its rest rotation by the rotation that carries its rest direction and rest "pole" onto the new ones, fingers curled from rest.
+  captureYCH() {
+    const iR = conj(this.holder.getRotationWorld([0, 0, 0, 1])), P = o => o.getPositionWorld([0, 0, 0]), toM = v => qrot(iR, v), Qm = o => qmul(iR, o.getRotationWorld([0, 0, 0, 1]));
+    this.Y = {};
+    for (const s of ['L', 'R']) {
+      const F = this.fingers[s], hand = this.b['hand' + s], fore = this.b['fore' + s], up = this.b['up' + s], h = P(hand);
+      const f = sub(P(F.middle[0]), h), t = sub(P(F.thumb[0]), h), b = norm(s === 'R' ? cross(f, t) : cross(t, f)), fn = norm(f), curl = norm(cross(b, fn));
+      // You Can't Hide's characters rest with straight fingers; ours rests with them curled round a rifle grip, so each joint's rest
+      // bend (toward the palm, about the hand's side axis) is measured and taken off: the pose curls from straight, not on top
+      const chain = ch => ch.slice(0, 3).map((j, n) => {
+        const par = n === 0 ? fn : norm(sub(P(ch[n]), P(ch[n - 1]))), seg = sub(P(ch[n + 1]), P(j)), flat = v => norm(sub(v, scale(curl, dot(v, curl))));
+        const a = flat(par), c = flat(seg), bend = Math.atan2(dot(cross(a, c), curl), dot(a, c));
+        return { j, rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), curl)), bend };
+      });
+      this.Y[s] = { f0: toM(fn), b0: toM(b), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
+        rl: [up, fore, hand].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1]))), rs: [up, hand].map(o => Array.from(o.getScalingLocal([1, 1, 1]))),
+        fingers: ['index', 'middle', 'ring', 'pinky'].filter(k => F[k]).map(k => chain(F[k])), thumb: chain(F.thumb), cur: { i: 0.6, g: 0.7, t: 0.5 } };
+    }
+  }
+  armYCH(s, pos, quat, want, dt = 1 / 72) {
+    const Y = this.Y && this.Y[s]; if (!Y) return;
+    const up = this.b['up' + s], fore = this.b['fore' + s], hand = this.b['hand' + s], R = this.holder.getRotationWorld([0, 0, 0, 1]), M = v => qrot(R, v), P = o => o.getPositionWorld([0, 0, 0]);
+    up.setRotationLocal(Y.rl[0]); fore.setRotationLocal(Y.rl[1]); hand.setRotationLocal(Y.rl[2]);   // lengths and positions from the rest chain
+    up.setScalingLocal(Y.rs[0]); hand.setScalingLocal(Y.rs[1]);
+    const sx = s === 'R' ? 1 : -1, f1 = qrot(quat, norm([0, -0.25, -1])), b1 = qrot(quat, norm([sx * HAND_BACK[0], HAND_BACK[1], HAND_BACK[2]]));
+    const knuckle = add(pos, qrot(quat, [sx * HAND_KN[0], HAND_KN[1], HAND_KN[2]])), palm = dist(P(hand), P(this.fingers[s].middle[0]));
+    const wp = addScaled(knuckle, f1, -palm), S0 = P(up); let L1 = dist(S0, P(fore)), L2 = dist(P(fore), P(hand));
+    // The hero's arms are short for a real person (0.45 m shoulder to wrist; people are 0.55-0.6): when you reach further, the arm
+    // stretches up to 30% so the hand stays on the controller (worked out fresh each frame, so nothing carries over). The hand keeps its size.
+    const st = this.stretchArms === false ? 1 : Math.min(1.3, Math.max(1, dist(S0, wp) / (L1 + L2 - 0.002)));
+    if (st > 1) { up.setScalingLocal(scale(Y.rs[0], st)); hand.setScalingLocal(scale(Y.rs[1], 1 / st)); L1 *= st; L2 *= st; }
+    const out = s === 'R' ? -1 : 1, pole = M([out * 0.5, -0.75, -0.45]), pole0 = M([0, 0, -1]);
+    // elbowAt (actors.js): along the shoulder-wrist line, then out toward the pole
+    const d0 = sub(wp, S0), ln = Math.max(0.02, Math.hypot(d0[0], d0[1], d0[2])), d = scale(d0, 1 / ln), dd = Math.min(ln, L1 + L2 - 0.002);
+    const along = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd), hh = Math.sqrt(Math.max(0, L1 * L1 - along * along)), tb = norm(sub(pole, scale(d, dot(pole, d))));
+    const el = add(addScaled(S0, d, along), scale(tb, hh));
+    up.setRotationWorld(qnorm(qmul(alignFrame(M(Y.up0), pole0, sub(el, S0), pole), qmul(R, Y.rq[0]))));
+    fore.setRotationWorld(qnorm(qmul(alignFrame(M(Y.fo0), pole0, sub(wp, P(fore)), pole), qmul(R, Y.rq[1]))));
+    hand.setRotationWorld(qnorm(qmul(alignFrame(M(Y.f0), M(Y.b0), f1, b1), qmul(R, Y.rq[2]))));
+    // fingers: eased toward the wanted pose, each joint its rest rotation then curled about the hand's side axis
+    const c = Y.cur, k = Math.min(1, dt * 22); c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k;
+    Y.fingers.forEach((ch, fi) => { const a = fi ? CURL[1] : CURL[0], v = fi ? c.g : c.i; ch.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, v * a[n] - J.bend)))); });
+    Y.thumb.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, c.t * [0.3, 0.5, 0.4][n]))));
   }
   // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
   handFrame(s) {

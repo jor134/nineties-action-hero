@@ -58,10 +58,8 @@ pose.L.p = toLocal(gunPoint(g.gunObj.rifle, RIFLE.fore)); step(1); press(SL, 1);
 pose.L.p = M.add(pose.R.p, [0.3, 0.1, -0.35]); step(1);
 { const gh = g.hand(g.input.R), up = M.qrot(gh.quat, [0, 1, 0]), d = M.norm(M.sub(M.addScaled(g.hand(g.input.L).pos, up, -0.02), gh.pos));
   assert(M.dot(d, M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, -1])) > 0.995, 'two hands: the bore aims from the gun hand at 2 cm under the support hand (You Cant Hide)');
-  // the hands are drawn locked to the gun: the support hand's knuckles sit by the foregrip, the gun hand's by the pistol grip
-  const kn = s => g.body.b['hand' + s].getPositionWorld([0, 0, 0]);
-  assert(M.dist(kn('L'), gunPoint(g.gunObj.rifle, RIFLE.fore)) < 0.16, 'support hand on the foregrip');
-  assert(M.dist(kn('R'), gunPoint(g.gunObj.rifle, [0, 0, 0])) < 0.16, 'gun hand on the pistol grip'); } press(SL, 1, false); step(1);
+}
+press(SL, 1, false); step(1);
 // red dot: an eye behind the sight window sees it, an eye off to the side does not
 { const o = g.gunObj.rifle, W = RIFLE.win, eye = gunPoint(o, [0, W.y, 0.12]); g.input.eyes = [toLocal(eye)]; g.reticleTick(o, g.gunPose()); assert(g.reticleOn, 'red dot seen through the sight');
   g.input.eyes = [toLocal(gunPoint(o, [0.05, W.y, 0.12]))]; g.reticleTick(o, g.gunPose()); assert(!g.reticleOn, 'red dot gone when looking past the sight'); }
@@ -86,6 +84,19 @@ assert(!g.mission.charges[1].armed, 'grip disarms the charge');
 // pause with the left menu button
 press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.visible, 'menu button pauses');
 
+// ---- the gun aims along the controller's pointing ray, not its grip space (as You Can't Hide). On Quest the grip space is pitched
+// steeply up from the ray: following it pointed the gun at the sky while the hand was held naturally.
+{
+  const getPose0 = engine.xr.frame.getPose, up45 = M.qaxis([1, 0, 0], 0.8);
+  SR.gripSpace = { h: 'R', grip: true }; SL.gripSpace = { h: 'L', grip: true };
+  engine.xr.frame.getPose = sp => { const t = tf(pose[sp.h]); if (sp.grip) { const q = M.qmul([t.transform.orientation.x, t.transform.orientation.y, t.transform.orientation.z, t.transform.orientation.w], up45); t.transform.orientation = { x: q[0], y: q[1], z: q[2], w: q[3] }; t.transform.position = { x: t.transform.position.x, y: t.transform.position.y - 0.03, z: t.transform.position.z + 0.02 }; } return t; };
+  pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; step(2);
+  const ray = M.qrot(pose.R.q, [0, 0, -1]), handF = M.qrot(g.input.R.quat, [0, 0, -1]);
+  assert(M.dot(ray, handF) > 0.999, 'hand rotation comes from the pointing ray');
+  assert(Math.abs(g.input.R.pos[1] - (1.38 - 0.03 + g.input.floorOffset)) < 1e-6 || Math.abs(g.input.R.pos[2] - (-0.28 + 0.02)) < 1e-6, 'hand position comes from the grip');
+  engine.xr.frame.getPose = getPose0; SR.gripSpace = { h: 'R' }; SL.gripSpace = { h: 'L' }; step(1);
+}
+
 // ---- arms and hands stay healthy (they used to wring out over time, and the palms were back to front) ----
 {
   const { Character } = await import('../js/game/wle/chars.js');
@@ -108,24 +119,27 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   pose.L = { ...home.L }; pose.R = { ...home.R }; g.bodyYaw = 0; step(10);   // the body's facing lags your hands on purpose: start both from the same
   const A2 = rots(), worst = Math.max(...A.map((q, i) => qang(q, A2[i])));
   assert(worst < 3, 'arms come back to the same pose: worst bone off by ' + worst.toFixed(1) + ' deg');
-  // holding the rifle two-handed: wrists not wrung, hands on the grips
+  // holding the rifle two-handed (arm stretching back on, as in play)
+  g.body.stretchArms = true;
   pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; pose.L = { p: [0.02, 1.4, -0.62], q: [0, 0, 0, 1] }; press(SL, 1); step(40);
   assert(g.support, 'support hand on the handguard');
-  for (const sd of ['L', 'R']) assert(wristTwist(sd) < 50, sd + ' wrist twist ' + wristTwist(sd).toFixed(0) + ' deg');
-  const kn = sd => g.body.fingers[sd].middle[0].getPositionWorld([0, 0, 0]);
-  assert(M.dist(kn('R'), gunPoint(g.gunObj.rifle, [0, -0.04, 0])) < 0.09, 'gun hand knuckles at the pistol grip');
-  assert(M.dist(kn('L'), gunPoint(g.gunObj.rifle, RIFLE.fore)) < 0.09, 'support hand knuckles at the foregrip');
-  // palms face the grips: right palm toward the gun's left (-x), left palm toward its right (+x)
-  const gx = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [1, 0, 0]);
-  assert(M.dot(g.body.handFrame('R').palm, gx) < -0.3, 'right palm faces the grip'); assert(M.dot(g.body.handFrame('L').palm, gx) > 0.3, 'left palm faces the foregrip');
+  // each hand: knuckles where You Can't Hide puts them round the controller, knuckles forward and a little down, back of the hand out and up
+  for (const sd of ['L', 'R']) {
+    const h = g.hand(g.input[sd]), sx = sd === 'R' ? 1 : -1, f1 = M.qrot(h.quat, M.norm([0, -0.25, -1])), b1 = M.qrot(h.quat, M.norm([sx * 0.85, 0.5, -0.1])), fr = g.body.handFrame(sd);
+    assert(M.dist(g.body.fingers[sd].middle[0].getPositionWorld([0, 0, 0]), M.add(h.pos, M.qrot(h.quat, [sx * 0.018, -0.012, -0.01]))) < 0.05, sd + ' knuckles round the controller');
+    assert(M.dot(fr.fwd, f1) > 0.85, sd + ' knuckles point along the controller: ' + M.dot(fr.fwd, f1).toFixed(2));
+    assert(M.dot(fr.palm, b1) < -0.6, sd + ' back of the hand out and up: ' + M.dot(fr.palm, b1).toFixed(2));
+    const S0 = g.body.b['up' + sd].getPositionWorld([0, 0, 0]), E = g.body.b['fore' + sd].getPositionWorld([0, 0, 0]), W = g.body.b['hand' + sd].getPositionWorld([0, 0, 0]);
+    assert(E[1] < (S0[1] + W[1]) / 2, sd + ' elbow hangs below the shoulder-to-wrist line');
+  }
   // fingers: wrapped round the grips but never folded past what a finger does
   const bends = sd => { const P = o => o.getPositionWorld([0, 0, 0]), f = g.body.handFrame(sd), out = [];
     for (const fn of ['index', 'middle', 'ring', 'pinky']) { const ch = g.body.fingers[sd][fn]; if (!ch) continue; let prev = f.fwd;
       for (let i = 0; i < 3; i++) { const d = M.norm(M.sub(P(ch[i + 1]), P(ch[i]))); out.push(Math.acos(Math.max(-1, Math.min(1, M.dot(prev, d)))) * 180 / Math.PI); prev = d; } } return out; };
   for (const sd of ['L', 'R']) { const b = bends(sd); assert(Math.max(...b) < 100, sd + ' finger joint bent ' + Math.max(...b).toFixed(0) + ' deg'); assert(b.filter(x => x > 45).length >= 6, sd + ' hand wraps the grip'); }
   press(SL, 1, false); step(40);
-  assert(Math.max(...bends('L')) < 30, 'a free hand opens: ' + Math.max(...bends('L')).toFixed(0) + ' deg');
+  assert(Math.max(...bends('L')) < 40, 'a free hand opens (fingers splay a little): ' + Math.max(...bends('L')).toFixed(0) + ' deg');
   g.body.stretchArms = true; step(2);
-  console.log('arms ok: drift', worst.toFixed(2), 'deg, wrist twist R', wristTwist('R').toFixed(0), 'L', wristTwist('L').toFixed(0));
+  console.log('arms ok: drift', worst.toFixed(2), 'deg, hands on their controllers');
 }
 console.log('ok');

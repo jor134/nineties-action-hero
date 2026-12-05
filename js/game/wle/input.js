@@ -1,3 +1,4 @@
+import { qmul, qaxis } from '../math.js';
 // Controllers and headset from WebXR (read straight from the XR frame, in the player's tracking space),
 // plus a keyboard and mouse fallback for testing on a desktop browser.
 const blank = () => ({ on: false, pos: [0, 0, 0], quat: [0, 0, 0, 1], trigger: 0, squeeze: 0, a: false, b: false, stickBtn: false, menu: false, stick: [0, 0], prev: {}, src: null });
@@ -34,10 +35,9 @@ export class Input {
       h.src = src; const gp = src.gripSpace && frame.getPose(src.gripSpace, space), rp = frame.getPose(src.targetRaySpace, space);
       const pp = gp || rp; if (!pp) continue; h.on = true;
       h.pos = [pp.transform.position.x, pp.transform.position.y + this.floorOffset, pp.transform.position.z];
-      // You Can't Hide: the gun follows the controller's GRIP pose (the way the handle sits in the hand); the pointing ray is kept
-      // separately for menu lasers and the wrist panel only
-      const o = pp.transform.orientation; h.quat = [o.x, o.y, o.z, o.w];
-      const R = rp || pp; h.ray = { pos: [R.transform.position.x, R.transform.position.y + this.floorOffset, R.transform.position.z], quat: [R.transform.orientation.x, R.transform.orientation.y, R.transform.orientation.z, R.transform.orientation.w] };
+      // exactly as You Can't Hide (game.js): position from the grip space, rotation from the target ray, times the player's tilt
+      // setting (default 0). The grip space's own rotation is pitched steeply up on Quest: using it pointed the gun at the sky.
+      const R = rp || pp, o = R.transform.orientation; h.quat = qmul([o.x, o.y, o.z, o.w], qaxis([1, 0, 0], (this.tilt || 0) * Math.PI / 180)); h.ray = { pos: [R.transform.position.x, R.transform.position.y + this.floorOffset, R.transform.position.z], quat: [R.transform.orientation.x, R.transform.orientation.y, R.transform.orientation.z, R.transform.orientation.w] };
       const g = src.gamepad; if (!g) continue; const b = i => !!(g.buttons[i] && g.buttons[i].pressed), v = i => (g.buttons[i] ? g.buttons[i].value : 0);
       h.trigger = v(0); h.squeeze = v(1); h.stickBtn = b(3); h.a = b(4); h.b = b(5); h.menu = b(6) || (src.handedness === 'left' && b(12));
       h.stick = [g.axes[2] || 0, g.axes[3] || 0];

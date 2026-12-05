@@ -152,7 +152,7 @@ export class Game {
   // the map's materials arrive from glTF as plain Phong: give the shiny ones their highlights (objects are named 'dam-<material>')
   glossMap(root) {
     const G = { window: [0.9, 96], metal: [0.6, 48], water: [0.75, 72], water_far: [0.7, 64], wall: [0.22, 22], fence: [0.28, 24], orange: [0.35, 30], teal: [0.35, 30], purple: [0.35, 30],
-      yellow: [0.15, 16], paint: [0.15, 16], asphalt: [0.07, 10], carpark: [0.08, 10], roof: [0.12, 14], trim: [0.1, 14], concrete: [0.08, 12], dam: [0.06, 10], trunk: [0.03, 6], tree: [0.05, 8], grass: [0.03, 6], rock: [0.05, 8], dirt: [0.03, 6] };
+      yellow: [0.15, 16], paint: [0.15, 16], asphalt: [0.02, 6], carpark: [0.02, 6], roof: [0.12, 14], trim: [0.1, 14], concrete: [0.03, 8], dam: [0.06, 10], trunk: [0.03, 6], tree: [0.05, 8], grass: [0.03, 6], rock: [0.05, 8], dirt: [0.03, 6] };
     const walk = o => { const k = (o.name || '').startsWith('dam-') ? o.name.slice(4) : null; if (k && G[k]) for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, G[k][0], G[k][1]); for (const c of o.children) walk(c); };
     walk(root);
   }
@@ -629,20 +629,16 @@ export class Game {
     let b = this.bodyYaw ?? want; const d = wrapAngle(want - b); if (Math.abs(d) > 0.08) b += (d - Math.sign(d) * 0.08) * 0.15;
     return wrapAngle(b);
   }
-  // Hands as in You Can't Hide: the gun follows the controller, the hand you see follows the gun. Each hand is drawn as if round a
-  // controller at the gun's GRIP_AT point with the gun's rotation (pistol: turned back to the controller's angle), the support
-  // hand at the foregrip; the arms reach for those locked points, not for the real controllers. Fingers ease into a pose.
-  // pose: { gun, off } finger poses for the gun hand and the other hand (defaults: gun grip / open hand)
+  // Hands exactly as You Can't Hide: every hand is drawn at its own controller (the gun sits at the gun hand's controller and, two-
+  // handed, aims at the support hand), never snapped onto the gun. With no controllers (the dojo display), stand-in controllers
+  // are made from the gun: one at its grip with its rotation, one under the handguard.
   poseHands(c, yaw, gs, os, gun, spec, gh, off, twoHand, pistol = false, poses = {}, dt = 1 / 72) {
-    if (!c.b.upL) return;
-    const r = right(yaw), pole = (s, sg) => add(addScaled(c.b['up' + s].getPositionWorld([0, 0, 0]), r, sg * 0.4), [0, -0.5, 0]);
+    if (!c.b.upL || !c.Y) return;
     const open = { i: 0.05, g: 0.08, t: 0.1 };
-    if (gun) {
-      const gq = gun.getRotationWorld([0, 0, 0, 1]), hq = pistol ? qmul(gq, qaxis([1, 0, 0], -PISTOL.tilt)) : gq;
-      c.atController(gs, gunPoint(gun, pistol ? GRIP_AT.pistol : GRIP_AT.rifle), hq, pole(gs, gs === 'R' ? 1 : -1), poses.gun || POSE.gun, dt);
-      if (twoHand) { c.atController(os, gunPoint(gun, add(spec.fore || [0, -0.03, -0.31], GRIP_AT.fore)), gq, pole(os, os === 'R' ? 1 : -1), POSE.fore, dt); return; }
-    } else if (gh) c.atController(gs, gh.pos, gh.quat, pole(gs, gs === 'R' ? 1 : -1), poses.gunEmpty || open, dt);
-    if (off) c.atController(os, off.pos, off.quat, pole(os, os === 'R' ? 1 : -1), poses.off || open, dt);
+    let G = gh, O = off;
+    if (gun && !gh) { const gq = gun.getRotationWorld([0, 0, 0, 1]); G = { pos: gun.getPositionWorld([0, 0, 0]), quat: pistol ? qmul(gq, qaxis([1, 0, 0], -PISTOL.tilt)) : gq }; if (twoHand) O = { pos: gunPoint(gun, [0, 0.02, -0.33]), quat: gq }; }
+    if (G) c.armYCH(gs, G.pos, G.quat, gun ? (poses.gun || POSE.gun) : (poses.gunEmpty || open), dt);
+    if (O) c.armYCH(os, O.pos, O.quat, gun && twoHand ? POSE.fore : (poses.off || open), dt);
   }
 
   poseRemotes(dt) {
