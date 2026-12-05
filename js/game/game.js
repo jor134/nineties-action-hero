@@ -4,6 +4,7 @@ import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { MatrixMenu, TextPanel } from './wle/ui.js';
+import { KICK_T } from './wle/chars.js';
 import { Character, RIGS, RIFLE, PISTOL, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
@@ -305,8 +306,10 @@ export class Game {
     const q = this.headQuat(), hp = this.headWorld(), isGun = h === this.gunHand;
     return { pos: add(hp, qrot(q, isGun ? [0.16, -0.2, -0.38] : [-0.12, -0.24, -0.62])), quat: q, on: true };
   }
+  // height of the kick's hop this frame (up to 15 cm, a smooth arc over the kick)
+  hopY() { return this.hopT > 0 ? 0.15 * Math.sin(Math.PI * (1 - this.hopT / KICK_T)) : 0; }
   placeRig(teleport = false) {
-    this.rig.player.setPositionWorld(this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
+    const hy = this.hopY(); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
     if (this.rig.cam) { this.rig.cam.setPositionLocal([0, DESK_EYE, 0]); this.rig.cam.setRotationLocal(qaxis([1, 0, 0], this.p.pitch)); }
     void teleport;
   }
@@ -350,12 +353,17 @@ export class Game {
       if (I.pressed(OH, 'trigger') && OH.squeeze < 0.3 && !this.heldMag && !this.support && !this.rackG) this.kickArm = 0.1;
       if (this.kickArm > 0) { if (OH.squeeze > 0.5) this.kickArm = 0; else if ((this.kickArm -= dt) <= 0) { this.kickArm = 0; go = true; } }
     } else go = I.keyPressed('KeyF');
+    // the boot lands at full extension, a quarter second in
+    if (this.kickLand && (this.kickLand.t -= dt) <= 0) {
+      const k = this.kickLand; this.kickLand = null;
+      if (k.target.alive !== false) { I.haptic(OH, 1, 70); this.landStrike(k, k.finish ? 'kick_2' : 'kick_1'); if (k.finish) this.say('COMBO!'); }
+    }
     if (!go) return;
     const k = this.abil.kick(this.p.body, this.headYaw(), this.strikeTargets()); if (!k) return;
     if (this.body) this.body.kickLeg();
+    if (this.opts.hop !== false) this.hopT = KICK_T;   // a little hop off the standing leg
     if (!k.target) { this.sfx.play('click', this.p.body, 0.3); return; }
-    I.haptic(OH, 1, 70); this.landStrike(k, k.finish ? 'kick_2' : 'kick_1');
-    if (k.finish) this.say('COMBO!');
+    this.kickLand = { ...k, t: 0.25 };
   }
   // punches: close an empty hand into a fist (grip + trigger) and swing it into a terrorist (desktop: G punches straight ahead).
   // Fist speed comes from the controller's motion in the play space, so walking or sprinting into someone is not a punch.
@@ -531,7 +539,10 @@ export class Game {
       vis = eyes.some(e => { if (e[2] <= W.z + 0.01 || e[2] > 0.6) return false; const f = [0, W.y, -50], t = (W.z - e[2]) / (f[2] - e[2]), px = e[0] + (f[0] - e[0]) * t, py = e[1] + (f[1] - e[1]) * t; return Math.abs(px) < W.hx && Math.abs(py - W.y) < W.hy; });
     }
     this.reticleOn = vis; setActive(R, vis); if (!vis) return;
-    const o = gunPoint(obj, [0, W.y, W.z]), d = gunDir(obj), hit = this.world.ray(o, d, 50), D = Math.max(1.5, (hit ? hit.t : 50) - 0.05);
+    // it sits just in front of whatever the sight line hits first, terrorists and targets included, so nothing can come between
+    // it and your eye (collision shapes are a little inside what is drawn, hence the margin); never closer than 25 cm
+    const o = gunPoint(obj, [0, W.y, W.z]), d = gunDir(obj), hit = this.raycastShot(o, d, 50), t = hit ? hit.t : 50;
+    const D = Math.max(0.25, Math.min(t * 0.95 - (hit && hit.kind !== 'world' ? 0.2 : 0.08), 50));
     R.setPositionWorld(addScaled(o, d, D)); R.setRotationWorld(qmul(pose.quat, qaxis([1, 0, 0], Math.PI / 2))); R.setScalingLocal([D, D, D]);
   }
   fire(obj, spec, G) {
@@ -652,7 +663,7 @@ export class Game {
     this.locomotion(dt);
     this.pointer();
     if (this.mode !== 'loading') this.weapons(dt);
-    this.abil.tick(dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
+    this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     if (this.mode === 'dojo') this.tickDojo(dt);
     this.interact(dt);
@@ -733,7 +744,7 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1], { stride: 0.5 });   // your own legs step, smaller (You Can't Hide)
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1] + this.hopY(), { stride: 0.5 });   // your own legs step, smaller (You Can't Hide)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);

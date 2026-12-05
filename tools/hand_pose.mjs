@@ -24,8 +24,11 @@ const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }
 if (mode === 'rifle2') { SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }   // grip the handguard
+// reach: rifle two-handed with the arms out straight (stretched), rolled 60 degrees; kick: mid karate kick
+if (mode === 'reach') { pose.R = { p: [0.16, 1.4, -0.62], q: M.qaxis([0, 0, 1], -1.0) }; pose.L = { p: [0.03, 1.42, -1.0], q: M.qaxis([0, 0, 1], -1.0) }; SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }
 step(40);
 if (mode === 'walk') { SL.gamepad.axes[3] = -1; step(+(process.env.WALKF || 37)); }
+if (mode === 'kick') { g.body.kickLeg(); g.hopT = 0.55; step(+(process.env.KICKF || 24)); }
 const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
 function dump(rootObj, file) {
   const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};

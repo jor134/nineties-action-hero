@@ -90,7 +90,12 @@ await g.enterMission(2); step(2);
   SL.gamepad.axes[3] = 0; step(2); assert(!g.abil.sprinting, 'sprint ends when the stick is let go');
   const e = g.mission.enemies.find(x => x.alive), f = M.forward(g.headYaw());
   e.pos = [g.p.body[0] + f[0] * 1.1, g.p.body[1], g.p.body[2] + f[2] * 1.1]; const hp = e.hp;
-  press(SL, 0); step(1); press(SL, 0, false); step(10);
+  press(SL, 0); step(1); press(SL, 0, false); step(14); assert.equal(e.hp, hp, 'the boot has not landed yet');
+  assert(g.hopY() > 0.05, 'a little hop with the kick');
+  { let top = -1e9; for (let i = 0; i < 25; i++) { step(1); top = Math.max(top, g.body.b.footR.getPositionWorld([0, 0, 0])[1] - g.p.feet[1]); }
+    assert(top > 0.9, 'karate kick: the boot comes up to chest height: ' + top.toFixed(2)); }
+  step(20);
+  assert(g.hopY() === 0, 'back on the ground');
   assert(e.hp < hp && e.stun > 0, 'off-hand trigger kicks the terrorist in front: hurt and stunned');
   assert(/RUN .* KICK/.test(g.wrist.lines), 'wrist shows the sprint meter and kick');
   // a fist (grip + trigger) on the hand without the gun swung into a terrorist punches him; that trigger is no kick

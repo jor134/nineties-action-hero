@@ -31,6 +31,7 @@ export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fo
 export const POSE = { gun: { i: 0.3, g: 0.95, t: 0.85 }, fore: { i: 0.75, g: 0.85, t: 0.5 }, mag: { i: 0.8, g: 0.88, t: 0.7 }, pinch: { i: 0.9, g: 0.9, t: 0.8 } };
 const qmulN = (a, b) => qnorm(qmul(a, b));   // composed every frame: keep rotations unit length
 const CURL = [[1.25, 1.5, 0.95], [1.4, 1.65, 1.05]];   // radians per joint at full curl: index, other fingers
+export const KICK_T = 0.55;   // a karate kick's length in seconds (Character.walk)
 const RELAX = [[0.18, 0.3, 0.15], [0.26, 0.38, 0.2], [0.34, 0.45, 0.24], [0.42, 0.52, 0.28]];   // a relaxed open hand: index to pinky
 // a hand round a controller (You Can't Hide, actors.js): knuckles forward and a little down, back of the hand out and a little up,
 // the knuckles at a small fixed offset from the controller origin (x mirrored for the left hand)
@@ -128,7 +129,12 @@ export class Character {
     const el = add(addScaled(S0, d, along), scale(tb, hh));
     up.setRotationWorld(qnorm(qmul(alignFrame(M(Y.up0), pole0, sub(el, S0), pole), qmul(R, Y.rq[0]))));
     fore.setRotationWorld(qnorm(qmul(alignFrame(M(Y.fo0), pole0, sub(wp, P(fore)), pole), qmul(R, Y.rq[1]))));
-    hand.setRotationWorld(qnorm(qmul(alignFrame(M(Y.f0), M(Y.b0), f1, b1), qmul(R, Y.rq[2]))));
+    const hq = qnorm(qmul(alignFrame(M(Y.f0), M(Y.b0), f1, b1), qmul(R, Y.rq[2]))); hand.setRotationWorld(hq);
+    // the forearm turns with the wrist (radius over ulna): it takes 60% of the hand's twist about the forearm, so the skin just past
+    // the wrist doesn't wring like a sweet wrapper (worst with the arm stretched out straight, where the elbow can't take any of it)
+    { const fq = fore.getRotationWorld([0, 0, 0, 1]), axW = norm(sub(P(hand), P(fore))), axL = qrot(conj(fq), axW), rel = qmul(hand.getRotationLocal([0, 0, 0, 1]), conj(Y.rl[2]));
+      const tw = 2 * Math.atan2(dot([rel[0], rel[1], rel[2]], axL), rel[3]), t = Math.atan2(Math.sin(tw), Math.cos(tw)) * 0.6;
+      fore.setRotationWorld(qmulN(qaxis(axW, t), fq)); hand.setRotationWorld(hq); }
     // fingers: eased toward the wanted pose, each joint its rest rotation then curled about the hand's side axis
     const c = Y.cur, k = Math.min(1, dt * 22); c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k;
     // open = a relaxed hand (a little curl, more toward the pinky), closed = full curl; never dead straight
@@ -234,13 +240,22 @@ export class Character {
     if (A > 0 || still) Gt.lag *= Math.exp(-dt * 8); else if (Math.abs(Gt.lag) > 0.45 && Gt.step <= 0) Gt.step = 0.42;   // turning on the spot: step round
     if (Gt.step > 0) { Gt.step -= dt; Gt.lag *= Math.exp(-dt * 9); }
     const lift = (0.07 + 0.09 * run) * w * scaleS, sh = Gt.step > 0 ? Math.sin(Math.PI * (1 - Gt.step / 0.42) * 2) : 0, shift = A > 0 || still ? 0 : Math.sin(Gt.idle * 0.33);
-    const kick = Gt.kick > 0 ? Math.sin(Math.PI * (1 - Gt.kick / 0.5)) : 0; if (Gt.kick > 0) Gt.kick -= dt;
+    // karate front kick (right boot), KICK_T s: knee chambers up, the foot snaps out to chest height, then comes back
+    let kUp = 0, kFw = 0;
+    if (Gt.kick > 0) {
+      const u = 1 - Gt.kick / KICK_T, e = x => x * x * (3 - 2 * x);
+      if (u < 0.3) { const k = e(u / 0.3); kUp = 0.65 * k; kFw = 0.2 * k; }                        // chamber: knee up
+      else if (u < 0.6) { const k = e((u - 0.3) / 0.3); kUp = 0.65 + 0.4 * k; kFw = 0.2 + 0.85 * k; }   // snap out: leg straight
+      else { const k = e(Math.min(1, (u - 0.6) / 0.4)); kUp = 1.05 * (1 - k); kFw = 1.05 * (1 - k); }   // back down
+      Gt.kick -= dt;
+    }
+    const kick = kUp > 0 || kFw > 0;
     const cl = Math.cos(Gt.lag), sl = Math.sin(Gt.lag), knee = qrot(R, [0, 0, 1]);
     for (const [k, s] of [[0, 'L'], [1, 'R']]) {
       const L = this.L2[s], ph = Gt.ph + (k ? Math.PI : 0), f0 = L.foot0, f = [f0[0] * cl - f0[2] * sl, f0[1], f0[0] * sl + f0[2] * cl];
       f[0] += dx * A * Math.sin(ph); f[2] += dz * A * Math.sin(ph); f[1] += lift * Math.max(0, Math.cos(ph)) + (Gt.step > 0 ? Math.max(0, k ? -sh : sh) * 0.08 : 0);
       if (shift) { const relax = Math.max(0, k ? -shift : shift); f[1] += 0.035 * relax; f[2] += 0.05 * relax; }
-      if (k === 1 && kick) { f[2] += 0.55 * kick; f[1] += 0.5 * kick; }   // a kick with the right boot
+      if (k === 1 && kick) { f[2] += kFw; f[1] += kUp; }   // the kicking boot
       const fw = add(hp, qrot(R, f)); fw[1] = groundY + f0[1] + (f[1] - f0[1]);   // on the floor, wherever the hips are
       const th = this.b['thigh' + s], shn = this.b['shin' + s], hip = th.getPositionWorld([0, 0, 0]), [L1, L2] = L.len;
       const d0 = sub(fw, hip), ln = Math.max(0.02, Math.hypot(d0[0], d0[1], d0[2])), d = scale(d0, 1 / ln), dd = Math.min(ln, L1 + L2 - 0.002);
@@ -250,7 +265,7 @@ export class Character {
       shn.setRotationWorld(qnorm(qmul(alignFrame(qrot(R, L.s0), knee, sub(fw, shn.getPositionWorld([0, 0, 0])), knee), qmul(R, L.rq[1]))));
     }
   }
-  kickLeg() { if (this.gait) this.gait.kick = 0.5; }
+  kickLeg() { if (this.gait) this.gait.kick = KICK_T; }
   // legs at rest (stateless): for poses that don't walk (dead, the dojo display)
   legs() { if (!this.L2) return; for (const s of ['L', 'R']) { const L = this.L2[s]; if (!L) continue; this.b['thigh' + s].setRotationLocal(L.rl[0]); this.b['shin' + s].setRotationLocal(L.rl[1]); this.b['foot' + s].setRotationLocal(L.rl[2]); } }
   kneel() {
