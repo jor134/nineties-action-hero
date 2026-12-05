@@ -101,7 +101,7 @@ export class Game {
   drawGeo(G, matFor) { for (const [k, g] of Object.entries(G)) if (g.count) this.gfx.draw(this.levelRoot, g, matFor(k) || this.mat.concrete, k); }
   enterDojo() {
     this.clearLevel(); this.mode = 'dojo'; this.paused = false;
-    this.world = new World({ floorY: 0 }); const L = buildDojo(this.world);
+    this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 3; l.color = [1, 0.9, 0.75]; } }
@@ -338,18 +338,53 @@ export class Game {
     }
     this.placeRig();
   }
+  // what a punch or kick can land on: the terrorists on a mission, the wooden dummies in the dojo
+  strikeTargets() { return this.mode === 'mission' && this.mission ? this.mission.enemies : this.mode === 'dojo' ? this.dummies || [] : []; }
   // karate kick: the trigger of the hand without the gun (desktop: F). Lands on the nearest terrorist in front within reach.
-  tryKick() {
-    const I = this.input;
-    if (!this.p.alive || !this.mission || !(I.xr ? I.pressed(this.offHand, 'trigger') : I.keyPressed('KeyF'))) return;
-    const k = this.abil.kick(this.p.body, this.headYaw(), this.mission.enemies); if (!k) return;
+  // A trigger pulled while that hand grips (a fist, the fore-grip, a magazine) is no kick, so the kick waits 0.1 s to be sure.
+  tryKick(dt) {
+    const I = this.input, OH = this.offHand;
+    if (!this.p.alive) { this.kickArm = 0; return; }
+    let go = false;
+    if (I.xr) {
+      if (I.pressed(OH, 'trigger') && OH.squeeze < 0.3 && !this.heldMag && !this.support && !this.rackG) this.kickArm = 0.1;
+      if (this.kickArm > 0) { if (OH.squeeze > 0.5) this.kickArm = 0; else if ((this.kickArm -= dt) <= 0) { this.kickArm = 0; go = true; } }
+    } else go = I.keyPressed('KeyF');
+    if (!go) return;
+    const k = this.abil.kick(this.p.body, this.headYaw(), this.strikeTargets()); if (!k) return;
     if (this.body) this.body.kickLeg();
-    this.sfx.play(k.target ? 'kick_1' : 'click', this.p.body, k.target ? 1 : 0.3);
-    if (!k.target) return;
-    I.haptic(this.offHand, 1, 70);
+    if (!k.target) { this.sfx.play('click', this.p.body, 0.3); return; }
+    I.haptic(OH, 1, 70); this.landStrike(k, k.finish ? 'kick_2' : 'kick_1');
+    if (k.finish) this.say('COMBO!');
+  }
+  // punches: close an empty hand into a fist (grip + trigger) and swing it into a terrorist (desktop: G punches straight ahead).
+  // Fist speed comes from the controller's motion in the play space, so walking or sprinting into someone is not a punch.
+  tryPunch(dt) {
+    const I = this.input; this.fistLast = this.fistLast || {};
+    for (const side of ['L', 'R']) {
+      const h = I[side], last = this.fistLast[side]; this.fistLast[side] = I.xr ? h.pos.slice() : null;
+      if (!I.xr || !last || !this.p.alive || dt <= 0) continue;
+      const busy = h === this.gunHand ? !!this.gunId : !!(this.heldMag || this.support || this.rackG);
+      if (busy || h.squeeze < 0.5 || h.trigger < 0.5) continue;
+      const vel = qrot(qyaw(this.p.yaw), scale(sub(h.pos, last), 1 / dt));
+      const W = this.hand(h), fist = add(W.pos, qrot(W.quat, [0, 0, -0.06]));
+      const k = this.abil.punch(side, fist, vel, this.strikeTargets());
+      if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
+    }
+    if (!I.xr && I.keyPressed('KeyG') && this.p.alive) {
+      const f = forward(this.headYaw()), hw = this.headWorld(), fist = [hw[0] + f[0] * 0.55, hw[1] - 0.35, hw[2] + f[2] * 0.55];
+      const k = this.abil.punch('R', fist, scale(f, 4), this.strikeTargets());
+      if (k) this.landStrike(k, 'impact_1');
+    }
+  }
+  // a punch or kick that landed: on a dummy only the thud; on a terrorist damage, stun and knock back (the host runs the mission)
+  landStrike(k, sound) {
+    const t = k.target, at = [t.pos[0], t.pos[1] + 1.2, t.pos[2]];
+    this.sfx.play(sound, at, 1);
+    if (this.mode !== 'mission' || !this.mission) return;
     const me = this.net.id || 'me';
-    if (this.net.isHost || !this.net.online) this.mission.hitEnemy(k.target.id, 'body', k.dmg, me, k.stun, k.push);
-    else this.net.send({ t: 'hit', e: k.target.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push });
+    if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push);
+    else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push });
   }
   hurt(amt) {
     if (!this.p.alive || this.mode !== 'mission') return;
@@ -617,7 +652,7 @@ export class Game {
     this.locomotion(dt);
     this.pointer();
     if (this.mode !== 'loading') this.weapons(dt);
-    this.abil.tick(dt); if (this.mode === 'mission' && !this.paused) this.tryKick();
+    this.abil.tick(dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     if (this.mode === 'dojo') this.tickDojo(dt);
     this.interact(dt);

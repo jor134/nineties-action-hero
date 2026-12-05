@@ -149,4 +149,20 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
   const p1 = e.pos.slice(); M.update(1.0, [{ id: 'me', head: [e.pos[0] + 3, e.pos[1] + 1.7, e.pos[2]], feet: [e.pos[0] + 3, e.pos[1], e.pos[2]], alive: true }]);
   assert.deepEqual(e.pos, p1, 'stunned terrorist does not move'); assert(e.stun > 0, 'still stunned after 1 s');
 }
+// punches: a fast fist into the body lands, a slow one or one pulling back doesn't; three drop a terrorist; two punches + a kick finish
+{
+  const { Abilities } = await import('../js/game/heroes.js');
+  const A = new Abilities('jcvd'), e = { id: 4, pos: [0, 0, -1], alive: true }, fist = [0, 1.3, -0.8];
+  assert.equal(A.punch('R', fist, [0, 0, -0.5], [e]), null, 'slow fist: no punch');
+  assert.equal(A.punch('R', fist, [0, 0, 3], [e]), null, 'fist pulling back: no punch');
+  assert.equal(A.punch('R', [0, 0.3, -0.8], [0, 0, -3], [e]), null, 'too low (knee height): no punch');
+  const p1 = A.punch('R', fist, [0, 0, -3], [e]); assert(p1 && p1.target === e && p1.combo === 1, 'fast fist lands');
+  assert.equal(A.punch('R', fist, [0, 0, -3], [e]), null, 'same hand cools down');
+  const p2 = A.punch('L', fist, [0, 0, -3], [e]); assert(p2 && p2.combo === 2, 'other hand lands, combo 2');
+  const k = A.kick([0, 0, 0], 0, [e]); assert(k.finish && k.dmg >= 100, 'two punches then a kick: finisher');
+  A.tick(5); A.punch('R', fist, [0, 0, -3], [e]); A.tick(4); const k2 = A.kick([0, 0, 0], 0, [e]); assert(!k2.finish, 'combo runs out after 3 s');
+  const M = new Mission(L.def, world, 4), x = M.enemies[1];
+  for (let i = 0; i < 3; i++) M.hitEnemy(1, 'body', A.hero.punch.dmg, 'me');
+  assert(!x.alive, 'three punches drop a terrorist');
+}
 console.log('ok');

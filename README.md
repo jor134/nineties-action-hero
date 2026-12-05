@@ -25,7 +25,8 @@ served by a **Cloudflare Worker**, installable as a web app.
 | B: bolt release (after a new magazine on an empty gun) · left grip on the charging handle / slide and pull back: rack | – |
 | Right stick click: semi / full auto (rifle starts on semi) | V |
 | Left stick click while moving: sprint burst (JCVD; meter on the wrist, refills when you stop) | Shift |
-| Trigger of the hand without the gun: karate kick (close range, knocks back and stuns) | F |
+| Trigger of the hand without the gun (grip open): karate kick (close range, knocks back and stuns) | F |
+| Empty hand, grip + trigger (a fist), swing it into a terrorist: punch. 3 punches drop one; 2 punches then a kick is a finishing combo. Try it on the dojo dummies | G |
 | Left A: weapon light (the lens lights up) | T |
 | A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |
 | Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |

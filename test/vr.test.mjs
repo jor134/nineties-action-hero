@@ -90,9 +90,16 @@ await g.enterMission(2); step(2);
   SL.gamepad.axes[3] = 0; step(2); assert(!g.abil.sprinting, 'sprint ends when the stick is let go');
   const e = g.mission.enemies.find(x => x.alive), f = M.forward(g.headYaw());
   e.pos = [g.p.body[0] + f[0] * 1.1, g.p.body[1], g.p.body[2] + f[2] * 1.1]; const hp = e.hp;
-  press(SL, 0); step(1); press(SL, 0, false); step(1);
+  press(SL, 0); step(1); press(SL, 0, false); step(10);
   assert(e.hp < hp && e.stun > 0, 'off-hand trigger kicks the terrorist in front: hurt and stunned');
   assert(/RUN .* KICK/.test(g.wrist.lines), 'wrist shows the sprint meter and kick');
+  // a fist (grip + trigger) on the hand without the gun swung into a terrorist punches him; that trigger is no kick
+  step(80); e.stun = 0; const hp2 = e.hp, kc = g.abil.kickCool;
+  const ep = [e.pos[0], e.pos[1] + 1.3, e.pos[2]], pull = M.sub(g.headWorld(), ep); pull[1] = 0; const pd = M.norm(pull);
+  pose.L.p = toLocal(M.addScaled(ep, pd, 0.45)); step(1); press(SL, 1); press(SL, 0); step(2);
+  for (let k = 1; k <= 3; k++) { pose.L.p = toLocal(M.addScaled(ep, pd, 0.45 - 0.15 * k)); step(1); }
+  press(SL, 1, false); press(SL, 0, false); step(10);
+  assert(e.hp < hp2, 'fist punch landed'); assert(g.abil.kickCool <= kc, 'closing the fist did not kick');
 }
 const c = g.mission.charges[1], fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), sx = c.pos[0] + fx * 0.55, sz = c.pos[2] + fz * 0.55; g.p.yaw = Math.atan2(fx, fz); g.p.body = g.world.move([sx, g.world.ground(sx, sz, c.pos[1] - 0.8), sz], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 g.mission.enemies.forEach(e => g.mission.hitEnemy(e.id, 'head', 999, 'me'));
@@ -172,13 +179,14 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 }
 // your own legs step as you move (You Can't Hide's gait) and stand on the ground
 {
-  const st = g.L.start[0]; g.p.body = st.slice(); g.p.feet = st.slice(); g.p.yaw = 0; g.placeRig(); pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(30);
+  const st = g.L.start[0]; g.p.body = st.slice(); g.p.feet = st.slice(); g.p.yaw = 0; g.placeRig(); pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(150);   // let the body finish turning from earlier steps
   const foot = sd => g.body.b['foot' + sd].getPositionWorld([0, 0, 0]), fwd = M.forward(g.body.yaw);
   let mn = 1e9, mx = -1e9, lowest = 1e9, highest = -1e9;
   SL.gamepad.axes[3] = -1; for (let k = 0; k < 150; k++) { step(1); const d = M.dot(M.sub(foot('L'), foot('R')), fwd); mn = Math.min(mn, d); mx = Math.max(mx, d); for (const sd of ['L', 'R']) { const y = foot(sd)[1] - g.p.feet[1]; lowest = Math.min(lowest, y); highest = Math.max(highest, y); } }
   SL.gamepad.axes[3] = 0;
   assert(mx > 0.12 && mn < -0.12, 'the feet take turns in front: ' + mn.toFixed(2) + '..' + mx.toFixed(2));
   assert(lowest > -0.05 && highest < 0.35, 'feet stay on the ground while stepping: ' + lowest.toFixed(2) + '..' + highest.toFixed(2));
+  g.body.gait.idle = 0;   // the idle weight shift (a slow sway, You Can't Hide's) starts from zero, so this measures the stance
   step(90); const gap = Math.abs(M.dot(M.sub(foot('L'), foot('R')), fwd));
   assert(gap < 0.15, 'standing still, the feet come together: ' + gap.toFixed(2));
 }

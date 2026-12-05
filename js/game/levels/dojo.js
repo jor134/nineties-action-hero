@@ -46,6 +46,7 @@ export function buildDojo(world) {
   const m = DOJO.menu; G.dark.box([S.x0, m.pos[1] - m.h / 2 - 0.12, m.pos[2] - m.w / 2 - 0.12], [S.x0 + 0.12, m.pos[1] + m.h / 2 + 0.12, m.pos[2] + m.w / 2 + 0.12], 1);
   G.dark.box([S.x0, 0, m.pos[2] - 0.6], [S.x0 + 0.5, 0.8, m.pos[2] + 0.6], 1);
   // practice dummies (wooden posts with arms) for fun
-  for (const [x, z] of [[-5.5, 3.5], [-5.5, -2]]) { G.wood.cyl([x, 0, z], 0.16, 1.7, 10); G.dark.box([x - 0.45, 1.2, z - 0.05], [x + 0.45, 1.28, z + 0.05], 1); world.addBox([x - 0.18, 0, z - 0.18], [x + 0.18, 1.7, z + 0.18], 'wood'); }
-  return { geo: G, start: DOJO.start, startYaw: DOJO.startYaw };
+  const dummies = [];
+  for (const [x, z] of [[-5.5, 3.5], [-5.5, -2]]) { dummies.push({ id: dummies.length, pos: [x, 0, z], alive: true }); G.wood.cyl([x, 0, z], 0.16, 1.7, 10); G.dark.box([x - 0.45, 1.2, z - 0.05], [x + 0.45, 1.28, z + 0.05], 1); world.addBox([x - 0.18, 0, z - 0.18], [x + 0.18, 1.7, z + 0.18], 'wood'); }
+  return { geo: G, start: DOJO.start, startYaw: DOJO.startYaw, dummies };   // dummies: practice punches and kicks
 }

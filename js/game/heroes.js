@@ -1,17 +1,22 @@
 // Heroes and their special abilities. Each hero picks numbers for the shared abilities; game.js reads the input and calls these.
 // Sprint: click the move stick (desktop: Shift) for a short burst of speed that drains a meter and recharges when you stop.
 // Kick: pull the trigger of the hand without the gun (desktop: F) to kick the nearest terrorist in front of you: damage, a knock back
-// and a short stun. Pure logic here so the tests can run it without the engine.
+// and a short stun.
+// Punch: close an empty hand into a fist (grip + trigger) and swing it into a terrorist (desktop: G). Three punches drop one; two
+// punches and then a kick on the same terrorist is a combo that finishes him. Pure logic here so the tests run it without the engine.
 export const HEROES = {
   jcvd: {
     name: 'JCVD',
     sprint: { mult: 2.1, time: 2.5, recharge: 6, minStart: 0.25 },     // x walk speed, seconds of burst from full, seconds to refill, meter to start
     kick: { range: 1.9, cone: 0.5, dmg: 55, cool: 1.1, stun: 1.6, push: 1.2 },   // cone: cos of the half angle (60 degrees)
+    // punch: 34 damage (3 drop a terrorist at 100), fist at least `speed` m/s toward him and within `reach` m of his body,
+    // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
+    punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
   },
 };
 
 export class Abilities {
-  constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.sprinting = false; this.kickCool = 0; }
+  constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; }
   // click: the sprint button was pressed this frame; moving: the move stick is pushed. Returns the speed multiplier.
   sprint(dt, click, moving) {
     const S = this.hero.sprint;
@@ -22,7 +27,30 @@ export class Abilities {
     else this.meter = Math.min(1, this.meter + dt / S.recharge);
     return this.sprinting ? S.mult : 1;
   }
-  tick(dt) { this.kickCool = Math.max(0, this.kickCool - dt); }
+  tick(dt) {
+    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt);
+    for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
+    if (this.combo && this.t - this.combo.t > this.hero.punch.combo) this.combo = null;
+  }
+  // a fist (side 'L' | 'R') at `fist` moving at `vel` (m/s, world): the terrorist it lands on, or null. Bodies are upright
+  // cylinders from 0.8 m to 1.85 m above their feet. Returns { target, dmg, stun, push, combo } and starts that hand's cooldown.
+  punch(side, fist, vel, enemies) {
+    const P = this.hero.punch, sp = Math.hypot(vel[0], vel[1], vel[2]);
+    if (this.punchCool[side] > 0 || sp < P.speed) return null;
+    let best = null, bd = Infinity;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const dx = e.pos[0] - fist[0], dz = e.pos[2] - fist[2], d = Math.hypot(dx, dz), y = fist[1] - e.pos[1];
+      if (d > P.reach || y < 0.8 || y > 1.85) continue;
+      if (d > 0.05 && (dx * vel[0] + dz * vel[2]) / (d * sp) < 0.2) continue;   // moving into him, not pulling back
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (!best) return null;
+    this.punchCool[side] = P.cool;
+    if (this.combo && this.combo.id === best.id) { this.combo.n++; this.combo.t = this.t; } else this.combo = { id: best.id, n: 1, t: this.t };
+    const h = Math.hypot(vel[0], vel[2]) || 1;
+    return { target: best, dmg: P.dmg, stun: P.stun, push: [vel[0] / h * P.push, 0, vel[2] / h * P.push], combo: this.combo.n };
+  }
   // the terrorist a kick from `at` facing `yaw` (0 = -z) lands on, or null. enemies: [{ id, pos, alive }]
   kickTarget(at, yaw, enemies) {
     const K = this.hero.kick, fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = null, bd = Infinity;
@@ -41,7 +69,8 @@ export class Abilities {
     const K = this.hero.kick; this.kickCool = K.cool;
     const t = this.kickTarget(at, yaw, enemies); if (!t) return { target: null };
     const dx = t.pos[0] - at[0], dz = t.pos[2] - at[2], d = Math.hypot(dx, dz) || 1;
-    return { target: t, dmg: K.dmg, stun: K.stun, push: [dx / d * K.push, 0, dz / d * K.push] };
+    const finish = !!(this.combo && this.combo.id === t.id && this.combo.n >= 2); this.combo = null;   // two punches, then the kick
+    return { target: t, dmg: finish ? 999 : K.dmg, stun: K.stun, push: [dx / d * K.push, 0, dz / d * K.push], finish };
   }
   // wrist panel line
   label() {
