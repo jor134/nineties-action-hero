@@ -9,6 +9,7 @@ game's store listing and in an in-game credits screen before release.
 | `static/assets/models/thug.glb` | "terrorist" https://sketchfab.com/3d-models/terrorist-ccce1abd9086451da3bed9ec30c82c37 | DJMaesen | CC BY 4.0 | from You Can't Hide (textures re-encoded, animation removed) |
 | `static/assets/models/gunman.glb` | "Terrorist 4" https://sketchfab.com/3d-models/terrorist-4-5c7aa149588f418eacb72adc9beea1ec | Upgrade titan camera man | CC BY 4.0 | from You Can't Hide |
 | `static/assets/models/boss.glb` (hostages) | "Business Man" https://sketchfab.com/3d-models/business-man-71abfba65139471dabac10ffeb5bf2bb | qsardor | CC BY 4.0 | from You Can't Hide |
+| `static/assets/models/cars.glb` | "Generic passenger car pack" | Comrade1280 | CC BY 4.0 | from You Can't Hide: each car gathered with its wheels into one node, ground disc dropped, textures re-encoded to 512 px JPEG; here the glass is drawn opaque and dark |
 | `static/assets/models/rifle.glb`, `rifle_lo.glb` | "Assault rifle M4A1" | bobeer | CC BY 4.0 | simplified (`tools/slim_static.py`) |
 | `static/assets/models/pistol.glb` | "tactical pistol with red dot" | N3ON_fx | Sketchfab Standard | simplified |
 | `static/assets/models/heli.glb` | "Bell Huey helicopter" https://sketchfab.com/3d-models/bell-huey-helicopter-755d8518a06e41b19752c1b54c0da588 | Duane's Mind | CC BY 4.0 | from You Can't Hide |

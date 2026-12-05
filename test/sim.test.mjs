@@ -116,4 +116,13 @@ const dp = dw.move([0, 0, 2.5], 0, -20); assert(dp[2] > -6, 'firing line stops y
 const targets = Array.from({ length: 8 }, () => ({ up: false })); const dr = new Drill(targets); dr.start();
 for (let t = 0; t < 60 && dr.state === 'run'; t += 0.05) { dr.update(0.05); targets.forEach((tg, i) => tg.up && dr.hit(i)); }
 assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill score', dr.score());
+// parked cars: real car-pack kinds, each with a collider as long as the car
+{
+  const { CAR_KINDS } = await import('../js/game/levels/dam.js');
+  assert(L.cars.length >= 3, 'car park has cars');
+  for (const c of L.cars) {
+    assert(CAR_KINDS[c.kind], 'known car kind ' + c.kind);
+    assert(world.ground(c.pos[0], c.pos[2], c.pos[1] + 3) > c.pos[1] + 0.9, 'car collider stands up to roof height at ' + c.kind);
+  }
+}
 console.log('ok');

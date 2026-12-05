@@ -48,7 +48,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
@@ -131,6 +131,13 @@ export class Game {
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false);
     this.world = new World({ hf: this.damHF }); const L = buildDam(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs.dam)) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); }
+    // parked cars (You Can't Hide's car pack): one copy of the pack per car, keeping only that car's kind
+    if (this.prefabs.cars) for (const c of L.cars || []) {
+      const o = this.gfx.node(this.levelRoot, 'car-' + c.kind), inst = this.engine.scene.instantiate(this.prefabs.cars).root; inst.parent = o;
+      for (const ch of inst.children.slice()) if (ch.name !== c.kind) ch.destroy();
+      o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
+      this.carGloss(o);
+    }
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DAM.sky; this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
@@ -157,6 +164,12 @@ export class Game {
   // Imported models come in with no ambient light and every material has black fog at full density by default:
   // set both for everything in the scene (fog per level: none indoors, a light haze in the sky colour outside)
   // the map's materials arrive from glTF as plain Phong: give the shiny ones their highlights (objects are named 'dam-<material>')
+  // gloss for the car pack's materials by name: paint and glass shine, tyres don't
+  carGloss(o) {
+    const g = n => /^Glass/.test(n) ? [0.9, 96] : /^Body/.test(n) ? [0.6, 64] : /^Optics/.test(n) ? [0.8, 80] : /^Whee/.test(n) ? [0.05, 6] : [0.3, 24];
+    const walk = x => { for (const m of x.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, ...g(m.material.name || '')); x.children.forEach(walk); };
+    walk(o);
+  }
   glossMap(root) {
     const G = { window: [0.9, 96], metal: [0.6, 48], water: [0.75, 72], water_far: [0.7, 64], wall: [0.22, 22], fence: [0.28, 24], orange: [0.35, 30], teal: [0.35, 30], purple: [0.35, 30],
       yellow: [0.15, 16], paint: [0.15, 16], asphalt: [0.02, 6], carpark: [0.02, 6], roof: [0.12, 14], trim: [0.1, 14], concrete: [0.03, 8], dam: [0.06, 10], trunk: [0.03, 6], tree: [0.05, 8], grass: [0.03, 6], rock: [0.05, 8], dirt: [0.03, 6] };

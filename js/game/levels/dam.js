@@ -7,6 +7,11 @@ import { Geo } from '../geo.js';
 import { rng } from '../math.js';
 import { FLOOR, SHELLS, DOORS } from './dam_layout.js';
 
+// parked cars: "Generic passenger car pack" by Comrade1280 (CC BY 4.0), as You Can't Hide uses it (models/cars.glb, one node per kind,
+// nose toward +z, origin on the ground). Sizes in metres (length, width, height) from You Can't Hide's core/maps/cars.js.
+export const CAR_KINDS = { compact: [3.26, 1.61, 1.32], coupe: [4.24, 1.88, 1.28], hatch: [3.96, 1.74, 1.35], minivan: [4.61, 1.87, 1.76], offroad: [3.94, 1.96, 1.57],
+  pickup: [5.18, 2.07, 1.70], sedan: [4.36, 1.94, 1.34], sport: [3.91, 1.77, 1.04], suv: [4.61, 2.07, 1.73], wagon: [4.38, 1.95, 1.38] };
+const CAR_ORDER = ['sedan', 'suv', 'hatch', 'wagon', 'pickup', 'compact', 'minivan', 'coupe', 'offroad', 'sport'];
 const PI = Math.PI, E = -PI / 2, Wst = PI / 2, S = PI, N = 0;   // facing for people: east (+x), west, south (+z), north (-z)
 const cE = PI / 2, cW = -PI / 2, cS = 0, cN = PI;              // facing for charges (their front is local +z)
 const F = FLOOR, CAT = 45.0, MEZ = 44.0;                        // turbine hall catwalks, east hall control room floor
@@ -210,14 +215,15 @@ export function buildDam(world, seed = 1) {
   }
   // --- outside: steps out of the road cutting (in the road, rising to each retaining wall), cover, the landing zone ---
   for (const [z0, dir, base] of [[23.0, 1, 38.15], [15.5, -1, 38.15]]) for (let k = 0; k < 4; k++) { const za = z0 + dir * 0.5 * k, zb = za + dir * 0.5; box('concrete', [-207, base - 0.3, Math.min(za, zb)], [-201, base + 0.55 * (k + 1), Math.max(za, zb)], 1); }
-  const gnd = (x, z) => { const g = world.ground(x, z, 60); return g === -Infinity ? F : g; };
+  const gnd = (x, z) => { const g = world.ground(x, z, 60); return g === -Infinity ? F : g; }, cars = [];
   for (const [x, z, kind, yaw = 0] of L.cover) {
     const g = gnd(x, z), c = Math.cos(yaw), s = Math.sin(yaw), ext = (hx, hz) => [Math.abs(c) * hx + Math.abs(s) * hz, Math.abs(s) * hx + Math.abs(c) * hz];
     if (kind === 'crate') box('crate', [x - 0.55, g - 0.3, z - 0.45], [x + 0.55, g + 1.05, z + 0.45], 1.1);
     else if (kind === 'barrier') { G.concrete.obox([x, g + 0.15, z], [2.0, 0.3, 0.6], yaw, 1.5).obox([x, g + 0.575, z], [2.0, 0.55, 0.24], yaw, 1.5); const [ex, ez] = ext(1.0, 0.3); world.addBox([x - ex, g - 0.3, z - ez], [x + ex, g + 0.85, z + ez], 'concrete'); }
-    else {   // a parked car: body, cabin, dark windows (collider: its bounding box)
-      G.red.obox([x, g + 0.55, z], [4.3, 0.8, 1.8], yaw, 1); G.metal.obox([x - 0.2 * c, g + 1.2, z + 0.2 * s], [2.3, 0.55, 1.6], yaw, 1);
-      const [ex, ez] = ext(2.15, 0.9); world.addBox([x - ex, g - 0.3, z - ez], [x + ex, g + 1.45, z + ez], 'car');
+    else {   // a parked car from the car pack (drawn by the game from cars.glb), its length along the old box's x; collider: its bounding box
+      const kind = CAR_ORDER[cars.length % CAR_ORDER.length], [l, w, h] = CAR_KINDS[kind];
+      cars.push({ kind, pos: [x, g, z], yaw: yaw + PI / 2 });
+      const [ex, ez] = ext(l / 2, w / 2); world.addBox([x - ex, g - 0.3, z - ez], [x + ex, g + h, z + ez], 'car');
     }
   }
   const lz = [L.lz[0], gnd(L.lz[0], L.lz[2]) + 0.03, L.lz[2]];
@@ -245,7 +251,7 @@ export function buildDam(world, seed = 1) {
     hostages: hostages.map(h => ({ pos: h.pos.slice(), yaw: h.yaw, zone: h.zone, path: wayOut(h.node, (x, z) => { const g = world.ground(x, z, F + 0.3); return g === -Infinity ? F : g; }) })),
   };
   const start = L.start.map(p => [p[0], gnd(p[0], p[2]), p[2]]);
-  return { geo: G, def, start, startYaw: L.startYaw, floorY: F };
+  return { geo: G, def, start, startYaw: L.startYaw, floorY: F, cars };
 }
 
 // shortest way from a node to the landing zone over DAM.ways (positions with their floor height)
