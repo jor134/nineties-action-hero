@@ -170,4 +170,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   step(90); const gap = Math.abs(M.dot(M.sub(foot('L'), foot('R')), fwd));
   assert(gap < 0.15, 'standing still, the feet come together: ' + gap.toFixed(2));
 }
+// BODY FIT moves your own body under the headset
+{ step(2); const y0 = g.body.root.getPositionWorld([0, 0, 0])[1]; g.fitStep('up'); g.fitStep('up'); step(2);
+  assert(Math.abs(g.body.root.getPositionWorld([0, 0, 0])[1] - y0 - 0.04) < 0.005, 'body up 4 cm'); g.fitStep('reset'); step(1); }
 console.log('ok');

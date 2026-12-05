@@ -27,7 +27,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null) };
+    this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.p = { feet: [0, 0, 2.5], yaw: 0, pitch: 0, hp: 100, alive: true, body: [0, 0, 2.5], stepAcc: 0, revive: 0 };
     this.mode = 'boot'; this.level = null; this.world = new World({ floorY: 0 }); this.mission = null; this.drill = null;
     this.remotes = new Map(); this.fx = []; this.msgs = []; this.netT = 0; this.snapT = 0; this.workAcc = {}; this.kick = 0; this.support = false; this.rackG = null; this.light = false; this.bodyYaw = null; this.heldMag = null; this.paused = false; this.r = rng(Date.now() & 0xffff);
@@ -193,7 +193,22 @@ export class Game {
       online ? { id: 'leave', label: `LEAVE ROOM ${this.net.code}` } : { id: 'host', label: 'CO-OP: HOST A ROOM', note: 'UP TO 3' },
       online ? { id: 'noop', label: 'SHARE THE CODE: ' + this.net.code, disabled: true } : { id: 'join', label: 'CO-OP: JOIN A ROOM' },
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
+      { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
     ]); M.draw();
+  }
+  // BODY FIT (as You Can't Hide): slide your own body forward/back and up/down under the headset, and the vest and belt gear with
+  // the places you grab it; 2 cm a press, kept on this headset
+  menuFit() {
+    const M = this.menu, F = this.opts.fit, cm = v => (v >= 0 ? '+' : '') + Math.round(v * 100) + ' CM';
+    M.page = 'fit'; M.title = 'BODY FIT'; M.sub = 'LOOK DOWN AT YOURSELF, THEN NUDGE THE BODY UNTIL IT SITS RIGHT';
+    M.info = [`BODY  BACK ${cm(F.d)}  UP ${cm(F.up)}     GEAR  FORWARD ${cm(F.gear)}  UP ${cm(F.gup)}`, 'GEAR MOVES THE RIFLE, PISTOL AND MAGAZINE POUCH, AND WHERE YOU GRAB THEM'];
+    M.setItems([['BODY BACK', 'back'], ['BODY FORWARD', 'fwd'], ['BODY UP', 'up'], ['BODY DOWN', 'down'], ['GEAR FORWARD', 'nfwd'], ['GEAR BACK', 'nback'], ['GEAR UP', 'gup'], ['GEAR DOWN', 'gdown'], ['RESET', 'reset'], ['DONE', 'done']].map(([label, k]) => ({ id: 'fit:' + k, label }))); M.draw();
+  }
+  fitStep(k) {
+    const F = this.opts.fit;
+    if (k === 'reset') Object.assign(F, { d: 0, up: 0, gear: 0, gup: 0 });
+    else { const [key, dv] = { fwd: ['d', -0.02], back: ['d', 0.02], up: ['up', 0.02], down: ['up', -0.02], nfwd: ['gear', 0.02], nback: ['gear', -0.02], gup: ['gup', 0.02], gdown: ['gup', -0.02] }[k]; F[key] = Math.round(clamp(F[key] + dv, -0.2, 0.3) * 100) / 100; }
+    store.set('fit', F);
   }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
@@ -223,6 +238,8 @@ export class Game {
     else if (id[0] === 'k' && this.menu.page === 'join') { this.joinCode += id.slice(1); if (this.joinCode.length >= 4) { this.net.connect(this.joinCode, HERO.name); this.menu.status = 'JOINING ' + this.joinCode + '...'; this.menuMain(); } else this.menuJoin(); }
     else if (id === 'back') { this.joinCode = this.joinCode.slice(0, -1); this.menuJoin(); }
     else if (id === 'cancel') this.menuMain();
+    else if (id === 'fit') this.menuFit();
+    else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuMain(); else { this.fitStep(k); this.menuFit(); } }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuMain(); }
     else if (id === 'resume') { this.paused = false; this.menu.show(false); }
     else if (id === 'restart') { const seed = (this.r() * 1e6) | 0; if (this.net.online) this.net.send({ t: 'start', level: 'dam', seed }); this.enterMission(seed); }
@@ -313,10 +330,10 @@ export class Game {
   // The rifle hangs across your front and the pistol sits on the gun-side hip; grip with the empty gun hand at one to draw it,
   // grip again with the gun in hand to put it back. Magazines come from the pouch on the other side of the belt. All offsets are
   // from the head, -z forward, turned with the body (You Can't Hide's RIG / HOLSTER_ROT), mirrored for a left-handed player.
-  bodyPt(off) { const m = this.opts.hand === 'R' ? 1 : -1, h = this.headWorld(); return add(add(h, qrot(qyaw(this.bodyYaw ?? this.headYaw()), [off[0] * m, 0, off[2] + this.bodyBack()])), [0, off[1], 0]); }
+  bodyPt(off) { const m = this.opts.hand === 'R' ? 1 : -1, h = this.headWorld(), F = this.opts.fit; return add(add(h, qrot(qyaw(this.bodyYaw ?? this.headYaw()), [off[0] * m, 0, off[2] + this.bodyBack() - F.gear])), [0, off[1] + F.up + F.gup, 0]); }
   // You Can't Hide's SELF_BACK: your own body sits a little behind your eyes, and up to 25 cm further back as you look down (real eyes
   // swing forward over the chest), so looking down shows your chest and gear, not the inside of the collar. The gear moves with it.
-  bodyBack() { const f = qrot(this.headQuat(), [0, 0, -1]); return 0.05 + 0.25 * Math.max(0, -f[1]); }
+  bodyBack() { const f = qrot(this.headQuat(), [0, 0, -1]); return 0.05 + this.opts.fit.d + 0.25 * Math.max(0, -f[1]); }
   holsterPose(id) {
     const m = this.opts.hand === 'R' ? 1 : -1, y = qyaw(this.bodyYaw ?? this.headYaw());
     const r = id === 'rifle' ? qmul(qaxis([0, 0, 1], 0.25 * m), qaxis([0, 1, 0], 1.45 * m)) : qaxis([1, 0, 0], -1.5);
@@ -648,7 +665,7 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch), h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1], { stride: 0.5 });   // your own legs step, smaller (You Can't Hide)
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1], { stride: 0.5 });   // your own legs step, smaller (You Can't Hide)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);

@@ -60,6 +60,14 @@ g.p.body = [-5.5, 0, 0.2]; g.p.feet = g.p.body.slice(); g.placeRig();
 const rects = g.menu.layout(), r = rects[4]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
 lookAt(g, [-7.7, 1.75 + py * m.h, 0.2 - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
 assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' });
+// BODY FIT: body and gear nudge 2 cm a press, kept, and reset
+{ const hp0 = g.holsterPose('pistol').pos, by0 = (g.tick(1 / 72), g.body.root.getPositionWorld([0, 0, 0])[1]);
+  g.pick({ id: 'fit' }); assert.equal(g.menu.page, 'fit');
+  g.pick({ id: 'fit:up' }); g.pick({ id: 'fit:up' }); g.pick({ id: 'fit:gup' }); g.pick({ id: 'fit:nfwd' });
+  assert.deepEqual([g.opts.fit.up, g.opts.fit.gup, g.opts.fit.gear], [0.04, 0.02, 0.02], 'fit values');
+  void by0;
+  assert(Math.abs(g.holsterPose('pistol').pos[1] - hp0[1] - 0.06) < 0.005, 'gear moved up with it, plus 2 cm');
+  g.pick({ id: 'fit:reset' }); assert.deepEqual(g.opts.fit, { d: 0, up: 0, gear: 0, gup: 0 }); g.pick({ id: 'fit:done' }); assert.equal(g.menu.page, 'main'); }
 
 // ---- mission ----
 await g.enterMission(1); assert.equal(g.mode, 'mission');
