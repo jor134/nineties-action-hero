@@ -543,7 +543,7 @@ export class Game {
     // support hand (which sits under the handguard), the gun hand only supplying "up"
     let q = gh.quat;
     if (this.support && this.gunId === 'rifle' && xr) {
-      const up = qrot(gh.quat, [0, 1, 0]), d = sub(addScaled(oh.pos, up, -0.02), gh.pos);
+      const up = qrot(gh.quat, [0, 1, 0]), d = sub(addScaled(oh.pos, up, -(spec.supportDrop ?? 0.02)), gh.pos);
       if (len(d) > 0.15) q = qlook(norm(d), up);
     } else if (this.gunId === 'pistol' && xr) q = qmul(q, qaxis([1, 0, 0], spec.tilt));   // a controller is held steeper than a pistol grip
     q = qmul(q, qaxis([1, 0, 0], this.kick));                                                // recoil: muzzle up, gun back into the hand
@@ -937,7 +937,7 @@ export class Game {
     if (!c.b.upL || !c.Y) return;
     const open = { i: 0.05, g: 0.08, t: 0.1 };
     let G = gh, O = off;
-    if (gun && !gh) { const gq = gun.getRotationWorld([0, 0, 0, 1]); G = { pos: gun.getPositionWorld([0, 0, 0]), quat: pistol ? qmul(gq, qaxis([1, 0, 0], -spec.tilt)) : gq }; if (twoHand) O = { pos: gunPoint(gun, [0, 0.02, -0.33]), quat: gq }; }
+    if (gun && !gh) { const gq = gun.getRotationWorld([0, 0, 0, 1]); G = { pos: gun.getPositionWorld([0, 0, 0]), quat: pistol ? qmul(gq, qaxis([1, 0, 0], -spec.tilt)) : gq }; if (twoHand) O = { pos: gunPoint(gun, spec.supportDrop ? add(spec.fore, [0, 0.02, 0]) : [0, 0.02, -0.33]), quat: gq }; }
     // a hand on the gun (or holding a magazine or the charging handle) stretches as far as it must to stay on it
     const HOLD = 2.2, offHolds = (gun && twoHand) || !!this.heldMag || !!this.rackG;
     if (G) c.armYCH(gs, G.pos, G.quat, gun ? (poses.gun || POSE.gun) : (poses.gunEmpty || open), dt, gun ? HOLD : 1.3);

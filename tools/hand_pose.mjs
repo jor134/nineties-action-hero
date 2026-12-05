@@ -24,7 +24,10 @@ const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
 if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); }   // HERO=neo: pose that hero (after the background loading)
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }
-if (mode === 'rifle2') { SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }   // grip the handguard
+if (mode === 'rifle2') {   // put the support controller on the long gun's fore-grip zone, then grip it
+  step(5); const sp = g.gunSpec('rifle'), fw = (await import('../js/game/wle/chars.js')).gunPoint(g.gunObj.rifle, sp.fore);
+  const loc = M.qrot(M.qconj(M.qyaw(g.p.yaw)), M.sub(fw, g.p.feet)); pose.L = { p: [loc[0], loc[1] + (sp.supportDrop ? 0.02 : -0.01), loc[2]], q: pose.L.q }; step(2);
+  SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }   // grip the handguard
 // reach: rifle two-handed with the arms out straight (stretched), rolled 60 degrees; kick: mid karate kick
 if (mode === 'reach') { pose.R = { p: [0.16, 1.4, -0.62], q: M.qaxis([0, 0, 1], -1.0) }; pose.L = { p: [0.03, 1.42, -1.0], q: M.qaxis([0, 0, 1], -1.0) }; SL.gamepad.buttons[1].pressed = true; SL.gamepad.buttons[1].value = 1; }
 step(40);
