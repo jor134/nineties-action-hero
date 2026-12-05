@@ -31,6 +31,9 @@ export const RIGS = {
 // The pistol is You Can't Hide's "Pistol 9mm Custom" (tools/pistol9.py), baked into the gun frame at its sidearm layout (m4.js SIDE):
 // 16.6 cm from the magazine foot to the top of the sight, the bore 4 cm over the hand, the middle of the grip 2.2 cm behind the origin
 // (the size the earlier pistol had). Points printed by the tool.
+// Rambo's machine gun: the Terminator model's Lewis-style diesel gun (tools/mg_extract.py), baked into the gun frame with the grip
+// (the stock's wrist) at the origin; no holographic sight (no win: iron sights, no red dot). Points printed by the tool.
+export const MG = { file: 'assets/models/mg.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.0917, -0.9245], light: [0, 0.0586, -0.7995], well: [-0.0333, 0.2021, -0.2861], rack: [-0.0331, 0.0917, -0.087], fore: [0, 0.0462, -0.4495], sight: [0, 0.1496, -0.012] };
 export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.01, offset: [0, 0, -0.143], muzzle: [0, 0.064, -0.665], light: [0.036, 0.064, -0.54], well: [0, -0.02, -0.14], rack: [0, 0.09, 0.03], fore: [0, -0.03, -0.31], win: { y: 0.153, hx: 0.02, hy: 0.014, z: -0.043 }, sight: [0, 0.151, 0.045] };
 export const PISTOL = { file: 'assets/models/pistol.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1216], light: [0, -0.0084, -0.1498], well: [0, -0.0761, 0.022], rack: [0, 0.04, 0.0577], win: { y: 0.0725, hx: 0.0142, hy: 0.0139, z: -0.038 }, sight: [0, 0.0725, 0], tilt: -0.3 };
 // GRIP_AT (You Can't Hide): where the controller origin would be for a proper grip, in the gun's frame. The hand is drawn as if

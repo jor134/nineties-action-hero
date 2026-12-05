@@ -15,7 +15,7 @@ export const HEROES = {
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
-  rambo: { name: 'UNNAMED HERO', tag: '(RAMBO MODEL: name and abilities to come)', rig: 'hero_rambo', base: true },
+  rambo: { name: 'UNNAMED HERO', tag: '(RAMBO MODEL: name and abilities to come)', rig: 'hero_rambo', base: true, primary: 'mg' },   // primary: his long gun
   mcclane: { name: 'UNNAMED HERO', tag: '(MCCLANE MODEL: name and abilities to come)', rig: 'hero_mcclane', base: true },
   t800: { name: 'UNNAMED HERO', tag: '(TERMINATOR MODEL: name and abilities to come)', rig: 'hero_t800', base: true },
   noir: { name: 'UNNAMED HERO', tag: '(SPIDER NOIR MODEL: name and abilities to come)', rig: 'hero_noir', base: true },

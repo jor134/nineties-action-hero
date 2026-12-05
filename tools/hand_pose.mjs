@@ -44,8 +44,8 @@ function dump(rootObj, file) {
 const gun = g.gunObj[g.gunId], gunInst = gun.children.find(c => c.children.length) || gun;
 // the gun model's glTF instance root: the object made by instantiate (named after the file)
 const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
-const gInst = findInst(gun, g.gunId === 'pistol' ? 'pistol.glb' : 'rifle.glb');
-const out = { hero: dump(g.body.inst, (await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file), gun: gInst ? dump(gInst, 'assets/models/' + (g.gunId === 'pistol' ? 'pistol' : 'rifle') + '.glb') : null,
+const gFile = g.gunId === 'pistol' ? 'assets/models/pistol.glb' : g.gunSpec('rifle').file, gInst = findInst(gun, gFile.split('/').pop());   // the hero's long gun (Rambo: mg.glb)
+const out = { hero: dump(g.body.inst, (await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file), gun: gInst ? dump(gInst, gFile) : null,
   head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId };
 void gunInst;
 writeFileSync('/tmp/pose.json', JSON.stringify(out)); console.log('pose dumped', mode, 'twoHand', out.twoHand, 'gun', !!out.gun, 'head', out.head.map(v => v.toFixed(2)).join(','));

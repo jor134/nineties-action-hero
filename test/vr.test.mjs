@@ -259,4 +259,20 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   console.log('heroes ok:', report.join(' '));
   g.setHero('jcvd'); step(2);
 }
+// Rambo's long gun is the machine gun: 47-round drum, full auto, both hands on it (grip and the handguard)
+{
+  const { MG } = await import('../js/game/wle/chars.js');
+  g.setHero('rambo'); step(2);
+  assert.equal(g.gunSpec('rifle'), MG, 'Rambo carries the machine gun'); assert.equal(g.guns.rifle.def.name, 'DIESEL MG'); assert.equal(g.guns.rifle.mag, 47, 'a 47-round drum');
+  g.gunId = 'rifle';
+  pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; step(2);
+  const fore = gunPoint(g.gunObj.rifle, MG.fore); pose.L = { p: toLocal(fore), q: [0, 0, 0, 1] }; press(SL, 1); step(20);
+  assert(g.support, 'the support hand takes the handguard');
+  for (const sd of ['L', 'R']) { const h = g.hand(g.input[sd]), sx = sd === 'R' ? 1 : -1;
+    const gap = M.dist(g.body.fingers[sd].middle[0].getPositionWorld([0, 0, 0]), M.add(h.pos, M.qrot(h.quat, [sx * 0.018, -0.012, -0.01])));
+    assert(gap < 0.06, 'Rambo\'s ' + sd + ' hand on the machine gun (' + gap.toFixed(3) + ' m)'); }
+  const m0 = g.guns.rifle.mag; g.guns.rifle.mode = 'auto'; press(SR, 0); step(36); press(SR, 0, false); step(2);
+  assert(m0 - g.guns.rifle.mag >= 3, 'holding the trigger, it fires full auto (' + (m0 - g.guns.rifle.mag) + ' rounds)');
+  press(SL, 1, false); g.setHero('jcvd'); step(2); assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
+}
 console.log('ok');

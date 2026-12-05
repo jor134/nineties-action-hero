@@ -3,11 +3,14 @@
 // last round goes, semi or auto. Pure logic; the VR side decides when a magazine is dropped, inserted, or the bolt is worked.
 export const WEAPONS = {
   rifle: { name: 'M4 CARBINE', magSize: 30, mags: 5, rpm: 705, auto: true, dmg: 34, headMul: 3, spread: 0.0035, recoil: 1, range: 150, sound: ['rifle_1', 'rifle_2'], magIn: 'magin', magOut: 'magout_1', rack: 'rack' },
+  // Rambo's long gun (heroes.js primary: 'mg'): a 47-round drum, heavier hits, more kick and spread
+  mg: { name: 'DIESEL MG', magSize: 47, mags: 4, rpm: 560, auto: true, dmg: 42, headMul: 3, spread: 0.006, recoil: 1.7, range: 160, sound: ['rifle_1', 'rifle_2'], magIn: 'magin', magOut: 'magout_1', rack: 'rack' },
   pistol: { name: 'SIDEARM', magSize: 17, mags: 3, rpm: 600, auto: false, dmg: 25, headMul: 4, spread: 0.006, recoil: 1.6, range: 60, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
 };
 
 export class Gun {
-  constructor(id) { this.id = id; this.def = WEAPONS[id]; this.reset(); }
+  // id: the slot ('rifle' = the long gun, 'pistol'); defId: which gun is in it (Rambo's long gun is the 'mg')
+  constructor(id, defId = id) { this.id = id; this.def = WEAPONS[defId] || WEAPONS[id]; this.reset(); }
   reset() { this.mag = this.def.magSize; this.chamber = true; this.locked = false; this.mode = this.mode || 'semi'; this.reserve = this.def.mags; this.cool = 0; this.held = false; this.click = false; }
   get hasMag() { return this.mag !== null; }
   get chambered() { return this.chamber; }

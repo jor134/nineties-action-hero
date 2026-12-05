@@ -5,7 +5,7 @@ import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { MatrixMenu, TextPanel } from './wle/ui.js';
 import { KICK_T } from './wle/chars.js';
-import { Character, RIGS, RIFLE, PISTOL, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
+import { Character, RIGS, RIFLE, MG, PISTOL, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
 import { Mission, Drill, PHASE } from './mission.js';
@@ -54,13 +54,13 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
     // the player's guns and body
-    this.guns = { rifle: new Gun('rifle'), pistol: new Gun('pistol') }; this.gunId = 'rifle';
-    this.gunObj = { rifle: gunModel(G, this.prefabs.rifle, RIFLE, null), pistol: gunModel(G, this.prefabs.pistol, PISTOL, null) };
+    this.guns = { rifle: new Gun('rifle', this.hero.primary), pistol: new Gun('pistol') }; this.gunId = 'rifle';
+    this.gunObj = { rifle: this.longModel(), pistol: gunModel(G, this.prefabs.pistol, PISTOL, null) };
     this.body = null; this.makeBody();
     this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);   // pistol magazine
     // the rifle's magazine is its own piece (tools/split_mag.py, as You Can't Hide): hidden in the gun once dropped, a loose copy for
@@ -344,7 +344,7 @@ export class Game {
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
   setHero(id) {
     if (!HEROES[id] || id === this.heroId) return false;
-    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.p.air = 0; this.p.vy = 0;
+    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.p.air = 0; this.p.vy = 0;
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); return true;
   }
   dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show = null; } }
@@ -501,7 +501,18 @@ export class Game {
     const r = id === 'rifle' ? qmul(qaxis([0, 0, 1], 0.25 * m), qaxis([0, 1, 0], 1.45 * m)) : qaxis([1, 0, 0], -1.5);
     return { pos: this.bodyPt(HOLSTER[id]), quat: qmul(y, r) };
   }
-  gunSpec(id = this.gunId) { return id === 'pistol' ? PISTOL : RIFLE; }
+  gunSpec(id = this.gunId) { return id === 'pistol' ? PISTOL : this.longSpec(); }
+  // the long gun in the 'rifle' slot: the M4, or the hero's own (Rambo: the machine gun)
+  longSpec(hero = this.hero) { return hero.primary === 'mg' && this.prefabs.mg ? MG : RIFLE; }
+  longModel(hero = this.hero, parent = null, lo = false) { const sp = this.longSpec(hero); return gunModel(this.gfx, sp === MG ? this.prefabs.mg : (lo && this.prefabs.rifleLo) || this.prefabs.rifle, sp, parent); }
+  // a new hero's long gun: a fresh model and gun state in the rifle slot (holstered, full)
+  swapLongGun() {
+    const was = this.gunObj.rifle, held = this.gunId === 'rifle'; if (was) was.destroy();
+    this.gunObj.rifle = this.longModel(); this.guns.rifle = new Gun('rifle', this.hero.primary);
+    this.rifleMagNode = this.longSpec() === RIFLE && this.gunObj.rifle.findByNameRecursive ? (this.gunObj.rifle.findByNameRecursive('rifle-mag')[0] || null) : null;
+    if (!held) setActive(this.gunObj.rifle, false);
+    this.needTune = true;
+  }
   gunPose() {
     const gh = this.hand(this.gunHand), oh = this.hand(this.offHand), spec = this.gunSpec(), xr = this.input.xr;
     // You Can't Hide: the gun follows the controller's grip pose; two-handed, it aims from the gun hand at a point 2 cm under the
@@ -609,7 +620,7 @@ export class Game {
     const p = this.zonePos(z), h = this.headWorld(); this.zoneMark.setPositionWorld(p);
     const G = this.guns[this.gunId || 'rifle'];
     const toEye = norm(sub(h, p)); this.zoneTag.place(add(addScaled(p, toEye, 0.07), [0, 0.08, 0]), yawOf(norm(sub([h[0], 0, h[2]], [p[0], 0, p[2]]))) + Math.PI);   // a little toward your eyes, so the gun cannot hide it
-    this.zoneTag.set([{ rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + G.reserve, rack: 'CHARGING HANDLE', fore: 'FOREGRIP' }[z]], { center: true }); this.zoneTag.flush();
+    this.zoneTag.set([{ rifle: this.longSpec() === MG ? 'MACHINE GUN' : 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + G.reserve, rack: 'CHARGING HANDLE', fore: 'FOREGRIP' }[z]], { center: true }); this.zoneTag.flush();
   }
   // the weapon light: its lens glows while it is on (see boot for why no light is cast)
   flashlight(obj, pose) {
@@ -688,7 +699,7 @@ export class Game {
   // a dropped magazine falls out of the mag well and lies on the floor for a while (at most 8)
   dropMag(id, obj, pose) {
     const o = id === 'rifle' ? this.looseMag() : this.gfx.draw(null, new Geo().box([-0.014, -0.05, -0.03], [0.014, 0, 0.03], 1), this.mat.mag, 'dropped-mag');
-    const q = obj.getRotationWorld([0, 0, 0, 1]), p = id === 'rifle' ? gunPoint(obj, [0, 0.06, -0.14]) : gunPoint(obj, pose.spec.well);
+    const q = obj.getRotationWorld([0, 0, 0, 1]), p = id === 'rifle' && pose.spec === RIFLE ? gunPoint(obj, [0, 0.06, -0.14]) : gunPoint(obj, pose.spec.well);   // the M4's split magazine, or the well (Rambo's drum on top)
     o.setPositionWorld(p); o.setRotationWorld(q); this.drops.push({ o, v: qrot(q, [0, -1.2, 0]), t: 0, rest: false });
     if (this.drops.length > 8) this.drops.shift().o.destroy();
   }
@@ -903,9 +914,9 @@ export class Game {
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
       const rk = (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
-      if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rk, this.levelRoot), { stretchArms: true }), gun: gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot), w: P.w };
+      if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rk, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? gunModel(this.gfx, this.prefabs.pistol, PISTOL, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };
       if (!r.show) continue;
-      if ((P.w === 'rifle' || P.w === 'pistol') && r.show.w !== P.w) { r.show.gun.destroy(); r.show.gun = gunModel(this.gfx, this.prefabs[P.w === 'pistol' ? 'pistol' : 'rifleLo'] || this.prefabs.rifle, P.w === 'pistol' ? PISTOL : RIFLE, this.levelRoot); r.show.w = P.w; }
+      if ((P.w === 'rifle' || P.w === 'pistol') && r.show.w !== P.w) { r.show.gun.destroy(); r.show.gun = P.w === 'pistol' ? gunModel(this.gfx, this.prefabs.pistol, PISTOL, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true); r.show.w = P.w; }
       const c = r.show.c, head = P.h.slice(0, 3), y = yawOf(norm(((f) => [f[0], 0, f[2]])(qrot(P.h.slice(3, 7), [0, 0, -1]))));
       r.s = r.s ? lerp(r.s, head, Math.min(1, dt * 12)) : head.slice();
       const feetY = P.b[1], down = P.alive === false;
@@ -914,7 +925,7 @@ export class Game {
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.walk(dt, P.b[1]); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
-      this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? PISTOL : RIFLE, { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');
+      this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? PISTOL : this.longSpec(HEROES[P.hk] || HEROES.jcvd), { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');
     }
   }
   netTick(dt) {
