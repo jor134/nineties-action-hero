@@ -261,7 +261,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 }
 // Rambo's long gun is the machine gun: 47-round drum, full auto, both hands on it (grip and the handguard)
 {
-  const { MG } = await import('../js/game/wle/chars.js');
+  const { MG, PISTOL: PISTOLSPEC } = await import('../js/game/wle/chars.js');
   g.setHero('rambo'); step(2);
   assert.equal(g.gunSpec('rifle'), MG, 'Rambo carries the machine gun'); assert.equal(g.guns.rifle.def.name, 'DIESEL MG'); assert.equal(g.guns.rifle.mag, 47, 'a 47-round drum');
   g.gunId = 'rifle';
@@ -273,6 +273,19 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     assert(gap < 0.06, 'Rambo\'s ' + sd + ' hand on the machine gun (' + gap.toFixed(3) + ' m)'); }
   const m0 = g.guns.rifle.mag; g.guns.rifle.mode = 'auto'; press(SR, 0); step(36); press(SR, 0, false); step(2);
   assert(m0 - g.guns.rifle.mag >= 3, 'holding the trigger, it fires full auto (' + (m0 - g.guns.rifle.mag) + ' rounds)');
-  press(SL, 1, false); g.setHero('jcvd'); step(2); assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
+  press(SL, 1, false);
+  // his sidearm is the knife: drawn, the blade driven into a dummy lands a stab (one stab kills a terrorist), no shot, no magazine
+  const { KNIFE } = await import('../js/game/wle/chars.js');
+  assert.equal(g.sideSpec(), KNIFE, 'Rambo carries the knife'); g.support = false; g.gunId = 'pistol'; step(2);
+  assert(g.knifeOut, 'knife in hand'); const dm = g.dummies[0]; assert(dm, 'a dummy to stab');
+  const at = [dm.pos[0], 1.25, dm.pos[2]], from = M.add(at, [0, 0, 0.75]), yawTo = Math.atan2(-(at[0] - from[0]), -(at[2] - from[2]));
+  g.p.feet = [from[0], 0, from[2] + 0.35]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig();
+  const q = M.qaxis([0, 1, 0], yawTo); pose.R = { p: toLocal(from), q }; step(3);
+  const m1 = g.guns.pistol.mag; press(SR, 0);
+  for (let k = 0; k <= 12 && !(g.abil.stabCool > 0); k++) { pose.R = { p: toLocal(M.add(from, M.scale(M.sub(at, from), k / 10))), q }; step(1); }
+  press(SR, 0, false);
+  assert(g.abil.stabCool > 0, 'the knife stab lands on the dummy'); assert.equal(g.guns.pistol.mag, m1, 'the knife fires nothing');
+  g.gunId = null; g.setHero('jcvd'); step(2); assert.equal(g.sideSpec(), PISTOLSPEC, 'the others carry the pistol');
+  assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
 }
 console.log('ok');

@@ -30,6 +30,8 @@ for nd in J['nodes']:
     if 'mesh' not in nd or 'skin' not in nd: continue
     for p in J['meshes'][nd['mesh']]['primitives']:
         a = p['attributes']; m = J['materials'][p['material']] if 'material' in p else {}; pb = m.get('pbrMetallicRoughness', {})
+        sg = m.get('extensions', {}).get('KHR_materials_pbrSpecularGlossiness')   # older Sketchfab exports: the colour is the diffuse texture
+        if sg and 'baseColorTexture' not in pb: pb = {'baseColorTexture': sg['diffuseTexture'], 'baseColorFactor': sg.get('diffuseFactor', [1, 1, 1, 1])} if 'diffuseTexture' in sg else {'baseColorFactor': sg.get('diffuseFactor', [1, 1, 1, 1])}
         f = pb.get('baseColorFactor', [1, 1, 1, 1])
         if 'baseColorTexture' in pb: key = ('t', pb['baseColorTexture']['index'], tuple(np.round(f[:3], 3)))
         else: key = ('c', tuple(np.round(f[:3], 3)))

@@ -15,7 +15,8 @@ export const HEROES = {
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
-  rambo: { name: 'UNNAMED HERO', tag: '(RAMBO MODEL: name and abilities to come)', rig: 'hero_rambo', base: true, primary: 'mg' },   // primary: his long gun
+  rambo: { name: 'UNNAMED HERO', tag: '(RAMBO MODEL: name and abilities to come)', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife',   // primary: his long gun; sidearm: a knife instead of the pistol
+    knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
   mcclane: { name: 'UNNAMED HERO', tag: '(MCCLANE MODEL: name and abilities to come)', rig: 'hero_mcclane', base: true },
   t800: { name: 'UNNAMED HERO', tag: '(TERMINATOR MODEL: name and abilities to come)', rig: 'hero_t800', base: true },
   noir: { name: 'UNNAMED HERO', tag: '(SPIDER NOIR MODEL: name and abilities to come)', rig: 'hero_noir', base: true },
@@ -59,7 +60,7 @@ export class Abilities {
     return this.flying;
   }
   tick(dt) {
-    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt);
+    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt);
     for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
     if (this.combo && this.t - this.combo.t > this.hero.punch.combo) this.combo = null;
   }
@@ -81,6 +82,23 @@ export class Abilities {
     if (this.combo && this.combo.id === best.id) { this.combo.n++; this.combo.t = this.t; } else this.combo = { id: best.id, n: 1, t: this.t };
     const h = Math.hypot(vel[0], vel[2]) || 1;
     return { target: best, dmg: P.dmg, stun: P.stun, push: [vel[0] / h * P.push, 0, vel[2] / h * P.push], combo: this.combo.n };
+  }
+  // Rambo's knife: the blade tip moving into a terrorist's body kills him in one stab. Same rules as a punch, from the tip, and
+  // anywhere from the thigh to the head. Silent (no shot for the others to hear).
+  stab(tip, vel, enemies) {
+    const K = this.hero.knife, sp = Math.hypot(vel[0], vel[1], vel[2]);
+    if (!K || this.stabCool > 0 || sp < K.speed) return null;
+    let best = null, bd = Infinity;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const dx = e.pos[0] - tip[0], dz = e.pos[2] - tip[2], d = Math.hypot(dx, dz), y = tip[1] - e.pos[1];
+      if (d > K.reach || y < 0.5 || y > 1.9) continue;
+      if (d > 0.05 && (dx * vel[0] + dz * vel[2]) / (d * sp) < 0.1 && vel[1] > -K.speed) continue;   // moving into him, or stabbing down
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (!best) return null;
+    this.stabCool = K.cool;
+    return { target: best, dmg: K.dmg, stun: 0, push: [0, 0, 0], combo: 0 };
   }
   // the terrorist a kick from `at` facing `yaw` (0 = -z) lands on, or null. enemies: [{ id, pos, alive }]
   kickTarget(at, yaw, enemies) {
