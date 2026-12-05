@@ -255,8 +255,8 @@ export function buildDam(world, seed = 1) {
 }
 
 // shortest way from a node to the landing zone over DAM.ways (positions with their floor height)
-export function wayOut(from, gnd) {
-  const W = DAM.ways, nodes = W.nodes, adj = {};
+export function wayOut(from, gnd, W = DAM.ways) {
+  const nodes = W.nodes, adj = {};
   for (const l of W.links.split(/\s+/).filter(Boolean)) { const [a, b] = l.split('-'); (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a); }
   const d2 = (a, b) => Math.hypot(nodes[a][0] - nodes[b][0], nodes[a][1] - nodes[b][1]);
   const dist = { [from]: 0 }, prev = {}, open = new Set([from]);

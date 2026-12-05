@@ -9,6 +9,10 @@ served by a **Cloudflare Worker**, installable as a web app.
   held hostage. 20 minutes. Fight across the car park, cross the road through the breach in the fence, clear the power
   plant (entrance block, turbine hall with catwalks, west and east wings), cross the yard into the east hall, then get
   everyone to the chopper south of it. The charges and hostages are in different places every run (same for all players).
+- **Mission 02: The Jungle Base** – leave the jeep and follow the dirt road (about 245 m) through dense jungle to a log-fenced
+  camp of five huts on stilts. Free four hostages (bamboo cages in the yard, locked rooms in the HQ or barracks), plant C4 on the
+  ammo dump and the radio mast, then lead everyone to the helicopter landing zone. Get spotted while the radio stands and they call
+  for backup (it sets off 25 s later unless the mast goes down). Map: `tools/jungle_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 
@@ -75,7 +79,7 @@ js/game/
   game.js        the game: levels, player, weapons, objectives, UI, co-op
   mission.js     terrorist AI, charges, hostages, timer, win/lose (host only); the dojo drill
   world.js       collision: the dam's height field + boxes; rays for bullets and sight lines
-  levels/        dojo.js, dam.js (+ dam_layout.js: buildings, doorways): layouts, interiors, cover, spawns, random objective slots
+  levels/        dojo.js, dam.js (+ dam_layout.js: buildings, doorways), jungle.js (+ jungle_layout.js, generated): layouts, interiors, cover, spawns, random objective slots
   weapons.js hits.js math.js geo.js net.js
   wle/           engine side: gfx (meshes, materials, canvas textures), chars (posing the rigged models),
                  ui (Matrix terminal, wrist display, banners), input (WebXR + desktop), audio
@@ -91,6 +95,7 @@ test/            Node tests: npm test (logic on the real dam, the full game on a
 gcc -O2 -o /tmp/qem tools/qem.c -lm
 python3 tools/dam_make.py /tmp/dam_src.glb      # the dam map, made from scratch on js/game/levels/dam_layout.js
 python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin   # doorways, breaches, walkable height field
+python3 tools/jungle_make.py forest_map_low_poly_off_road_jungle.glb   # the jungle base: jungle.glb, jungle_height.bin, levels/jungle_layout.js
 python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx static/assets/models/trees.glb   # the pines (dam_make.py writes their spots)
 python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)
 python3 tools/mg_extract.py terminatorlewis-dieselgun.glb static/assets/models/mg.glb   # Rambo's machine gun (prints its points for chars.js MG)

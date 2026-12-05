@@ -1,0 +1,82 @@
+# Dev tool: render a static glb (all nodes, textured base colour, flat shading) from a camera, z-buffered, to a PNG.
+# Used to check generated maps and props (tools/jungle_make.py) without the editor.
+# usage: python3 tools/glb_render.py model.glb "eye_x,eye_y,eye_z,target_x,target_y,target_z,out.png[,fov_deg[,w,h]]" ...
+#        a 'top' camera: "top,cx,cz,half_size,out.png" (orthographic, looking down)
+import sys, io, json, struct
+import numpy as np
+from PIL import Image
+
+def load(path):
+    b = open(path, 'rb').read(); jl = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + jl]); B = b[20 + jl + 8:]
+    def acc(i):
+        a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
+        dt = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}[a['componentType']]; sz = np.dtype(dt).itemsize
+        o = v.get('byteOffset', 0) + a.get('byteOffset', 0); st = v.get('byteStride', 0)
+        if st and st != n * sz: return np.frombuffer(B, np.uint8, st * a['count'], o).reshape(-1, st)[:, :n * sz].copy().view(dt).reshape(-1, n)
+        return np.frombuffer(B, dt, a['count'] * n, o).reshape(-1, n).copy()
+    texc = {}
+    def tex(mi):
+        if mi in texc: return texc[mi]
+        m = J['materials'][mi]; pb = m.get('pbrMetallicRoughness', {}); r = None
+        if 'baseColorTexture' in pb:
+            im = J['images'][J['textures'][pb['baseColorTexture']['index']]['source']]; v = J['bufferViews'][im['bufferView']]
+            r = np.array(Image.open(io.BytesIO(B[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGB').resize((256, 256))).astype(float)
+        else: r = np.array(pb.get('baseColorFactor', [0.8, 0.8, 0.8, 1])[:3]) * 255
+        texc[mi] = r; return r
+    def q2m(q):
+        x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    N = J['nodes']; par = {c: i for i, n in enumerate(N) for c in n.get('children', [])}
+    def wm(i):
+        n = N[i]; M = np.eye(4); M[:3, :3] = q2m(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0])
+        return wm(par[i]) @ M if i in par else M
+    tris = []
+    for i, n in enumerate(N):
+        if 'mesh' not in n: continue
+        M = wm(i)
+        for p in J['meshes'][n['mesh']]['primitives']:
+            a = p['attributes']; P = acc(a['POSITION']).astype(float) @ M[:3, :3].T + M[:3, 3]
+            U = acc(a['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in a else np.zeros((len(P), 2))
+            I = acc(p['indices']).reshape(-1, 3)
+            tris.append((P[I], U[I], tex(p.get('material', 0)) if 'material' in p else np.array([200, 200, 200.])))
+    return tris
+
+def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
+    img = np.full((H, W, 3), [205, 215, 225], float); zb = np.full((H, W), np.inf)
+    eye, target = np.array(eye, float), np.array(target, float)
+    if top is None:
+        f = target - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f); fl = (W / 2) / np.tan(np.radians(fov) / 2)
+    L = np.array([0.4, 0.8, 0.3]); L /= np.linalg.norm(L)
+    for P, U, tx in tris:
+        if top is None:
+            d = P - eye; Z = d @ f; X = d @ r; Y = d @ u
+            ok = (Z > 0.1).all(1)
+            sx = W / 2 + fl * X / np.maximum(Z, 1e-3); sy = H / 2 - fl * Y / np.maximum(Z, 1e-3)
+        else:
+            cx, cz, hs = top; s = (min(W, H) / 2) / hs
+            sx = W / 2 + (P[..., 0] - cx) * s; sy = H / 2 + (P[..., 2] - cz) * s; Z = 1000 - P[..., 1]; ok = np.ones(len(P), bool)
+        nrm = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); nl = np.linalg.norm(nrm, axis=1) + 1e-12; sh = 0.55 + 0.45 * np.abs(nrm @ L) / nl
+        for k in np.nonzero(ok)[0]:
+            X_, Y_, Zk = sx[k], sy[k], Z[k]
+            x0, x1 = int(max(0, np.floor(X_.min()))), int(min(W - 1, np.ceil(X_.max()))); y0, y1 = int(max(0, np.floor(Y_.min()))), int(min(H - 1, np.ceil(Y_.max())))
+            if x0 > x1 or y0 > y1 or (x1 - x0) * (y1 - y0) > 400000: continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            dd = (Y_[1] - Y_[2]) * (X_[0] - X_[2]) + (X_[2] - X_[1]) * (Y_[0] - Y_[2])
+            if abs(dd) < 1e-9: continue
+            w0 = ((Y_[1] - Y_[2]) * (gx - X_[2]) + (X_[2] - X_[1]) * (gy - Y_[2])) / dd; w1 = ((Y_[2] - Y_[0]) * (gx - X_[2]) + (X_[0] - X_[2]) * (gy - Y_[2])) / dd; w2 = 1 - w0 - w1
+            ins = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
+            zp = 1 / (w0 / Zk[0] + w1 / Zk[1] + w2 / Zk[2]); sub = zb[y0:y1 + 1, x0:x1 + 1]; m = ins & (zp < sub)
+            if not m.any(): continue
+            sub[m] = zp[m]
+            if tx.ndim == 3:
+                uu = (w0 * U[k, 0, 0] / Zk[0] + w1 * U[k, 1, 0] / Zk[1] + w2 * U[k, 2, 0] / Zk[2]) * zp; vv = (w0 * U[k, 0, 1] / Zk[0] + w1 * U[k, 1, 1] / Zk[1] + w2 * U[k, 2, 1] / Zk[2]) * zp
+                col = tx[((vv[m] % 1) * 255).astype(int), ((uu[m] % 1) * 255).astype(int)]
+            else: col = tx
+            img[y0:y1 + 1, x0:x1 + 1][m] = col * sh[k]
+    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out)
+
+if __name__ == '__main__':
+    tris = load(sys.argv[1])
+    for a in sys.argv[2:]:
+        v = a.split(',')
+        if v[0] == 'top': render(tris, None, None, v[4], top=(float(v[1]), float(v[2]), float(v[3])), W=800, H=800)
+        else: render(tris, [float(t) for t in v[0:3]], [float(t) for t in v[3:6]], v[6], *([float(v[7])] if len(v) > 7 else []), *([int(v[8]), int(v[9])] if len(v) > 9 else []))

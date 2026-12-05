@@ -9,9 +9,9 @@ export class Enemy {
   constructor(id, d) {
     this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = 100; this.state = 'idle'; this.model = d.model || 'thug';
     this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
-    this.alertT = 0; this.deadT = 0; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
+    this.alertT = 0; this.deadT = 0; if (d.reserve) this.state = 'off'; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
   }
-  get alive() { return this.state !== 'dead'; }
+  get alive() { return this.state !== 'dead' && this.state !== 'off'; }   // 'off': a backup terrorist not called in yet
   eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
 }
 
@@ -20,19 +20,31 @@ export class Mission {
   constructor(def, world, seed = 7) {
     this.def = def; this.world = world; this.r = rng(seed); this.time = def.time; this.phase = PHASE.PLAY; this.reason = '';
     this.enemies = def.enemies.map((e, i) => new Enemy(i, e));
-    this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null }));
+    this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null, plant: !!c.plant, fuse: 0, boomed: false }));   // plant: C4 to place (it goes off 12 s later), not a bomb to disarm
     this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
-    this.events = []; this.noise = []; this.kills = 0; this.shotsHit = 0; this.extractT = 0;
+    this.events = []; this.noise = []; this.kills = 0; this.radioDown = false; this.callT = 0; this.called = false; this.shotsHit = 0; this.extractT = 0;
   }
   // players: [{ id, head:[x,y,z], feet:[x,y,z], alive }]
   update(dt, players) {
     this.events.length = 0;
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
     this.time -= dt;
-    if (this.time <= 0 && this.charges.some(c => c.armed)) return this.end(false, 'THE DAM WAS DESTROYED');
+    if (this.time <= 0 && (this.def.timeoutAny || this.charges.some(c => c.armed))) return this.end(false, this.def.timeoutMsg || 'THE DAM WAS DESTROYED');
     const living = players.filter(p => p.alive);
     if (players.length && !living.length) return this.end(false, 'TEAM DOWN');
+    const wasAlert = this.enemies.some(e => e.state === 'alert');
     for (const e of this.enemies) this.think(e, dt, living);
+    this.charges.forEach(c => this.fuseTick(c, dt));
+    // spotted while the radio stands: they call for backup, which sets off unless the radio goes down first
+    const B = this.def.backup;
+    if (B && !this.called && !this.radioDown) {
+      if (!this.callT && !wasAlert && this.enemies.some(e => e.state === 'alert')) { this.callT = B.delay; this.events.push({ t: 'say', msg: 'THEY ARE RADIOING FOR BACKUP - TAKE OUT THE RADIO' }); }
+      if (this.callT > 0 && (this.callT -= dt) <= 0) {
+        this.called = true; this.callT = 0; const p = living[0];
+        for (const e of this.enemies) if (e.state === 'off') { e.state = 'alert'; e.lastSeen = p ? p.feet.slice() : (e.patrol ? e.patrol[e.patrol.length - 1].slice() : e.pos.slice()); e.react = 1; }
+        this.events.push({ t: 'say', msg: 'ENEMY BACKUP INBOUND FROM THE NORTH' });
+      }
+    }
     // released hostages walk out along the exit path to the landing zone
     for (const h of this.hostages) {
       if (!h.freed || h.safe || h.dead) continue;
@@ -50,14 +62,24 @@ export class Mission {
     if (this.phase === PHASE.EXTRACT) {
       this.extractT += dt;
       const atLz = living.length && living.every(p => distXZ(p.feet, this.def.lz) < 6);
-      if (atLz && this.extractT > 8) return this.end(true, this.hostages.some(h => h.dead) ? 'DAM SAVED - HOSTAGE LOST' : 'DAM SAVED');
+      if (atLz && this.extractT > 8) return this.end(true, this.hostages.some(h => h.dead) ? (this.def.winLossMsg || 'DAM SAVED - HOSTAGE LOST') : (this.def.winMsg || 'DAM SAVED'));
     }
     return this.events;
+  }
+  // planted C4 counts down, then goes off: the target is gone, terrorists near it die, the game shakes and burns whoever is close
+  fuseTick(c, dt) {
+    if (!c.plant || c.armed || c.boomed || (c.fuse -= dt) > 0) return;
+    c.boomed = true; const d = this.def.charges[c.id], at = d.blast || c.pos;
+    if (d.zone === 'radio') { this.radioDown = true; if (this.callT > 0) { this.callT = 0; this.events.push({ t: 'say', msg: 'RADIO DOWN - NO BACKUP' }); } }
+    this.events.push({ t: 'boom', id: c.id, pos: at.slice() }, { t: 'say', msg: d.zone === 'radio' ? 'RADIO MAST DESTROYED' : 'AMMO DUMP DESTROYED' });
+    this.enemies.forEach((e, i) => { if (e.alive && Math.hypot(e.pos[0] - at[0], e.pos[2] - at[2]) < 7) this.hitEnemy(i, 'body', 500, 'blast'); });
+    this.heard(at); this.heard([at[0] + 20, at[1], at[2]]);
   }
   end(won, why) { this.phase = won ? PHASE.WON : PHASE.LOST; this.reason = why; this.events.push({ t: won ? 'won' : 'lost', msg: why }); return this.events; }
 
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
+    if (e.state === 'off') return;
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     e.cool = Math.max(0, e.cool - dt);
     // who can I see?
@@ -66,7 +88,7 @@ export class Mission {
     for (const p of players) {
       const d = dist(eye, p.head); if (d > 60) continue;
       const dir = norm(sub(p.head, eye)), facing = dir[0] * fwd[0] + dir[2] * fwd[2];
-      const inView = (facing > (e.state === 'alert' ? -0.2 : 0.4) && (e.state === 'alert' || d < 40)) || d < 2.5;
+      const inView = (facing > (e.state === 'alert' ? -0.2 : 0.4) && (e.state === 'alert' || d < (this.def.sight || 40))) || d < 2.5;
       if (!inView || !this.world.los(eye, p.head)) continue;
       if (d < bd) { bd = d; best = p; }
     }
@@ -121,7 +143,11 @@ export class Mission {
   work(kind, id, by, dt) {
     if (kind === 'disarm') {
       const c = this.charges[id]; if (!c || !c.armed) return null; c.by = by; c.idle = 0; c.prog += dt / 3.0;
-      if (c.prog >= 1) { c.armed = false; c.prog = 1; this.events.push({ t: 'disarmed', id, by }); this.events.push({ t: 'say', msg: `CHARGE ${id + 1} DISARMED` }); }
+      if (c.prog >= 1) {
+        c.armed = false; c.prog = 1; this.events.push({ t: 'disarmed', id, by });
+        if (c.plant) { c.fuse = 12; this.events.push({ t: 'say', msg: 'C4 PLANTED - 12 SECONDS - GET CLEAR' }); }
+        else this.events.push({ t: 'say', msg: `CHARGE ${id + 1} DISARMED` });
+      }
       return c.prog;
     }
     const h = this.hostages[id]; if (!h || h.freed || h.dead) return null; h.by = by; h.idle = 0; h.prog += dt / 1.5;
@@ -133,15 +159,16 @@ export class Mission {
     const r2 = v => Math.round(v * 100) / 100;
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : 0, e.moving ? 1 : 0, Math.max(0, e.hp)]),
-      ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog)]),
+      rd: this.radioDown ? 1 : 0,
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp)]),
+      ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse)]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
-    s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; } });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }
   tickClient(dt) { for (const e of this.enemies) { if (e.state === 'dead') e.deadT += dt; if (e.moving) e.walkPhase += dt * 7; } }

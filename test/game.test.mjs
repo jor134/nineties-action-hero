@@ -58,7 +58,7 @@ for (let k = 0; k < 4000 && g.drill.state === 'run'; k++) {
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // menu pointer: looking at the terminal and clicking picks an item
 g.p.body = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.p.feet = g.p.body.slice(); g.placeRig();
-const rects = g.menu.layout(), r = rects[4]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
+const rects = g.menu.layout(), r = rects[g.menu.items.findIndex(it => it.id === 'turn')]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
 lookAt(g, [DM.pos[0], 1.75 + py * m.h, DM.pos[2] - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
 assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' });
 // BODY FIT: body and gear nudge 2 cm a press, kept, and reset
@@ -146,5 +146,18 @@ B.input.keys.add('KeyF'); for (let k = 0; k < 72 * 4; k++) { B.p.hp = 100; B.p.a
 assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disarmed charge 0 (host prog ' + A.mission.charges[0].prog.toFixed(2) + ')');
 // host leaves: client is promoted
 A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); assert(B.net.isHost, 'client becomes host');
+// the jungle base loads from the menu: the map, its jeep and the blow-up-able parts, terrorists, hostages, C4 hidden until planted
+{
+  B.pick({ id: 'jungle' }); for (let k = 0; k < 50 && B.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(B.mode, 'mission'); assert.equal(B.levelId, 'jungle'); assert.equal(B.mission.def.chargeWord, 'C4');
+  for (const n of ['jg-mast', 'jg-dump']) assert(B.mapRoot.findByNameRecursive(n).length === 1, n + ' in the map');
+  for (let k = 0; k < 10; k++) B.tick(1 / 72);
+  assert(B.p.body[2] > 195, 'you start by the jeep at the road\'s south end');
+  assert(B.charges.every(v => !v.o.active), 'no C4 on show before it is planted');
+  const backup = B.mission.enemies.filter(e => e.state === 'off'); assert(backup.length === 5 && backup.every(e => !B.enemyChars[e.id].c || !B.enemyChars[e.id].c.visible), 'the backup squad is hidden');
+  // plant on the radio mast, it goes off: the mast is gone
+  const ri = B.mission.def.charges.findIndex(c => c.zone === 'radio'); B.mission.work('disarm', ri, 'b', 3.1); for (let k = 0; k < 72 * 13; k++) B.tick(1 / 72);
+  assert(B.mission.charges[ri].boomed && !B.mapRoot.findByNameRecursive('jg-mast')[0].active, 'the radio mast blew up and is gone');
+}
 console.log('ok');
 process.exit(0);
