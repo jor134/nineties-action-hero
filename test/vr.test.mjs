@@ -5,7 +5,8 @@ import { strict as assert } from 'node:assert';
 import { makeEngine, FakeCanvas } from './mock-wle.mjs';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.OffscreenCanvas = FakeCanvas;
-globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), json: async () => JSON.parse(b.toString()) }; };
+globalThis.localStorage = globalThis.localStorage || (() => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
 const { Game } = await import('../js/game/game.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const M = await import('../js/game/math.js');
@@ -370,5 +371,22 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   E.press(E.buttons().findIndex(b => b.label === 'RESET HERO'));
   SR.gamepad = gpR; SL.gamepad = gpL; delete SR.hand; delete SL.hand; g.closeHandEditor(); step(2); assert(!g.handEditor.active, 'editor closed');
   g.setHero('jcvd'); step(2);
+}
+// DEV: RIG A MODEL: the sample model stands in the ring with its 65 joints; a controller grip on a dot drags it, the mirror
+// moves the other side's, SAVE keeps it, EXPORT sends it
+{
+  g.enterDojo(); step(2); g.pick({ id: 'rig' }); for (let k = 0; k < 100 && !(g.rigger.joints && g.rigger.model); k++) await new Promise(r => setTimeout(r, 10));
+  const R = g.rigger; assert(R.active && R.joints.length >= 60 && R.model && R.dots.length === R.joints.length, 'the rig room loaded the sample with its joints');
+  const k = R.joints.findIndex(j => j.name === 'LeftForeArm'), mk = R.joints.findIndex(j => j.name === 'RightForeArm'), w0 = R.toW(R.joints[k].pos), m0 = R.joints[mk].pos.slice();
+  pose.R = { p: toLocal(w0), q: [0, 0, 0, 1] }; step(1); press(SR, 1); step(1);
+  assert(R.grab && R.grab.k === k, 'the grip grabs the left elbow dot');
+  pose.R = { p: toLocal(M.add(w0, [0, 0.05, 0])), q: [0, 0, 0, 1] }; step(2); press(SR, 1, false); step(1);
+  assert(!R.grab && Math.abs(M.dist(R.toW(R.joints[k].pos), w0) - 0.05) < 0.005, 'dragged 5 cm');
+  assert(Math.abs(R.joints[mk].pos[1] - m0[1] - (R.joints[k].pos[1] - R.toM(w0)[1])) < 1e-3, 'mirrored onto the right elbow');
+  R.buttons().find(b => b.label === 'SAVE (HEADSET)').act(); assert(g.store.get('rig_' + R.list[R.i].id).length === R.joints.length, 'saved');
+  const sent = []; const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (o && o.method === 'POST') { sent.push([u, JSON.parse(o.body)]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; } return f0(u, o); };
+  g.store.set('handsPin', '4321'); await R.export(); globalThis.fetch = f0;
+  assert(sent.length === 1 && sent[0][0] === '/api/rigs' && sent[0][1].data.joints.length === R.joints.length, 'exported the joints');
+  g.closeRigger(); step(1); assert(!R.active && !R.model, 'closed');
 }
 console.log('ok');

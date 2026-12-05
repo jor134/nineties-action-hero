@@ -3,7 +3,7 @@
 // - adds the web-app manifest and service worker to index.html (so the game installs as an app, also on Quest)
 // - /ws/<CODE>: a co-op room for up to 3 players (Durable Object). The first player in is the host and runs the mission;
 //   the room just relays messages and tells everyone who the host is.
-// - /api/hands: the heroes' hand settings from the in-game hand editor (Durable Object Store). Anyone can read them (the game
+// - /api/hands, /api/rigs: the heroes' hand settings and the rig room's joint placements from the in-game hand editor (Durable Object Store). Anyone can read them (the game
 //   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
 //   Variables and Secrets). No PIN set: writing is refused.
 
@@ -18,7 +18,8 @@ export default {
       const id = env.ROOMS.idFromName(m[1]);
       return env.ROOMS.get(id).fetch(req);
     }
-    if (url.pathname === '/api/hands') return env.STORE.get(env.STORE.idFromName('hands')).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-pin-ok': env.HANDS_PIN ? '1' : '0', 'x-pin': env.HANDS_PIN || '' } }));
+    const api = url.pathname.match(/^\/api\/(hands|rigs)$/);   // hands: the hand editor; rigs: joint placements from the rig room
+    if (api) return env.STORE.get(env.STORE.idFromName(api[1])).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-pin-ok': env.HANDS_PIN ? '1' : '0', 'x-pin': env.HANDS_PIN || '' } }));
     // Wonderland's page imports its engine API from /node_modules/..., but the asset uploader skips node_modules
     // folders, so the deploy script copies it to /_wle/ (see package.json "deploy")
     if (url.pathname.startsWith('/node_modules/')) {

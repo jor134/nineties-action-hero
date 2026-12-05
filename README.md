@@ -33,6 +33,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Empty hand, grip + trigger (a fist), swing it into a terrorist: punch. 3 punches drop one; 2 punches then a kick is a finishing combo. Try it on the dojo dummies | G |
 | Every hero: when you pick him (grip his pedestal) a board in front of you lists his moves and how to do them; it's also on the terminal and the pause menu as YOUR HERO'S MOVES | |
 | DEV: HAND EDITOR (terminal): put the controllers down; your hero's hands copy your tracked fingers. Snap your open hand / fist / gun grip as his, nudge each joint's bend, a finger's twist, a joint's pivot, and the hand on the controller; poke the buttons with a fingertip. SAVE keeps it on the headset, EXPORT sends it to everyone (PIN = the Worker secret HANDS_PIN) | |
+| DEV: RIG A MODEL (terminal): a model sent in for a new hero stands in the ring with its 65 joints (orange dots, cyan bones). Pinch a dot (hand tracking) or touch it with a controller and hold the grip, drag it into place; MIRROR copies to the other side, X1-X3 enlarges the model for the fingers. EXPORT TO BUILD sends the joints for the hero to be built | |
 | Neo only: hold B (right controller) to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
 | Rambo only: the knife instead of the pistol (draw it from the hip): drive the blade into a terrorist, one stab kills, silently | G or click with the knife out |
 | Predator only (no guns): tap a wrist with the other hand to cloak for 10 s (recharges in 20 s; a dart or a slash drops it), hold both grips for the shoulder cannon's red dot (where you look) and pull a trigger to fire a dart, make a fist and swing to slash (one hit kills). Shot, he bleeds about 2 HP a second until he kills (+35 HP) | C cloak, click dart, G slash |
@@ -99,6 +100,8 @@ test/            Node tests: npm test (logic on the real dam, the full game on a
 gcc -O2 -o /tmp/qem tools/qem.c -lm
 python3 tools/dam_make.py /tmp/dam_src.glb      # the dam map, made from scratch on js/game/levels/dam_layout.js
 python3 tools/dam_build.py /tmp/dam_src.glb static/assets/dam.glb static/assets/dam_height.bin   # doorways, breaches, walkable height field
+python3 tools/rigroom_add.py <id> "<NAME>" model.glb [40000]   # a model for the rig room (DEV: RIG A MODEL): reduced, first-guess skeleton
+python3 tools/rig_build.py <id> model.glb joints.json static/assets/models/hero_<id>.glb   # the hero from the joints placed in the headset (/api/rigs)
 python3 tools/jungle_make.py forest_map_low_poly_off_road_jungle.glb   # the jungle base: jungle.glb, jungle_height.bin, levels/jungle_layout.js
 python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx static/assets/models/trees.glb   # the pines (dam_make.py writes their spots)
 python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)

@@ -9,7 +9,7 @@
 # Euler degrees to stand it up / turn its arms along X, drop = materials or node names to leave out (held weapons, scenery),
 # only = node name prefixes to keep. Output still goes through tools/rig_glb.py and tools/double_side.py (see README).
 # usage: python3 tools/auto_rig.py <id> char.glb static/assets/models/hero.glb out.glb
-import sys, json, struct
+import sys, os, json, struct
 import numpy as np
 
 CFG = {
@@ -21,6 +21,7 @@ CFG = {
     't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
 }
 hid, src, hero_p, out = sys.argv[1:5]; C = CFG.get(hid, {})
+if os.environ.get("AUTO_RIG_CFG"): C = {**C, **json.loads(os.environ["AUTO_RIG_CFG"])}   # extra options (tools/rigroom_add.py)
 def load(p):
     b = open(p, 'rb').read(); jl = struct.unpack('<I', b[12:16])[0]; return json.loads(b[20:20 + jl]), b[20 + jl + 8:]
 def accf(J, B):
@@ -187,6 +188,10 @@ for S, sx in (('Left', 1), ('Right', -1)):   # model faces +Z: its left is +X
         for j in [1, 2, 3, 4]: J[S + 'HandThumb' + str(j)] = tmpl(S + 'HandThumb' + str(j))
     print(S, 'arm', np.round(sh, 3), '->', np.round(wr, 3), 'fingers at', np.round(np.sort(cen), 3))
 
+# ---- joints placed by hand in the rig room (DEV: RIG A MODEL, exported to /api/rigs): they replace the fitted ones ----
+if C.get('joints_file'):
+    for jj in json.load(open(C['joints_file']))['joints']:
+        if jj['name'] in J: J[jj['name']] = np.array(jj['pos'], float)
 # ---- skin weights: distance to bone segments, by part ----
 kids = {n: [c for c in names if par.get(c) == n] for n in names}
 seg = [(n, J[n], J[kids[n][0]] if kids[n] else None) for n in names if kids[n]]
