@@ -45,8 +45,10 @@ export const DOJO = {
   mover: { z: -15.5, x0: -5.5, x1: 5.5, speed: 2.2 },
   sky: [0.02, 0.03, 0.02, 1],
   // indoor lamps (the roof blocks the sun): four round the ring, four over the range, one per two alcoves in each wing
-  lights: [[-4.5, 4.8, 2.5], [4.5, 4.8, 2.5], [-4.5, 4.8, 9.5], [4.5, 4.8, 9.5], [-4.5, 3.6, -9], [4.5, 3.6, -9], [-4.5, 3.6, -19], [4.5, 3.6, -19],
-    ...FRAMES.flatMap(F => Array.from({ length: Math.max(1, Math.ceil(F.slots.length / 2)) }, (_, i) => { const p = F.at(WING.first + i * WING.step, 0); return [p[0], 4, p[1]]; }))],
+  // four lamps in the hall, one in the range, one down the middle of each wing: every point light is paid for on every pixel
+  // (14 of them helped keep the dojo at 30 frames a second)
+  lights: [[-4.5, 4.8, 3.5], [4.5, 4.8, 3.5], [-4.5, 4.8, 10.5], [4.5, 4.8, 10.5], [0, 3.8, -14],
+    ...FRAMES.map(F => { const p = F.at(WING.first + Math.ceil(F.slots.length / 2) * WING.step / 2, 0); return [p[0], 4.2, p[1]]; })],
 };
 DOJO.hero = DOJO.heroSlots[0] || { pos: [0, 0, 0], yaw: 0 };   // the first hero (the game's single display for now)
 

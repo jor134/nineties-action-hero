@@ -101,6 +101,8 @@ export class Game {
     this.engine.onXRSessionStart.add(() => {
       this.sfx.unlock(); const xr = this.engine.xr; let s = null;
       try { s = xr.referenceSpaceForType('local-floor'); } catch (e) { s = null; }
+      // fixed foveated rendering: the edges of each eye drawn at lower resolution (Quest; the GPU was the limit at 100%)
+      try { const rs = xr.session && xr.session.renderState, L = rs && (rs.baseLayer || (rs.layers && rs.layers[0])); if (L && 'fixedFoveation' in L) L.fixedFoveation = 1; } catch (e) { /* not supported */ }
       if (s) { xr.currentReferenceSpace = s; this.input.floorOffset = 0; } else this.input.floorOffset = 1.6;   // 'local' starts at head height
     });
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
@@ -340,7 +342,7 @@ export class Game {
     if (this.mode !== 'dojo') return;
     for (const sl of DOJO.heroSlots) {
       if (this.displays.some(D => D.slot === sl)) continue;
-      const H = HEROES[sl.id] || {}, pf = this.prefabs[H.rig]; if (!pf) continue;
+      const H = HEROES[sl.id] || {}, pf = this.prefabs['lo_' + H.rig] || this.prefabs[H.rig]; if (!pf) continue;
       const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw);
       const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
       plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
@@ -353,6 +355,10 @@ export class Game {
   async loadHeroes() {
     for (const H of Object.values(HEROES)) {
       if (!H.rig || this.prefabs[H.rig] || !RIGS[H.rig]) continue;
+      // the pedestals show a light copy (10k triangles, 512 px: tools/hero_pack.py on the hero itself, in models/lo/); nine full
+      // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
+      try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { /* no light copy: the full one */ }
+      this.addDisplays();
       try { this.prefabs[H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file); } catch (e) { console.error('hero model failed', H.rig, e); continue; }
       this.addDisplays();
     }
