@@ -164,13 +164,14 @@ export class HandEditor {
     this.dots = [];
     ['L', 'R'].forEach((s, hi) => {
       const H = this.ghost[hi], t = I[s].tracked;
-      if (s !== this.side) { for (const o of [...H.joints, ...H.bones, ...H.hero]) setActive(o, false); return; }   // only the hand being fitted
+      // both hands show as skeletons (you need to see the pinching hand to aim it); only the hand being fitted gets the hero's orange dots
       if (!t || !t.pts) { for (const o of [...H.joints, ...H.bones]) setActive(o, false); }
       else {
         const W = t.pts.map(p => g.toWorld(p));
         W.forEach((p, k) => { const o = H.joints[k], r = Math.max(0.006, (t.rad[k] || 0.008) * (k === 0 ? 1 : 1.6)); setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]); });
         BONES.forEach(([a, b], k) => { const o = H.bones[k], d = sub(W[b], W[a]), l = Math.hypot(d[0], d[1], d[2]); if (l < 1e-4) { setActive(o, false); return; } setActive(o, true); o.setPositionWorld(W[a]); o.setRotationWorld(qfromTo([0, 0, 1], norm(d))); o.setScalingLocal([0.004, 0.004, l]); });
       }
+      if (s !== this.side) { for (const o of H.hero) setActive(o, false); return; }
       // the hero's joints: where each one bends from now (moved pivots included)
       const Y = g.body && g.body.Y && g.body.Y[s], hj = Y ? [...Y.thumb, ...Y.fingers.flat()] : [];
       H.hero.forEach((o, k) => {

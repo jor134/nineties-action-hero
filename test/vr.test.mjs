@@ -351,6 +351,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   const local = [(B.x + B.w / 2) / P.cw * P.w - P.w / 2, P.h / 2 - (B.y + B.h / 2) / P.ch * P.h, 0.005], tipW = M.add(P.obj.getPositionWorld([0, 0, 0]), M.qrot(P.obj.getRotationWorld([0, 0, 0, 1]), local));
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05))); SL.hand = mkSrc('L'); const gpL = SL.gamepad; delete SL.gamepad; step(2);
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), toLocal(tipW)); step(2);
+  { const GL = g.handEditor.ghost[0]; assert(GL.joints.every(o => o.active) && GL.bones.some(o => o.active) && GL.hero.every(o => !o.active), 'the pinching hand shows as a skeleton too, without orange dots'); }
   assert(Math.abs(HANDS().fist[1][1] - 1.2) < 0.02 && E.view === 'fist', 'SNAP FIST with a fingertip: his fist is your right hand\'s');
   // a moved pivot changes nothing while the joint is straight
   E.d.pivot[2][0] = [0.004, 0.003, 0]; E.d.open[2] = [0, 0, 0]; E.commit(); E.view = 'open'; step(2);
