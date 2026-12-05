@@ -161,6 +161,12 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     for (const fn of ['index', 'middle', 'ring', 'pinky']) { const ch = g.body.fingers[sd][fn]; if (!ch) continue; let prev = f.fwd;
       for (let i = 0; i < 3; i++) { const d = M.norm(M.sub(P(ch[i + 1]), P(ch[i]))); out.push(Math.acos(Math.max(-1, Math.min(1, M.dot(prev, d)))) * 180 / Math.PI); prev = d; } } return out; };
   for (const sd of ['L', 'R']) { const b = bends(sd); assert(Math.max(...b) < 100, sd + ' finger joint bent ' + Math.max(...b).toFixed(0) + ' deg'); assert(b.filter(x => x > 45).length >= 6, sd + ' hand wraps the grip'); }
+  // arms out straight with the rifle: both hands stay on it (the arms stretch as far as they must, You Can't Hide)
+  { const keepR = pose.R, keepL = pose.L; pose.R = { p: [0.16, 1.4, -0.62], q: [0, 0, 0, 1] }; pose.L = { p: [0.03, 1.42, -1.0], q: [0, 0, 0, 1] }; step(30);
+    for (const sd of ['L', 'R']) { const h = g.hand(g.input[sd]), sx = sd === 'R' ? 1 : -1;
+      const gap = M.dist(g.body.fingers[sd].middle[0].getPositionWorld([0, 0, 0]), M.add(h.pos, M.qrot(h.quat, [sx * 0.018, -0.012, -0.01])));
+      assert(gap < 0.03, sd + ' hand stays on the rifle with the arms out: ' + gap.toFixed(3) + ' m off'); }
+    pose.R = keepR; pose.L = keepL; step(30); }
   press(SL, 1, false); step(40);
   assert(Math.max(...bends('L')) < 40, 'a free hand opens (fingers splay a little): ' + Math.max(...bends('L')).toFixed(0) + ' deg');
   g.body.stretchArms = true; step(2);

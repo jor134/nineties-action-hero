@@ -757,8 +757,10 @@ export class Game {
     const open = { i: 0.05, g: 0.08, t: 0.1 };
     let G = gh, O = off;
     if (gun && !gh) { const gq = gun.getRotationWorld([0, 0, 0, 1]); G = { pos: gun.getPositionWorld([0, 0, 0]), quat: pistol ? qmul(gq, qaxis([1, 0, 0], -PISTOL.tilt)) : gq }; if (twoHand) O = { pos: gunPoint(gun, [0, 0.02, -0.33]), quat: gq }; }
-    if (G) c.armYCH(gs, G.pos, G.quat, gun ? (poses.gun || POSE.gun) : (poses.gunEmpty || open), dt);
-    if (O) c.armYCH(os, O.pos, O.quat, gun && twoHand ? POSE.fore : (poses.off || open), dt);
+    // a hand on the gun (or holding a magazine or the charging handle) stretches as far as it must to stay on it
+    const HOLD = 2.2, offHolds = (gun && twoHand) || !!this.heldMag || !!this.rackG;
+    if (G) c.armYCH(gs, G.pos, G.quat, gun ? (poses.gun || POSE.gun) : (poses.gunEmpty || open), dt, gun ? HOLD : 1.3);
+    if (O) c.armYCH(os, O.pos, O.quat, gun && twoHand ? POSE.fore : (poses.off || open), dt, offHolds ? HOLD : 1.3);
   }
 
   poseRemotes(dt) {

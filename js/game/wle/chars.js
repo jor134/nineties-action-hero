@@ -31,6 +31,7 @@ export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fo
 export const POSE = { gun: { i: 0.3, g: 0.95, t: 0.85 }, fore: { i: 0.75, g: 0.85, t: 0.5 }, mag: { i: 0.8, g: 0.88, t: 0.7 }, pinch: { i: 0.9, g: 0.9, t: 0.8 } };
 const qmulN = (a, b) => qnorm(qmul(a, b));   // composed every frame: keep rotations unit length
 const CURL = [[1.25, 1.5, 0.95], [1.4, 1.65, 1.05]];   // radians per joint at full curl: index, other fingers
+const RELAX = [[0.18, 0.3, 0.15], [0.26, 0.38, 0.2], [0.34, 0.45, 0.24], [0.42, 0.52, 0.28]];   // a relaxed open hand: index to pinky
 // a hand round a controller (You Can't Hide, actors.js): knuckles forward and a little down, back of the hand out and a little up,
 // the knuckles at a small fixed offset from the controller origin (x mirrored for the left hand)
 const HAND_FWD = [0, -0.25, -1], HAND_BACK = [0.85, 0.5, -0.1], HAND_KN = [0.018, -0.012, -0.01];
@@ -95,15 +96,19 @@ export class Character {
       // bend (toward the palm, about the hand's side axis) is measured and taken off: the pose curls from straight, not on top
       const chain = ch => ch.slice(0, 3).map((j, n) => {
         const par = n === 0 ? fn : norm(sub(P(ch[n]), P(ch[n - 1]))), seg = sub(P(ch[n + 1]), P(j)), flat = v => norm(sub(v, scale(curl, dot(v, curl))));
-        const a = flat(par), c = flat(seg), bend = Math.atan2(dot(cross(a, c), curl), dot(a, c));
-        return { j, rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), curl)), bend };
+        // the knuckle (n 0) bends about the hand's side axis, measured flat so the finger keeps its splay; the middle and tip joints
+        // bend in the finger's own plane (a shared axis swung splayed fingers sideways into each other)
+        let ax = curl, a = flat(par), c = flat(seg);
+        if (n > 0) { const cr = cross(norm(par), norm(seg)), l = Math.hypot(cr[0], cr[1], cr[2]); if (l > 0.05) { ax = scale(cr, (dot(cr, curl) < 0 ? -1 : 1) / l); a = norm(par); c = norm(seg); } }
+        const bend = Math.atan2(dot(cross(a, c), ax), dot(a, c));
+        return { j, rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), ax)), bend };
       });
       this.Y[s] = { f0: toM(fn), b0: toM(b), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
         rl: [up, fore, hand].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1]))), rs: [up, hand].map(o => Array.from(o.getScalingLocal([1, 1, 1]))),
         fingers: ['index', 'middle', 'ring', 'pinky'].filter(k => F[k]).map(k => chain(F[k])), thumb: chain(F.thumb), cur: { i: 0.6, g: 0.7, t: 0.5 } };
     }
   }
-  armYCH(s, pos, quat, want, dt = 1 / 72) {
+  armYCH(s, pos, quat, want, dt = 1 / 72, maxStretch = 1.3) {
     const Y = this.Y && this.Y[s]; if (!Y) return;
     const up = this.b['up' + s], fore = this.b['fore' + s], hand = this.b['hand' + s], R = this.holder.getRotationWorld([0, 0, 0, 1]), M = v => qrot(R, v), P = o => o.getPositionWorld([0, 0, 0]);
     up.setRotationLocal(Y.rl[0]); fore.setRotationLocal(Y.rl[1]); hand.setRotationLocal(Y.rl[2]);   // lengths and positions from the rest chain
@@ -112,8 +117,9 @@ export class Character {
     const knuckle = add(pos, qrot(quat, [sx * HAND_KN[0], HAND_KN[1], HAND_KN[2]])), palm = dist(P(hand), P(this.fingers[s].middle[0]));
     const wp = addScaled(knuckle, f1, -palm), S0 = P(up); let L1 = dist(S0, P(fore)), L2 = dist(P(fore), P(hand));
     // The hero's arms are short for a real person (0.45 m shoulder to wrist; people are 0.55-0.6): when you reach further, the arm
-    // stretches up to 30% so the hand stays on the controller (worked out fresh each frame, so nothing carries over). The hand keeps its size.
-    const st = this.stretchArms === false ? 1 : Math.min(1.3, Math.max(1, dist(S0, wp) / (L1 + L2 - 0.002)));
+    // stretches so the hand stays on the controller (worked out fresh each frame, so nothing carries over). The hand keeps its size.
+    // An empty hand stretches up to 30%; a hand holding the gun up to `maxStretch`, so it never lets go of the grip (You Can't Hide).
+    const st = this.stretchArms === false ? 1 : Math.min(maxStretch, Math.max(1, dist(S0, wp) / (L1 + L2 - 0.002)));
     if (st > 1) { up.setScalingLocal(scale(Y.rs[0], st)); hand.setScalingLocal(scale(Y.rs[1], 1 / st)); L1 *= st; L2 *= st; }
     const out = s === 'R' ? -1 : 1, pole = M([out * 0.5, -0.75, -0.45]), pole0 = M([0, 0, -1]);
     // elbowAt (actors.js): along the shoulder-wrist line, then out toward the pole
@@ -125,7 +131,8 @@ export class Character {
     hand.setRotationWorld(qnorm(qmul(alignFrame(M(Y.f0), M(Y.b0), f1, b1), qmul(R, Y.rq[2]))));
     // fingers: eased toward the wanted pose, each joint its rest rotation then curled about the hand's side axis
     const c = Y.cur, k = Math.min(1, dt * 22); c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k;
-    Y.fingers.forEach((ch, fi) => { const a = fi ? CURL[1] : CURL[0], v = fi ? c.g : c.i; ch.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, v * a[n] - J.bend)))); });
+    // open = a relaxed hand (a little curl, more toward the pinky), closed = full curl; never dead straight
+    Y.fingers.forEach((ch, fi) => { const a = fi ? CURL[1] : CURL[0], r = RELAX[fi] || RELAX[3], v = fi ? c.g : c.i; ch.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, r[n] + v * (a[n] - r[n]) - J.bend)))); });
     Y.thumb.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, c.t * [0.3, 0.5, 0.4][n]))));
   }
   // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
