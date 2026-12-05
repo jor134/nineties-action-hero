@@ -2,6 +2,7 @@
 // Each bone is turned so it points where we want (world space), parent first: legs for walking / kneeling,
 // two-bone IK so the hands hold the rifle or reach the player's controllers.
 import { setActive } from './gfx.js';
+import { HANDSET, DEFAULT_OPEN, DEFAULT_FIST } from '../hands.js';
 import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, qconj as conj, ikElbow, forward, right, dist } from '../math.js';
 
 const N = s => s.replace(/_\d+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -45,7 +46,7 @@ export const PISTOL = { file: 'assets/models/pistol.glb', k: 1, offset: [0, 0, 0
 // holding a controller there, so it sits on the gun whatever the real controller is doing.
 export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fore: [0, -0.035, 0] };
 // Finger poses (You Can't Hide): i index, g the other three, t thumb; 0 open, 1 fully curled
-export const POSE = { gun: { i: 0.3, g: 0.95, t: 0.85 }, fore: { i: 0.75, g: 0.85, t: 0.5 }, mag: { i: 0.8, g: 0.88, t: 0.7 }, pinch: { i: 0.9, g: 0.9, t: 0.8 } };
+export const POSE = { gun: { i: 0.3, g: 0.95, t: 0.85, grip: true }, fore: { i: 0.75, g: 0.85, t: 0.5, grip: true }, mag: { i: 0.8, g: 0.88, t: 0.7 }, pinch: { i: 0.9, g: 0.9, t: 0.8 } };
 const qmulN = (a, b) => qnorm(qmul(a, b));   // composed every frame: keep rotations unit length
 const CURL = [[1.1, 1.3, 0.8], [1.2, 1.4, 0.85]];   // radians per joint at full curl: index, other fingers
 export const KICK_T = 0.55;   // a karate kick's length in seconds (Character.walk)
@@ -119,7 +120,12 @@ export class Character {
         let ax = curl, a = flat(par), c = flat(seg);
         if (n > 0) { const cr = cross(norm(par), norm(seg)), l = Math.hypot(cr[0], cr[1], cr[2]); if (l > 0.05) { ax = scale(cr, (dot(cr, curl) < 0 ? -1 : 1) / l); a = norm(par); c = norm(seg); } }
         const bend = Math.atan2(dot(cross(a, c), ax), dot(a, c));
-        return { j, rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), ax)), bend };
+        // for the hand editor: the bone's own direction (twist turns the bend axis about it), its rest position, and the hand's
+        // frame (along, back, across) in its parent's space with the parent's units per metre (moving the joint's pivot)
+        const pq = conj((n === 0 ? hand : ch[n - 1]).getRotationWorld([0, 0, 0, 1])), cl = Array.from(ch[n + 1].getPositionLocal([0, 0, 0])), cll = Math.hypot(cl[0], cl[1], cl[2]) || 1;
+        const ul = cll / Math.max(1e-6, dist(P(ch[n + 1]), P(j))), pl = Array.from(j.getPositionLocal([0, 0, 0])), plw = dist(P(j), P(n === 0 ? hand : ch[n - 1])), pll = Math.hypot(pl[0], pl[1], pl[2]);
+        return { j, rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), ax)), bend, dir: scale(cl, 1 / cll), t0: pl,
+          pul: pll > 1e-6 && plw > 1e-6 ? pll / plw : ul, bf: qrot(pq, fn), bb: qrot(pq, b), bc: qrot(pq, curl) };
       });
       this.Y[s] = { f0: toM(fn), b0: toM(b), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
         rl: [up, fore, hand].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1]))), rs: [up, hand].map(o => Array.from(o.getScalingLocal([1, 1, 1]))),
@@ -131,9 +137,14 @@ export class Character {
     const up = this.b['up' + s], fore = this.b['fore' + s], hand = this.b['hand' + s], R = this.holder.getRotationWorld([0, 0, 0, 1]), M = v => qrot(R, v), P = o => o.getPositionWorld([0, 0, 0]);
     up.setRotationLocal(Y.rl[0]); fore.setRotationLocal(Y.rl[1]); hand.setRotationLocal(Y.rl[2]);   // lengths and positions from the rest chain
     up.setScalingLocal(Y.rs[0]); hand.setScalingLocal(Y.rs[1]);
-    const sx = s === 'R' ? 1 : -1, f1 = qrot(quat, norm([0, -0.25, -1])), b1 = qrot(quat, norm([sx * HAND_BACK[0], HAND_BACK[1], HAND_BACK[2]]));
-    const knuckle = add(pos, qrot(quat, [sx * HAND_KN[0], HAND_KN[1], HAND_KN[2]])), palm = dist(P(hand), P(this.fingers[s].middle[0]));
-    const wp = addScaled(knuckle, f1, -palm), S0 = P(up); let L1 = dist(S0, P(fore)), L2 = dist(P(fore), P(hand));
+    const H = HANDSET[this.kind], PL = H && H.place, sx = s === 'R' ? 1 : -1;
+    if (PL && PL.rot) quat = qmul(quat, qmul(qaxis([0, 1, 0], sx * PL.rot[1]), qmul(qaxis([1, 0, 0], PL.rot[0]), qaxis([0, 0, 1], sx * PL.rot[2]))));   // the hand editor's placement (left mirrored)
+    const kn = PL && PL.kn ? [sx * (HAND_KN[0] + PL.kn[0]), HAND_KN[1] + PL.kn[1], HAND_KN[2] + PL.kn[2]] : [sx * HAND_KN[0], HAND_KN[1], HAND_KN[2]];
+    let f1 = qrot(quat, norm([0, -0.25, -1])), b1 = qrot(quat, norm([sx * HAND_BACK[0], HAND_BACK[1], HAND_BACK[2]]));
+    const knuckle = add(pos, qrot(quat, kn)), palm = dist(P(hand), P(this.fingers[s].middle[0]));
+    let wp = addScaled(knuckle, f1, -palm);
+    if (want.wrist) { f1 = norm(want.wrist.f); b1 = norm(want.wrist.b); wp = want.wrist.pos; }   // hand tracking: the tracked wrist itself
+    const S0 = P(up); let L1 = dist(S0, P(fore)), L2 = dist(P(fore), P(hand));
     // The hero's arms are short for a real person (0.45 m shoulder to wrist; people are 0.55-0.6): when you reach further, the arm
     // stretches so the hand stays on the controller (worked out fresh each frame, so nothing carries over). The hand keeps its size.
     // An empty hand stretches up to 30%; a hand holding the gun up to `maxStretch`, so it never lets go of the grip (You Can't Hide).
@@ -153,10 +164,29 @@ export class Character {
       const tw = 2 * Math.atan2(dot([rel[0], rel[1], rel[2]], axL), rel[3]), t = Math.atan2(Math.sin(tw), Math.cos(tw)) * 0.6;
       fore.setRotationWorld(qmulN(qaxis(axW, t), fq)); hand.setRotationWorld(hq); }
     // fingers: eased toward the wanted pose, each joint its rest rotation then curled about the hand's side axis
-    const c = Y.cur, k = Math.min(1, dt * 22); c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k;
+    const c = Y.cur, k = Math.min(1, dt * 22); if (want.i !== undefined) { c.i += (want.i - c.i) * k; c.g += (want.g - c.g) * k; c.t += (want.t - c.t) * k; }
     // open = a relaxed hand (a little curl, more toward the pinky), closed = full curl; never dead straight
-    Y.fingers.forEach((ch, fi) => { const a = fi ? CURL[1] : CURL[0], r = RELAX[fi] || RELAX[3], v = fi ? c.g : c.i; ch.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, r[n] + v * (a[n] - r[n]) - J.bend)))); });
-    Y.thumb.forEach((J, n) => J.j.setRotationLocal(qmul(J.rl, qaxis(J.ax, c.t * [0.3, 0.5, 0.4][n]))));
+    // each joint: its rest rotation, then turned about the hand's side axis by the wanted bend. Per hero (hands.js, the hand
+    // editor): his own open / fist / grip tables, a twist of each finger's bend axis, and where each joint bends from.
+    // want.live: bends straight from your tracked fingers; want.table: show one table as it is.
+    const ang = (f5, n) => {
+      if (want.live) return want.live[f5][n];
+      const op = (H && H.open && H.open[f5]) || DEFAULT_OPEN[f5], fs = (H && H.fist && H.fist[f5]) || DEFAULT_FIST[f5];
+      if (want.table) return want.table === 'grip' ? ((H && H.grip && H.grip[f5]) || op.map((o, k) => o + 0.9 * (fs[k] - o)))[n] : (want.table === 'fist' ? fs : op)[n];
+      if (want.grip && H && H.grip) return H.grip[f5][n] + (f5 === 1 ? Math.max(0, (c.i - 0.3) / 0.5) * 0.35 : 0);   // the trigger finger squeezes from the grip pose
+      const v = f5 === 0 ? c.t : f5 === 1 ? c.i : c.g; return op[n] + v * (fs[n] - op[n]);
+    };
+    const setJ = (J, f5, n, bendOff) => {
+      const tw = H && H.twist ? H.twist[f5] || 0 : 0, ax = tw ? qrot(qaxis(J.dir, tw), J.ax) : J.ax, r = qaxis(ax, ang(f5, n) - bendOff), q = qmul(J.rl, r);
+      J.j.setRotationLocal(q);
+      const d = H && H.pivot && H.pivot[f5] && H.pivot[f5][n];
+      if (d && (d[0] || d[1] || d[2])) {   // bend about a moved pivot: rest position + d - (d turned by this joint's turn)
+        const dp = scale(add(add(scale(J.bf, d[0]), scale(J.bb, d[1])), scale(J.bc, d[2])), J.pul), rd = qrot(J.rl, qrot(r, qrot(conj(J.rl), dp)));
+        J.j.setPositionLocal(add(J.t0, sub(dp, rd))); J.moved = true;
+      } else if (J.moved) { J.j.setPositionLocal(J.t0); J.moved = false; }
+    };
+    Y.fingers.forEach((ch, fi) => ch.forEach((J, n) => setJ(J, fi + 1, n, J.bend)));
+    Y.thumb.forEach((J, n) => setJ(J, 0, n, 0));
   }
   // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
   handFrame(s) {

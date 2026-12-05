@@ -20,6 +20,7 @@ export class Obj {
   setPositionWorld(v) { this.check(); finite(v); if (!this._parent) this.t = [...v]; else { const P = this._parent.wT(), l = qrot(qconj(P.r), sub(v, P.t)); this.t = [l[0] / P.s[0], l[1] / P.s[1], l[2] / P.s[2]]; } return this; }
   setRotationWorld(q) { this.check(); finite(q); this.r = this._parent ? qmul(qconj(this._parent.wT().r), q) : [...q]; return this; }
   setPositionLocal(v) { finite(v); this.t = [...v]; return this; }
+  getPositionLocal(o = [0, 0, 0]) { for (let i = 0; i < 3; i++) o[i] = this.t[i]; return o; }
   getRotationLocal(o = [0, 0, 0, 1]) { for (let i = 0; i < 4; i++) o[i] = this.r[i]; return o; }
   setRotationLocal(q) { finite(q); this.r = [...q]; return this; }
   setScalingLocal(v) { finite(v); this.s = [...v]; return this; }

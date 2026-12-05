@@ -10,6 +10,7 @@ const { Game } = await import('../js/game/game.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const M = await import('../js/game/math.js');
 const { gunPoint, RIFLE } = await import('../js/game/wle/chars.js');
+const { HANDSET } = await import('../js/game/hands.js'); const HANDS = () => HANDSET.hero_rambo;
 
 const engine = makeEngine(ROOT); const s = engine.scene;
 const player = s.addObject(null); player.name = 'Player';
@@ -310,5 +311,53 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.hurt(10); assert(g.bleeding, 'shot: he bleeds'); const hp0 = g.p.hp; step(72 * 3); assert(g.p.hp < hp0 - 5, 'losing about 2 HP a second: ' + hp0.toFixed(0) + ' -> ' + g.p.hp.toFixed(0));
   g.p.hp = 40; const hp1 = g.p.hp; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(!g.bleeding && g.p.hp > hp1 + 30, 'a kill heals 35 and stops the bleeding');
   g.enterDojo(); g.setHero('jcvd'); step(2);
+}
+// DEV: HAND EDITOR with fake hand tracking: the hero's fingers copy yours, a fingertip pokes SNAP FIST, a joint's pivot leaves
+// the hand unchanged when nothing bends, EXPORT sends this hero's hand with the PIN
+{
+  // a tracked hand in tracking space: wrist at w, fingers along -z, each finger bent by bends[f] (toward -y, the palm)
+  const NAMES = [['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
+    ...['index', 'middle', 'ring', 'pinky'].map(f => [`${f}-finger-metacarpal`, `${f}-finger-phalanx-proximal`, `${f}-finger-phalanx-intermediate`, `${f}-finger-phalanx-distal`, `${f}-finger-tip`])];
+  const makeHand = (w, bends, tipAt = null) => {
+    const J = { wrist: w.slice() };
+    NAMES.forEach((ch, f) => {
+      let p = [w[0] + (f - 2) * 0.018, w[1], w[2] - 0.02], dir = [0, 0, -1], ang = 0; J[ch[0]] = p.slice();
+      for (let k = 1; k < ch.length; k++) {
+        if (k >= 2) ang += bends[f][ch.length === 4 ? k - 1 : k - 2]; dir = [0, -Math.sin(ang), -Math.cos(ang)];
+        const L = k === 1 ? 0.06 : 0.03; p = [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L]; J[ch[k]] = p.slice();
+      }
+    });
+    if (tipAt) J['index-finger-tip'] = tipAt.slice();
+    return J;
+  };
+  const hands = {}, mkSrc = sd => ({ get: n => ({ n, sd }) });
+  engine.xr.frame.getJointPose = (j) => { const P = hands[j.sd] && hands[j.sd][j.n]; return P ? { transform: { position: { x: P[0], y: P[1], z: P[2] }, orientation: { x: 0, y: 0, z: 0, w: 1 } } } : null; };
+  g.enterDojo(); g.setHero('rambo'); step(2); g.pick({ id: 'handedit' }); step(1);
+  assert(g.handEditor.active && g.handEditor.panel.visible && !g.gunId, 'the hand editor opens, hands free');
+  const fist = [[0.1, 0.4, 0.3], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7]];
+  hands.R = makeHand([0.2, 1.2, -0.35], fist); SR.hand = mkSrc('R'); const gpR = SR.gamepad; delete SR.gamepad; step(2);
+  const tr = g.input.R.tracked; assert(tr && Math.abs(tr.flex[1][0] - 1.0) < 0.02 && Math.abs(tr.flex[1][1] - 1.2) < 0.02, 'tracked bends read from the joints: ' + (tr && tr.flex[1].map(v => v.toFixed(2))));
+  // LIVE: the hero's index finger bends as far as yours
+  const idx = g.body.Y.R.fingers[0][1], q0 = idx.rl, q1 = idx.j.getRotationLocal([0, 0, 0, 1]), dq = Math.abs(M.qmul(M.qconj(q0), q1)[3]);
+  const bentBy = 2 * Math.acos(Math.min(1, dq)); assert(Math.abs(bentBy - (1.2 - idx.bend)) < 0.08, 'live: his index middle joint bends like yours: ' + bentBy.toFixed(2));
+  // poke SNAP FIST with the left index tip (left hand open)
+  const E = g.handEditor, B = E.buttons().find(b => b.label === 'SNAP FIST'), P = E.panel;
+  const local = [(B.x + B.w / 2) / P.cw * P.w - P.w / 2, P.h / 2 - (B.y + B.h / 2) / P.ch * P.h, 0.005], tipW = M.add(P.obj.getPositionWorld([0, 0, 0]), M.qrot(P.obj.getRotationWorld([0, 0, 0, 1]), local));
+  hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05))); SL.hand = mkSrc('L'); const gpL = SL.gamepad; delete SL.gamepad; step(2);
+  hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), toLocal(tipW)); step(2);
+  assert(Math.abs(HANDS().fist[1][1] - 1.2) < 0.02 && E.view === 'fist', 'SNAP FIST with a fingertip: his fist is your right hand\'s');
+  // a moved pivot changes nothing while the joint is straight
+  E.d.pivot[2][0] = [0.004, 0.003, 0]; E.d.open[2] = [0, 0, 0]; E.commit(); E.view = 'open'; step(2);
+  const mid = g.body.Y.R.fingers[1][0]; assert(M.dist(mid.j.getPositionLocal([0, 0, 0]), mid.t0) < 1e-6 + 0.0 || Math.abs(mid.bend) > 0.01, 'a pivot moves nothing at no bend');
+  E.d.open[2] = [0.8, 0, 0]; E.commit(); step(2); assert(M.dist(mid.j.getPositionLocal([0, 0, 0]), mid.t0) > 1e-5, 'bent about the moved pivot, the joint shifts');
+  // EXPORT with the PIN
+  const sent = []; const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (o && o.method === 'POST') { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, json: async () => ({ ok: true, rev: 3 }) }; } return f0(u, o); };
+  g.store.set('handsPin', ''); E.press(E.buttons().findIndex(b => b.label === 'EXPORT (ALL)')); assert.equal(E.page, 'pin', 'asks for the PIN');
+  for (const d of '4321') E.press(E.buttons().findIndex(b => b.label === d)); await E.export();
+  assert(sent.length === 1 && sent[0].pin === '4321' && sent[0].hero === 'hero_rambo' && sent[0].data.fist, 'exported Rambo\'s hand with the PIN'); assert(/EXPORTED/.test(E.status), E.status);
+  globalThis.fetch = f0;
+  E.press(E.buttons().findIndex(b => b.label === 'RESET HERO'));
+  SR.gamepad = gpR; SL.gamepad = gpL; delete SR.hand; delete SL.hand; g.closeHandEditor(); step(2); assert(!g.handEditor.active, 'editor closed');
+  g.setHero('jcvd'); step(2);
 }
 console.log('ok');

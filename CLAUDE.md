@@ -33,6 +33,11 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
   stretch up to 30%, recomputed each frame (never carry pose state between frames: it drifted badly before).
 - Check visually with `tools/hand_pose.mjs` + `tools/hand_render.py` (skins the hero in a pose and renders it).
 
+## Hand settings (hand editor)
+- `js/game/hands.js`: per-hero hand settings keyed by rig. `BAKED` is committed; the game also loads `/api/hands` (the
+  Worker's `Store` Durable Object, written by the in-game editor's EXPORT with the `HANDS_PIN` secret) and the headset's SAVE.
+  To bake: copy `/api/hands` `heroes` into `BAKED`.
+
 ## Rules for working together
 - Pull before you start, commit small, push often.
 - Only one person edits the scene in the Wonderland Editor at a time (the .wlp merges badly). Say so before you do.

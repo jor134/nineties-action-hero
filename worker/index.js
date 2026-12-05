@@ -3,6 +3,9 @@
 // - adds the web-app manifest and service worker to index.html (so the game installs as an app, also on Quest)
 // - /ws/<CODE>: a co-op room for up to 3 players (Durable Object). The first player in is the host and runs the mission;
 //   the room just relays messages and tells everyone who the host is.
+// - /api/hands: the heroes' hand settings from the in-game hand editor (Durable Object Store). Anyone can read them (the game
+//   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
+//   Variables and Secrets). No PIN set: writing is refused.
 
 const MAX_PLAYERS = 3;
 
@@ -15,6 +18,7 @@ export default {
       const id = env.ROOMS.idFromName(m[1]);
       return env.ROOMS.get(id).fetch(req);
     }
+    if (url.pathname === '/api/hands') return env.STORE.get(env.STORE.idFromName('hands')).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-pin-ok': env.HANDS_PIN ? '1' : '0', 'x-pin': env.HANDS_PIN || '' } }));
     // Wonderland's page imports its engine API from /node_modules/..., but the asset uploader skips node_modules
     // folders, so the deploy script copies it to /_wle/ (see package.json "deploy")
     if (url.pathname.startsWith('/node_modules/')) {
@@ -67,5 +71,24 @@ export class Room {
   gone(ws) {
     const me = ws.deserializeAttachment(); try { ws.close(1000, 'bye'); } catch (e) { /* already closed */ }
     if (me) this.broadcast({ t: 'leave', id: me.id, host: this.host() }, ws);
+  }
+}
+
+// hand settings: { heroes: { <id>: {...} }, rev, at } in Durable Object storage
+export class Store {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const cors = { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
+    const doc = (await this.state.storage.get('hands')) || { heroes: {}, rev: 0, at: 0 };
+    if (req.method === 'GET') return new Response(JSON.stringify(doc), { headers: cors });
+    if (req.method !== 'POST') return new Response('{"error":"method"}', { status: 405, headers: cors });
+    const pin = req.headers.get('x-pin') || '';
+    if (req.headers.get('x-pin-ok') !== '1') return new Response('{"error":"no HANDS_PIN secret set on the Worker"}', { status: 403, headers: cors });
+    let body; try { const t = await req.text(); if (t.length > 40000) throw 0; body = JSON.parse(t); } catch (e) { return new Response('{"error":"bad body"}', { status: 400, headers: cors }); }
+    if (String(body.pin || '') !== pin) return new Response('{"error":"wrong PIN"}', { status: 401, headers: cors });
+    if (!/^[a-z0-9_]{1,24}$/.test(String(body.hero || '')) || typeof body.data !== 'object') return new Response('{"error":"bad hero"}', { status: 400, headers: cors });
+    doc.heroes[body.hero] = body.data; doc.rev++; doc.at = Date.now();
+    await this.state.storage.put('hands', doc);
+    return new Response(JSON.stringify({ ok: true, rev: doc.rev }), { headers: cors });
   }
 }

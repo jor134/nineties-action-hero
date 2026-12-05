@@ -4,6 +4,8 @@ import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
+import { HandEditor, trackedWrist } from './wle/handedit.js';
+import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
 import { Character, RIGS, RIFLE, MG, PISTOL, KNIFE, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
@@ -86,7 +88,10 @@ export class Game {
     this.wrist = new TextPanel(G, null, 0.16, 0.085, 512, 'wrist');
     this.banner = new TextPanel(G, null, 1.3, 0.16, 1024, 'banner'); this.banner.show(false);
     this.label = new TextPanel(G, null, 0.5, 0.12, 512, 'label'); this.label.show(false);
-    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false);   // the hero's moves, shown when you pick him (and from the menus)
+    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false);
+    // per-hero hand settings (hands.js): committed ones, then the server's (the hand editor's EXPORT), then this headset's SAVE
+    this.store = store; this.handEditor = new HandEditor(this); loadHands({}, store.get('handsLocal', {}));
+    fetch('/api/hands').then(r => r.ok ? r.json() : null).then(j => { if (j && j.heroes) loadHands(j.heroes, store.get('handsLocal', {})); }).catch(() => { /* offline or no server: the committed hands */ });   // the hero's moves, shown when you pick him (and from the menus)
     // pools for shots
     const tracerGeo = this.gfx.mesh(new Geo().box([-0.004, -0.004, -1], [0.004, 0.004, 0], 1).finish()), puffGeo = this.gfx.mesh(new Geo().box([-0.04, -0.04, -0.04], [0.04, 0.04, 0.04], 1).finish()), flashGeo = this.gfx.mesh(new Geo().box([-0.035, -0.035, -0.06], [0.035, 0.035, 0.02], 1).finish());
     const pool = (n, mesh, mat) => Array.from({ length: n }, () => { const o = this.gfx.node(null, 'fx'); o.addComponent('mesh', { mesh, material: mat }); setActive(o, false); return { o, t: 0 }; });
@@ -106,6 +111,7 @@ export class Game {
   // ---------- levels ----------
   clearLevel() {
     if (this.movesBoard) this.movesBoard.show(false);
+    if (this.handEditor && this.handEditor.active) this.handEditor.close();
     for (const r of this.remotes.values()) this.dropRemoteVisual(r);
     if (this.levelRoot) this.levelRoot.destroy();
     this.levelRoot = this.gfx.node(null, 'level'); this.chars = []; this.mission = null; this.drill = null; this.charges = []; this.heli = null; this.hostageChars = []; this.enemyChars = [];
@@ -249,6 +255,7 @@ export class Game {
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
+      { id: 'handedit', label: 'DEV: HAND EDITOR', note: 'HAND TRACKING' },
     ]); M.draw();
   }
   // BODY FIT (as You Can't Hide): slide your own body forward/back and up/down under the headset, and the vest and belt gear with
@@ -297,6 +304,7 @@ export class Game {
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuMain(); else { this.fitStep(k); this.menuFit(); } }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuMain(); }
     else if (id === 'moves') this.showMoves(true);
+    else if (id === 'handedit') { if (this.movesBoard) this.movesBoard.show(false); this.handEditor.open(); }
     else if (id === 'resume') { this.paused = false; this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); }
     else if (id === 'restart') { const seed = (this.r() * 1e6) | 0, lv = this.levelId || 'dam'; if (this.net.online) this.net.send({ t: 'start', level: lv, seed }); this.enterMission(seed, lv); }
     else if (id === 'dojo') { if (this.net.online) this.net.send({ t: 'dojo' }); this.enterDojo(); }
@@ -367,6 +375,9 @@ export class Game {
     const pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
   }
+  closeHandEditor() { this.handEditor.close(); }
+  // the hand editor's SAVE: this hero's hand kept on this headset (null: forget it, the server has it now)
+  saveHandsLocal(rig, data) { const L = store.get('handsLocal', {}); if (data) L[rig] = data; else delete L[rig]; store.set('handsLocal', L); if (data) HANDSET[rig] = data; }
   dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show = null; } }
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
 
@@ -618,7 +629,7 @@ export class Game {
   nearWork(pos) { return (this.workSpots || []).some(p => dist(pos, p) < 0.5); }
   weapons(dt) {
     const I = this.input, xr = I.xr;
-    if (this.hero.noGuns) {   // the Predator carries no guns: claws and darts (tryPunch)
+    if (this.hero.noGuns || this.handEditor.active) {   // the Predator carries no guns: claws and darts (tryPunch); the hand editor needs both hands free
       this.gunId = null; this.support = false; this.rackG = null; if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; }
       for (const k of ['rifle', 'pistol']) setActive(this.gunObj[k], false);
       setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.flashlight(null, null); this.reticleTick(null, null); this.zoneHint(null); this.magDrops(dt); return;
@@ -862,7 +873,8 @@ export class Game {
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
-    this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
+    this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused && !this.handEditor.active) { this.tryKick(dt); this.tryPunch(dt); }
+    this.handEditor.tick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     if (this.mode === 'dojo') this.tickDojo(dt);
     this.interact(dt);
@@ -977,8 +989,13 @@ export class Game {
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
+    if (this.handEditor.active) {   // the hand editor: your tracked hands (or the table being edited) on the hero
+      const E = this.handEditor, want = h => { const t = h.tracked, w = E.wantFor(t); if (t) w.wrist = trackedWrist(this, t); return w; };
+      this.poseHands(this.body, y, gs, os, null, spec, this.hand(GH), this.hand(OH), false, false, { gunEmpty: want(GH), off: want(OH) }, this.frameDt || 1 / 72);
+      return;
+    }
     this.poseHands(this.body, y, gs, os, gun, spec, this.hand(GH), this.hand(OH), this.support && this.gunId === 'rifle', this.gunId === 'pistol',
-      { gun: { i: 0.3 + 0.5 * GH.trigger, g: 0.95, t: 0.85 }, gunEmpty: empty(GH), off: offPose }, this.frameDt || 1 / 72)
+      { gun: { i: 0.3 + 0.5 * GH.trigger, g: 0.95, t: 0.85, grip: true }, gunEmpty: empty(GH), off: offPose }, this.frameDt || 1 / 72)
   }
   // You Can't Hide: the body faces between where you look and where your hands are (both hands out in front: halfway to them) and
   // catches up smoothly past 5 degrees, so turning to aim does not leave the support arm reaching across the chest.

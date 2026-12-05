@@ -1,8 +1,32 @@
 import { qmul, qaxis } from '../math.js';
 // Controllers and headset from WebXR (read straight from the XR frame, in the player's tracking space),
 // plus a keyboard and mouse fallback for testing on a desktop browser.
-const blank = () => ({ on: false, pos: [0, 0, 0], quat: [0, 0, 0, 1], trigger: 0, squeeze: 0, a: false, b: false, stickBtn: false, menu: false, stick: [0, 0], prev: {}, src: null });
+const blank = () => ({ tracked: null, on: false, pos: [0, 0, 0], quat: [0, 0, 0, 1], trigger: 0, squeeze: 0, a: false, b: false, stickBtn: false, menu: false, stick: [0, 0], prev: {}, src: null });
 const BTN = ['trigger', 'squeeze', 'a', 'b', 'stickBtn', 'menu'];
+
+// Hand tracking: each finger's joint bends from the tracked joints, the way the heroes' fingers are posed (radians from straight,
+// toward the palm): [thumb, index, middle, ring, pinky] x 3 joints, plus the tips and wrist (world-less: in the tracking space).
+const FINGERS = [['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
+  ...['index', 'middle', 'ring', 'pinky'].map(f => [`${f}-finger-metacarpal`, `${f}-finger-phalanx-proximal`, `${f}-finger-phalanx-intermediate`, `${f}-finger-phalanx-distal`, `${f}-finger-tip`])];
+export function flexFrom(P, dorsal) {
+  // P: list of joint positions along a finger (metacarpal .. tip); dorsal: the back-of-hand direction. Each joint's bend: the
+  // angle between the bone into it and the bone out of it, negative when bent backwards (away from the palm).
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const segs = []; for (let k = 0; k + 1 < P.length; k++) segs.push(nrm(sub(P[k + 1], P[k])));
+  const out = []; for (let k = 0; k + 1 < segs.length; k++) { const c = Math.max(-1, Math.min(1, dot(segs[k], segs[k + 1]))), a = Math.acos(c); const x = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; out.push(dot(x(segs[k], segs[k + 1]), x(segs[k], [-dorsal[0], -dorsal[1], -dorsal[2]])) < 0 ? -a : a); }   // toward the palm: positive
+  while (out.length < 3) out.unshift(0.15);   // the thumb has one bone fewer: its first bend is a small fixed one
+  return out.slice(-3);
+}
+function readHand(frame, hand, space, fy) {
+  if (!frame.getJointPose) return null;
+  const pos = n => { const j = hand.get(n), p = j && frame.getJointPose(j, space); return p ? [p.transform.position.x, p.transform.position.y + fy, p.transform.position.z] : null; };
+  const wj = hand.get('wrist'), wp = wj && frame.getJointPose(wj, space); if (!wp) return null;
+  const o = wp.transform.orientation, q = [o.x, o.y, o.z, o.w], x = q[0], y = q[1], z = q[2], w = q[3];
+  const dorsal = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)];   // the wrist joint's +Y: out of the back of the hand
+  const flex = [], tips = [];
+  for (const ch of FINGERS) { const P = ch.map(pos); if (P.some(v => !v)) return null; flex.push(flexFrom(P, dorsal)); tips.push(P[P.length - 1]); }
+  return { flex, tips, wrist: [wp.transform.position.x, wp.transform.position.y + fy, wp.transform.position.z], quat: q, pinch: Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]) };
+}
 
 export class Input {
   constructor(engine) {
@@ -38,6 +62,7 @@ export class Input {
       // exactly as You Can't Hide (game.js): position from the grip space, rotation from the target ray, times the player's tilt
       // setting (default 0). The grip space's own rotation is pitched steeply up on Quest: using it pointed the gun at the sky.
       const R = rp || pp, o = R.transform.orientation; h.quat = qmul([o.x, o.y, o.z, o.w], qaxis([1, 0, 0], (this.tilt || 0) * Math.PI / 180)); h.ray = { pos: [R.transform.position.x, R.transform.position.y + this.floorOffset, R.transform.position.z], quat: [R.transform.orientation.x, R.transform.orientation.y, R.transform.orientation.z, R.transform.orientation.w] };
+      h.tracked = src.hand ? readHand(frame, src.hand, space, this.floorOffset) : null;   // hand tracking (controllers put down)
       const g = src.gamepad; if (!g) continue; const b = i => !!(g.buttons[i] && g.buttons[i].pressed), v = i => (g.buttons[i] ? g.buttons[i].value : 0);
       h.trigger = v(0); h.squeeze = v(1); h.stickBtn = b(3); h.a = b(4); h.b = b(5); h.menu = b(6) || (src.handedness === 'left' && b(12));
       h.stick = [g.axes[2] || 0, g.axes[3] || 0];

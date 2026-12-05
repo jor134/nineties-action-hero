@@ -18,9 +18,17 @@ run_worker_first = true
 name = "ROOMS"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Store"]   # the hand editor's saved settings (/api/hands)
 
 [observability]
 enabled = true
