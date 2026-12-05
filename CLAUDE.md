@@ -20,6 +20,9 @@ Two people work on this repo: Jordan (jor134) and his friend. Read README.md for
 - The glTF importer rejects meshes with no primitives (the slimming tools now drop them).
 - `Object3D.active` only affects that object's own components: use `setActive()` from `gfx.js` for subtrees.
 - The dojo is indoors: sun shadows off, ceiling lights on.
+- Every texture in the game shares ONE texture atlas (Project Settings, 8192 px = 67 Mtexel). Overflow it and textures go
+  missing everywhere, maps included (it happened with 71.8 Mtexel). New models: colour textures only (`tools/slim_textures.py`),
+  heroes packed to one 1024 px texture (`tools/hero_pack.py`). Check the total before adding a model.
 
 ## Gun and hands: copy You Can't Hide, don't reinterpret it
 The reference is the code in jor134/breachline (public/js/game.js placeGuns, public/js/actors.js poseSkin), not any write-up of it.
