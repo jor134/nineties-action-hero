@@ -507,7 +507,7 @@ export class Game {
       if (k) this.landStrike(k, 'impact_1');
     }
   }
-  // The Predator's gestures. Cloak: tap a wrist with the other hand (desktop C). Darts: flick an open hand forward (desktop: click),
+  // The Predator's gestures. Cloak: tap a wrist with the other hand (desktop C). Darts: hold both grips (a red dot where you look) and pull a trigger (desktop: click),
   // one flies where that hand points. Both are silent.
   predator(dt) {
     const I = this.input; this.tapCool = Math.max(0, (this.tapCool || 0) - dt); this.dartLast = this.dartLast || {};
@@ -521,14 +521,18 @@ export class Game {
     } else tap = I.keyPressed('KeyC');
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
-    for (const side of ['L', 'R']) {
-      const h = I[side], last = this.dartLast[side]; this.dartLast[side] = I.xr ? h.pos.slice() : null;
-      if (!I.xr || !last || dt <= 0 || h.squeeze > 0.25 || h.trigger > 0.25) continue;
-      const vel = qrot(qyaw(this.p.yaw), scale(sub(h.pos, last), 1 / dt)), W = this.hand(h), d = qrot(W.quat, [0, 0, -1]);
-      if (W.pos[1] < this.headWorld()[1] - 0.75) continue;   // not an arm swinging at your side
-      if (this.abil.dart(vel[0] * d[0] + vel[1] * d[1] + vel[2] * d[2])) { this.fireDart(addScaled(W.pos, d, 0.08), d); I.haptic(h, 0.7, 40); }
+    // the shoulder cannon: hold BOTH grips and its red dot shows where you look; pull either trigger to fire a dart at it
+    const aiming = I.xr && I.L.squeeze > 0.5 && I.R.squeeze > 0.5 && this.p.alive;
+    if (!this.predDot) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 1).finish()); this.predDot = G.node(null, 'pred-dot'); this.predDot.addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) }); }
+    setActive(this.predDot, aiming);
+    if (aiming) {
+      const o = this.headWorld(), d = qrot(this.headQuat(), [0, 0, -1]), hit = this.raycastShot(o, d, this.hero.dart.range), t = hit ? hit.t : this.hero.dart.range, at = addScaled(o, d, t - 0.02);
+      this.predDot.setPositionWorld(at); const r = Math.max(0.015, t * 0.006); this.predDot.setScalingLocal([r, r, r]);
+      for (const h of [I.L, I.R]) if (I.pressed(h, 'trigger') && this.abil.dart()) {
+        const from = add(addScaled(o, right(this.headYaw()), 0.18), [0, -0.12, 0]); this.fireDart(from, norm(sub(at, from))); I.haptic(h, 0.7, 40);
+      }
     }
-    if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart(99)) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
+    if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart()) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
   }
   fireDart(o, d) {
     const D = this.hero.dart, hit = this.raycastShot(o, d, D.range), hp = addScaled(o, d, hit ? hit.t : D.range);

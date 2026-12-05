@@ -289,7 +289,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.gunId = null; g.setHero('jcvd'); step(2); assert.equal(g.sideSpec(), PISTOLSPEC, 'the others carry the pistol');
   assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
 }
-// the Predator: no guns in hand or on the body; tapping a wrist cloaks him; an open hand flicked forward fires a dart that drops a
+// the Predator: no guns in hand or on the body; tapping a wrist cloaks him; both grips and a trigger fire a dart that drops a
 // target; once shot in a mission he bleeds, and a kill heals him and stops it
 {
   g.gunId = null; g.setHero('predator'); step(3);
@@ -298,14 +298,14 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(3);
   const R = g.hand(g.input.R), wrist = M.add(R.pos, M.qrot(R.quat, [0, 0, 0.07])); pose.L = { p: toLocal(wrist), q: [0, 0, 0, 1] }; step(2);
   assert(g.abil.cloaked, 'tapping the right wrist with the left hand cloaks him'); pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2);
-  // a flick at a target in the range
+  // both grips: the red dot shows where he looks; a trigger fires a dart at it (aimed at a range target)
   const tg = g.targets.find(t => !t.mover), tp = tg.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; tg.up = true; tg.rise = 1;
-  g.p.feet = [tp[0], 0, tp[2] + 6]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig(); step(2);
-  const aim = M.norm(M.sub(tp, g.hand(g.input.R).pos)), q = M.qlook(aim);
-  pose.R = { p: [0.2, 1.35, -0.25], q }; step(2); g.abil.dartCool = 0;
-  for (let k = 0; k < 6 && !(g.abil.dartCool > 0); k++) { pose.R = { p: [0.2, 1.35, -0.25 - 0.05 * k], q }; step(1); }
-  assert(g.abil.dartCool > 0, 'flicking the open hand forward fires a dart'); assert(!g.abil.cloaked, 'firing drops the cloak');
-  const h0 = tg.hits, o = [tp[0], 1.2, tp[2] + 3]; g.fireDart(o, M.norm(M.sub(tp, o))); assert(tg.hits > h0, 'a dart drops a target');
+  g.p.feet = [tp[0], 0, tp[2] + 4]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig(); step(2);
+  const eye = g.headWorld(), dl = M.norm(M.sub(tp, eye)); pose.head.q = M.qlook(dl); step(1);
+  press(SL, 1); press(SR, 1); step(2); assert(g.predDot && g.predDot.active, 'both grips: the red dot is up'); assert(M.dist(g.predDot.getPositionWorld([0, 0, 0]), tp) < 0.4, 'the dot sits on the target');
+  const h0 = tg.hits; g.abil.dartCool = 0; press(SR, 0); step(2); press(SR, 0, false); press(SL, 1, false); press(SR, 1, false); step(2);
+  assert(tg.hits > h0, 'the trigger fires a dart into the target'); assert(!g.abil.cloaked, 'firing drops the cloak'); assert(!g.predDot.active, 'let go: no dot');
+  pose.head.q = [0, 0, 0, 1];
   // bleeding and healing (on a mission)
   await g.enterMission(4); step(2);
   g.hurt(10); assert(g.bleeding, 'shot: he bleeds'); const hp0 = g.p.hp; step(72 * 3); assert(g.p.hp < hp0 - 5, 'losing about 2 HP a second: ' + hp0.toFixed(0) + ' -> ' + g.p.hp.toFixed(0));

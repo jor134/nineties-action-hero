@@ -35,7 +35,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 | DEV: HAND EDITOR (terminal): put the controllers down; your hero's hands copy your tracked fingers. Snap your open hand / fist / gun grip as his, nudge each joint's bend, a finger's twist, a joint's pivot, and the hand on the controller; poke the buttons with a fingertip. SAVE keeps it on the headset, EXPORT sends it to everyone (PIN = the Worker secret HANDS_PIN) | |
 | Neo only: hold B (right controller) to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
 | Rambo only: the knife instead of the pistol (draw it from the hip): drive the blade into a terrorist, one stab kills, silently | G or click with the knife out |
-| Predator only (no guns): tap a wrist with the other hand to cloak for 10 s (recharges in 20 s; a dart or a slash drops it), flick an open hand forward to fire a dart, make a fist and swing to slash (one hit kills). Shot, he bleeds about 2 HP a second until he kills (+35 HP) | C cloak, click dart, G slash |
+| Predator only (no guns): tap a wrist with the other hand to cloak for 10 s (recharges in 20 s; a dart or a slash drops it), hold both grips for the shoulder cannon's red dot (where you look) and pull a trigger to fire a dart, make a fist and swing to slash (one hit kills). Shot, he bleeds about 2 HP a second until he kills (+35 HP) | C cloak, click dart, G slash |
 | Pick your hero: in the dojo's hero wing, grip a hero on his pedestal | |
 | Left A: weapon light (the lens lights up) | T |
 | A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |

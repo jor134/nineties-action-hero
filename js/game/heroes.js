@@ -22,14 +22,14 @@ export const HEROES = {
   noir: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_noir', base: true },
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
-  // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts flicked
-  // from an open hand, claws that kill in one slash (a fist swung into a terrorist). Shot, he bleeds until he kills again.
+  // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
+  // shoulder cannon (both grips to aim, a trigger fires), claws that kill in one slash (a fist swung into a terrorist). Shot, he bleeds until he kills again.
   predator: {
     name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_predator', base: true, noGuns: true,
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 },
     punch: { dmg: 1000, speed: 1.4, reach: 0.4, cool: 0.35, stun: 0, push: 0.2, combo: 3 },        // the claws: one slash kills
     cloak: { time: 10, recharge: 20, see: 1.5 },     // terrorists only see him within `see` m while cloaked
-    dart: { dmg: 55, headMul: 2.5, cool: 0.6, range: 45, speed: 2.4 },   // flick: an open hand moving forward at `speed` m/s or faster
+    dart: { dmg: 55, headMul: 2.5, cool: 0.6, range: 45 },   // the shoulder cannon: both grips held to aim (a red dot), a trigger fires
     bleed: { rate: 100 / 45, heal: 35 },             // HP a second once shot (dead in about 45 s from full), HP back per kill (and it stops)
   },
   // Neo: everything the martial-arts hero has, and flight
@@ -56,7 +56,7 @@ export function heroMoves(id) {
   if (h.cloak) out.push(['CLOAK', `tap a wrist with your other hand: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
   if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
   if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);
-  if (h.dart) out.push(['DARTS', 'flick an open hand forward: a dart flies where it points (2 to the body or 1 to the head kills)', 'CLICK']);
+  if (h.dart) out.push(['DARTS', 'hold both grips: a red dot shows where you look; pull a trigger to fire (2 to the body or 1 to the head kills)', 'CLICK']);
   if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
     : ['PUNCH', 'make a fist (grip + trigger) and swing it into a terrorist: 3 punches drop him', 'G']);
   if (h.kick) out.push(['KICK', 'pull the trigger of the hand without a gun' + (h.punch && h.punch.dmg < 100 ? '; 2 punches then a kick finishes him' : ''), 'F']);
@@ -115,8 +115,8 @@ export class Abilities {
   get cloaked() { return this.cloakT > 0; }
   toggleCloak() { const C = this.hero.cloak; if (!C) return false; if (this.cloakT > 0) { this.cloakT = 0; return false; } if (this.cloakCharge < 0.999) return false; this.cloakT = C.time; return true; }
   uncloak() { if (this.cloakT > 0) { this.cloakT = 0; return true; } return false; }
-  // a dart: an open hand flicked forward (hand velocity along where it points, m/s); returns true when one flies
-  dart(alongSpeed) { const D = this.hero.dart; if (!D || this.dartCool > 0 || alongSpeed < D.speed) return false; this.dartCool = D.cool; this.uncloak(); return true; }
+  // a dart (when cooled down); returns true when one flies
+  dart() { const D = this.hero.dart; if (!D || this.dartCool > 0) return false; this.dartCool = D.cool; this.uncloak(); return true; }
   // Rambo's knife: the blade tip moving into a terrorist's body kills him in one stab. Same rules as a punch, from the tip, and
   // anywhere from the thigh to the head. Silent (no shot for the others to hear).
   stab(tip, vel, enemies) {
