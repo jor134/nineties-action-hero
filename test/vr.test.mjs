@@ -67,7 +67,15 @@ pose.L.p = M.add(pose.R.p, [0.3, 0.1, -0.35]); step(1);
 press(SL, 1, false); step(1);
 // red dot: an eye behind the sight window sees it, an eye off to the side does not
 { const o = g.gunObj.rifle, W = RIFLE.win, eye = gunPoint(o, [0, W.y, 0.12]); g.input.eyes = [toLocal(eye)]; g.reticleTick(o, g.gunPose()); assert(g.reticleOn, 'red dot seen through the sight');
-  g.input.eyes = [toLocal(gunPoint(o, [0.05, W.y, 0.12]))]; g.reticleTick(o, g.gunPose()); assert(!g.reticleOn, 'red dot gone when looking past the sight'); }
+  g.input.eyes = [toLocal(gunPoint(o, [0.05, W.y, 0.12]))]; g.reticleTick(o, g.gunPose()); assert(!g.reticleOn, 'red dot gone when looking past the sight');
+  // right eye through the sight, left eye 6.4 cm to its left: only the right eye's dot shows, and it sits so close to that eye that
+  // it is outside the left eye's view (more than 55 degrees to its nose side)
+  const eR = gunPoint(o, [0, W.y, 0.12]), eL = gunPoint(o, [-0.064, W.y, 0.12]); g.input.eyes = [toLocal(eL), toLocal(eR)]; g.reticleTick(o, g.gunPose());
+  const shown = r => { let on = false; const w = x => { for (const c of x.getComponents('mesh')) if (c.active !== false) on = true; x.children.forEach(w); }; w(r); return on; };
+  assert(!shown(g.reticles[0]) && shown(g.reticles[1]), 'only the eye looking through the sight gets a dot');
+  const dp = g.reticles[1].getPositionWorld([0, 0, 0]), fwd = M.qrot(o.getRotationWorld([0, 0, 0, 1]), [0, 0, -1]), toDot = M.norm(M.sub(dp, eL));
+  const ang = Math.acos(M.dot(toDot, fwd)) * 180 / Math.PI; assert(ang > 55, 'the right eye\'s dot is ' + ang.toFixed(0) + ' degrees off the left eye\'s view');
+  const aim = M.norm(M.sub(dp, eR)); assert(M.dot(aim, fwd) > 0.995, 'and on the right eye\'s line to the point of aim'); }
 // holster: right grip puts the rifle on the chest; grip at the hip draws the pistol, which sits tilted from the controller
 press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, null, 'rifle holstered');
 pose.R.p = toLocal(g.holsterPose('pistol').pos); step(1); assert.equal(g.zoneG, 'pistol', 'pistol lit'); press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, 'pistol', 'pistol drawn');

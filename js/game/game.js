@@ -73,7 +73,9 @@ export class Game {
     // weapon light: the lens lights up. No light is cast: adding a light from code made Wonderland drop the sun and dim the dojo
     // lamps (checked in the editor preview), and spot lights draw nothing with this project's pipelines.
     this.lens = G.draw(null, new Geo().box([-0.013, -0.013, -0.004], [0.013, 0.013, 0.002], 1), this.mat.lens, 'weapon-light-lens'); setActive(this.lens, false);
-    this.reticle = G.draw(null, new Geo().ring([0, 0, 0], 0.0072, 0.0094, 40).ring([0, 0, 0], 0.0003, 0.0034, 16), this.mat.dot, 'red-dot'); setActive(this.reticle, false);
+    // one red dot per eye (sized per metre of distance: ring and centre dot), see reticleTick
+    this.reticles = [0, 1].map(i => { const r = G.draw(null, new Geo().ring([0, 0, 0], 0.0072, 0.0094, 40).ring([0, 0, 0], 0.0003, 0.0034, 16), this.mat.dot, 'red-dot-' + i); setActive(r, false); return r; });
+    this.reticle = this.reticles[0];
     // UI
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
     this.wrist = new TextPanel(G, null, 0.16, 0.085, 512, 'wrist');
@@ -169,23 +171,22 @@ export class Game {
   // Imported models come in with no ambient light and every material has black fog at full density by default:
   // set both for everything in the scene (fog per level: none indoors, a light haze in the sky colour outside)
   // the map's materials arrive from glTF as plain Phong: give the shiny ones their highlights (objects are named 'dam-<material>')
-  // Pines round the town: You Can't Hide's Grand Prix trees (tools/gp_trees.py), photo cut-outs on crossed cards, 9 m at scale 1.
-  // They need the material to discard the cut-away pixels (alphaMaskThreshold); a pipeline without it would draw the cards as
-  // solid boards, so then the low-poly pine (You Can't Hide's nature pack, CC0) stands in. Trunks are colliders.
+  // Pines round the town: You Can't Hide's Grand Prix trees (tools/gp_trees.py), photo trees on crossed cards cut to the tree's
+  // outline in geometry (this project's pipelines draw no alpha cut-outs), 9 m at scale 1. The low-poly pine (CC0) only stands in
+  // if trees.glb is missing. Trunks are colliders.
   plantTrees(list, y0) {
     if (!list || !list.length || !(this.prefabs.trees || this.prefabs.pineLow)) return;
     const make = (pf, keep) => { const o = this.gfx.node(this.levelRoot, 'tree'), inst = this.engine.scene.instantiate(pf).root; inst.parent = o; if (keep) for (const ch of inst.children.slice()) if (ch.name !== keep) ch.destroy(); return o; };
-    const masked = o => { let ok = false; const w = x => { for (const m of x.getComponents('mesh')) { const mt = m.material; try { if (mt && mt.hasParameter('alphaMaskThreshold')) { mt.alphaMaskThreshold = 0.5; ok = true; } } catch (e) { /* no such parameter */ } } x.children.forEach(w); }; w(o); return ok; };
-    let cards = null;
+    const cards = !!this.prefabs.trees;
     list.forEach(([x, z, s], i) => {
       const h = 9 * s, y = this.world.ground(x, z, y0 + 5); const gy = y === -Infinity ? y0 : y;
       let o = null;
-      if (cards !== false && this.prefabs.trees) { o = make(this.prefabs.trees, i % 3 === 2 ? 'pine2' : 'pine1'); if (cards === null) cards = masked(o); if (!cards) { o.destroy(); o = null; } else masked(o); }
+      if (cards) o = make(this.prefabs.trees, i % 3 === 2 ? 'pine2' : 'pine1');
       if (o) { o.setPositionWorld([x, gy - 0.05, z]); o.setScalingLocal([h, h, h]); o.setRotationWorld(qyaw(i * 2.39)); }
       else if (this.prefabs.pineLow) { const k = h / 5.42; o = make(this.prefabs.pineLow); o.setPositionWorld([x, gy + 0.11 * k - 0.05, z]); o.setScalingLocal([k, k, k]); o.setRotationWorld(qyaw(i * 2.39)); }
       this.world.addBox([x - 0.2, gy - 0.3, z - 0.2], [x + 0.2, gy + 2.5, z + 0.2], 'trunk');
     });
-    this.treeCards = !!cards;
+    this.treeCards = cards;
   }
   // gloss for the car pack's materials by name: paint and glass shine, tyres don't
   carGloss(o) {
@@ -548,22 +549,32 @@ export class Game {
     const on = this.lensOn = !!(obj && this.light && this.mode !== 'loading'); setActive(this.lens, on); if (!on) return;
     this.lens.setPositionWorld(gunPoint(obj, pose.spec.light)); this.lens.setRotationWorld(pose.quat);
   }
-  // Red dot (You Can't Hide's holographic sight): the reticle sits far down the sight line, on the point of aim, and shows only while
-  // an eye looks through the sight window, so it stays put wherever your eye is behind the glass and goes when you look past it.
-  // It is placed at the first thing the sight line hits (up to 50 m) and scaled with distance, so it keeps its angular size.
+  // Red dot (You Can't Hide's holographic sight): only an eye that looks through the sight window sees it, over the point of aim.
+  // Wonderland can't draw an object for one eye only (three.js has eye layers, You Can't Hide uses them), so each eye gets its own
+  // dot 3.5 cm in front of it, on its line to the point of aim: that eye sees it on the target, while for the other eye it is
+  // about 60 degrees off to the nose side, outside what that eye can see (the views' near plane is 2 cm, so it isn't clipped).
+  // The point of aim is the first thing the bore line hits (terrorists and targets included), up to 50 m.
   reticleTick(obj, pose) {
-    const R = this.reticle; if (!R) return;
-    const xr = this.input.xr, W = pose && pose.spec.win; let vis = false;
-    if (obj && xr && W) {
-      const eyes = (this.input.eyes && this.input.eyes.length ? this.input.eyes : [this.input.head.pos]).map(e => this.gunLocal(obj, this.toWorld(e)));
-      vis = eyes.some(e => { if (e[2] <= W.z + 0.01 || e[2] > 0.6) return false; const f = [0, W.y, -50], t = (W.z - e[2]) / (f[2] - e[2]), px = e[0] + (f[0] - e[0]) * t, py = e[1] + (f[1] - e[1]) * t; return Math.abs(px) < W.hx && Math.abs(py - W.y) < W.hy; });
-    }
-    this.reticleOn = vis; setActive(R, vis); if (!vis) return;
-    // it sits just in front of whatever the sight line hits first, terrorists and targets included, so nothing can come between
-    // it and your eye (collision shapes are a little inside what is drawn, hence the margin); never closer than 25 cm
-    const o = gunPoint(obj, [0, W.y, W.z]), d = gunDir(obj), hit = this.raycastShot(o, d, 50), t = hit ? hit.t : 50;
-    const D = Math.max(0.25, Math.min(t * 0.95 - (hit && hit.kind !== 'world' ? 0.2 : 0.08), 50));
-    R.setPositionWorld(addScaled(o, d, D)); R.setRotationWorld(qmul(pose.quat, qaxis([1, 0, 0], Math.PI / 2))); R.setScalingLocal([D, D, D]);
+    const RS = this.reticles; if (!RS) return;
+    const xr = this.input.xr, W = pose && pose.spec.win; let any = false;
+    const eyesW = xr && obj && W ? (this.input.eyes && this.input.eyes.length ? this.input.eyes : [this.input.head.pos]).map(e => this.toWorld(e)) : [];
+    let P = null;
+    RS.forEach((R, i) => {
+      const e = eyesW[i]; let vis = false;
+      if (e) { const l = this.gunLocal(obj, e); if (l[2] > W.z + 0.01 && l[2] <= 0.6) { const f = [0, W.y, -50], t = (W.z - l[2]) / (f[2] - l[2]), px = l[0] + (f[0] - l[0]) * t, py = l[1] + (f[1] - l[1]) * t; vis = Math.abs(px) < W.hx && Math.abs(py - W.y) < W.hy; } }
+      setActive(R, vis); if (!vis) return; any = true;
+      if (!P) { const o = gunPoint(obj, [0, W.y, W.z]), d = gunDir(obj), hit = this.raycastShot(o, d, 50); P = addScaled(o, d, hit ? Math.max(0.3, hit.t) : 50); }
+      const dir = norm(sub(P, e)), k = 0.035;
+      R.setPositionWorld(addScaled(e, dir, k)); R.setRotationWorld(qmul(qlook(dir), qaxis([1, 0, 0], Math.PI / 2))); R.setScalingLocal([k, k, k]);
+    });
+    this.reticleOn = any;
+    if (any && !this.nearSet) this.setNear(0.02);
+  }
+  // the eyes' near clipping plane (the project's is 3 cm); the red dot sits 3.5 cm from the eye
+  setNear(n) {
+    this.nearSet = true;
+    try { const vs = this.engine.scene.activeViews || []; for (const v of vs) if (v && 'near' in v && v.near > n) v.near = n; } catch (e) { /* not available */ }
+    try { const ses = this.engine.xr && this.engine.xr.session; if (ses && ses.renderState && ses.renderState.depthNear > n) ses.updateRenderState({ depthNear: n }); } catch (e) { /* not available */ }   // WebXR's own near plane
   }
   fire(obj, spec, G) {
     const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8);

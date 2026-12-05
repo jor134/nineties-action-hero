@@ -1,7 +1,9 @@
 # Pine trees for the maps, from You Can't Hide's Grand Prix circuit model ("Circuit de Spa-Francorchamps 1992 layout" by Dave Love,
-# CC BY 4.0): its two pine cut-out textures, each drawn on three crossed cards (60 degrees apart) so it looks solid from every side.
-# Writes static/assets/models/trees.glb: nodes 'pine1' and 'pine2', 1 m tall with the base at the origin (the game scales them),
-# alpha-masked, double sided. Normals point out from the trunk so the cards light like a round crown, not like flat boards.
+# CC BY 4.0): its two pine cut-out textures on two crossed cards each. This project's pipelines draw no cut-outs (the cards showed as
+# solid green boards), so the cut-out is made in geometry: each card is only the rectangles of the picture that hold the tree (its
+# mask on a 48 x 96 grid, rows merged into rectangles), both faces (Wonderland culls back faces), opaque.
+# Writes static/assets/models/trees.glb: nodes 'pine1' and 'pine2', 1 m tall with the base at the origin (the game scales them).
+# Normals point out from the trunk so the cards light like a round crown, not like flat boards.
 # usage: python3 tools/gp_trees.py <You Can't Hide checkout>/public/models/grandprix/spa.blx static/assets/models/trees.glb
 import sys, io, json, struct, math
 import numpy as np
@@ -20,9 +22,28 @@ def image_of(mat_name):
     m = next(m for m in J['materials'] if m['name'] == mat_name); t = J['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]
     im = J['images'][t['source']]; v = J['bufferViews'][im['bufferView']]; o = v.get('byteOffset', 0)
     I = Image.open(io.BytesIO(B[o:o + v['byteLength']])).convert('RGBA')
-    a = np.array(I); a[..., 3] = np.where(a[..., 3] > 127, 255, 0)   # hard edges for the mask
-    rgb = a[..., :3].astype(np.float32); rgb[a[..., 3] == 0] = rgb[a[..., 3] > 0].mean(0)   # no bright fringe where it is cut
-    a[..., :3] = rgb.astype(np.uint8); bio = io.BytesIO(); Image.fromarray(a).save(bio, 'PNG', optimize=True); return bio.getvalue(), I.size
+    a = np.array(I); inside = a[..., 3] > 127
+    rgb = a[..., :3].astype(np.float32); rgb[~inside] = rgb[inside].mean(0)   # the cut edges show the tree's own mean green, no fringe
+    mask = np.array(Image.fromarray((inside * 255).astype(np.uint8)).resize((GW, GH), Image.BOX)) > 100
+    bio = io.BytesIO(); Image.fromarray(rgb.astype(np.uint8)).save(bio, 'JPEG', quality=88); return bio.getvalue(), I.size, mask
+
+GW, GH = 48, 96
+def rects(m):   # row runs, merged downward while the same run continues: [x0, x1, y0, y1] in grid cells
+    out, open_ = [], {}
+    for y in range(m.shape[0] + 1):
+        runs, row, x = [], (m[y] if y < m.shape[0] else []), 0
+        while x < len(row):
+            if row[x]:
+                s0 = x
+                while x < len(row) and row[x]: x += 1
+                runs.append((s0, x))
+            else: x += 1
+        new = {}
+        for r in runs: new[r] = open_.get(r, y)
+        for r, y0 in open_.items():
+            if r not in new: out.append((r[0], r[1], y0, y))
+        open_ = new
+    return out
 
 blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []
 def view(data, target=None):
@@ -34,17 +55,22 @@ def acc(arr, typ, comp=5126, target=34962):
     accs.append(a); return len(accs) - 1
 
 for k, name in enumerate(['pinepine011Mtl', 'pinepine021Mtl']):
-    png, (w, h) = image_of(name); half = 0.5 * w / h   # card width from the picture's aspect, 1 m tall
-    imgs.append({'bufferView': view(png), 'mimeType': 'image/png'}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
-    mats.append({'name': 'pine%d' % (k + 1), 'alphaMode': 'MASK', 'alphaCutoff': 0.5, 'doubleSided': True,
-                 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0, 'roughnessFactor': 1}})
-    P, N, UV, I = [], [], [], []
-    for c in range(3):
-        a = c * math.pi / 3; dx, dz = math.cos(a) * half, math.sin(a) * half; base = len(P)
-        for (px, py, pz, u, v) in ((-dx, 0, -dz, 0, 1), (dx, 0, dz, 1, 1), (dx, 1, dz, 1, 0), (-dx, 1, -dz, 0, 0)):
-            P.append((px, py, pz)); UV.append((u, v)); r = math.hypot(px, pz) or 1; N.append((px / r * 0.8, 0.6, pz / r * 0.8))
-        I += [base, base + 1, base + 2, base, base + 2, base + 3]
+    jpg, (w, h), mask = image_of(name); half = 0.5 * w / h   # card width from the picture's aspect, 1 m tall
+    imgs.append({'bufferView': view(jpg), 'mimeType': 'image/jpeg'}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
+    mats.append({'name': 'pine%d' % (k + 1), 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0, 'roughnessFactor': 1}})
+    P, N, UV, I = [], [], [], []; R = rects(mask)
+    for c in range(2):
+        a = c * math.pi / 2; ex, ez = math.cos(a), math.sin(a)
+        for side in (1, -1):   # both faces
+            for (x0, x1, y0, y1) in R:
+                base = len(P)
+                for (gx, gy) in ((x0, y1), (x1, y1), (x1, y0), (x0, y0)):
+                    u, v = gx / GW, gy / GH; t = (u - 0.5) * 2 * half; px, pz = ex * t, ez * t
+                    P.append((px, 1 - v, pz)); UV.append((u, v)); r = abs(t) or 1
+                    nx, nz = (px / r, pz / r) if abs(t) > 1e-6 else (-ez * side, ex * side); N.append((nx * 0.8, 0.6, nz * 0.8))
+                I += [base, base + 1, base + 2, base, base + 2, base + 3] if side == 1 else [base, base + 2, base + 1, base, base + 3, base + 2]
     P = np.array(P, np.float32); N = np.array(N, np.float32); N /= np.linalg.norm(N, axis=1, keepdims=True)
+    print(name, len(R), 'rectangles,', len(I) // 3, 'triangles')
     prim = {'attributes': {'POSITION': acc(P, 'VEC3'), 'NORMAL': acc(N, 'VEC3'), 'TEXCOORD_0': acc(np.array(UV, np.float32), 'VEC2')},
             'indices': acc(np.array(I, np.uint16), 'SCALAR', 5123, 34963), 'material': len(mats) - 1}
     meshes.append({'name': 'pine%d' % (k + 1), 'primitives': [prim]}); nodes.append({'name': 'pine%d' % (k + 1), 'mesh': len(meshes) - 1})

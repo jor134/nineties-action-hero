@@ -78,7 +78,7 @@ await g.enterMission(1); assert.equal(g.mode, 'mission');
   assert.equal(count(g.levelRoot), TREES.length, 'a tree at every spot');
   const [tx, tz] = TREES[TREES.length - 1], gy = g.world.ground(tx, tz, 60);
   assert(gy > g.L.floorY + 1.5, 'trunk collider stands at ' + tx + ',' + tz);
-  console.log('trees', TREES.length, g.treeCards ? 'cards (alpha mask)' : 'low-poly stand-in');
+  console.log('trees', TREES.length, g.treeCards ? 'cut-out cards' : 'low-poly stand-in');
 }
 { const l = g.engine.scene.findByName('Sun')[0].getComponent('light'); assert(l.shadows && l.shadowRange >= 150 && l.cascadeCount >= 3, 'sun shadows reach the tall buildings'); }
 { // the map's shiny materials get their gloss, matte ones stay matte
