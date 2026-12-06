@@ -21,7 +21,7 @@ export const HEROES = {
   // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 10 s more (no cap); empty: he shuts down.
   // His only gun is a pump shotgun (deadly up close), no sidearm.
   t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
-    sprint: null },   // no run: he walks, so kills (power) have to be planned
+    sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run (power: walking burns 2x, running 4x - game.js)
   // the face thief: unarmed and fragile (50 health), but the button on his left wrist turns him into a random hero for 20 s - their
   // look, guns and abilities (his own 50 health) - then 20 s before he can do it again
   noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, noGuns: true, hp: 50, morph: { time: 20, recharge: 20 } },

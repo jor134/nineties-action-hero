@@ -308,17 +308,19 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   step(72 * 21); assert(g.heroId === 'noir' && !g.morphFrom && g.morphCool > 18, 'after 20 s he is himself again, recharging');
   g.setHero('jcvd'); step(2);
 }
-// GP-T800: a pump shotgun only (no pistol); bullets don't hurt him but his power runs down, kills add 10 s; no run
+// GP-T800: a pump shotgun only (no pistol); bullets don't hurt him but his power runs down, kills add 10 s; the Predator's run (walking burns power 2x, running 4x)
 {
   const { SHOTGUN } = await import('../js/game/wle/chars.js');
   g.setHero('t800'); step(2);
   assert.equal(g.gunSpec('rifle'), SHOTGUN, 'GP-T800 carries the shotgun'); assert(g.hero.sidearm === 'none' && !g.gunObj.pistol.active, 'and no pistol');
-  assert(!g.hero.sprint && g.abil.sprint(0.1, true, true) === 1 && !g.abil.bars().some(b => b.icon === 'run'), 'no run');
+  assert.equal(g.hero.sprint.time, 10, 'the Predator\'s 10 s run');
   const G = g.guns.rifle; assert.equal(G.rounds, 2, 'two shells'); assert(!G.ejectMag(), 'no magazine to drop');
   let n = 0; for (let k = 0; k < 200; k++) { n += G.trigger(k % 20 < 2, 1 / 72); } assert.equal(n, 2, 'two shots, then empty'); assert(G.pumpReload() && G.rounds === 2 && G.spare === 9, 'a pump reloads both shells (one of 10 reloads)');
   await g.enterMission(1); step(2);
   assert(g.power > 299.5 && g.power <= 300, 'power starts at 5 minutes'); const hp0 = g.p.hp; g.hurt(40); assert(g.p.hp === hp0, 'bullets don\'t hurt him');
   step(72 * 2); assert(g.power < 298.5 && g.power > 297, 'power runs down: ' + g.power.toFixed(1));
+  { const q0 = g.power; for (let k = 0; k < 72; k++) { g.p.feet = M.add(g.p.feet, [0, 0, -1.5 / 72]); step(1); } assert(q0 - g.power > 1.8 && q0 - g.power < 2.2, 'walking burns power twice as fast: ' + (q0 - g.power).toFixed(2));
+    SL.gamepad.axes[3] = -1; step(2); press(SL, 3); step(1); press(SL, 3, false); step(2); const r0 = g.power; step(72); assert(g.abil.sprinting, 'running'); SL.gamepad.axes[3] = 0; step(2); assert(r0 - g.power > 3.6 && r0 - g.power < 4.4, 'running burns 4x: ' + (r0 - g.power).toFixed(2)); }
   const p0 = g.power; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(Math.abs(g.power - p0 - 10) < 0.1, 'a kill buys 10 s');
   // one shot kills within 5 m; at 13 m it barely hurts
   const m = g.mission, live = m.enemies.filter(e => e.alive && e.state !== 'off'), shootFrom = (e, d) => {

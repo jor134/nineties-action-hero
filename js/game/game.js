@@ -1086,7 +1086,8 @@ export class Game {
     // GP-T800's power: runs down in a mission; at zero he shuts down (down, a teammate can revive him: he comes back with a minute)
     if (this.hero.power && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {
       if (this.power === undefined || this.power === null) this.power = this.hero.power.time;
-      const was = this.power; this.power -= dt;
+      const mv = this.powerAt ? distXZ(this.p.feet, this.powerAt) / Math.max(dt, 1e-4) : 0; this.powerAt = this.p.feet.slice();   // walking (stick or room-scale) burns power twice as fast, running twice that again
+      this.powerMoving = mv > 0.4 && mv < 20; const was = this.power; this.power -= dt * (this.powerMoving ? (this.abil.sprinting ? 4 : 2) : 1);
       if (was > 30 && this.power <= 30) this.say('POWER LOW - 30 S');
       if (this.power <= 0) { this.power = 0; this.p.hp = 0; this.p.alive = false; this.sfx.play('power_2', this.headWorld(), 0.8); this.say(this.net.online && this.net.peers.size ? 'POWER FAILURE - A TEAMMATE CAN REVIVE YOU' : 'POWER FAILURE'); }
     }
