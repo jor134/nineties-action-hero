@@ -15,7 +15,7 @@ export const HEROES = {
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
-  rambo: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife',   // primary: his long gun; sidearm: a knife instead of the pistol
+  rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150,   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
   mcclane: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_mcclane', base: true },
   t800: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_t800', base: true },
@@ -51,6 +51,7 @@ for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'k
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
   if (h.noGuns) out.push(['NO GUNS', 'claws and darts only', '']);
+  if (h.hp && h.hp !== 100) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading - then the knife; free hand on the wooden handle on top', '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.cloak) out.push(['CLOAK', `tap a wrist with your other hand: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);

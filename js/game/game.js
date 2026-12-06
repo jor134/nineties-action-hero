@@ -246,7 +246,7 @@ export class Game {
     if (on) { try { l.shadowRange = SUN_SHADOW.range; l.cascadeCount = SUN_SHADOW.cascades; } catch (e) { console.warn('sun shadow settings', e); } }
   }
   spawn(starts, yaw, i = 0) {
-    const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = 100; this.bleeding = false; this.p.alive = true; this.p.pitch = 0;
+    const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = this.maxHp; this.bleeding = false; this.p.alive = true; this.p.pitch = 0;
     this.placeRig(true);
   }
 
@@ -341,7 +341,7 @@ export class Game {
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p); });
     N.on('work', m => { if (N.isHost && this.mission) this.mission.work(m.k, m.id, m.f, Math.min(0.2, m.dt)); });
     N.on('dmg', m => this.hurt(m.amt));
-    N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = 50; this.say('BACK ON YOUR FEET'); } });
+    N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = this.maxHp / 2; this.say('BACK ON YOUR FEET'); } });
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, 0.9); });
   }
   // a terrorist or hostage: full model within NPC_NEAR metres, the light copy (models/lo/, where there is one) beyond
@@ -393,6 +393,7 @@ export class Game {
     }
   }
   get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
+  get maxHp() { return this.hero.hp || 100; }
   // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
   makeBody() {
     if (this.body) { this.body.root.destroy(); this.body = null; }
@@ -402,7 +403,7 @@ export class Game {
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
   setHero(id) {
     if (!HEROES[id] || id === this.heroId) return false;
-    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0;
+    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = this.maxHp;
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); this.showMoves(); return true;
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
@@ -890,7 +891,7 @@ export class Game {
     } else if (e.t === 'say') this.say(e.msg);
     else if (e.t === 'kill') {
       this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
-      if (this.hero.bleed && e.by === (this.net.id || 'me') && this.p.alive) { this.p.hp = Math.min(100, this.p.hp + this.hero.bleed.heal); if (this.bleeding) this.say('BLEEDING STOPPED'); this.bleeding = false; }   // the Predator heals on a kill
+      if (this.hero.bleed && e.by === (this.net.id || 'me') && this.p.alive) { this.p.hp = Math.min(this.maxHp, this.p.hp + this.hero.bleed.heal); if (this.bleeding) this.say('BLEEDING STOPPED'); this.bleeding = false; }   // the Predator heals on a kill
     }
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
@@ -1102,7 +1103,7 @@ export class Game {
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     const ammo = this.hero.noGuns ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : this.knifeOut ? 'KNIFE' : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : 'HOLSTERED';
-    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo, this.abil.label()], { color: this.p.hp < 35 ? '#ff5544' : undefined }); }
+    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo, this.abil.label()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo]); }
     // banner in front of the head
     if (this.msgs.length) {
