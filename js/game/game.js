@@ -195,7 +195,7 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
-    this.sunDir(D.sun.dir); this.tuneMaterials([D.sky[0], D.sky[1], D.sky[2], D.fog]);
+    this.sunDir(D.sun.dir); this.sunLight(D.sun.set ? D.sun : null); this.tuneMaterials([D.sky[0], D.sky[1], D.sky[2], D.fog]);
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
   }
@@ -235,6 +235,10 @@ export class Game {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if (a && a[0] + a[1] + a[2] < 0.01) mt.setAmbientColor([0.3, 0.31, 0.34, 1]); } } catch (e) { /* pipeline without these */ } } walk(c); } };
     walk(this.engine.scene); this.fog = fog;
+  }
+  sunLight(L) {   // a level's sun colour and strength (the jungle at dusk); null: the scene's own
+    const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;
+    try { if (!this.sunDefault) this.sunDefault = { color: Array.from(l.color || [1, 1, 1]), intensity: l.intensity }; const v = L || this.sunDefault; l.color = v.color.slice(0, 3); l.intensity = v.intensity; } catch (e) { console.warn('sun light', e); }
   }
   sunDir(dir) { const sun = (this.engine.scene.findByName('Sun') || [])[0]; if (sun) sun.setRotationWorld(qlook(norm(dir))); }
   // Sun shadows. The scene's shadow range was 40 m: anything outside it casts no shadow, so the turbine hall's 24 m-high roof let the
@@ -404,7 +408,7 @@ export class Game {
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
   setHero(id) {
     if (!HEROES[id] || id === this.heroId) return false;
-    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = this.maxHp; if (this.cloakBtn) setActive(this.cloakBtn, false);
+    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = this.maxHp; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); this.showMoves(); return true;
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
@@ -579,7 +583,7 @@ export class Game {
   predator(dt) {
     const I = this.input; this.tapCool = Math.max(0, (this.tapCool || 0) - dt); this.dartLast = this.dartLast || {};
     if (!this.p.alive) return;
-    let tap = false;
+    let tap = false, heat = false;
     if (I.xr) {
       // the cloak button on the left wrist (a glowing stud on top of the wrist: red ready, cyan cloaked, dim charging): touch it with
       // the right hand (fingertip when hand tracking). Tapping the right wrist with the left hand still works too.
@@ -589,9 +593,16 @@ export class Game {
       this.cloakBtnM.material = this.abil.cloaked ? this.cloakBtnMats.on : this.abil.cloakCharge >= 0.999 ? this.cloakBtnMats.ready : this.cloakBtnMats.wait;
       const tr = I.R.tracked, tip = tr ? this.toWorld(tr.tips[1]) : null, nearL = tip ? dist(tip, btn) < 0.035 : dist(this.hand(I.R).pos, btn) < 0.08;
       if (nearL && !this.wL && this.tapCool <= 0) tap = true; this.wL = nearL;
-      const B = this.hand(I.R), wR = addScaled(B.pos, qrot(B.quat, [0, 0, -1]), -0.07), nearR = dist(this.hand(I.L).pos, wR) < 0.09;
-      if (nearR && !this.wR && this.tapCool <= 0) tap = true; this.wR = nearR;
-    } else tap = I.keyPressed('KeyC');
+      // heat vision: the orange stud on the right wrist, touched with the left hand: 10 s of thermal (again: off early)
+      const B = this.hand(I.R), btnR = add(addScaled(B.pos, qrot(B.quat, [0, 0, -1]), -0.05), qrot(B.quat, [0, 0.045, 0]));
+      if (!this.heatBtn) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.25, -0.5], [0.5, 0.25, 0.5], 1).finish()); this.heatBtn = G.node(null, 'heat-button'); this.heatBtnM = this.heatBtn.addComponent('mesh', { mesh: m, material: G.glow([1, 0.55, 0.05, 1]) }); this.heatBtnMats = { ready: G.glow([1, 0.55, 0.05, 1]), on: G.glow([1, 0.95, 0.6, 1]) }; }
+      setActive(this.heatBtn, !!this.hero.thermal); this.heatBtn.setPositionWorld(btnR); this.heatBtn.setRotationWorld(B.quat); this.heatBtn.setScalingLocal([0.028, 0.028, 0.028]);
+      this.heatBtnM.material = this.abil.thermalT > 0 ? this.heatBtnMats.on : this.heatBtnMats.ready;
+      const tl = I.L.tracked, tipL = tl ? this.toWorld(tl.tips[1]) : null, nearR = tipL ? dist(tipL, btnR) < 0.035 : dist(this.hand(I.L).pos, btnR) < 0.08;
+      if (nearR && !this.wR && this.tapCool <= 0 && this.hero.thermal) heat = true; this.wR = nearR;
+    } else { tap = I.keyPressed('KeyC'); heat = I.keyPressed('KeyT'); }
+    if (heat) { this.tapCool = 0.6; const on = !(this.abil.thermalT > 0); this.abil.thermalT = on ? this.hero.thermal.time : 0; this.thermalT = 0; this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.5); this.say(on ? 'HEAT VISION' : 'NORMAL VISION'); }
+    if (this.abil.thermalT <= 0 && this.thermalOn) this.thermalT = 0;   // ran out: back to normal now
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
     this.cloakLook(this.abil.cloaked);
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
@@ -603,11 +614,14 @@ export class Game {
     if (!this.predBeam) { const G = this.gfx, m = G.mesh(new Geo().box([-0.0015, -0.0015, -1], [0.0015, 0.0015, 0], 1).finish()); this.predBeam = G.node(null, 'pred-beam'); this.predBeam.addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) }); }
     setActive(this.predBeam, aiming);
     if (aiming) {
-      const R = this.ray(this.gunHand), d = qrot(R.quat, [0, 0, -1]), o = addScaled(add(R.pos, qrot(R.quat, [0, 0.04, 0])), d, 0.02);
+      // along your forearm (elbow to wrist) from the wrist: line the arm up to aim, as a wrist cannon
+      const Bd = this.body, gs = this.gunSide, fo = Bd && Bd.b['fore' + gs], ha = Bd && Bd.b['hand' + gs]; let o, d;
+      if (fo && ha) { const wp = ha.getPositionWorld([0, 0, 0]); d = norm(sub(wp, fo.getPositionWorld([0, 0, 0]))); o = add(addScaled(wp, d, 0.03), [0, 0.03, 0]); }
+      else { const R = this.ray(this.gunHand); d = qrot(R.quat, [0, 0, -1]); o = addScaled(add(R.pos, qrot(R.quat, [0, 0.04, 0])), d, 0.02); }
       const hit = this.raycastShot(o, d, this.hero.dart.range), t = hit ? hit.t : this.hero.dart.range, at = addScaled(o, d, t - 0.02);
       this.predDot.setPositionWorld(at); const r = Math.max(0.015, t * 0.006); this.predDot.setScalingLocal([r, r, r]);
       this.predBeam.setPositionWorld(o); this.predBeam.setRotationWorld(qlook(d)); this.predBeam.setScalingLocal([1, 1, Math.max(0.01, t - 0.02)]);
-      for (const h of [I.L, I.R]) if (I.pressed(h, 'trigger') && this.abil.dart()) { this.fireDart(o, d); I.haptic(h, 0.7, 40); }
+      for (const h of [I.L, I.R]) if (I.pressed(h, 'trigger')) { if (this.abil.dart()) { this.fireDart(o, d); I.haptic(h, 0.7, 40); if (this.abil.dartReload > 0) this.say('OUT OF DARTS - RELOADING ' + this.hero.dart.reload + ' S'); } else if (this.abil.dartReload > 0) this.sfx.play('click', o, 0.5); }
     }
     if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart()) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
   }
@@ -1010,7 +1024,7 @@ export class Game {
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
     if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); this.thermalT = 0; }
-    this.thermalT = (this.thermalT ?? 0) - dt; if (this.thermalT <= 0) { this.thermalT = 2; this.thermal(!!this.hero.thermal && (this.mode === 'mission' || this.mode === 'dojo')); }
+    this.thermalT = (this.thermalT ?? 0) - dt; if (this.thermalT <= 0) { this.thermalT = 2; this.thermal(!!this.hero.thermal && this.abil.thermalT > 0 && (this.mode === 'mission' || this.mode === 'dojo')); }
     I.endFrame();
   }
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal

@@ -14,7 +14,8 @@ const F1 = 1.4, F2 = 4.3, TW = 4.5;                           // hut floors, wat
 export const JUNGLE = {
   id: 'jungle', title: 'MISSION 02: THE JUNGLE BASE', time: 1500,
   terrain: 'assets/jungle.glb', height: 'assets/jungle_height.bin',
-  sky: [0.55, 0.62, 0.56, 1], fog: 0.006, sun: { dir: [-0.35, -0.85, 0.3], color: [1, 0.93, 0.8], intensity: 2.0 },
+  // dusk: the sun low in the west, orange and dim, an orange sky; the haze in the sky's colour (set: the sun's colour and strength are applied)
+  sky: [0.78, 0.38, 0.16, 1], fog: 0.009, sun: { dir: [-0.92, -0.2, 0.25], color: [1, 0.5, 0.22], intensity: 0.75, set: true },
   start: P.start, startYaw: N, lz: P.lz, road: P.road,   // road: drawn on the pause menu's map
   hostageCount: 4, sight: 30,                  // terrorists see 30 m in the bush (40 on the dam)
   chargeWord: 'C4', brief: 'FREE THE HOSTAGES - BLOW THE AMMO DUMP AND THE RADIO MAST',
