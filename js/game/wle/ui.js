@@ -164,18 +164,51 @@ export class MapBoard extends Panel {
 // Cool-down bars across the top of your view (head-locked, small, above where you look): one row per ability with a label and a
 // bar; green = ready, amber = recharging (fills as it comes back), cyan = running (empties as it's used up).
 export class HudBars extends Panel {
-  constructor(gfx, parent) { super(gfx, parent, 0.34, 0.1, 512, 'hud-bars'); this.key = ''; }
+  // a narrow strip of rows, one per ability: an icon in the ability's colour + a thin bar. Fixed row height; the strip
+  // shrinks to the rows in use (rows are drawn stretched and the quad is squashed back, so icons keep their shape)
+  constructor(gfx, parent) { super(gfx, parent, 0.13, 0.024 * HudBars.CAP, 512, 'hud-bars'); this.key = ''; this.rows = 1; }
+  static get CAP() { return 7; }
+  get rowH() { return this.h / HudBars.CAP; }
   draw(rows) {
-    const key = JSON.stringify(rows.map(r => [r.label, Math.round(r.frac * 40), r.state])); if (key === this.key) return; this.key = key;
-    const g = this.g, W = this.cw, H = this.ch; g.clearRect(0, 0, W, H);
-    const n = Math.max(1, rows.length), cols = n > 3 ? 2 : 1, perCol = Math.ceil(n / cols), rh = H / perCol, cw = W / cols;
+    rows = rows.slice(0, HudBars.CAP);
+    const key = JSON.stringify(rows.map(r => [r.icon, r.color, Math.round(r.frac * 60), r.state])); if (key === this.key) return; this.key = key;
+    const g = this.g, W = this.cw, H = this.ch, C = HudBars.CAP, n = Math.max(1, rows.length), rh = H / C;
+    if (n !== this.rows) { this.rows = n; this.obj.setScalingLocal([1, n / C, 1]); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#020604'; g.fillRect(0, 0, W, H);
+    g.setTransform(1, 0, 0, C / n, 0, 0);   // draw in fixed-height rows; this stretch undoes the squash
     rows.forEach((r, i) => {
-      const cx = Math.floor(i / perCol) * cw, y = (i % perCol) * rh, bx = cx + 112, bw = cw - 124, bh = Math.max(8, rh * 0.42), by = y + (rh - bh) / 2;
-      g.fillStyle = 'rgba(0,10,4,0.65)'; g.fillRect(cx + 4, y + 3, cw - 8, rh - 6);
-      this.text(r.label, cx + 10, y + rh / 2, Math.min(19, rh * 0.45), '#d8ffe0');
-      const col = r.state === 'on' ? '#40e0ff' : r.state === 'wait' ? '#ffb020' : GREEN;
-      g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(bx, by, bw, bh); g.fillStyle = col; g.fillRect(bx + 2, by + 2, Math.max(0, (bw - 4) * Math.min(1, r.frac)), bh - 4);
+      const y = i * rh, cy = y + rh / 2, s = rh * 0.74, col = r.color || GREEN, wait = r.state === 'wait', on = r.state === 'on';
+      g.globalAlpha = wait ? 0.5 : 1;
+      drawIcon(g, r.icon, 6 + s / 2, cy, s, col);
+      const bx = 14 + s, bw = W - bx - 8, bh = Math.max(5, rh * 0.34), by = cy - bh / 2;
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(bx, by, bw, bh);
+      g.fillStyle = col; g.fillRect(bx, by, bw * Math.max(0, Math.min(1, r.frac)), bh);
+      if (on) { g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.strokeRect(bx - 1, by - 1, bw + 2, bh + 2); }   // running now
+      g.globalAlpha = 1;
     });
+    g.setTransform(1, 0, 0, 1, 0, 0);
     this.dirty = true; this.flush();
   }
+}
+
+// small line icons for the cool-down strip, centred on (x, y), s px across
+export function drawIcon(g, icon, x, y, s, col) {
+  const h = s / 2; g.save(); g.translate(x, y); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = Math.max(2, s * 0.11); g.lineCap = 'round'; g.lineJoin = 'round';
+  const line = (...p) => { g.beginPath(); g.moveTo(p[0] * h, p[1] * h); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i] * h, p[i + 1] * h); g.stroke(); };
+  const poly = (...p) => { g.beginPath(); g.moveTo(p[0] * h, p[1] * h); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i] * h, p[i + 1] * h); g.closePath(); g.fill(); };
+  switch (icon) {
+    case 'run': line(-0.8, -0.7, -0.1, 0, -0.8, 0.7); line(0.1, -0.7, 0.8, 0, 0.1, 0.7); break;                 // >>
+    case 'fly': poly(0, -0.9, 0.55, -0.1, -0.55, -0.1); line(0, -0.2, 0, 0.9); line(-0.9, 0.35, 0, 0.05, 0.9, 0.35); break;   // arrow up with wings
+    case 'dartL': case 'dartR': {                                                                        // a dart, pointing out from that arm
+      const d = icon === 'dartL' ? -1 : 1; line(-0.8 * d, 0, 0.55 * d, 0); poly(0.95 * d, 0, 0.45 * d, -0.35, 0.45 * d, 0.35);
+      line(-0.8 * d, 0, -0.95 * d, -0.4); line(-0.8 * d, 0, -0.95 * d, 0.4); break;
+    }
+    case 'cloak': g.beginPath(); g.ellipse(0, 0, 0.9 * h, 0.5 * h, 0, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, 0.22 * h, 0, Math.PI * 2); g.fill(); line(-0.8, 0.8, 0.8, -0.8); break;   // crossed-out eye
+    case 'heat': g.beginPath(); g.moveTo(0, -0.95 * h); g.bezierCurveTo(0.9 * h, -0.1 * h, 0.75 * h, 0.9 * h, 0, 0.9 * h); g.bezierCurveTo(-0.75 * h, 0.9 * h, -0.9 * h, -0.1 * h, 0, -0.95 * h); g.fill(); break;   // flame
+    case 'power': poly(0.25, -0.95, -0.6, 0.15, -0.05, 0.15, -0.3, 0.95, 0.6, -0.2, 0.05, -0.2); break;     // lightning bolt
+    case 'face': g.beginPath(); g.ellipse(0, 0, 0.62 * h, 0.88 * h, 0, 0, Math.PI * 2); g.stroke(); g.save(); g.beginPath(); g.rect(0, -h, h, 2 * h); g.clip(); g.beginPath(); g.ellipse(0, 0, 0.62 * h, 0.88 * h, 0, 0, Math.PI * 2); g.fill(); g.restore();
+      g.fillStyle = '#020604'; g.beginPath(); g.arc(0.28 * h, -0.2 * h, 0.12 * h, 0, Math.PI * 2); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(-0.28 * h, -0.2 * h, 0.12 * h, 0, Math.PI * 2); g.fill(); break;   // half-filled mask: the mirror
+    default: g.beginPath(); g.arc(0, 0, 0.6 * h, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
 }

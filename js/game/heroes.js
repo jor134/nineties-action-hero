@@ -185,15 +185,15 @@ export class Abilities {
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
     return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}`;
   }
-  // the cool-down bars at the top of your view: [{ label, frac 0..1, state ready | wait | on }]
+  // the cool-down strip at the top of your view: [{ label, icon, color, frac 0..1, state ready | wait | on }]
   bars(power = null) {
     const H = this.hero, out = [];
-    if (H.sprint) out.push({ label: 'RUN', frac: this.meter, state: this.sprinting ? 'on' : this.meter < 0.999 ? 'wait' : 'ready' });
-    if (H.fly) out.push({ label: 'FLY', frac: this.fuel, state: this.flying ? 'on' : this.fuel < 0.999 ? 'wait' : 'ready' });
-    if (H.dart && H.dart.shots) for (const sd of ['L', 'R']) { const rl = this.reloadOn(sd); out.push({ label: 'DART ' + sd, frac: rl > 0 ? 1 - rl / H.dart.reload : this.dartsLeftOn(sd) / H.dart.shots, state: rl > 0 ? 'wait' : 'ready' }); }
-    if (H.cloak) out.push({ label: 'CLOAK', frac: this.cloakT > 0 ? this.cloakT / H.cloak.time : this.cloakCharge, state: this.cloakT > 0 ? 'on' : this.cloakCharge < 0.999 ? 'wait' : 'ready' });
-    if (H.thermal) out.push({ label: 'HEAT', frac: this.thermalT > 0 ? this.thermalT / H.thermal.time : 1, state: this.thermalT > 0 ? 'on' : 'ready' });
-    if (H.power && power !== null && power !== undefined) out.push({ label: 'POWER', frac: Math.min(1, power / H.power.time), state: power < 30 ? 'wait' : 'on' });
+    if (H.sprint) out.push({ label: 'RUN', icon: 'run', color: '#ffe23a', frac: this.meter, state: this.sprinting ? 'on' : this.meter < 0.999 ? 'wait' : 'ready' });
+    if (H.fly) out.push({ label: 'FLY', icon: 'fly', color: '#8fc4ff', frac: this.fuel, state: this.flying ? 'on' : this.fuel < 0.999 ? 'wait' : 'ready' });
+    if (H.dart && H.dart.shots) for (const sd of ['L', 'R']) { const rl = this.reloadOn(sd); out.push({ label: 'DART ' + sd, icon: 'dart' + sd, color: sd === 'L' ? '#ff3f3f' : '#ff5fc8', frac: rl > 0 ? 1 - rl / H.dart.reload : this.dartsLeftOn(sd) / H.dart.shots, state: rl > 0 ? 'wait' : 'ready' }); }
+    if (H.cloak) out.push({ label: 'CLOAK', icon: 'cloak', color: '#3fe0ff', frac: this.cloakT > 0 ? this.cloakT / H.cloak.time : this.cloakCharge, state: this.cloakT > 0 ? 'on' : this.cloakCharge < 0.999 ? 'wait' : 'ready' });
+    if (H.thermal) out.push({ label: 'HEAT', icon: 'heat', color: '#ff9420', frac: this.thermalT > 0 ? this.thermalT / H.thermal.time : 1, state: this.thermalT > 0 ? 'on' : 'ready' });
+    if (H.power && power !== null && power !== undefined) out.push({ label: 'POWER', icon: 'power', color: '#3dff6e', frac: Math.min(1, power / H.power.time), state: power < 30 ? 'wait' : 'on' });
     return out;
   }
   // the same as wrist lines: moving abilities, then the ones with cool-downs (only lines with something on them)

@@ -1273,9 +1273,9 @@ export class Game {
     // cool-down bars at the top of your view (VR; a hero with something to show), following your head
     if (this.hudBars) {
       const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power && !this.morphFrom ? this.power : null) : [];
-      const MB = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).morph; if (MB && rows.length !== undefined && this.p.alive && (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr) rows.push({ label: 'FACE', frac: this.morphFrom ? this.morphT / MB.time : 1 - (this.morphCool || 0) / MB.recharge, state: this.morphFrom ? 'on' : this.morphCool > 0 ? 'wait' : 'ready' });
+      const MB = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).morph; if (MB && rows.length !== undefined && this.p.alive && (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr) rows.push({ label: 'FACE', icon: 'face', color: '#b26bff', frac: this.morphFrom ? this.morphT / MB.time : 1 - (this.morphCool || 0) / MB.recharge, state: this.morphFrom ? 'on' : this.morphCool > 0 ? 'wait' : 'ready' });
       const show = rows.length > 1 || (rows.length === 1 && rows[0].state !== 'ready'); this.hudBars.show(show);
-      if (show) { const q = this.headQuat(), h = this.headWorld(); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.27, -0.85]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.3))); this.hudBars.draw(rows); }
+      if (show) { const q = this.headQuat(), h = this.headWorld(); const hb = this.hudBars.rowH * Math.min(rows.length, 7); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.33 - hb / 2, -0.85]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.3))); this.hudBars.draw(rows); }
     }
     // wrist display over the left forearm (desktop: low left of the view)
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
