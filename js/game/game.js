@@ -670,7 +670,9 @@ export class Game {
     for (const c of S.children) walk(c, false);
     if (on && !this.thermalOn) { this.thermalSky = S.clearColor; this.thermalFog = this.fog; S.clearColor = [0.0, 0.01, 0.04, 1]; }
     if (!on) { for (const [mt, v] of this.thermalSaved) { Gfx.set(mt, 'diffuseColor', v.d); if (v.a) Gfx.set(mt, 'ambientColor', v.a); } this.thermalSaved.clear(); if (this.thermalSky) S.clearColor = this.thermalSky; }
-    if (on !== !!this.thermalOn && this.fog) { const f = on ? [0.0, 0.01, 0.05, 1] : this.thermalFog || this.fog; this.tuneMaterials(f); if (!on) this.fog = this.thermalFog || this.fog; }
+    if (on !== !!this.thermalOn && this.fog) {   // the haze goes dark blue and thin (its 4th number is the density: 1 hid everything past ~10 m)
+      const f = on ? [0.0, 0.01, 0.05, Math.min(0.003, (this.thermalFog || this.fog)[3] || 0.003)] : this.thermalFog || this.fog; this.tuneMaterials(f); if (!on) this.fog = this.thermalFog || this.fog; }
+    if (on && this.hotMat) Gfx.set(this.hotMat, 'fogColor', [0, 0, 0, 0]);   // the living glow through any haze, as far as you can see
     this.thermalOn = on;
   }
   fireDart(o, d) {
