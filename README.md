@@ -106,7 +106,7 @@ python3 tools/jungle_make.py forest_map_low_poly_off_road_jungle.glb   # the jun
 python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx static/assets/models/trees.glb   # the pines (dam_make.py writes their spots)
 python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)
 python3 tools/mg_extract.py terminatorlewis-dieselgun.glb static/assets/models/mg.glb   # Rambo's machine gun (prints its points for chars.js MG)
-python3 tools/neo_rig.py neo_pintura.glb static/assets/models/hero.glb /tmp/neo_rigged.glb && python3 tools/hero_pack.py /tmp/neo_rigged.glb static/assets/models/neo.glb   # Neo
+JOINTS_FILE=imports/neo_joints.json python3 tools/neo_rig.py neo_pintura.glb static/assets/models/hero.glb /tmp/neo_rigged.glb && python3 tools/hero_pack.py /tmp/neo_rigged.glb static/assets/models/neo.glb   # Neo
 python3 tools/slim_textures.py in.glb out.glb 512   # colour textures only, capped: everything shares Wonderland's 8192 px texture atlas (keep the total well under 67 Mtexel)
 python3 tools/auto_rig.py <id> <model>.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/hero_<id>.glb 24000 1024 [nolock]   # the other heroes: one texture, seams locked
 python3 tools/blend_shoulders.py static/assets/models/hero_<id>.glb && python3 tools/fix_hand_weights.py static/assets/models/hero_<id>.glb   # then: no gaps at the shoulders, no arm weight in the fingers

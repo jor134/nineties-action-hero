@@ -128,6 +128,12 @@ for S, sx in (('Left', 1), ('Right', -1)):   # model faces +Z: its left is +X
     else: print('warning: no thumb found on the', S, 'hand')
     print(S, 'arm', np.round(sh, 3), '->', np.round(wr, 3), 'fingers at', np.round(np.sort(cen), 3))
 
+# ---- the rig room's joints (DEV: RIG A MODEL, EXPORT TO BUILD -> /api/rigs), if given: JOINTS_FILE=neo.json ----
+import os
+if os.environ.get('JOINTS_FILE'):
+    for j in json.load(open(os.environ['JOINTS_FILE']))['joints']:
+        if j['name'] in J: J[j['name']] = np.array(j['pos'], dtype=float)
+    print('joints from', os.environ['JOINTS_FILE'])
 # ---- skin weights: distance to bone segments, by part ----
 kids = {n: [c for c in names if par.get(c) == n] for n in names}
 seg = [(n, J[n], J[kids[n][0]] if kids[n] else None) for n in names if kids[n]]
