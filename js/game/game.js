@@ -606,23 +606,29 @@ export class Game {
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
     this.cloakLook(this.abil.cloaked);
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
-    // the shoulder cannon: hold BOTH grips and its red dot shows where you look; pull either trigger to fire a dart at it
-    const aiming = I.xr && I.L.squeeze > 0.5 && I.R.squeeze > 0.5 && this.p.alive;
-    if (!this.predDot) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 1).finish()); this.predDot = G.node(null, 'pred-dot'); this.predDot.addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) }); }
-    setActive(this.predDot, aiming);
-    // the laser comes out of your gun-hand forearm (the wrist cannon), along where that hand points; the dart flies down it
-    if (!this.predBeam) { const G = this.gfx, m = G.mesh(new Geo().box([-0.0015, -0.0015, -1], [0.0015, 0.0015, 0], 1).finish()); this.predBeam = G.node(null, 'pred-beam'); this.predBeam.addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) }); }
-    setActive(this.predBeam, aiming);
-    if (aiming) {
-      // along your forearm (elbow to wrist) from the wrist: line the arm up to aim, as a wrist cannon
-      const Bd = this.body, gs = this.gunSide, fo = Bd && Bd.b['fore' + gs], ha = Bd && Bd.b['hand' + gs]; let o, d;
+    // a cannon on each wrist: hold that hand's grip and a laser runs along the forearm (elbow to wrist) out of the wrist, a red dot
+    // where it lands; that hand's trigger fires a dart down it. Not when a terrorist is within reach of that hand: that's a claw slash.
+    this.predDots = this.predDots || {}; this.predBeams = this.predBeams || {};
+    for (const s of ['L', 'R']) {
+      const h = I[s], aiming = I.xr && h.on !== false && h.squeeze > 0.5 && this.p.alive;
+      if (!this.predDots[s]) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 1).finish()), mb = G.mesh(new Geo().box([-0.0015, -0.0015, -1], [0.0015, 0.0015, 0], 1).finish());
+        this.predDots[s] = G.node(null, 'pred-dot-' + s); this.predDots[s].addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) });
+        this.predBeams[s] = G.node(null, 'pred-beam-' + s); this.predBeams[s].addComponent('mesh', { mesh: mb, material: G.glow([1, 0.05, 0.05, 1]) }); }
+      setActive(this.predDots[s], aiming); setActive(this.predBeams[s], aiming);
+      if (!aiming) continue;
+      const Bd = this.body, fo = Bd && Bd.b['fore' + s], ha = Bd && Bd.b['hand' + s]; let o, d;
       if (fo && ha) { const wp = ha.getPositionWorld([0, 0, 0]); d = norm(sub(wp, fo.getPositionWorld([0, 0, 0]))); o = add(addScaled(wp, d, 0.03), [0, 0.03, 0]); }
-      else { const R = this.ray(this.gunHand); d = qrot(R.quat, [0, 0, -1]); o = addScaled(add(R.pos, qrot(R.quat, [0, 0.04, 0])), d, 0.02); }
+      else { const R = this.ray(h); d = qrot(R.quat, [0, 0, -1]); o = addScaled(add(R.pos, qrot(R.quat, [0, 0.04, 0])), d, 0.02); }
       const hit = this.raycastShot(o, d, this.hero.dart.range), t = hit ? hit.t : this.hero.dart.range, at = addScaled(o, d, t - 0.02);
-      this.predDot.setPositionWorld(at); const r = Math.max(0.015, t * 0.006); this.predDot.setScalingLocal([r, r, r]);
-      this.predBeam.setPositionWorld(o); this.predBeam.setRotationWorld(qlook(d)); this.predBeam.setScalingLocal([1, 1, Math.max(0.01, t - 0.02)]);
-      for (const h of [I.L, I.R]) if (I.pressed(h, 'trigger')) { if (this.abil.dart()) { this.fireDart(o, d); I.haptic(h, 0.7, 40); if (this.abil.dartReload > 0) this.say('OUT OF DARTS - RELOADING ' + this.hero.dart.reload + ' S'); } else if (this.abil.dartReload > 0) this.sfx.play('click', o, 0.5); }
+      this.predDots[s].setPositionWorld(at); const r = Math.max(0.015, t * 0.006); this.predDots[s].setScalingLocal([r, r, r]);
+      this.predBeams[s].setPositionWorld(o); this.predBeams[s].setRotationWorld(qlook(d)); this.predBeams[s].setScalingLocal([1, 1, Math.max(0.01, t - 0.02)]);
+      if (!I.pressed(h, 'trigger')) continue;
+      const hp_ = this.hand(h).pos, close = this.mission && this.mission.enemies.some(e => e.alive && e.state !== 'off' && dist([e.pos[0], e.pos[1] + 1.2, e.pos[2]], hp_) < 1.3);
+      if (close) continue;
+      if (this.abil.dart(s)) { this.fireDart(o, d); I.haptic(h, 0.7, 40); if (this.abil.reloadOn(s) > 0) this.say((s === 'L' ? 'LEFT' : 'RIGHT') + ' ARM OUT OF DARTS - ' + this.hero.dart.reload + ' S'); }
+      else if (this.abil.reloadOn(s) > 0) this.sfx.play('click', o, 0.5);
     }
+    this.predDot = this.predDots.R; this.predBeam = this.predBeams.R;
     if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart()) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
   }
   // Cloaked, your own arms and body turn to the cloak's look: dark glass with a hard white sheen that ripples, like the film's

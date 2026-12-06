@@ -345,9 +345,9 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   press(SL, 1); press(SR, 1); step(2); assert(g.predDot && g.predDot.active && g.predBeam.active, 'both grips: the laser and its red dot are up');
   { const fo = g.body.b.foreR.getPositionWorld([0, 0, 0]), wr = g.body.b.handR.getPositionWorld([0, 0, 0]), dd = M.norm(M.sub(wr, fo)), dp = M.sub(g.predDot.getPositionWorld([0, 0, 0]), wr), along = M.dot(dp, dd), off = M.len(M.sub(dp, M.scale(dd, along)));
     assert(along > 0.3 && off < 0.06, 'the laser runs along his forearm from the wrist: ' + off.toFixed(3) + ' m off the line'); }
-  g.abil.dartCool = 0; press(SR, 0); step(2); press(SR, 0, false); step(2); assert(g.abil.dartsLeft === 3 && !g.abil.cloaked, 'the trigger fires a dart (3 left) and drops the cloak');
-  for (let k = 0; k < 3; k++) { g.abil.dartCool = 0; press(SR, 0); step(1); press(SR, 0, false); step(1); }
-  assert(g.abil.dartsLeft === 0 && g.abil.dartReload > 19 && !g.abil.dart(), '4 darts, then reloading'); step(72 * 21); assert(g.abil.dartsLeft === 4, '20 s later, 4 darts again');
+  g.abil.dartCools = {}; press(SR, 0); step(2); press(SR, 0, false); step(2); assert(g.abil.dartsLeftOn('R') === 3 && g.abil.dartsLeftOn('L') === 4 && !g.abil.cloaked, 'the right trigger fires a right-arm dart (3 left, the left arm still 4) and drops the cloak');
+  for (let k = 0; k < 3; k++) { g.abil.dartCools = {}; press(SR, 0); step(1); press(SR, 0, false); step(1); }
+  assert(g.abil.dartsLeftOn('R') === 0 && g.abil.reloadOn('R') > 39 && !g.abil.dart('R') && g.abil.dart('L'), '4 darts on the right arm, then it reloads (the left arm still fires)'); g.abil.dartCools = {}; step(72 * 41); assert(g.abil.dartsLeftOn('R') === 4, '40 s later, 4 darts again');
   press(SL, 1, false); press(SR, 1, false); step(2); assert(!g.predDot.active, 'let go: no dot');
   pose.head.q = [0, 0, 0, 1];
   { // thermal vision: the pedestal heroes and his own arms glow hot, the dojo turns blue; back to normal as anyone else
@@ -361,7 +361,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.p.hp = 40; const hp1 = g.p.hp; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(!g.bleeding && Math.abs(g.p.hp - hp1 - 5) < 0.5, 'a kill heals 5 and stops the bleeding');
   { // a real dart kill heals too: darts into a terrorist until he drops
     const m = g.mission, i = m.enemies.findIndex(e => e.alive && e.state !== 'off'), e = m.enemies[i]; g.p.hp = 40; g.bleeding = true;
-    for (let k = 0; k < 6 && e.alive; k++) { const tgt = [e.pos[0], e.pos[1] + 1.2, e.pos[2]], from = M.add(tgt, [0, 0.3, 2]); g.abil.dartCool = 0; g.abil.dartReload = 0; g.fireDart(from, M.norm(M.sub(tgt, from))); step(1); }
+    for (let k = 0; k < 6 && e.alive; k++) { const tgt = [e.pos[0], e.pos[1] + 1.2, e.pos[2]], from = M.add(tgt, [0, 0.3, 2]); g.abil.dartCools = {}; g.abil.dartReload = {}; g.fireDart(from, M.norm(M.sub(tgt, from))); step(1); }
     step(2); assert(!e.alive || e.state === 'dead', 'darts drop the terrorist'); assert(g.p.hp >= 44 && !g.bleeding, 'a dart kill heals 5 and stops the bleeding: hp ' + g.p.hp.toFixed(0));
   }
   g.enterDojo(); g.setHero('jcvd'); step(2);

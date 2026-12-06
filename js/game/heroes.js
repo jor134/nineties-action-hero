@@ -32,7 +32,7 @@ export const HEROES = {
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 },
     punch: { dmg: 1000, speed: 1.4, reach: 0.4, cool: 0.35, stun: 0, push: 0.2, combo: 3 },        // the claws: one slash kills
     cloak: { time: 10, recharge: 20, see: 1.5 },     // terrorists only see him within `see` m while cloaked
-    dart: { dmg: 55, headMul: 2.5, cool: 0.6, range: 45, shots: 4, reload: 20 },   // wrist cannon: both grips to aim along your forearm (a laser), a trigger fires; 4 darts, then 20 s to reload all 4
+    dart: { dmg: 55, headMul: 2.5, cool: 0.6, range: 45, shots: 4, reload: 40 },   // a cannon on each wrist: hold that hand's grip to aim along the forearm (a laser), its trigger fires; 4 darts an arm, then 40 s to reload that arm
     bleed: { rate: 100 / 45, heal: 5 },              // HP a second once shot (dead in about 45 s from full), HP back per kill (and the bleeding stops)
     thermal: { time: 10 },                           // tap the right wrist (with the left hand): 10 s of heat vision
   },
@@ -64,7 +64,7 @@ export function heroMoves(id) {
   if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
   if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
   if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);
-  if (h.dart) out.push(['DARTS', `hold both grips: a laser runs along your forearm from the wrist (line up elbow and wrist), a red dot where it lands; pull a trigger to fire (2 to the body or 1 to the head kills). ${h.dart.shots} darts, then ${h.dart.reload} s to reload`, 'CLICK']);
+  if (h.dart) out.push(['DARTS', `hold one hand's grip: a laser runs along that forearm from the wrist (line up elbow and wrist), a red dot where it lands; that hand's trigger fires (2 to the body or 1 to the head kills). ${h.dart.shots} darts on each arm, then ${h.dart.reload} s for that arm to reload`, 'CLICK']);
   if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
     : ['PUNCH', 'make a fist (grip + trigger) and swing it into a terrorist: 3 punches drop him', 'G']);
   if (h.kick) out.push(['KICK', 'pull the trigger of the hand without a gun' + (h.punch && h.punch.dmg < 100 ? '; 2 punches then a kick finishes him' : ''), 'F']);
@@ -95,7 +95,7 @@ export class Abilities {
     return this.flying;
   }
   tick(dt) {
-    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); this.dartCool = Math.max(0, this.dartCool - dt); if (this.dartReload > 0) { this.dartReload -= dt; if (this.dartReload <= 0) { this.dartReload = 0; this.darts = this.hero.dart.shots; } }   // 4 darts back after the reload
+    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); for (const sd of ['L', 'R']) { if (this.dartCools && this.dartCools[sd] > 0) this.dartCools[sd] -= dt; if (this.dartReload && this.dartReload[sd] > 0) { this.dartReload[sd] -= dt; if (this.dartReload[sd] <= 0) { this.dartReload[sd] = 0; this.darts[sd] = this.hero.dart.shots; } } }   // each arm's 4 darts back after its reload
     const C = this.hero.cloak; if (C) { if (this.cloakT > 0) { this.cloakT = Math.max(0, this.cloakT - dt); this.cloakCharge = this.cloakT / C.time; } else this.cloakCharge = Math.min(1, this.cloakCharge + dt / C.recharge); }
     for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
     if (this.combo && this.t - this.combo.t > this.hero.punch.combo) this.combo = null;
@@ -124,13 +124,16 @@ export class Abilities {
   toggleCloak() { const C = this.hero.cloak; if (!C) return false; if (this.cloakT > 0) { this.cloakT = 0; return false; } if (this.cloakCharge < 0.999) return false; this.cloakT = C.time; return true; }
   uncloak() { if (this.cloakT > 0) { this.cloakT = 0; return true; } return false; }
   // a dart (when cooled down); returns true when one flies
-  dart() {
-    const D = this.hero.dart; if (!D || this.dartCool > 0 || this.dartReload > 0) return false;
-    this.dartCool = D.cool; this.uncloak();
-    if (D.shots) { this.darts = (this.darts ?? D.shots) - 1; if (this.darts <= 0) { this.dartReload = D.reload; this.darts = 0; } }
+  // a dart from one arm's wrist cannon (side 'L' / 'R'; desktop: 'R'); 4 an arm, then that arm reloads
+  dart(side = 'R') {
+    const D = this.hero.dart; if (!D) return false; this.darts = this.darts || {}; this.dartReload = this.dartReload || {}; this.dartCools = this.dartCools || {};
+    if ((this.dartCools[side] || 0) > 0 || (this.dartReload[side] || 0) > 0) return false;
+    this.dartCools[side] = D.cool; this.uncloak();
+    if (D.shots) { this.darts[side] = (this.darts[side] ?? D.shots) - 1; if (this.darts[side] <= 0) { this.dartReload[side] = D.reload; this.darts[side] = 0; } }
     return true;
   }
-  get dartsLeft() { const D = this.hero.dart; return D && D.shots ? (this.dartReload > 0 ? 0 : this.darts ?? D.shots) : Infinity; }
+  dartsLeftOn(side) { const D = this.hero.dart; if (!D || !D.shots) return Infinity; return (this.dartReload && this.dartReload[side] > 0) ? 0 : (this.darts && this.darts[side] !== undefined ? this.darts[side] : D.shots); }
+  reloadOn(side) { return (this.dartReload && this.dartReload[side]) || 0; }
   // Rambo's knife: the blade tip moving into a terrorist's body kills him in one stab. Same rules as a punch, from the tip, and
   // anywhere from the thigh to the head. Silent (no shot for the others to hear).
   stab(tip, vel, enemies) {
@@ -174,7 +177,8 @@ export class Abilities {
     const n = Math.round(this.meter * 6), bar = '#'.repeat(n) + '-'.repeat(6 - n);
     const fly = this.hero.fly ? '  FLY ' + '#'.repeat(Math.round(this.fuel * 4)) + '-'.repeat(4 - Math.round(this.fuel * 4)) : '';
     const ck = this.hero.cloak ? '  CLOAK ' + (this.cloakT > 0 ? 'ON ' + Math.ceil(this.cloakT) + 'S' : this.cloakCharge < 0.999 ? 'IN ' + Math.ceil((1 - this.cloakCharge) * this.hero.cloak.recharge) + 'S' : 'READY') : '';   // on: seconds left; charging: seconds to ready
-    const dt_ = this.hero.dart && this.hero.dart.shots ? '  DARTS ' + (this.dartReload > 0 ? Math.ceil(this.dartReload) + 'S' : this.dartsLeft) : '';
+    const arm = sd => this.reloadOn(sd) > 0 ? Math.ceil(this.reloadOn(sd)) + 'S' : String(this.dartsLeftOn(sd));
+    const dt_ = this.hero.dart && this.hero.dart.shots ? `  DARTS L${arm('L')} R${arm('R')}` : '';
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
     return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}`;
   }
