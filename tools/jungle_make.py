@@ -20,6 +20,7 @@ from PIL import Image, ImageFilter
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 SRC = sys.argv[1]
 rng = np.random.default_rng(20261205)
+TRNG = np.random.default_rng(7)   # the backdrop's treetops (their own stream, so the plants stay where they were)
 
 # ---------------------------------------------------------------- source pack
 d = open(SRC, 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); B = d[20 + jl + 8:]
@@ -240,6 +241,19 @@ def terrain():
             pa = (ax_ + (bx - ax_) * k / n, az + (bz - az) * k / n); pb = (ax_ + (bx - ax_) * (k + 1) / n, az + (bz - az) * (k + 1) / n)
             ya, yb = float(height(*pa)) - 1.5, float(height(*pb)) - 1.5
             M('forest').quad([pa[0], ya, pa[1]], [pb[0], yb, pb[1]], [pb[0], yb + Hh, pb[1]], [pa[0], ya + Hh, pa[1]], (0, 0), (1, 0), (1, 1), (0, 1), both=True)   # the pack's picture is stored upside down
+            # the treetops above the picture (it is cut off at the canopy): spruce silhouettes in geometry, three tiers each, textured
+            # with the picture's dark canopy, overlapping along the top edge so the wall ends in tips against the sky
+            seg_l = math.hypot(pb[0] - pa[0], pb[1] - pa[1]); m_ = int(seg_l / 1.6)
+            for t_ in range(m_):
+                f = (t_ + 0.5 + TRNG.uniform(-0.3, 0.3)) / m_; cx_, cz_ = pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f
+                ux, uz = (pb[0] - pa[0]) / seg_l, (pb[1] - pa[1]) / seg_l; base_y = ya + (yb - ya) * f + Hh - 0.6
+                h_ = TRNG.uniform(4, 10); w_ = h_ * TRNG.uniform(0.3, 0.42); u0 = TRNG.uniform(0.05, 0.9)
+                for tier in range(3):
+                    y0 = base_y + h_ * tier * 0.28; y1 = base_y + h_ * (0.5 + tier * 0.25); hw = w_ * (1 - tier * 0.3) / 2
+                    A = [cx_ - ux * hw, y0, cz_ - uz * hw]; Bp = [cx_ + ux * hw, y0, cz_ + uz * hw]; Cp = [cx_, min(y1, base_y + h_), cz_]
+                    P_ = np.array([[A, Bp, Cp]], float); n_ = np.cross(P_[0, 1] - P_[0, 0], P_[0, 2] - P_[0, 0]); n_ /= np.linalg.norm(n_)
+                    U_ = np.array([[(u0, 0.22), (u0 + 0.08, 0.22), (u0 + 0.04, 0.12)]])
+                    M('forest').tri_list(P_, np.broadcast_to(n_, (1, 3, 3)).copy(), U_); M('forest').tri_list(P_[:, ::-1], -np.broadcast_to(n_, (1, 3, 3)).copy(), U_[:, ::-1])
         # a wall you can't walk or see through, 4 m inside the picture (the hill rises toward it)
         o = 4.0
         if az == bz: col((min(ax_, bx) - o, -5, az - o), (max(ax_, bx) + o, 40, az + o), 'edge', walk=False, shoot=False)
