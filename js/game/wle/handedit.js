@@ -7,7 +7,7 @@ import { qrot, qconj, sub, add, scale, norm, qfromTo, dist } from '../math.js';
 import { setActive } from './gfx.js';
 import { Geo } from '../geo.js';
 import { HEROES } from '../heroes.js';
-import { FINGER_NAMES, handsFor, setHands } from '../hands.js';
+import { FINGER_NAMES, handsFor, setHands, MODEL_REV } from '../hands.js';
 import { pinched } from './input.js';
 
 const D2R = Math.PI / 180;
@@ -78,7 +78,7 @@ export class HandEditor {
     ['FWD', 'UP', 'SIDE'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 500, 62, 52, sg < 0 ? '-' : '+', () => { const ax = [2, 1, 0][k], s2 = k === 0 ? -sg : sg; this.d.place.kn[ax] += s2 * 0.005; this.commit(); })));
     ['PITCH', 'YAW', 'ROLL'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 568, 62, 52, sg < 0 ? '-' : '+', () => { this.d.place.rot[k] += sg * 3 * D2R; this.commit(); })));
     b(20, 650, 230, 60, 'RESET FINGER', () => { const z = handsFor('__none__'); for (const t of ['open', 'fist']) this.d[t][this.f] = z[t][this.f]; if (this.d.grip) this.d.grip[this.f] = z.fist[this.f].slice(); this.d.twist[this.f] = 0; this.d.pivot[this.f] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; this.commit(); });
-    b(262, 650, 230, 60, 'RESET HERO', () => { this.d = handsFor('__none__'); this.commit(); this.status = 'BACK TO THE BUILT-IN HAND'; });
+    b(262, 650, 230, 60, 'RESET HERO', () => { this.d = handsFor('__none__'); this.d.rev = MODEL_REV[this.rig] || 0; this.commit(); this.status = 'BACK TO THE BUILT-IN HAND'; });
     b(504, 650, 230, 60, 'SAVE (HEADSET)', () => { this.g.saveHandsLocal(this.rig, this.d); this.status = 'SAVED ON THIS HEADSET'; });
     b(746, 650, 258, 60, 'EXPORT (ALL)', () => { this.pin = this.g.store.get('handsPin', ''); if (this.pin) this.export(); else this.page = 'pin'; });
     return B;

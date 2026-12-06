@@ -21,6 +21,7 @@ const SL = src('L'), SR = src('R');
 const tf = x => ({ transform: { position: { x: x.p[0], y: x.p[1], z: x.p[2] }, orientation: { x: x.q[0], y: x.q[1], z: x.q[2], w: x.q[3] } } });
 engine.xr = { session: { inputSources: [SL, SR] }, currentReferenceSpace: {}, frame: { getViewerPose: () => tf(pose.head), getPose: sp => tf(pose[sp.h]) } };
 const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
+if (process.env.HANDS) { const { loadHands } = await import('../js/game/hands.js'); loadHands(JSON.parse(readFileSync(process.env.HANDS, 'utf8')).heroes, {}); }   // HANDS=imports/hands.json: the server's hand settings
 if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); }   // HERO=neo: pose that hero (after the background loading)
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }

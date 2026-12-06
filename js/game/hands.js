@@ -24,12 +24,17 @@ export function blankHands() {
 export function handsFor(rig) {
   const b = blankHands(), h = HANDSET[rig] || {};
   return { open: h.open ? t3(h.open) : b.open, fist: h.fist ? t3(h.fist) : b.fist, grip: h.grip ? t3(h.grip) : null, twist: (h.twist || b.twist).slice(),
-    pivot: h.pivot ? h.pivot.map(f => f.map(j => j.slice())) : b.pivot, place: { kn: ((h.place && h.place.kn) || b.place.kn).slice(), rot: ((h.place && h.place.rot) || b.place.rot).slice() } };
+    pivot: h.pivot ? h.pivot.map(f => f.map(j => j.slice())) : b.pivot, place: { kn: ((h.place && h.place.kn) || b.place.kn).slice(), rot: ((h.place && h.place.rot) || b.place.rot).slice() }, rev: MODEL_REV[rig] || 0 };
 }
 export function setHands(rig, data) { HANDSET[rig] = data; }
 // merge layers: baked < server < local
+// A hero's hand settings belong to one build of his model: pivots and placement are measured from his finger joints, so after
+// he is rebuilt (rig room joints) the old ones throw his finger pieces apart. MODEL_REV counts each rig's rebuilds; settings
+// saved with another rev (none = 0) are left out. Bump a rig here whenever its model is rebuilt.
+export const MODEL_REV = { neo: 1, hero_rambo: 1, hero_t800: 1 };
+const current = (L) => Object.fromEntries(Object.entries(L || {}).filter(([k, v]) => v && (v.rev || 0) === (MODEL_REV[k] || 0)));
 export function loadHands(server = {}, local = {}) {
   for (const k of Object.keys(HANDSET)) delete HANDSET[k];
-  Object.assign(HANDSET, JSON.parse(JSON.stringify(BAKED)), server || {}, local || {});
+  Object.assign(HANDSET, current(JSON.parse(JSON.stringify(BAKED))), current(server), current(local));
 }
 loadHands();
