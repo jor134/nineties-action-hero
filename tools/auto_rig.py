@@ -260,9 +260,15 @@ for q in parts:
                 pl = np.linalg.norm(J[S + 'HandMiddle1'] - J[S + 'Hand'])
                 names_ = [seg[i][0] for i in ok]
                 if al < 0: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
+                elif C.get('knuckle') and np.linalg.norm(ext) < 0.13 and np.linalg.norm(ext) > 0.035 and min(dseg(cen_[None], seg[i][1], seg[i][2])[0] for i in ok if fingers(seg[i][0]) and seg[i][0].startswith(S)) < 0.02: cand = 'keep'   # fingers (and the palm they grow from): weighted along the bones so they bend
+                elif C.get('knuckle') and dseg(cen_[None], J[S + 'Hand'], J[S + 'HandMiddle1'])[0] > 0.035: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']   # off the palm: the wrist blades, mounted on the gauntlet
                 elif al < pl * 0.9: cand = [k for k, n in enumerate(names_) if n == S + 'Hand']
-                else: cand = [k for k, n in enumerate(names_) if (n == S + 'Hand') if C.get('claw') or (C.get('knuckle') and (np.linalg.norm(ext) > 0.12 or min(dseg(cen_[None], seg[i][1], seg[i][2])[0] for i in ok if fingers(seg[i][0]) and seg[i][0].startswith(S)) > 0.03))] or [k for k, n in enumerate(names_) if n.startswith(S + 'Hand') and n != S + 'Hand']   # knuckle: big pieces (wrist blades) and pieces off the fingers (blade tips) on the hand; claws on their finger
+                elif C.get('claw'): cand = [k for k, n in enumerate(names_) if n == S + 'Hand']
+                elif C.get('knuckle'): cand = [k for k, n in enumerate(names_) if n == S + 'Hand']   # the Predator: blade pieces past the fingers stay on the hand (his fingers and claw tips are weighted above)
+                else: cand = [k for k, n in enumerate(names_) if n.startswith(S + 'Hand') and n != S + 'Hand']
+                if cand == 'keep': b0 = None; break
                 if cand: b0 = min(cand, key=lambda k: dseg(cen_[None], seg[ok[k]][1], seg[ok[k]][2])[0])
+            if b0 is None: continue
             top4[idx] = b0; w[idx] = 0; w[idx, 0] = 1
     Jq = np.array(ok)[top4]
     if Jq.shape[1] < 4: Jq = np.pad(Jq, ((0, 0), (0, 4 - Jq.shape[1])), mode='edge'); w = np.pad(w, ((0, 0), (0, 4 - w.shape[1])))   # always 4 per vertex
