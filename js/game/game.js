@@ -750,6 +750,7 @@ export class Game {
     const n = this.p.alive ? G.trigger(down, dt) : 0;
     if (G.click) this.sfx.play('click', pose.pos, 0.7);
     for (let i = 0; i < n; i++) this.fire(obj, pose.spec, G);
+    if (G.def.noReload && n && G.rounds === 0) this.say(this.sideSpec() === KNIFE ? 'OUT OF AMMO - DRAW YOUR KNIFE' : 'OUT OF AMMO');   // Rambo's MG: no reloads
   }
   gunLocal(obj, p) { return qrot(qconj(obj.getRotationWorld([0, 0, 0, 1])), sub(p, obj.getPositionWorld([0, 0, 0]))); }
   zoneHint(z) {
