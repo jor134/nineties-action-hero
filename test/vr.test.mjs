@@ -302,6 +302,13 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(3);
   const R = g.hand(g.input.R), wrist = M.add(R.pos, M.qrot(R.quat, [0, 0, 0.07])); pose.L = { p: toLocal(wrist), q: [0, 0, 0, 1] }; step(2);
   assert(g.abil.cloaked, 'tapping the right wrist with the left hand cloaks him'); pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2);
+  { const ms = []; const w = o => { for (const m of o.getComponents('mesh')) ms.push(m); o.children.forEach(w); }; w(g.body.root);
+    assert(ms.length && ms.every(m => m.material === g.cloakMat), 'cloaked: his own arms and body take the cloak look');
+    assert(g.cloakBtn && g.cloakBtn.active && g.cloakBtnM.material === g.cloakBtnMats.on, 'the left wrist button glows cyan while cloaked');
+    // the button on the left wrist: touch it with the right hand to drop the cloak, then again (after the recharge) to cloak
+    g.tapCool = 0; const bp = g.cloakBtn.getPositionWorld([0, 0, 0]); pose.R = { p: toLocal(bp), q: [0, 0, 0, 1] }; step(2);
+    assert(!g.abil.cloaked && ms.every(m => m.material !== g.cloakMat), 'touching the wrist button drops the cloak and his look comes back');
+    pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2); }
   // both grips: the red dot shows where he looks; a trigger fires a dart at it (aimed at a range target)
   const tg = g.targets.find(t => !t.mover), tp = tg.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; tg.up = true; tg.rise = 1;
   g.p.feet = [tp[0], 0, tp[2] + 4]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig(); step(2);

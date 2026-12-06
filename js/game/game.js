@@ -403,7 +403,7 @@ export class Game {
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
   setHero(id) {
     if (!HEROES[id] || id === this.heroId) return false;
-    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = this.maxHp;
+    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = this.maxHp; if (this.cloakBtn) setActive(this.cloakBtn, false);
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); this.showMoves(); return true;
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
@@ -557,12 +557,19 @@ export class Game {
     if (!this.p.alive) return;
     let tap = false;
     if (I.xr) {
-      for (const [a, b] of [['L', 'R'], ['R', 'L']]) {
-        const A = this.hand(I[a]), wrist = addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.07), near = dist(this.hand(I[b]).pos, wrist) < 0.09, k = 'w' + a;
-        if (near && !this[k] && this.tapCool <= 0) tap = true; this[k] = near;
-      }
+      // the cloak button on the left wrist (a glowing stud on top of the wrist: red ready, cyan cloaked, dim charging): touch it with
+      // the right hand (fingertip when hand tracking). Tapping the right wrist with the left hand still works too.
+      const A = this.hand(I.L), btn = add(addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.05), qrot(A.quat, [0, 0.045, 0]));
+      if (!this.cloakBtn) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.25, -0.5], [0.5, 0.25, 0.5], 1).finish()); this.cloakBtn = G.node(null, 'cloak-button'); this.cloakBtnM = this.cloakBtn.addComponent('mesh', { mesh: m, material: G.glow([1, 0.1, 0.05, 1]) }); this.cloakBtnMats = { ready: G.glow([1, 0.1, 0.05, 1]), on: G.glow([0.2, 0.95, 1, 1]), wait: G.glow([0.25, 0.05, 0.03, 1]) }; }
+      setActive(this.cloakBtn, true); this.cloakBtn.setPositionWorld(btn); this.cloakBtn.setRotationWorld(A.quat); this.cloakBtn.setScalingLocal([0.028, 0.028, 0.028]);
+      this.cloakBtnM.material = this.abil.cloaked ? this.cloakBtnMats.on : this.abil.cloakCharge >= 0.999 ? this.cloakBtnMats.ready : this.cloakBtnMats.wait;
+      const tr = I.R.tracked, tip = tr ? this.toWorld(tr.tips[1]) : null, nearL = tip ? dist(tip, btn) < 0.035 : dist(this.hand(I.R).pos, btn) < 0.08;
+      if (nearL && !this.wL && this.tapCool <= 0) tap = true; this.wL = nearL;
+      const B = this.hand(I.R), wR = addScaled(B.pos, qrot(B.quat, [0, 0, -1]), -0.07), nearR = dist(this.hand(I.L).pos, wR) < 0.09;
+      if (nearR && !this.wR && this.tapCool <= 0) tap = true; this.wR = nearR;
     } else tap = I.keyPressed('KeyC');
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
+    this.cloakLook(this.abil.cloaked);
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
     // the shoulder cannon: hold BOTH grips and its red dot shows where you look; pull either trigger to fire a dart at it
     const aiming = I.xr && I.L.squeeze > 0.5 && I.R.squeeze > 0.5 && this.p.alive;
@@ -576,6 +583,16 @@ export class Game {
       }
     }
     if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart()) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
+  }
+  // Cloaked, your own arms and body turn to the cloak's look: dark glass with a hard white sheen that ripples, like the film's
+  // distortion. (Real see-through needs a transparent material type in the project, which it doesn't have: those draw white.)
+  cloakLook(on) {
+    const B = this.body; if (!B) return;
+    if (!this.cloakMat) { this.cloakMat = this.gfx.newMat(['Phong Opaque', 'Physical Opaque']); this.needTune = true; }
+    const M = this.cloakMat; if (on && M) { const t = performance.now() / 1000, k = 0.03 + 0.02 * Math.sin(t * 7); Gfx.set(M, 'diffuseColor', [k, k * 1.2, k * 1.4, 1]); Gfx.set(M, 'ambientColor', [0.01, 0.012, 0.015, 1]); Gfx.set(M, 'specularColor', [1, 1, 1, 1]); Gfx.set(M, 'shininess', 70 + 30 * Math.sin(t * 3)); Gfx.set(M, 'roughnessFactor', 0.05); }
+    if (!!on === !!B.cloakOn) return; B.cloakOn = !!on;
+    const walk = o => { for (const m of o.getComponents('mesh')) { if (on) { m._mat = m.material; if (M) m.material = M; } else if (m._mat) { m.material = m._mat; m._mat = null; } } o.children.forEach(walk); };
+    walk(B.root); this.needTune = true;
   }
   fireDart(o, d) {
     const D = this.hero.dart, hit = this.raycastShot(o, d, D.range), hp = addScaled(o, d, hit ? hit.t : D.range);

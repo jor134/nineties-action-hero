@@ -25,7 +25,7 @@ export const HEROES = {
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
   // shoulder cannon (both grips to aim, a trigger fires), claws that kill in one slash (a fist swung into a terrorist). Shot, he bleeds until he kills again.
   predator: {
-    name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_predator', base: true, noGuns: true,
+    name: 'APEX', tag: '"INTERGALACTIC PREDATOR"', rig: 'hero_predator', base: true, noGuns: true,
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 },
     punch: { dmg: 1000, speed: 1.4, reach: 0.4, cool: 0.35, stun: 0, push: 0.2, combo: 3 },        // the claws: one slash kills
     cloak: { time: 10, recharge: 20, see: 1.5 },     // terrorists only see him within `see` m while cloaked
@@ -54,7 +54,7 @@ export function heroMoves(id) {
   if (h.hp && h.hp !== 100) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading - then the knife; free hand on the wooden handle on top', '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
-  if (h.cloak) out.push(['CLOAK', `tap a wrist with your other hand: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
+  if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist (or tap a wrist with your other hand): ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
   if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
   if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);
   if (h.dart) out.push(['DARTS', 'hold both grips: a red dot shows where you look; pull a trigger to fire (2 to the body or 1 to the head kills)', 'CLICK']);
