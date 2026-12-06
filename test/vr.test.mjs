@@ -258,6 +258,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     assert(g.displays.filter(E => E.hi && E.c === E.hi).length <= 2, 'never more than two full heroes on pedestals');
     const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]]; g.gunId = null; pose.L.p = toLocal(chest); step(1); press(SL, 1); step(1); press(SL, 1, false); step(2);
     if (id !== 'jcvd' || g.heroId !== 'jcvd') assert.equal(g.heroId, id, 'gripping ' + id + ' on his pedestal picks him');
+    if (id !== 'jcvd') { const bp = g.movesBoard.obj.getPositionWorld([0, 0, 0]), rt = M.right(g.p.yaw), side = M.dot(M.sub(bp, D.slot.pos), rt), lat = M.dist([bp[0], 0, bp[2]], [D.slot.pos[0], 0, D.slot.pos[2]]);
+      assert(g.movesBoard.visible && side > 0.8 && lat < 1.6, id + ': his moves board beside him on your right: ' + side.toFixed(2) + ' / ' + lat.toFixed(2)); }
     g.setHero(id); g.gunId = 'rifle'; step(2);
     const b = g.body; assert(b && b.ok, id + ': body rig complete'); assert(b.Y && b.Y.L.fingers.length === 4 && b.Y.R.thumb.length === 3, id + ': fingers rigged');
     pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.3, -0.35], q: [0, 0, 0, 1] }; step(20);

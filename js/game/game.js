@@ -421,7 +421,9 @@ export class Game {
     const B = this.movesBoard; if (!B) return;
     B.set(this.hero.name + '  ' + (this.hero.tag || ''), 'YOUR MOVES  -  WALK AWAY TO CLOSE', heroMoves(this.heroId));
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), off = besideMenu ? 2.5 : 0.75, d = besideMenu ? 1.9 : 1.5;
-    const pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
+    let pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
+    const sl = !besideMenu && this.mode === 'dojo' ? DOJO.heroSlots.find(s => s.id === (this.morphFrom || this.heroId)) : null;
+    if (sl && distXZ(sl.pos, this.p.body) < 5) pos = add(sl.pos, qrot(qyaw(sl.yaw + Math.PI), [1.3, 1.45, 0.45]));   // picked at his pedestal: beside him (on your right), a step out from the wall
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
   }
   // the map board beside the pause menu (pause menu > MAP & OBJECTIVES); redrawn twice a second while it's up
