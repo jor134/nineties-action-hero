@@ -1071,6 +1071,7 @@ export class Game {
     } else if (e.t === 'say') this.say(e.msg);
     else if (e.t === 'kill') {
       this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
+      if (this.hero.killAmmo && e.by === (this.net.id || 'me') && this.p.alive && this.guns.rifle.def.noReload) { const n = this.guns.rifle.addRounds(this.hero.killAmmo); if (n) this.say('+' + n + ' ROUNDS'); }   // Ramon: every kill feeds the belt (full: nothing)
       if (this.hero.power && !this.morphFrom && e.by === (this.net.id || 'me') && this.p.alive) { this.power += this.hero.power.kill; this.say('+' + this.hero.power.kill + ' S POWER'); }
       if (this.hero.bleed && e.by === (this.net.id || 'me') && this.p.alive) { this.p.hp = Math.min(this.maxHp, this.p.hp + this.hero.bleed.heal); if (this.bleeding) this.say('BLEEDING STOPPED'); this.bleeding = false; }   // the Predator heals on a kill
     }

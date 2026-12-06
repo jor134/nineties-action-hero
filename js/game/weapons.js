@@ -19,6 +19,8 @@ export class Gun {
   reset() { this.spare = this.def.spare || 0; this.rl = 0; this.mag = this.def.magSize; this.chamber = true; this.locked = false; this.mode = this.mode || this.def.mode || 'semi'; this.reserve = this.def.mags; this.cool = 0; this.held = false; this.click = false; }
   get hasMag() { return this.mag !== null; }
   get chambered() { return this.chamber; }
+  // rounds fed into the belt (Ramon's MG: 10 a kill), up to full; returns how many went in
+  addRounds(n) { let k = Math.max(0, Math.min(n, this.def.magSize + 1 - this.rounds)); const got = k; if (!this.chamber && k > 0) { this.chamber = true; this.locked = false; k--; } this.mag = (this.mag || 0) + k; return got; }
   get rounds() { return (this.mag || 0) + (this.chamber ? 1 : 0); }
   get auto() { return this.def.auto && this.mode === 'auto'; }
   // every frame with the trigger state; returns how many shots go off this frame. Empty: one dry click per pull.
