@@ -18,7 +18,10 @@ export const HEROES = {
   rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150,   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
   mcclane: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_mcclane', base: true },
-  t800: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_t800', base: true },
+  // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 10 s more (no cap); empty: he shuts down.
+  // His only gun is a pump shotgun (deadly up close), no sidearm.
+  t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
+    sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run
   noir: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_noir', base: true },
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
@@ -53,6 +56,8 @@ export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
   if (h.noGuns) out.push(['NO GUNS', 'claws and darts only', '']);
   if (h.hp && h.hp !== 100) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
+  if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, '']);
+  if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading - then the knife; free hand on the wooden handle on top', '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
@@ -168,9 +173,12 @@ export class Abilities {
   label() {
     const n = Math.round(this.meter * 6), bar = '#'.repeat(n) + '-'.repeat(6 - n);
     const fly = this.hero.fly ? '  FLY ' + '#'.repeat(Math.round(this.fuel * 4)) + '-'.repeat(4 - Math.round(this.fuel * 4)) : '';
-    const ck = this.hero.cloak ? '  CLOAK ' + (this.cloakT > 0 ? Math.ceil(this.cloakT) + 'S' : '#'.repeat(Math.round(this.cloakCharge * 4)) + '-'.repeat(4 - Math.round(this.cloakCharge * 4))) : '';
+    const ck = this.hero.cloak ? '  CLOAK ' + (this.cloakT > 0 ? 'ON ' + Math.ceil(this.cloakT) + 'S' : this.cloakCharge < 0.999 ? 'IN ' + Math.ceil((1 - this.cloakCharge) * this.hero.cloak.recharge) + 'S' : 'READY') : '';   // on: seconds left; charging: seconds to ready
     const dt_ = this.hero.dart && this.hero.dart.shots ? '  DARTS ' + (this.dartReload > 0 ? Math.ceil(this.dartReload) + 'S' : this.dartsLeft) : '';
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
     return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}`;
+  }
+  // the same as wrist lines: moving abilities, then the ones with cool-downs (only lines with something on them)
+  labelLines() { const L = this.label(), i = L.search(/  (CLOAK|DARTS|HEAT)/); return i > 0 ? [L.slice(0, i), L.slice(i + 2)] : [L];
   }
 }

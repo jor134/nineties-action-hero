@@ -297,6 +297,27 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.gunId = null; g.setHero('jcvd'); step(2); assert.equal(g.sideSpec(), PISTOLSPEC, 'the others carry the pistol');
   assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
 }
+// GP-T800: a pump shotgun only (no pistol); bullets don't hurt him but his power runs down, kills add 10 s; the Predator's run
+{
+  const { SHOTGUN } = await import('../js/game/wle/chars.js');
+  g.setHero('t800'); step(2);
+  assert.equal(g.gunSpec('rifle'), SHOTGUN, 'GP-T800 carries the shotgun'); assert(g.hero.sidearm === 'none' && !g.gunObj.pistol.active, 'and no pistol');
+  assert.equal(g.hero.sprint.time, 10, 'the Predator\'s 10 s run');
+  const G = g.guns.rifle; assert.equal(G.rounds, 2, 'two shells'); assert(!G.ejectMag(), 'no magazine to drop');
+  let n = 0; for (let k = 0; k < 200; k++) { n += G.trigger(k % 20 < 2, 1 / 72); } assert.equal(n, 2, 'two shots, then empty'); assert(G.pumpReload() && G.rounds === 2 && G.spare === 9, 'a pump reloads both shells (one of 10 reloads)');
+  await g.enterMission(1); step(2);
+  assert(g.power > 299.5 && g.power <= 300, 'power starts at 5 minutes'); const hp0 = g.p.hp; g.hurt(40); assert(g.p.hp === hp0, 'bullets don\'t hurt him');
+  step(72 * 2); assert(g.power < 298.5 && g.power > 297, 'power runs down: ' + g.power.toFixed(1));
+  const p0 = g.power; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(Math.abs(g.power - p0 - 10) < 0.1, 'a kill buys 10 s');
+  // one shot kills within 5 m; at 13 m it barely hurts
+  const m = g.mission, live = m.enemies.filter(e => e.alive && e.state !== 'off'), shootFrom = (e, d) => {
+    const tgt = [e.pos[0], e.pos[1] + 1.2, e.pos[2]], from = M.add(tgt, [0, 0, d]), obj = g.gunObj.rifle;
+    obj.setPositionWorld(M.add(from, [0, -SHOTGUN.muzzle[1], SHOTGUN.muzzle[2]])); obj.setRotationWorld([0, 0, 0, 1]); G.mag = 1; G.chamber = true; g.fireShotgun(obj, SHOTGUN, G); };
+  const e1 = live[0]; shootFrom(e1, 4); assert(!e1.alive || e1.hp <= 0, 'one shell at 4 m kills: hp ' + e1.hp);
+  const e2 = live[1], h2 = e2.hp; shootFrom(e2, 13); assert(e2.alive && e2.hp > h2 - 45, 'at 13 m the pellets barely hurt: ' + (h2 - e2.hp).toFixed(0));
+  step(2); g.power = 0.5; step(72); assert(!g.p.alive, 'out of power: he shuts down');
+  g.enterDojo(); g.setHero('jcvd'); step(2);
+}
 // the Predator: no guns in hand or on the body; tapping a wrist cloaks him; both grips and a trigger fire a dart that drops a
 // target; once shot in a mission he bleeds, and a kill heals him and stops it
 {

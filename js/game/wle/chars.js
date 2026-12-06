@@ -38,6 +38,9 @@ export const RIGS = {
 // MG: the support hand takes the wooden carrying handle on top (fore; two-handed, the gun aims from the gun hand at a point
 // supportDrop under the support controller, so the bore stays level with the handle above it); the charging handle at the back
 export const MG = { file: 'assets/models/mg.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.0917, -0.9245], light: [0, 0.0586, -0.7995], well: [-0.0333, 0.2021, -0.2861], rack: [0, 0.075, 0.13], fore: [-0.016, 0.166, -0.483], supportDrop: 0.186, sight: [0, 0.1496, -0.012] };
+// GP-T800's shotgun (tools/shotgun_import.py): grip (the wrist behind the trigger guard) at the origin; fore: the pump, where the
+// support hand cups it; pump: the same point, which slides back PUMP_TRAVEL along the barrel to reload
+export const SHOTGUN = { file: 'assets/models/shotgun.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.0651, -0.685], fore: [0, 0.012, -0.445], supportDrop: 0.045, sight: [0, 0.075, -0.1], pump: true };
 export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.01, offset: [0, 0, -0.143], muzzle: [0, 0.064, -0.665], light: [0.036, 0.064, -0.54], well: [0, -0.02, -0.14], rack: [0, 0.09, 0.03], fore: [0, -0.03, -0.31], win: { y: 0.153, hx: 0.02, hy: 0.014, z: -0.043 }, sight: [0, 0.151, 0.045] };
 // Rambo's knife (tools/knife_extract.py): grip at the origin, blade forward (-Z in game), held at the pistol's angle; tip: the point
 export const KNIFE = { file: 'assets/models/knife.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.24], muzzle: [0, 0, -0.24], sight: [0, 0.02, 0], tilt: -0.3, knife: true };

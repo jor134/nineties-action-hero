@@ -6,13 +6,17 @@ export const WEAPONS = {
   // Rambo's long gun (heroes.js primary: 'mg'): 150 rounds and no reloading (out: draw the knife), full auto from the start,
   // heavier hits, more kick and spread
   mg: { name: 'DIESEL MG', magSize: 149, mags: 0, rpm: 560, auto: true, mode: 'auto', noReload: true, dmg: 42, headMul: 3, spread: 0.006, recoil: 1.7, range: 160, sound: ['rifle_1', 'rifle_2'], magIn: 'magin', magOut: 'magout_1', rack: 'rack' },
+  // GP-T800's pump shotgun (You Can't Hide's Remington 870): two shells, then a pump of the fore-end reloads both (10 reloads a
+  // mission; without your hand on the pump it reloads itself in 2.4 s). 8 pellets in a cone: one shot kills within 5 m, then the
+  // pellets weaken to nothing at 15 m.
+  shotgun: { name: 'SHOTGUN', magSize: 1, mags: 0, rpm: 110, auto: false, dmg: 25, headMul: 1.5, spread: 0.07, recoil: 2.2, range: 20, pellets: 8, near: 5, far: 15, pump: true, spare: 10, sound: ['rifle_1', 'rifle_2'], magIn: 'magin', magOut: 'magout_1', rack: 'rack' },
   pistol: { name: 'SIDEARM', magSize: 17, mags: 3, rpm: 600, auto: false, dmg: 25, headMul: 4, spread: 0.006, recoil: 1.6, range: 60, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
 };
 
 export class Gun {
   // id: the slot ('rifle' = the long gun, 'pistol'); defId: which gun is in it (Rambo's long gun is the 'mg')
   constructor(id, defId = id) { this.id = id; this.def = WEAPONS[defId] || WEAPONS[id]; this.reset(); }
-  reset() { this.mag = this.def.magSize; this.chamber = true; this.locked = false; this.mode = this.mode || this.def.mode || 'semi'; this.reserve = this.def.mags; this.cool = 0; this.held = false; this.click = false; }
+  reset() { this.spare = this.def.spare || 0; this.rl = 0; this.mag = this.def.magSize; this.chamber = true; this.locked = false; this.mode = this.mode || this.def.mode || 'semi'; this.reserve = this.def.mags; this.cool = 0; this.held = false; this.click = false; }
   get hasMag() { return this.mag !== null; }
   get chambered() { return this.chamber; }
   get rounds() { return (this.mag || 0) + (this.chamber ? 1 : 0); }
@@ -31,7 +35,7 @@ export class Gun {
     return shots;
   }
   // the magazine drops out with whatever is left in it (gone: you only carry full ones)
-  ejectMag() { if (this.mag === null || this.def.noReload) return false; this.mag = null; return true; }   // noReload: the belt stays in
+  ejectMag() { if (this.mag === null || this.def.noReload || this.def.pump) return false; this.mag = null; return true; }   // noReload: the belt stays in
   // a full magazine from the vest goes in; the chamber is untouched (bolt release or rack to load it)
   insertMag() { if (this.mag !== null || this.reserve <= 0) return false; this.reserve--; this.mag = this.def.magSize; return true; }
   takeMag() { if (this.reserve <= 0) return false; this.reserve--; return true; }      // a magazine in the support hand
@@ -50,6 +54,8 @@ export class Gun {
     if (this.mag === 0) this.locked = true;
     return live ? 'ejected-live' : 'empty';
   }
+  // the pump: back and forward again reloads both shells (one of the spare reloads)
+  pumpReload() { if (!this.def.pump || this.rounds >= this.def.magSize + 1 || this.spare <= 0) return false; this.spare--; this.mag = this.def.magSize; this.chamber = true; this.locked = false; this.rl = 0; return true; }
   toggleMode() { if (this.def.auto) this.mode = this.mode === 'auto' ? 'semi' : 'auto'; return this.mode; }
   // desktop R: the whole reload in one go
   quickReload() { this.ejectMag(); if (!this.insertMag()) return false; if (!this.chamber) { if (this.locked) this.release(); else this.rack(); } return true; }
