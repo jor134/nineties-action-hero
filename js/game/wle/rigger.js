@@ -4,6 +4,7 @@
 // that joint really is in the mesh. MIRROR copies each move to the other side; SIZE enlarges the model to place the fingers.
 // SAVE keeps the joints on this headset; EXPORT sends them to the server (PIN: HANDS_PIN), and the hero is built from them.
 import { Panel, GREEN, DIM } from './ui.js';
+import { panelInput } from './panelinput.js';
 import { setActive } from './gfx.js';
 import { Geo } from '../geo.js';
 import { qrot, qconj, qyaw, sub, add, scale, norm, dist, qfromTo } from '../math.js';
@@ -23,7 +24,7 @@ export class Rigger {
     const g = this.g; this.active = true; this.status = 'LOADING THE MODEL LIST...';
     const B = DOJO.rigBay;
     if (B) {   // everything happens in the rig bay at the end of a hero wing, away from the ring (and its sparring partner)
-      this.panel.place(B.panel, B.yaw + Math.PI - 0.45); this.panel.show(true); this.draw();
+      this.panel.place(B.panel, B.panelYaw); this.panel.show(true); this.draw();
       const h = g.headWorld(); if (Math.hypot(h[0] - B.pos[0], h[2] - B.pos[2]) > 5) g.say('WALK TO THE ' + B.title + ' WING - THE RIG BAY IS AT THE FAR END');
     } else {
       const y = g.headYaw(), h = g.headWorld(), f = [-Math.sin(y), 0, -Math.cos(y)];
@@ -118,13 +119,13 @@ export class Rigger {
   tick(dt) {
     if (!this.active) return;
     const g = this.g, I = g.input; this.cool = Math.max(0, (this.cool || 0) - dt); this.poke = this.poke || {};
-    // the panel: a fingertip or a controller's laser + trigger
-    for (const s of ['L', 'R']) {
-      const t = I[s].tracked, i = t ? this.touch(g.toWorld(t.tips[1])) : -1;
-      if (i >= 0 && i !== this.poke[s] && this.cool <= 0) { this.buttons()[i].act(); this.cool = 0.25; this.draw(); }
-      this.poke[s] = i;
-      if (!t && I.xr && I[s].on && I.pressed(I[s], 'trigger')) { const h = g.ray(I[s]), px = this.panel.hit(h.pos, qrot(h.quat, [0, 0, -1])); if (px) { const k = this.buttons().findIndex(B => px.x >= B.x && px.x <= B.x + B.w && px.y >= B.y && px.y <= B.y + B.h); if (k >= 0) { this.buttons()[k].act(); this.draw(); } } }
-    }
+    // the panel: a fingertip, a controller's laser + trigger, or a hand's ray + pinch (panelinput.js)
+    this.pin = this.pin || {};
+    panelInput(g, this.panel, this.pin, (px, first) => {
+      if (!first || this.cool > 0) return;
+      const k = this.buttons().findIndex(B => px.x >= B.x && px.x <= B.x + B.w && px.y >= B.y && px.y <= B.y + B.h);
+      if (k >= 0) { this.buttons()[k].act(); this.cool = 0.25; this.draw(); }
+    });
     if (!this.joints) return;
     // grab: a pinch (tracked hand) or the grip (controller) within reach of a dot; drag while held
     for (const s of ['L', 'R']) {
@@ -133,7 +134,7 @@ export class Rigger {
       if (this.grab && this.grab.s === s) {
         if (!held || !at) { this.grab = null; this.status = 'DROPPED ' + this.joints[this.sel].name.toUpperCase(); this.draw(); continue; }
         this.moveJoint(this.grab.k, this.toM(add(at, this.grab.off))); this.drawJoints();
-      } else if (!this.grab && held && at && !this.wasHeld?.[s]) {
+      } else if (!this.grab && held && at && !this.wasHeld?.[s] && !this.pin.pointing[s]) {   // not while that hand points at the panel
         let best = -1, bd = 0.035 * Math.max(1, this.zoom * 0.7);
         this.joints.forEach((j, k) => { const d = dist(this.toW(j.pos), at); if (d < bd) { bd = d; best = k; } });
         if (best >= 0) { this.grab = { s, k: best, off: sub(this.toW(this.joints[best].pos), at) }; this.sel = best; this.drawJoints(); this.draw(); }

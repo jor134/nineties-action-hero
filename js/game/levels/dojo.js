@@ -29,8 +29,9 @@ export function wingFrame(w) {
   const slots = w.heroes.map((id, i) => { const u = WING.first + Math.floor(i / 2) * WING.step, v = (i % 2 ? 1 : -1) * (WING.width / 2 - 0.9), p = at(u, v), f = at(u, 0);
     return { id, wing: w.id, pos: [p[0], 0, p[1]], yaw: Math.atan2(-(f[0] - p[0]), -(f[1] - p[1])) }; });
   // the rig bay: an empty stretch past the last pedestal; the model stands near the end wall, facing back up the corridor at you
-  const bay = w.bay ? (() => { const u = len - 2, p = at(u, 0), pl = at(u + 0.2, WING.width / 2 - 1.3);
-    return { pos: [p[0], 0, p[1]], yaw: Math.atan2(U[0], U[1]), panel: [pl[0], 1.45, pl[1]], stand: at(u - 2.6, 0), title: w.title }; })() : null;
+  // the panel: within arm's reach, a step in front of where you stand and to the right, turned to face you (so fingertips reach it)
+  const bay = w.bay ? (() => { const u = len - 2, p = at(u, 0), st = at(u - 2.6, 0), pl = at(u - 2.0, 0.7), n = [st[0] - pl[0], st[1] - pl[1]];
+    return { pos: [p[0], 0, p[1]], yaw: Math.atan2(U[0], U[1]), panel: [pl[0], 1.25, pl[1]], panelYaw: Math.atan2(n[0], n[1]), stand: st, title: w.title }; })() : null;
   return { w, len, at, rect, U, slots, bay };
 }
 const FRAMES = WINGS.map(wingFrame);

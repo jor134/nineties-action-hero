@@ -3,6 +3,7 @@
 // The collapse order is worked out once in a web worker (static/simplify-worker.js); every count after that is a quick replay.
 // SAVE writes the reduced .glb to the server (R2, saved/<id>.glb); RIG IT saves and opens the rig room on it.
 import { Panel, GREEN, DIM } from './ui.js';
+import { panelInput } from './panelinput.js';
 import { qyaw, qrot, qconj, sub } from '../math.js';
 import { parseGlb, scenePrims, withIndices } from '../glb.js';
 import { prepare, at, weld } from '../mesh-simplify.js';
@@ -20,7 +21,7 @@ export class MeshEditor {
   }
   async open() {
     const g = this.g, B = DOJO.rigBay; this.active = true; this.status = 'LOADING THE MODEL LIST...';
-    if (B) { this.panel.place(B.panel, B.yaw + Math.PI - 0.45); const h = g.headWorld(); if (Math.hypot(h[0] - B.pos[0], h[2] - B.pos[2]) > 5) g.say('WALK TO THE ' + B.title + ' WING - THE MESH EDITOR IS IN THE RIG BAY AT THE FAR END'); }
+    if (B) { this.panel.place(B.panel, B.panelYaw); const h = g.headWorld(); if (Math.hypot(h[0] - B.pos[0], h[2] - B.pos[2]) > 5) g.say('WALK TO THE ' + B.title + ' WING - THE MESH EDITOR IS IN THE RIG BAY AT THE FAR END'); }
     else { const y = g.headYaw(), h = g.headWorld(); this.panel.place([h[0] - Math.sin(y) * 0.7, h[1] - 0.3, h[2] - Math.cos(y) * 0.7], y); }
     this.panel.show(true); this.draw();
     try { const r = await fetch('/api/models'); this.list = r.ok ? await r.json() : []; } catch (e) { this.list = []; }
@@ -164,12 +165,6 @@ export class MeshEditor {
     this.buttons().forEach(B => { g.fillStyle = B.on ? 'rgba(53,255,107,0.35)' : 'rgba(0,30,8,0.85)'; g.fillRect(B.x, B.y, B.w, B.h); g.strokeStyle = B.on ? '#c8ffd4' : GREEN; g.lineWidth = 2; g.strokeRect(B.x, B.y, B.w, B.h); P.text(B.label, B.x + B.w / 2, B.y + B.h / 2, 22, B.on ? '#ffffff' : GREEN, 'center'); });
     P.text(this.status, W / 2, H - 22, 18, DIM, 'center'); P.dirty = true; P.flush();
   }
-  // panel coordinates of a fingertip touching the panel (or null)
-  touchXY(p) {
-    const o = this.panel.obj, q = o.getRotationWorld([0, 0, 0, 1]), c = o.getPositionWorld([0, 0, 0]), l = qrot(qconj(q), sub(p, c)), P = this.panel;
-    if (l[2] > 0.015 || l[2] < -0.04 || Math.abs(l[0]) > P.w / 2 || Math.abs(l[1]) > P.h / 2) return null;
-    return { x: (l[0] / P.w + 0.5) * P.cw, y: (0.5 - l[1] / P.h) * P.ch };
-  }
   press(px, first) {   // a touch or laser at panel pixel px: the bar drags; buttons fire once per press
     const R = this.bar();
     if (this.S && px.x >= R.x - 10 && px.x <= R.x + R.w + 10 && px.y >= R.y - 14 && px.y <= R.y + R.h + 14) { const t = this.fromBar(px.x); if (Math.abs(t - this.target) > 20) this.set(t); return; }
@@ -179,13 +174,7 @@ export class MeshEditor {
   }
   tick(dt) {
     if (!this.active) return;
-    const g = this.g, I = g.input; this.cool = Math.max(0, (this.cool || 0) - dt); this.held = this.held || {};
-    for (const s of ['L', 'R']) {
-      const t = I[s].tracked; let px = null;
-      if (t) px = this.touchXY(g.toWorld(t.tips[1]));
-      else if (I.xr && I[s].on && I.down(I[s], 'trigger')) { const h = g.ray(I[s]); px = this.panel.hit(h.pos, qrot(h.quat, [0, 0, -1])); }
-      if (px) this.press(px, !this.held[s]);
-      this.held[s] = !!px;
-    }
+    this.cool = Math.max(0, (this.cool || 0) - dt); this.pin = this.pin || {};
+    panelInput(this.g, this.panel, this.pin, (px, first) => this.press(px, first));
   }
 }

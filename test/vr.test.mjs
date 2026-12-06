@@ -347,8 +347,9 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     const keep = hands.R; hands.R = makeHand([0.25, 1.35, -0.8], fist); step(3);
     const t = g.input.R.tracked, hw = g.body.b.handR.getPositionWorld([0, 0, 0]), tw = g.toWorld(t.wrist);
     assert(M.dist(hw, tw) < 0.01, 'reaching out, his wrist on yours: ' + M.dist(hw, tw).toFixed(3) + ' m');
-    const hp = M.dist(hw, g.body.fingers.R.middle[0].getPositionWorld([0, 0, 0])), tp = M.dist(g.toWorld(t.pts[0]), g.toWorld(t.pts[11]));
-    assert(Math.abs(hp - tp) < 0.005, 'his palm your length: ' + hp.toFixed(3) + ' vs ' + tp.toFixed(3));
+    const F = g.body.fingers.R.middle.map(j => j.getPositionWorld([0, 0, 0])), hl = M.dist(hw, F[0]) + M.dist(F[0], F[1]) + M.dist(F[1], F[2]) + M.dist(F[2], F[3]);
+    const tl = [[0, 11], [11, 12], [12, 13], [13, 14]].reduce((a, [i, j]) => a + M.dist(t.pts[i], t.pts[j]), 0);
+    assert(Math.abs(hl - tl) < 0.006, 'his hand your length, wrist to middle fingertip: ' + hl.toFixed(3) + ' vs ' + tl.toFixed(3));
     hands.R = keep; step(3);
   }
   // LIVE: the hero's index finger bends as far as yours
@@ -394,6 +395,14 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   pose.R = { p: toLocal(M.add(w0, [0, 0.05, 0])), q: [0, 0, 0, 1] }; step(2); press(SR, 1, false); step(1);
   assert(!R.grab && Math.abs(M.dist(R.toW(R.joints[k].pos), w0) - 0.05) < 0.005, 'dragged 5 cm');
   assert(Math.abs(R.joints[mk].pos[1] - m0[1] - (R.joints[k].pos[1] - R.toM(w0)[1])) < 1e-3, 'mirrored onto the right elbow');
+  { // a real click from where you stand in the bay: laser on TURN 90, trigger
+    const { DOJO } = await import('../js/game/levels/dojo.js'), B = DOJO.rigBay; g.p.body = [B.stand[0], 0, B.stand[1]]; g.p.feet = g.p.body.slice(); g.p.yaw = B.yaw + Math.PI; g.placeRig();
+    pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(2);
+    const bt = R.buttons().find(b => b.label === 'TURN 90'), P = R.panel, q = P.obj.getRotationWorld([0, 0, 0, 1]), c = P.obj.getPositionWorld([0, 0, 0]), y0 = R.yaw;
+    aimR(M.add(c, M.qrot(q, [((bt.x + bt.w / 2) / P.cw - 0.5) * P.w, (0.5 - (bt.y + bt.h / 2) / P.ch) * P.h, 0]))); step(2);
+    assert(g.laser.active, 'the laser shows on the rig panel'); press(SR, 0); step(2); press(SR, 0, false); step(2);
+    assert(Math.abs(R.yaw - y0 - Math.PI / 2) < 1e-6, 'the laser and trigger click TURN 90 on the rig panel'); R.yaw = y0; R.place();
+  }
   R.buttons().find(b => b.label === 'SAVE (HEADSET)').act(); assert(g.store.get('rig_' + R.list[R.i].id).length === R.joints.length, 'saved');
   const sent = []; const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (o && o.method === 'POST') { sent.push([u, JSON.parse(o.body)]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; } return f0(u, o); };
   g.store.set('handsPin', '4321'); await R.export(); globalThis.fetch = f0;
@@ -418,7 +427,13 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   const E = g.meshEditor; for (let k = 0; k < 300 && !E.S; k++) await new Promise(r => setTimeout(r, 10));
   assert(E.active && E.S && E.parts.length > 0 && E.tris === 20608, 'the mesh editor shows the uploaded model at full count');
   const rp = E.root.getPositionWorld([0, 0, 0]); assert(Math.hypot(rp[0] - DOJO.rigBay.pos[0], rp[2] - DOJO.rigBay.pos[2]) < 0.5, 'in the rig bay');
-  E.buttons().find(b => b.label === '10K').act(); assert(Math.abs(E.tris - 10000) < 50, 'the 10K button: ' + E.tris);
+  { // a real click: stand in the bay, aim the right controller's laser at 10K, pull the trigger
+    const B = DOJO.rigBay; g.p.body = [B.stand[0], 0, B.stand[1]]; g.p.feet = g.p.body.slice(); g.p.yaw = B.yaw + Math.PI; g.placeRig(); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; step(2);
+    const bt = E.buttons().find(b => b.label === '10K'), P = E.panel, q = P.obj.getRotationWorld([0, 0, 0, 1]), c = P.obj.getPositionWorld([0, 0, 0]);
+    const w = M.add(c, M.qrot(q, [((bt.x + bt.w / 2) / P.cw - 0.5) * P.w, (0.5 - (bt.y + bt.h / 2) / P.ch) * P.h, 0]));
+    aimR(w); step(2); press(SR, 0); step(2); press(SR, 0, false); step(2);
+    assert(Math.abs(E.tris - 10000) < 50, 'the laser and trigger click 10K on the panel: ' + E.tris);
+  }
   E.buttons().find(b => b.label === '-1K').act(); assert(Math.abs(E.tris - 9000) < 50, '-1K: ' + E.tris);
   const R0 = E.bar(); E.press({ x: R0.x + R0.w * 0.5, y: R0.y + R0.h / 2 }, true); const mid = (E.S.min + E.S.max) / 2;
   assert(Math.abs(E.tris - mid) < 100, 'halfway along the slider: ' + E.tris + ' vs ' + mid);

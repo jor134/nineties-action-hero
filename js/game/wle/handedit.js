@@ -188,7 +188,9 @@ export class HandEditor {
 // the tracked wrist as the hand solve wants it (world): position, toward the fingers, out of the back of the hand
 export function trackedWrist(game, t) {
   const rq = game.rootQuat(), f = qrot(rq, t.fwd), b = qrot(rq, t.back);   // the frame from the tracked joints (not the joint axes)
-  // palm: your wrist to middle knuckle (WebXR joints 0 and 11), so the hero's hand can be sized to yours
-  const palm = t.pts && t.pts[11] && t.pts[0] ? Math.hypot(t.pts[11][0] - t.pts[0][0], t.pts[11][1] - t.pts[0][1], t.pts[11][2] - t.pts[0][2]) : 0;
-  return { pos: game.toWorld(t.wrist), f, b, palm };
+  // length: your wrist to middle fingertip along the bones (WebXR joints 0, 11-14; any pose gives the same), so the hero's hand
+  // can be sized to yours
+  const d = (a, c) => Math.hypot(t.pts[a][0] - t.pts[c][0], t.pts[a][1] - t.pts[c][1], t.pts[a][2] - t.pts[c][2]);
+  const length = t.pts && t.pts.length >= 15 ? d(0, 11) + d(11, 12) + d(12, 13) + d(13, 14) : 0;
+  return { pos: game.toWorld(t.wrist), f, b, length };
 }

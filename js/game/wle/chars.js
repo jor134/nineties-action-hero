@@ -151,7 +151,9 @@ export class Character {
     // Hand tracking (the hand editor): the arm stretches as far as it takes to put his wrist on yours, and his hand is sized to
     // yours (your palm length over his), so his fingers lie over your tracked ones.
     if (want.wrist) maxStretch = 3;
-    const hs = want.wrist && want.wrist.palm > 0.03 && palm > 1e-3 ? Math.min(1.6, Math.max(0.5, want.wrist.palm / palm)) : 1;
+    let hs = 1;   // your hand's length (wrist to middle fingertip) over his (sized whole: palm and fingers together)
+    if (want.wrist && want.wrist.length > 0.08) { const m = this.fingers[s].middle, his = m ? palm + dist(P(m[0]), P(m[1])) + dist(P(m[1]), P(m[2])) + dist(P(m[2]), P(m[3])) : 0; if (his > 1e-3) hs = Math.min(3, Math.max(0.4, want.wrist.length / his)); }
+    this.handScale = hs;
     const st = this.stretchArms === false && !want.wrist ? 1 : Math.min(maxStretch, Math.max(1, dist(S0, wp) / (L1 + L2 - 0.002)));
     if (st > 1) { up.setScalingLocal(scale(Y.rs[0], st)); L1 *= st; L2 *= st; }
     if (st > 1 || hs !== 1) hand.setScalingLocal(scale(Y.rs[1], hs / st));
