@@ -22,6 +22,7 @@ jobs:
             if [ "$(jq -r --arg id "$id" '.[] | select(.id==$id) | has("saved")' imports/index.json)" = "true" ]; then curl -sf "$SITE/api/models/$id/saved.glb" -o "imports/${id}_saved.glb"; fi
           done
           curl -sf "$SITE/api/rigs" > imports/rigs.json || true
+          curl -sf "$SITE/api/hands" > imports/hands.json || true
           ls -la imports
       - name: Commit
         run: |
