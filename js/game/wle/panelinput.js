@@ -5,6 +5,7 @@
 // The game's green laser is drawn while a controller or hand ray is on the panel, so you can see what you're aiming at.
 // onPx(px, first): px = canvas pixel; first = this press just started (buttons fire on first, sliders on every frame)
 import { setActive } from './gfx.js';
+import { pinched } from './input.js';
 import { qrot, qconj, qlook, sub, add, scale, norm, right } from '../math.js';
 
 export function touchPx(panel, p) {
@@ -24,7 +25,7 @@ export function panelInput(g, panel, st, onPx) {
       const tp = touchPx(panel, g.toWorld(t.tips[1]));
       if (tp) { px = tp; down = true; }
       else {
-        st.pinch[s] = t.pinch < 0.02 ? true : t.pinch > 0.035 ? false : !!st.pinch[s];
+        st.pinch[s] = pinched(t, st.pinch[s]);
         const r = handRay(g, s, t), hp = panel.hit(r.pos, r.dir); if (hp) { px = hp; down = st.pinch[s]; ray = r; }
       }
     } else if (I.xr && h.on) {

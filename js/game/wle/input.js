@@ -30,7 +30,9 @@ function readHand(frame, raw, space, fy, side = 'right') {
   const flex = []; let k = 1;
   for (const ch of FINGERS) { const P = pts.slice(k, k + ch.length); k += ch.length; flex.push(flexFrom(P, back)); tips.push(P[P.length - 1]); }
   const o = wp.transform.orientation;
-  return { flex, tips, pts, rad, fwd, back, wrist: pts[0], quat: [o.x, o.y, o.z, o.w], pinch: Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]) };
+  const pinch = Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1], tips[0][2] - tips[1][2]);
+  // gap: the skin between thumb and index tips (the joints sit inside the fingertips, about 1 cm in: touching tips read ~2 cm apart)
+  return { flex, tips, pts, rad, fwd, back, wrist: pts[0], quat: [o.x, o.y, o.z, o.w], pinch, gap: pinch - (rad[4] || 0.008) - (rad[9] || 0.008) };
 }
 
 export class Input {
@@ -81,3 +83,6 @@ export class Input {
   endFrame() { this.pressedKeys.clear(); this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.clicked = false; }
   haptic(h, v = 0.6, ms = 40) { try { const a = h.src && h.src.gamepad && h.src.gamepad.hapticActuators; if (a && a[0]) a[0].pulse(v, ms); } catch (e) { /* no rumble */ } }
 }
+
+// a pinch with some hysteresis: closes when the fingertips touch (gap under 1.2 cm), opens again past 3 cm
+export function pinched(t, was) { if (!t) return false; const g = t.gap !== undefined ? t.gap : t.pinch - 0.016; return was ? g < 0.03 : g < 0.012; }

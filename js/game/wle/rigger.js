@@ -5,6 +5,7 @@
 // SAVE keeps the joints on this headset; EXPORT sends them to the server (PIN: HANDS_PIN), and the hero is built from them.
 import { Panel, GREEN, DIM } from './ui.js';
 import { panelInput } from './panelinput.js';
+import { pinched } from './input.js';
 import { setActive } from './gfx.js';
 import { Geo } from '../geo.js';
 import { qrot, qconj, qyaw, sub, add, scale, norm, dist, qfromTo } from '../math.js';
@@ -129,7 +130,7 @@ export class Rigger {
     if (!this.joints) return;
     // grab: a pinch (tracked hand) or the grip (controller) within reach of a dot; drag while held
     for (const s of ['L', 'R']) {
-      const t = I[s].tracked, held = t ? t.pinch < (this.grab && this.grab.s === s ? 0.035 : 0.02) : I.down(I[s], 'squeeze');
+      const t = I[s].tracked, held = t ? pinched(t, this.grab && this.grab.s === s) : I.down(I[s], 'squeeze');
       const at = t ? g.toWorld([(t.tips[0][0] + t.tips[1][0]) / 2, (t.tips[0][1] + t.tips[1][1]) / 2, (t.tips[0][2] + t.tips[1][2]) / 2]) : I[s].on ? g.hand(I[s]).pos : null;
       if (this.grab && this.grab.s === s) {
         if (!held || !at) { this.grab = null; this.status = 'DROPPED ' + this.joints[this.sel].name.toUpperCase(); this.draw(); continue; }

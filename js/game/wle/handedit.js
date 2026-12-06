@@ -8,6 +8,7 @@ import { setActive } from './gfx.js';
 import { Geo } from '../geo.js';
 import { HEROES } from '../heroes.js';
 import { FINGER_NAMES, handsFor, setHands } from '../hands.js';
+import { pinched } from './input.js';
 
 const D2R = Math.PI / 180;
 // WebXR's 25 hand joints: 0 wrist, then the thumb (4), index, middle, ring, little finger (5 each); bones between them and across the knuckles
@@ -139,21 +140,23 @@ export class HandEditor {
     if (this.ghostOn) this.drawGhost();
     this.pinchDrag();
   }
-  // the other hand: pinch an orange dot (thumb and index tips together, within 3 cm of it) and drag it; the joint then bends from
+  // the other hand: pinch an orange dot (thumb and index tips together, within 4.5 cm of it) and drag it; the joint then bends from
   // there. Release to drop it. Clamped to 3 cm from the joint.
   pinchDrag() {
     const g = this.g, other = this.side === 'R' ? 'L' : 'R', t = g.input[other].tracked;
     if (!t) { this.grab = null; return; }
     const p = g.toWorld([(t.tips[0][0] + t.tips[1][0]) / 2, (t.tips[0][1] + t.tips[1][1]) / 2, (t.tips[0][2] + t.tips[1][2]) / 2]);
     if (!this.grab) {
-      if (t.pinch > 0.02 || this.pinchHeld) { this.pinchHeld = t.pinch < 0.035; return; }
-      this.pinchHeld = true; let best = null, bd = 0.03;
+      // the nearest dot within 4.5 cm of the pinch grows; close the pinch on it to grab it
+      let best = null, bd = 0.045;
       for (const D of this.dots) { const d = dist(D.pos, p); if (d < bd) { bd = d; best = D; } }
-      if (!best) return;
+      if (best && best.o) best.o.setScalingLocal([0.014, 0.014, 0.014]);   // grows to show it's in reach
+      const now = pinched(t, this.pinchHeld), start = now && !this.pinchHeld; this.pinchHeld = now;
+      if (!start || !best) return;
       this.grab = best; this.f = best.f5; this.n = best.n; this.status = 'MOVING ' + FINGER_NAMES[best.f5] + ' ' + (best.n + 1) + ' - LET GO TO DROP IT'; this.dirty = true;
       return;
     }
-    if (t.pinch > 0.035) { this.grab = null; this.pinchHeld = false; this.status = 'DROPPED - BEND YOUR FINGER TO CHECK, SAVE TO KEEP'; this.dirty = true; return; }
+    if (!pinched(t, true)) { this.grab = null; this.pinchHeld = false; this.status = 'DROPPED - BEND YOUR FINGER TO CHECK, SAVE TO KEEP'; this.dirty = true; return; }
     const D = this.grab, J = D.J, jw = J.j.getPositionWorld([0, 0, 0]), pq = qconj(J.par.getRotationWorld([0, 0, 0, 1])), v = qrot(pq, sub(p, jw));
     let d = [v[0] * J.bf[0] + v[1] * J.bf[1] + v[2] * J.bf[2], v[0] * J.bb[0] + v[1] * J.bb[1] + v[2] * J.bb[2], v[0] * J.bc[0] + v[1] * J.bc[1] + v[2] * J.bc[2]];
     const l = Math.hypot(d[0], d[1], d[2]); if (l > 0.03) d = d.map(x => x * 0.03 / l);
@@ -180,7 +183,7 @@ export class HandEditor {
         let p = J.j.getPositionWorld([0, 0, 0]);
         if (d && (d[0] || d[1] || d[2]) && J.par) p = add(p, qrot(J.par.getRotationWorld([0, 0, 0, 1]), scale(add(add(scale(J.bf, d[0]), scale(J.bb, d[1])), scale(J.bc, d[2])), 1)));
         const sel = f5 === this.f && n === this.n, r = sel ? (this.grab ? 0.012 : 0.009) : 0.006; setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]);
-        this.dots.push({ f5, n, J, pos: p });
+        this.dots.push({ f5, n, J, pos: p, o });
       });
     });
   }
