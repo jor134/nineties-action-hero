@@ -51,7 +51,7 @@ function prefabFromGlb(path) {
 }
 
 export function makeEngine(root) {
-  const scene = { all: new Set(), clearColor: null };
+  const scene = { all: new Set(), _clear: null, set clearColor(c) { this._clear = c; } };   // like the engine: clearColor can be set, never read
   scene.addObject = (parent = null) => new Obj(scene, parent);
   Object.defineProperty(scene, 'children', { get: () => [...scene.all].filter(o => !o.parent) });
   scene.findByName = (n) => [...scene.all].filter(o => o.name === n);

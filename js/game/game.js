@@ -117,6 +117,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
     if (this.movesBoard) this.movesBoard.show(false);
     if (this.handEditor && this.handEditor.active) this.handEditor.close();
@@ -131,7 +132,7 @@ export class Game {
     this.clearLevel(); this.mode = 'dojo'; this.paused = false;
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
-    this.engine.scene.clearColor = DOJO.sky; this.sunShadows(false);
+    this.engine.scene.clearColor = DOJO.sky; this.levelSky = DOJO.sky.slice(); this.sunShadows(false);
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 1.9; l.color = [1, 0.9, 0.75]; } }   // 3 bleached the tatami, the guns and your hands white near the lamps
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
@@ -178,7 +179,7 @@ export class Game {
     }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
-    this.engine.scene.clearColor = D.sky; this.sunShadows(true);
+    this.engine.scene.clearColor = D.sky; this.levelSky = D.sky.slice(); this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
     for (const g of Object.values(this.guns)) g.reset();
     // terrorists with rifles, hostages
@@ -717,7 +718,7 @@ export class Game {
       for (const c of o.children) walk(c, hot);
     };
     for (const c of S.children) walk(c, false);
-    if (on && !this.thermalOn) { this.thermalSky = S.clearColor; this.thermalFog = this.fog; S.clearColor = [0.0, 0.01, 0.04, 1]; }
+    if (on && !this.thermalOn) { this.thermalSky = (this.levelSky || Array.from(S.clearColor)).slice(); this.thermalFog = this.fog; S.clearColor = [0.0, 0.01, 0.04, 1]; }
     if (!on) { for (const [mt, v] of this.thermalSaved) { Gfx.set(mt, 'diffuseColor', v.d); if (v.a) Gfx.set(mt, 'ambientColor', v.a); } this.thermalSaved.clear(); if (this.thermalSky) S.clearColor = this.thermalSky; }
     if (on !== !!this.thermalOn && this.fog) {   // the haze goes dark blue and thin (its 4th number is the density: 1 hid everything past ~10 m)
       const f = on ? [0.0, 0.01, 0.05, Math.min(0.003, (this.thermalFog || this.fog)[3] || 0.003)] : this.thermalFog || this.fog; this.tuneMaterials(f); if (!on) this.fog = this.thermalFog || this.fog; }

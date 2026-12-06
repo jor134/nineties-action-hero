@@ -346,7 +346,10 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // the right wrist's orange button, touched with the left hand: heat vision for 10 s
   { const hb = g.heatBtn.getPositionWorld([0, 0, 0]); pose.L = { p: toLocal(hb), q: [0, 0, 0, 1] }; step(2);
     assert(g.abil.thermalT > 9 && g.thermalOn, 'the right wrist button turns heat vision on'); pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(72 * 11);
-    assert(!g.thermalOn, 'after 10 s, back to normal vision'); }
+    assert(!g.thermalOn, 'after 10 s, back to normal vision');
+    const sky = () => Array.from(g.engine.scene._clear), sky0 = sky(); assert(sky0[1] > 0.02, 'heat vision off: the level\'s own sky back, not the dark blue: ' + sky0);
+    g.abil.thermalT = 10; g.thermalT = 0; step(2); assert(g.thermalOn && sky()[2] === 0.04, 'heat vision on again: dark blue sky');
+    g.enterDojo(); g.setHero('predator'); step(3); g.abil.thermalT = 0; step(150); assert(!g.thermalOn && sky().every((v, i) => Math.abs(v - sky0[i]) < 1e-6), 'a new level with heat vision on, then off: that level\'s own sky: ' + sky()); pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(3); }
   // the left wrist's button, touched with the right hand: cloak
   { g.tapCool = 0; const bp = g.cloakBtn.getPositionWorld([0, 0, 0]); pose.R = { p: toLocal(bp), q: [0, 0, 0, 1] }; step(2); assert(g.abil.cloaked, 'the left wrist button cloaks him'); pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2); }
   { const ms = []; const w = o => { for (const m of o.getComponents('mesh')) ms.push(m); o.children.forEach(w); }; w(g.body.root);
