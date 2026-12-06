@@ -238,7 +238,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   { const hp0 = g.p.hp, hurt = n => { const m0 = g.mode; g.mode = 'mission'; g.hurt(n); g.mode = m0; };
     assert(g.stopBtn && !g.abil.stopping, 'a green button on his wrist, bullet time off'); step(1); const sb = g.stopBtn.getPositionWorld([0, 0, 0]); pose.R = { p: toLocal(sb), q: [0, 0, 0, 1] }; step(2); pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2);
     assert(g.abil.stopping, 'touching it starts bullet time'); hurt(30); assert.equal(g.p.hp, hp0, 'in bullet time no bullet hurts him');
-    for (let k = 0; k < 72 * 10.2; k++) g.abil.tick(1 / 72); assert(!g.abil.stopping && g.abil.stopCool > 19, 'after 10 s it ends, 20 s to recharge'); hurt(10); assert(g.p.hp < hp0, 'then bullets hurt again'); g.p.hp = hp0;
+    for (let k = 0; k < 72 * 10.2; k++) g.abil.tick(1 / 72); assert(!g.abil.stopping && g.abil.stopCool > 29, 'after 10 s it ends, 30 s to recharge'); hurt(10); assert(g.p.hp < hp0, 'then bullets hurt again'); g.p.hp = hp0;
     assert(g.abil.bars().some(b => b.icon === 'stop' && b.state === 'wait'), 'STOP shows recharging in the strip'); g.abil.stopCool = 0; }
   g.setHero('jcvd'); step(2); assert(g.body.kind === 'hero', 'and back to the first hero');
 }
@@ -279,7 +279,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert.equal(g.gunSpec('rifle'), MG, 'Rambo carries the machine gun'); assert.equal(g.guns.rifle.def.name, 'DIESEL MG'); assert.equal(g.guns.rifle.rounds, 150, '150 rounds'); assert.equal(g.guns.rifle.mode, 'auto', 'full auto from the start');
   { const G = g.guns.rifle; assert(!G.ejectMag() && !G.quickReload() && G.rounds === 150, 'no reloading'); let n = 0; for (let k = 0; k < 2000 && G.rounds; k++) n += G.trigger(true, 1 / 72); G.trigger(false, 0); assert.equal(n, 150, 'all 150 on one held trigger'); G.reset(); }
   { const G = g.guns.rifle; for (let k = 0; k < 2000 && G.rounds; k++) G.trigger(true, 1 / 72); G.trigger(false, 0); assert(G.rounds === 0, 'empty'); const m0 = g.mode; g.mode = 'mission'; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); g.mode = m0;
-    assert(G.rounds === 10 && G.trigger(true, 0.2) > 0, 'a kill feeds 10 rounds back into the empty belt: ' + G.rounds); G.trigger(false, 0); G.addRounds(500); assert.equal(G.rounds, 150, 'never more than 150'); G.reset(); }
+    assert(G.rounds === 1 && G.trigger(true, 0.2) === 1, 'a kill feeds one round back into the empty belt: ' + G.rounds); G.trigger(false, 0); G.addRounds(500); assert.equal(G.rounds, 150, 'never more than 150'); G.reset(); }
   g.gunId = 'rifle';
   pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; step(2);
   const fore = gunPoint(g.gunObj.rifle, MG.fore); pose.L = { p: toLocal(fore), q: [0, 0, 0, 1] }; press(SL, 1); step(20);
