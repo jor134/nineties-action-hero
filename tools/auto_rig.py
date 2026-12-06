@@ -17,7 +17,7 @@ CFG = {
     'noir': {}, 'cruise': {}, 'mcclane': {},
     'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.45},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
     'blade': {'drop': ['Object_9', 'Object_13']},                      # the swords in his hands (the sheath on his back stays)
-    't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
+    't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # claw off when built from rig-room joints (rig_build ... '{"claw": false}'): the fingers are placed by hand   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
     't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
 }
 hid, src, hero_p, out = sys.argv[1:5]; C = CFG.get(hid, {})
