@@ -256,7 +256,7 @@ for q in parts:
             cen_ = q['P'][idx].mean(0)
             for S in ('Left', 'Right'):   # in a hand: by where the piece sits, not by its vertices' votes
                 av = J[S + 'Hand'] - J[S + 'ForeArm']; av /= np.linalg.norm(av); al = (cen_ - J[S + 'Hand']) @ av; off_ = np.linalg.norm((cen_ - J[S + 'Hand']) - al * av)
-                if off_ > 0.12 or al > 0.3 or abs(cen_[0] - cx) < 0.24: continue   # not the hip pieces an A-pose hand hangs beside
+                if off_ > 0.12 or al > (0.5 if C.get('knuckle') else 0.3) or abs(cen_[0] - cx) < 0.24: continue   # not the hip pieces an A-pose hand hangs beside (the Predator's blade tips reach 0.45 m past the wrist)
                 pl = np.linalg.norm(J[S + 'HandMiddle1'] - J[S + 'Hand'])
                 names_ = [seg[i][0] for i in ok]
                 if C.get('knuckle') and np.linalg.norm(ext) > 0.2 and al > -0.3:   # a long wrist blade: on the gauntlet (shrunk below, so it never reaches past the claws)
@@ -274,11 +274,11 @@ for q in parts:
                 if cand: b0 = min(cand, key=lambda k: dseg(cen_[None], seg[ok[k]][1], seg[ok[k]][2])[0])
             if b0 is None: continue
             top4[idx] = b0; w[idx] = 0; w[idx, 0] = 1
-    if C.get('rigid') and C.get('knuckle'):   # the Predator's wrist blades: everything on the gauntlet past the wrist is squeezed along the forearm so it ends at the
-        for S, L_ in blades_.items():           # middle knuckle (short of the claws even with the fingers curled); rigid on the forearm, so nothing past the hand stretches
+    if C.get('rigid') and C.get('knuckle'):   # the Predator's wrist blades: everything on the gauntlet past the wrist (tips included) is squeezed along the forearm so it ends
+        for S, L_ in blades_.items():           # just short of the claws; rigid on the forearm, so nothing past the hand stretches
             if not L_: continue
             idx = np.unique(np.concatenate(L_)); av = J[S + 'Hand'] - J[S + 'ForeArm']; av /= np.linalg.norm(av)
-            alv = (q['P'][idx] - J[S + 'Hand']) @ av; lim = float((J[S + 'HandMiddle2'] - J[S + 'Hand']) @ av) * C.get('blade_len', 1.0); mx = alv.max()
+            alv = (q['P'][idx] - J[S + 'Hand']) @ av; lim = float((J[S + 'HandMiddle4'] - J[S + 'Hand']) @ av) * C.get('blade_len', 0.9); mx = alv.max()
             if mx > lim:
                 m = alv > 0; k_ = lim / mx; q['P'][idx[m]] += av[None] * (alv[m] * (k_ - 1))[:, None]
                 if os.environ.get('RIGDBG'): print('BLADES', S, 'reach %.3f -> %.3f' % (mx, lim), m.sum(), 'vertices')
