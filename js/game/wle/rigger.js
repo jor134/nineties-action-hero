@@ -11,6 +11,8 @@ import { Geo } from '../geo.js';
 import { qrot, qconj, qyaw, sub, add, scale, norm, dist, qfromTo } from '../math.js';
 import { parseGlb, skinJoints, sceneMesh } from '../glb.js';
 import { RING, DOJO } from '../levels/dojo.js';
+import { HEROES } from '../heroes.js';
+import { RIGS } from './chars.js';
 
 const MIRROR = n => n.startsWith('Left') ? 'Right' + n.slice(4) : n.startsWith('Right') ? 'Left' + n.slice(5) : null;
 export class Rigger {
@@ -33,7 +35,10 @@ export class Rigger {
     }
     try { const r = await fetch('assets/rigroom/index.json'); this.list = r.ok ? await r.json() : []; } catch (e) { this.list = []; }
     // plus the models uploaded at /upload.html and saved in the mesh editor (their reduced copy)
-    try { const r = await fetch('/api/models'); const L = r.ok ? await r.json() : []; for (const m of L) if (m.saved) this.list.unshift({ id: m.id, name: m.name, file: '/api/models/' + m.id + '/saved.glb', uploaded: true }); } catch (e) { /* offline: the built-in list */ }
+    // the game's own heroes (to re-place their joints)
+    for (const [hid, H] of Object.entries(HEROES)) if (H.rig && RIGS[H.rig] && !this.list.some(m => m.id === H.rig)) this.list.push({ id: H.rig, name: hid.toUpperCase() + (H.name && H.name !== 'UNNAMED HERO' ? ' - ' + H.name : ''), file: RIGS[H.rig].file });
+    // and the models uploaded at /upload.html, first: the mesh editor's reduced copy if saved, else the upload as it is
+    try { const r = await fetch('/api/models'); const L = r.ok ? await r.json() : []; for (const m of L.slice().reverse()) this.list.unshift(m.saved ? { id: m.id, name: m.name, file: '/api/models/' + m.id + '/saved.glb', uploaded: true } : { id: m.id, name: m.name + ' (FULL ' + Math.round(m.tris / 1000) + 'K)', file: '/api/models/' + m.id + '.glb', uploaded: true }); } catch (e) { /* offline: the built-in list */ }
     if (pick) { const k = this.list.findIndex(m => m.id === pick); if (k >= 0) this.i = k; }
     if (!this.list.length) { this.status = 'NO MODELS YET - UPLOAD ONE AT ' + location.host.toUpperCase() + '/UPLOAD.HTML'; this.draw(); return; }
     await this.load(this.i % this.list.length);
@@ -57,7 +62,7 @@ export class Rigger {
     } catch (e) { console.error(e); this.status = 'COULD NOT LOAD ' + M.name; this.draw(); return; }
     // stand it in the rig bay; height is whatever the model is (tools/rigroom_add.py makes it 1.8 m)
     const B = DOJO.rigBay;   // in the rig bay facing back up the corridor (no bay: in the ring, facing you)
-    if (B) { this.yaw = B.yaw; this.base = B.pos.slice(); } else { this.yaw = g.headYaw() + Math.PI; this.base = [RING.x, RING.h, RING.z]; }
+    if (B) { this.yaw = B.yaw + Math.PI; this.base = B.pos.slice(); }   // glTF models face +Z: this turns them up the corridor, facing you as you come in else { this.yaw = g.headYaw() + Math.PI; this.base = [RING.x, RING.h, RING.z]; }
     for (const j of this.joints) { const o = g.gfx.node(null, 'rig-joint'); o.addComponent('mesh', { mesh: this.cube, material: this.mOrange }); this.dots.push(o); }
     for (const j of this.joints) { const o = g.gfx.node(null, 'rig-bone'); o.addComponent('mesh', { mesh: this.stick, material: this.mCyan }); this.bones.push(o); if (j.parent < 0) setActive(o, false); }
     this.status = M.name + ': PINCH OR GRIP AN ORANGE DOT AND DRAG IT INTO PLACE'; this.place(); this.draw();

@@ -65,7 +65,7 @@ export class MeshEditor {
   place() {
     const M = this.M, B = DOJO.rigBay; if (!this.root || !M) return;
     const s = HEIGHT / Math.max(1e-6, M.hi[1] - M.lo[1]), c = [(M.lo[0] + M.hi[0]) / 2, M.lo[1], (M.lo[2] + M.hi[2]) / 2];
-    const base = B ? B.pos : [0, 0, 0], q = qyaw((B ? B.yaw : 0) + this.yawOff);
+    const base = B ? B.pos : [0, 0, 0], q = qyaw((B ? B.yaw + Math.PI : 0) + this.yawOff);   // glTF models face +Z: this turns them up the corridor, facing you as you walk in
     this.root.setRotationWorld(q); this.root.setScalingLocal([s, s, s]);
     this.root.setPositionWorld(sub([base[0], 0.01, base[2]], qrot(q, [c[0] * s, c[1] * s, c[2] * s])));
   }
