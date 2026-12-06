@@ -68,6 +68,8 @@ export class HandEditor {
     ['live', 'open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 150, 84, 140, 52, v.toUpperCase(), () => { this.view = v; }, this.view === v));
     b(790, 84, 214, 52, this.side === 'R' ? 'FIT: RIGHT HAND' : 'FIT: LEFT HAND', () => { this.side = this.side === 'R' ? 'L' : 'R'; this.hideGhost(); this.status = 'FITTING YOUR ' + (this.side === 'R' ? 'RIGHT' : 'LEFT') + ' HAND - PINCH HIS ORANGE DOTS WITH THE OTHER'; });
     ['open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 200, 152, 190, 52, 'SNAP ' + v.toUpperCase(), () => this.snap(v)));
+    // WRIST TWIST: rolls his hand about its length to match yours under hand tracking (kept on this headset, all heroes)
+    [-1, 1].forEach((sg, j) => b(790 + j * 110, 152, 104, 52, 'TWIST ' + (sg < 0 ? '-' : '+'), () => { const r = Math.round(this.g.store.get('trackRoll', 0) / D2R) + sg * 5; this.g.store.set('trackRoll', r * D2R); this.status = 'WRIST TWIST ' + r + '° (HAND TRACKING)'; }));
     FINGER_NAMES.forEach((nm, i) => b(180 + i * 122, 220, 114, 52, nm, () => { this.f = i; }, this.f === i));
     [0, 1, 2].forEach(i => b(810 + i * 66, 220, 58, 52, String(i + 1), () => { this.n = i; }, this.n === i));
     [-5, -1, 1, 5].forEach((v, i) => b(180 + i * 92 + (i > 1 ? 210 : 0), 288, 84, 52, (v > 0 ? '+' : '') + v, () => this.bend(v)));
@@ -195,5 +197,5 @@ export function trackedWrist(game, t) {
   // can be sized to yours
   const d = (a, c) => Math.hypot(t.pts[a][0] - t.pts[c][0], t.pts[a][1] - t.pts[c][1], t.pts[a][2] - t.pts[c][2]);
   const length = t.pts && t.pts.length >= 15 ? d(0, 11) + d(11, 12) + d(12, 13) + d(13, 14) : 0;
-  return { pos: game.toWorld(t.wrist), f, b, length };
+  return { pos: game.toWorld(t.wrist), f, b, length, roll: game.store ? game.store.get('trackRoll', 0) : 0 };
 }

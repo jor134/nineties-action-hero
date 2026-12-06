@@ -127,7 +127,10 @@ export class Character {
         return { j, par: n === 0 ? hand : ch[n - 1], rl: Array.from(j.getRotationLocal([0, 0, 0, 1])), ax: norm(qrot(conj(j.getRotationWorld([0, 0, 0, 1])), ax)), bend, dir: scale(cl, 1 / cll), t0: pl,
           pul: pll > 1e-6 && plw > 1e-6 ? pll / plw : ul, bf: qrot(pq, fn), bb: qrot(pq, b), bc: qrot(pq, curl) };
       });
-      this.Y[s] = { f0: toM(fn), b0: toM(b), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
+      // the same frame as hand tracking reads yours (input.js readHand): toward the middle knuckle, out of the back of the hand from
+      // the knuckle line (index to little finger). The thumb-based frame above sits ~45 degrees rolled from it.
+      const kb = F.index && F.pinky ? norm(scale(cross(fn, sub(P(F.index[0]), P(F.pinky[0]))), s === 'L' ? -1 : 1)) : b;
+      this.Y[s] = { f0: toM(fn), b0: toM(b), b0k: toM(kb), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
         rl: [up, fore, hand].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1]))), rs: [up, hand].map(o => Array.from(o.getScalingLocal([1, 1, 1]))),
         fingers: ['index', 'middle', 'ring', 'pinky'].filter(k => F[k]).map(k => chain(F[k])), thumb: chain(F.thumb), cur: { i: 0.6, g: 0.7, t: 0.5 } };
     }
@@ -164,7 +167,8 @@ export class Character {
     const el = add(addScaled(S0, d, along), scale(tb, hh));
     up.setRotationWorld(qnorm(qmul(alignFrame(M(Y.up0), pole0, sub(el, S0), pole), qmul(R, Y.rq[0]))));
     fore.setRotationWorld(qnorm(qmul(alignFrame(M(Y.fo0), pole0, sub(wp, P(fore)), pole), qmul(R, Y.rq[1]))));
-    const hq = qnorm(qmul(alignFrame(M(Y.f0), M(Y.b0), f1, b1), qmul(R, Y.rq[2]))); hand.setRotationWorld(hq);
+    if (want.wrist && want.wrist.roll) b1 = qrot(qaxis(f1, want.wrist.roll * (s === 'L' ? -1 : 1)), b1);   // the hand editor's WRIST TWIST
+    const hq = qnorm(qmul(alignFrame(M(Y.f0), M(want.wrist ? Y.b0k : Y.b0), f1, b1), qmul(R, Y.rq[2]))); hand.setRotationWorld(hq);
     // the forearm turns with the wrist (radius over ulna): it takes 60% of the hand's twist about the forearm, so the skin just past
     // the wrist doesn't wring like a sweet wrapper (worst with the arm stretched out straight, where the elbow can't take any of it)
     { const fq = fore.getRotationWorld([0, 0, 0, 1]), axW = norm(sub(P(hand), P(fore))), axL = qrot(conj(fq), axW), rel = qmul(hand.getRotationLocal([0, 0, 0, 1]), conj(Y.rl[2]));

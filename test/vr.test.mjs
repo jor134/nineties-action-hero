@@ -350,6 +350,13 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     const F = g.body.fingers.R.middle.map(j => j.getPositionWorld([0, 0, 0])), hl = M.dist(hw, F[0]) + M.dist(F[0], F[1]) + M.dist(F[1], F[2]) + M.dist(F[2], F[3]);
     const tl = [[0, 11], [11, 12], [12, 13], [13, 14]].reduce((a, [i, j]) => a + M.dist(t.pts[i], t.pts[j]), 0);
     assert(Math.abs(hl - tl) < 0.006, 'his hand your length, wrist to middle fingertip: ' + hl.toFixed(3) + ' vs ' + tl.toFixed(3));
+    { // his hand turned like yours: the same frame (toward the middle knuckle, out of the back from the knuckle line), no roll
+      const fr = g.body.fingers.R, P0 = o => o.getPositionWorld([0, 0, 0]), hf = M.norm(M.sub(P0(fr.middle[0]), hw)), hb = M.norm(M.cross(hf, M.sub(P0(fr.index[0]), P0(fr.pinky[0]))));
+      const rq = g.rootQuat(), tf = M.qrot(rq, t.fwd), tb = M.qrot(rq, t.back), ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, M.dot(a, b)))) * 180 / Math.PI;
+      assert(ang(hf, tf) < 4 && ang(hb, tb) < 4, 'his hand points and faces like yours: ' + ang(hf, tf).toFixed(1) + ' deg, back ' + ang(hb, tb).toFixed(1) + ' deg');
+      g.store.set('trackRoll', 20 * Math.PI / 180); step(2); const hw2 = g.body.b.handR.getPositionWorld([0, 0, 0]), hb2 = M.norm(M.cross(M.norm(M.sub(P0(fr.middle[0]), hw2)), M.sub(P0(fr.index[0]), P0(fr.pinky[0]))));
+      assert(Math.abs(ang(hb2, tb) - 20) < 3, 'WRIST TWIST rolls it 20 deg: ' + ang(hb2, tb).toFixed(1)); g.store.set('trackRoll', 0); step(2);
+    }
     hands.R = keep; step(3);
   }
   // LIVE: the hero's index finger bends as far as yours
