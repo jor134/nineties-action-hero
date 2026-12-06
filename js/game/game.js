@@ -117,6 +117,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
     if (this.movesBoard) this.movesBoard.show(false);
     if (this.handEditor && this.handEditor.active) this.handEditor.close();
     if (this.rigger && this.rigger.active) this.rigger.close();
@@ -398,7 +399,7 @@ export class Game {
     }
   }
   get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
-  get maxHp() { return this.hero.hp || 100; }
+  get maxHp() { const H = this.morphFrom ? HEROES[this.morphFrom] : this.hero; return H.hp || 100; }   // Castor keeps his own health in any face
   // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
   makeBody() {
     if (this.body) { this.body.root.destroy(); this.body = null; }
@@ -406,9 +407,11 @@ export class Game {
     this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
   }
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
-  setHero(id) {
+  setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
     if (!HEROES[id] || id === this.heroId) return false;
-    this.heroId = id; store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = this.maxHp; this.power = this.hero.power ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
+    if (!morph) { this.morphFrom = null; this.morphT = 0; this.morphCool = 0; }
+    const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.maxHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
+    if (morph) return true;
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); this.showMoves(); return true;
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
@@ -563,6 +566,7 @@ export class Game {
       if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
     }
     if (this.hero.dart || this.hero.cloak) this.predator(dt);
+    this.faceOff(dt);
     // Rambo's knife: the blade tip driven into a terrorist (desktop: G or a click with the knife out stabs straight ahead)
     const kn = this.knifeOut && this.gunObj.pistol, tip = kn ? gunPoint(kn, KNIFE.tip) : null, lastTip = this.tipLast; this.tipLast = tip && I.xr ? qrot(qconj(qyaw(this.p.yaw)), sub(tip, this.toWorld([0, 0, 0]))) : null;
     if (tip && this.p.alive && dt > 0) {
@@ -577,6 +581,28 @@ export class Game {
       const k = this.abil.punch('R', fist, scale(f, 4), this.strikeTargets());
       if (k) this.landStrike(k, 'impact_1');
     }
+  }
+  // Castor's FACE OFF: the purple button on his left wrist (touched with the right hand; desktop M) turns him into a random hero for
+  // morph.time s, then back, then morph.recharge s before the next. The button stays on his wrist (counting down) whoever he is.
+  faceOff(dt) {
+    const I = this.input, base = this.morphFrom ? HEROES[this.morphFrom] : this.hero, M = base && base.morph;
+    if (!M) { if (this.morphBtn) setActive(this.morphBtn, false); return; }
+    if (this.morphCool > 0) this.morphCool = Math.max(0, this.morphCool - dt);
+    if (this.morphFrom && (this.morphT -= dt) <= 0 || (this.morphFrom && !this.p.alive)) { const back = this.morphFrom; this.morphFrom = null; this.setHero(back, true); this.morphCool = M.recharge; this.sfx.play('power_2', this.headWorld(), 0.6); this.say('BACK TO ' + HEROES[back].name); return; }
+    let tap = false;
+    if (I.xr) {
+      const A = this.hand(I.L), btn = add(addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.05), qrot(A.quat, [0, 0.045, 0.03]));
+      if (!this.morphBtn) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.25, -0.5], [0.5, 0.25, 0.5], 1).finish()); this.morphBtn = G.node(null, 'morph-button'); this.morphBtnM = this.morphBtn.addComponent('mesh', { mesh: m, material: G.glow([0.75, 0.2, 1, 1]) }); this.morphBtnMats = { ready: G.glow([0.75, 0.2, 1, 1]), on: G.glow([1, 0.8, 1, 1]), wait: G.glow([0.2, 0.05, 0.25, 1]) }; }
+      setActive(this.morphBtn, this.p.alive); this.morphBtn.setPositionWorld(btn); this.morphBtn.setRotationWorld(A.quat); this.morphBtn.setScalingLocal([0.028, 0.028, 0.028]);
+      this.morphBtnM.material = this.morphFrom ? this.morphBtnMats.on : this.morphCool > 0 ? this.morphBtnMats.wait : this.morphBtnMats.ready;
+      const tr = I.R.tracked, tip = tr ? this.toWorld(tr.tips[1]) : null, near = tip ? dist(tip, btn) < 0.035 : dist(this.hand(I.R).pos, btn) < 0.07;
+      if (near && !this.wM) tap = true; this.wM = near;
+    } else tap = I.keyPressed('KeyM');
+    if (!tap || this.morphFrom || !this.p.alive) return;
+    if (this.morphCool > 0) { this.sfx.play('click', this.headWorld(), 0.4); return; }
+    const pool = Object.keys(HEROES).filter(k => k !== this.heroId && !HEROES[k].morph), pick = pool[Math.floor(this.r() * pool.length)];
+    const from = this.heroId; this.morphFrom = from; this.morphT = M.time; this.setHero(pick, true); this.morphFrom = from;
+    this.sfx.play('power_1', this.headWorld(), 0.7); this.say('FACE OFF: ' + this.hero.name + ' FOR ' + M.time + ' S');
   }
   // The Predator's gestures. Cloak: tap a wrist with the other hand (desktop C). Darts: hold both grips (a red dot where you look) and pull a trigger (desktop: click),
   // one flies where that hand points. Both are silent.
@@ -710,8 +736,8 @@ export class Game {
   }
   hurt(amt) {
     if (!this.p.alive || this.mode !== 'mission') return;
-    if (this.hero.power) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }   // GP-T800: bullets ping off
-    if (this.hero.bleed && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
+    if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }   // GP-T800: bullets ping off (not Castor wearing his face)
+    if (this.hero.bleed && !this.morphFrom && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);
     if (this.p.hp <= 0) { this.p.hp = 0; this.p.alive = false; this.say(this.net.online && this.net.peers.size ? 'YOU ARE DOWN - A TEAMMATE CAN REVIVE YOU' : 'YOU ARE DOWN'); }
   }
@@ -1026,7 +1052,7 @@ export class Game {
     } else if (e.t === 'say') this.say(e.msg);
     else if (e.t === 'kill') {
       this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
-      if (this.hero.power && e.by === (this.net.id || 'me') && this.p.alive) { this.power += this.hero.power.kill; this.say('+' + this.hero.power.kill + ' S POWER'); }
+      if (this.hero.power && !this.morphFrom && e.by === (this.net.id || 'me') && this.p.alive) { this.power += this.hero.power.kill; this.say('+' + this.hero.power.kill + ' S POWER'); }
       if (this.hero.bleed && e.by === (this.net.id || 'me') && this.p.alive) { this.p.hp = Math.min(this.maxHp, this.p.hp + this.hero.bleed.heal); if (this.bleeding) this.say('BLEEDING STOPPED'); this.bleeding = false; }   // the Predator heals on a kill
     }
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
@@ -1058,7 +1084,7 @@ export class Game {
     this.handEditor.tick(dt); this.rigger.tick(dt); this.meshEditor.tick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     // GP-T800's power: runs down in a mission; at zero he shuts down (down, a teammate can revive him: he comes back with a minute)
-    if (this.hero.power && this.mode === 'mission' && this.p.alive && !this.paused) {
+    if (this.hero.power && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {
       if (this.power === undefined || this.power === null) this.power = this.hero.power.time;
       const was = this.power; this.power -= dt;
       if (was > 30 && this.power <= 30) this.say('POWER LOW - 30 S');
@@ -1246,14 +1272,15 @@ export class Game {
     const L = this.hand(this.input.L), G = this.guns[this.gunId || 'rifle'];
     // cool-down bars at the top of your view (VR; a hero with something to show), following your head
     if (this.hudBars) {
-      const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power ? this.power : null) : [];
+      const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power && !this.morphFrom ? this.power : null) : [];
+      const MB = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).morph; if (MB && rows.length !== undefined && this.p.alive && (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr) rows.push({ label: 'FACE', frac: this.morphFrom ? this.morphT / MB.time : 1 - (this.morphCool || 0) / MB.recharge, state: this.morphFrom ? 'on' : this.morphCool > 0 ? 'wait' : 'ready' });
       const show = rows.length > 1 || (rows.length === 1 && rows[0].state !== 'ready'); this.hudBars.show(show);
       if (show) { const q = this.headQuat(), h = this.headWorld(); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.27, -0.85]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.3))); this.hudBars.draw(rows); }
     }
     // wrist display over the left forearm (desktop: low left of the view)
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
-    const ammo = this.hero.noGuns ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : this.knifeOut ? 'KNIFE' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
+    const ammo = this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
     if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo, ...this.abil.labelLines()]); }   // the ability lines (meters and cool-downs) in the dojo too
     // banner in front of the head

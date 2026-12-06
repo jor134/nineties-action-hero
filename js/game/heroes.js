@@ -22,7 +22,9 @@ export const HEROES = {
   // His only gun is a pump shotgun (deadly up close), no sidearm.
   t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run
-  noir: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_noir', base: true },
+  // the face thief: unarmed and fragile (50 health), but the button on his left wrist turns him into a random hero for 20 s - their
+  // look, guns and abilities (his own 50 health) - then 20 s before he can do it again
+  noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, noGuns: true, hp: 50, morph: { time: 20, recharge: 20 } },
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
@@ -54,7 +56,8 @@ for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'k
 // numbers, so a new hero or a changed ability shows up without touching the text.
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
-  if (h.noGuns) out.push(['NO GUNS', 'claws and darts only', '']);
+  if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
+  if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
   if (h.hp && h.hp !== 100) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, '']);
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);

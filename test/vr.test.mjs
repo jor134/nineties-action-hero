@@ -297,6 +297,17 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.gunId = null; g.setHero('jcvd'); step(2); assert.equal(g.sideSpec(), PISTOLSPEC, 'the others carry the pistol');
   assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
 }
+// CASTOR TRAYS: unarmed, 50 health; the purple left-wrist button turns him into a random hero for 20 s (their guns, his health),
+// then back, then 20 s to recharge
+{
+  g.setHero('noir'); g.gunId = null; step(3);
+  assert(g.hero.noGuns && g.maxHp === 50 && g.p.hp === 50 && !g.gunObj.rifle.active, 'Castor: no weapons, 50 health');
+  pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(3);
+  const bp = g.morphBtn.getPositionWorld([0, 0, 0]); pose.R = { p: toLocal(bp), q: [0, 0, 0, 1] }; step(2); pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2);
+  assert(g.morphFrom === 'noir' && g.heroId !== 'noir' && g.maxHp === 50 && g.p.hp <= 50, 'the wrist button turns him into ' + g.heroId + ', still on 50 health');
+  step(72 * 21); assert(g.heroId === 'noir' && !g.morphFrom && g.morphCool > 18, 'after 20 s he is himself again, recharging');
+  g.setHero('jcvd'); step(2);
+}
 // GP-T800: a pump shotgun only (no pistol); bullets don't hurt him but his power runs down, kills add 10 s; the Predator's run
 {
   const { SHOTGUN } = await import('../js/game/wle/chars.js');
