@@ -3,7 +3,7 @@
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
-import { MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
+import { MapBoard, MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
 import { HandEditor, trackedWrist } from './wle/handedit.js';
 import { Rigger } from './wle/rigger.js';
 import { MeshEditor } from './wle/meshedit.js';
@@ -93,7 +93,7 @@ export class Game {
     this.wrist = new TextPanel(G, null, 0.16, 0.085, 512, 'wrist');
     this.banner = new TextPanel(G, null, 1.3, 0.16, 1024, 'banner'); this.banner.show(false);
     this.label = new TextPanel(G, null, 0.5, 0.12, 512, 'label'); this.label.show(false);
-    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false);
+    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false); this.mapBoard = new MapBoard(G, null); this.mapBoard.show(false);
     // per-hero hand settings (hands.js): committed ones, then the server's (the hand editor's EXPORT), then this headset's SAVE
     this.store = store; this.handEditor = new HandEditor(this); this.rigger = new Rigger(this); this.meshEditor = new MeshEditor(this); loadHands({}, store.get('handsLocal', {}));
     fetch('/api/hands').then(r => r.ok ? r.json() : null).then(j => { if (j && j.heroes) loadHands(j.heroes, store.get('handsLocal', {})); }).catch(() => { /* offline or no server: the committed hands */ });   // the hero's moves, shown when you pick him (and from the menus)
@@ -289,7 +289,7 @@ export class Game {
   }
   menuPause() {
     const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : (this.levelDef || DAM).title;
-    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
+    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'map', label: 'MAP & OBJECTIVES' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
   }
   menuEnd(won, why) {
     const M = this.menu, host = this.net.isHost; M.page = 'end'; M.title = won ? 'MISSION COMPLETE' : 'MISSION FAILED'; M.sub = why;
@@ -315,6 +315,7 @@ export class Game {
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuMain(); else { this.fitStep(k); this.menuFit(); } }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuMain(); }
     else if (id === 'moves') this.showMoves(true);
+    else if (id === 'map') { if (this.movesBoard) this.movesBoard.show(false); this.showMap(); }
     else if (id === 'rig') { if (this.movesBoard) this.movesBoard.show(false); this.handEditor.close(); this.meshEditor.close(); this.rigger.open(); }
     else if (id === 'meshedit') { if (this.movesBoard) this.movesBoard.show(false); this.handEditor.close(); this.rigger.close(); this.meshEditor.open(); }
     else if (id === 'handedit') { this.rigger.close(); this.meshEditor.close(); if (this.movesBoard) this.movesBoard.show(false); this.handEditor.open(); }
@@ -414,6 +415,29 @@ export class Game {
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), off = besideMenu ? 2.5 : 0.75, d = besideMenu ? 1.9 : 1.5;
     const pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
+  }
+  // the map board beside the pause menu (pause menu > MAP & OBJECTIVES); redrawn twice a second while it's up
+  mapData() {
+    const m = this.mission, L = this.levelDef || DAM, W = this.world; if (!m || !W) return null;
+    const boxes = W.boxes.filter(b => b.tag !== 'edge' && (b.max[1] - b.min[1]) > 0.4 || (b.walk && b.max[1] > 0.6));
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const grow = (x, z) => { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); };
+    for (const b of boxes) { grow(b.min[0], b.min[2]); grow(b.max[0], b.max[2]); } for (const p of [m.def.lz, ...(L.start || []), ...m.hostages.map(h => h.pos), ...m.charges.map(c => c.pos)]) if (p) grow(p[0], p[2]);
+    const tg = m.def.charges, word = m.def.chargeWord || 'CHARGES', done = c => !c.armed || c.boomed;
+    const objectives = [];
+    if (tg.some(c => c.label)) tg.forEach((c, i) => objectives.push({ text: (c.label || 'TARGET').replace(/ - PLANT C4$/, '') + ' - PLANT ' + word, done: done(m.charges[i]) }));
+    else objectives.push({ text: `DISARM THE BOMBS (${m.charges.filter(c => !c.armed).length}/${m.charges.length})`, done: m.charges.every(c => !c.armed) });
+    objectives.push({ text: `FREE THE HOSTAGES (${m.hostages.filter(h => h.freed || h.safe).length}/${m.hostages.length})`, done: m.hostages.every(h => h.freed || h.safe || h.dead) });
+    objectives.push({ text: 'GET EVERYONE TO THE LZ', done: m.phase === 'won' });
+    const short = c => (c.label || '').split(' ').slice(0, 2).join(' ');
+    return { title: (L.title || 'MISSION') + '  -  MAP', bounds: [x0 - 5, z0 - 5, x1 + 5, z1 + 5], boxes, road: (L.road || (L.points && L.points.road)) || null, lz: m.def.lz,
+      charges: m.charges.map((c, i) => ({ pos: c.pos, done: done(c), short: short(tg[i] || {}) })), hostages: m.hostages, objectives,
+      team: [...this.remotes.values()].filter(r => r.pose).map(r => ({ pos: r.pose.b })), me: { pos: this.p.body, yaw: this.p.yaw + (this.bodyYaw !== undefined ? 0 : 0) },
+      footer: `TIME LEFT ${fmt(Math.max(0, m.time))}   KILLS ${m.kills}   -   PICK RESUME TO CLOSE` };
+  }
+  showMap() {
+    const B = this.mapBoard, d = this.mapData(); if (!B || !d) return;
+    B.draw(d); const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), pos = add(addScaled(addScaled(h, f, 1.85), r, -2.0), [0, -0.1, 0]);
+    B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); this.mapT = 0.5;
   }
   closeHandEditor() { this.handEditor.close(); }
   closeRigger() { this.rigger.close(); }
@@ -975,6 +999,7 @@ export class Game {
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
+    if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused && !this.handEditor.active && !this.rigger.active && !this.meshEditor.active) { this.tryKick(dt); this.tryPunch(dt); }
     this.handEditor.tick(dt); this.rigger.tick(dt); this.meshEditor.tick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);

@@ -123,6 +123,10 @@ pose.L.p = toLocal(c.pos); step(1); press(SL, 1); step(72 * 3.3); press(SL, 1, f
 assert(!g.mission.charges[1].armed, 'grip disarms the charge');
 // pause with the left menu button
 press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.visible, 'menu button pauses');
+{ // pause menu > MAP & OBJECTIVES: the plan, the objectives with what's done, beside the menu; resume closes it
+  assert(g.menu.items.some(it => it.id === 'map'), 'the pause menu has MAP & OBJECTIVES'); g.pick({ id: 'map' }); step(1);
+  const d = g.mapData(); assert(g.mapBoard.visible && d.boxes.length > 20 && d.objectives.length >= 3 && d.charges.length === g.mission.charges.length, 'the map shows the level, its targets and the objectives: ' + d.objectives.map(o => o.text).join(' | '));
+}
 
 // ---- the gun aims along the controller's pointing ray, not its grip space (as You Can't Hide). On Quest the grip space is pitched
 // steeply up from the ray: following it pointed the gun at the sky while the hand was held naturally.

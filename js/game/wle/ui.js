@@ -121,3 +121,42 @@ export class MovesBoard extends Panel {
     this.dirty = true;
   }
 }
+
+// The mission map (pause menu > MAP & OBJECTIVES): a top-down plan of the level from its colliders (north up), the road, the
+// objectives (charges / C4 targets, hostages, the landing zone), you (white arrow) and your teammates (cyan), and the objective
+// list with what's done. Terrorists are not shown.
+export class MapBoard extends Panel {
+  constructor(gfx, parent, w = 1.6, h = 1.0) { super(gfx, parent, w, h, 1024, 'map-board'); }
+  draw(d) {
+    const g = this.g, W = this.cw, H = this.ch; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(0,10,4,0.95)'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = GREEN; g.lineWidth = 4; g.strokeRect(3, 3, W - 6, H - 6);
+    g.shadowColor = GREEN; g.shadowBlur = 12; this.text(d.title, W / 2, 38, 30, '#d8ffe0', 'center'); g.shadowBlur = 0;
+    // the plan: fit the level's extent into the left square
+    const MX = 20, MY = 64, MS = Math.min(H - MY - 36, 600), [x0, z0, x1, z1] = d.bounds, sc = MS / Math.max(x1 - x0, z1 - z0, 1);
+    const px = x => MX + (x - x0) * sc + (MS - (x1 - x0) * sc) / 2, pz = z => MY + (z - z0) * sc + (MS - (z1 - z0) * sc) / 2;
+    g.fillStyle = 'rgba(0,30,10,0.9)'; g.fillRect(MX, MY, MS, MS); g.strokeStyle = DIM; g.lineWidth = 2; g.strokeRect(MX, MY, MS, MS);
+    if (d.road && d.road.length > 1) { g.strokeStyle = 'rgba(160,130,80,0.8)'; g.lineWidth = Math.max(3, 5 * sc); g.beginPath(); d.road.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, px(p[0]), pz(p[2]))); g.stroke(); }
+    for (const b of d.boxes) { g.fillStyle = b.walk ? 'rgba(50,170,90,0.45)' : 'rgba(90,255,140,0.9)'; g.fillRect(px(b.min[0]), pz(b.min[2]), Math.max(1.5, (b.max[0] - b.min[0]) * sc), Math.max(1.5, (b.max[2] - b.min[2]) * sc)); }
+    const mark = (p, col, label, r = 9) => { g.fillStyle = col; g.beginPath(); g.arc(px(p[0]), pz(p[2]), r, 0, Math.PI * 2); g.fill(); if (label) this.text(label, px(p[0]) + r + 4, pz(p[2]), 16, col); };
+    if (d.lz) { g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.arc(px(d.lz[0]), pz(d.lz[2]), 14, 0, Math.PI * 2); g.stroke(); this.text('LZ', px(d.lz[0]), pz(d.lz[2]), 15, '#ffffff', 'center'); }
+    d.charges.forEach(c => mark(c.pos, c.done ? '#35ff6b' : '#ff4433', c.short));
+    d.hostages.forEach(h => mark(h.pos, h.dead ? '#666666' : h.safe ? '#35ff6b' : h.freed ? '#88ddff' : '#ffcc33', null, 7));
+    for (const t of d.team) mark(t.pos, '#40e0ff', null, 7);
+    if (d.me) { const x = px(d.me.pos[0]), y = pz(d.me.pos[2]), a = d.me.yaw; g.fillStyle = '#ffffff'; g.beginPath();   // arrow pointing where you face (yaw 0 = north / up)
+      const pt = (r, t) => [x - Math.sin(a + t) * r, y - Math.cos(a + t) * r]; const [ax, ay] = pt(14, 0), [bx, by] = pt(9, 2.5), [cx, cy] = pt(9, -2.5); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.closePath(); g.fill(); }
+    this.text('N', MX + MS / 2, MY + 14, 16, DIM, 'center');
+    // the objectives
+    const LX = MX + MS + 26; let y = MY + 16;
+    this.text('OBJECTIVES', LX, y, 24, '#ffffff'); y += 40;
+    for (const o of d.objectives) {
+      g.strokeStyle = o.done ? GREEN : '#cfe'; g.lineWidth = 2; g.strokeRect(LX, y - 11, 22, 22); if (o.done) this.text('X', LX + 11, y, 20, GREEN, 'center');
+      const words = o.text.split(' '); let line = '', yy = y; g.font = 'bold 20px monospace';
+      for (const w of words) { const nx = line ? line + ' ' + w : w; if (((g.measureText(nx) || {}).width ?? nx.length * 12) > W - LX - 60 && line) { this.text(line, LX + 34, yy, 20, o.done ? DIM : GREEN); line = w; yy += 26; } else line = nx; }
+      this.text(line, LX + 34, yy, 20, o.done ? DIM : GREEN); y = yy + 40;
+    }
+    y += 6; this.text('KEY', LX, y, 18, '#ffffff'); y += 28;
+    for (const [col, t] of [['#ff4433', 'TARGET / BOMB'], ['#ffcc33', 'HOSTAGE'], ['#40e0ff', 'TEAMMATE'], ['#ffffff', 'YOU (ARROW) / LZ']]) { g.fillStyle = col; g.beginPath(); g.arc(LX + 8, y, 7, 0, Math.PI * 2); g.fill(); this.text(t, LX + 24, y, 16, DIM); y += 24; }
+    this.text(d.footer || '', W / 2, H - 14, 16, DIM, 'center');
+    this.dirty = true; this.flush();
+  }
+}
