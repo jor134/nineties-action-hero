@@ -87,7 +87,8 @@ export class TextPanel extends Panel {
     const g = this.g; g.clearRect(0, 0, this.cw, this.ch); g.fillStyle = bg; g.fillRect(0, 0, this.cw, this.ch);
     g.strokeStyle = color; g.lineWidth = 3; g.strokeRect(2, 2, this.cw - 4, this.ch - 4);
     const n = lines.length, s = size || Math.min(this.ch / (n + 0.6) * 0.72, this.cw / 14);
-    lines.forEach((l, i) => this.text(l, center ? this.cw / 2 : 16, (i + 0.8) * this.ch / (n + 0.6), s, i === 0 ? '#d8ffe0' : color, center ? 'center' : 'left'));
+    const fit = l => { g.font = `bold ${s}px monospace`; const w = (g.measureText && g.measureText(l) || {}).width || 0, room = this.cw - 32; return w > room && w > 0 ? Math.floor(s * room / w) : s; };   // a long line shrinks to fit the box
+    lines.forEach((l, i) => this.text(l, center ? this.cw / 2 : 16, (i + 0.8) * this.ch / (n + 0.6), fit(l), i === 0 ? '#d8ffe0' : color, center ? 'center' : 'left'));
     if (bar !== null) { g.fillStyle = '#0b3315'; g.fillRect(16, this.ch - 22, this.cw - 32, 12); g.fillStyle = color; g.fillRect(16, this.ch - 22, (this.cw - 32) * Math.max(0, Math.min(1, bar)), 12); }
     this.dirty = true;
   }
