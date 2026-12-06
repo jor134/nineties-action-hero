@@ -15,7 +15,7 @@ import numpy as np
 CFG = {
     'rambo': {'rot': [0, 90, 0]},
     'noir': {}, 'cruise': {}, 'mcclane': {},
-    'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.45},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
+    'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.9},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
     'blade': {'drop': ['Object_9', 'Object_13']},                      # the swords in his hands (the sheath on his back stays)
     't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # claw off when built from rig-room joints (rig_build ... '{"claw": false}'): the fingers are placed by hand   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
     't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
@@ -259,7 +259,8 @@ for q in parts:
                 if off_ > 0.12 or al > 0.3 or abs(cen_[0] - cx) < 0.24: continue   # not the hip pieces an A-pose hand hangs beside
                 pl = np.linalg.norm(J[S + 'HandMiddle1'] - J[S + 'Hand'])
                 names_ = [seg[i][0] for i in ok]
-                if al < 0: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
+                if C.get('knuckle') and np.linalg.norm(ext) > 0.2 and al > -0.3: cand = [k for k, n in enumerate(names_) if n == S + 'Hand']   # a long wrist blade: all of it on the hand, so the tips go where the wrist goes
+                elif al < 0: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
                 elif C.get('knuckle') and np.linalg.norm(ext) < 0.13 and np.linalg.norm(ext) > 0.035 and min(dseg(cen_[None], seg[i][1], seg[i][2])[0] for i in ok if fingers(seg[i][0]) and seg[i][0].startswith(S)) < 0.02: cand = 'keep'   # fingers (and the palm they grow from): weighted along the bones so they bend
                 elif C.get('knuckle') and dseg(cen_[None], J[S + 'Hand'], J[S + 'HandMiddle1'])[0] > 0.035: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']   # off the palm: the wrist blades, mounted on the gauntlet
                 elif al < pl * 0.9: cand = [k for k, n in enumerate(names_) if n == S + 'Hand']
