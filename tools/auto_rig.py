@@ -248,7 +248,7 @@ for q in parts:
             while par_[x] != x: par_[x] = par_[par_[x]]; x = par_[x]
             return x
         for a_, b_ in t3_[:, [0, 1]].tolist() + t3_[:, [1, 2]].tolist(): ra, rb = fd(a_), fd(b_); par_[ra] = rb if ra != rb else par_[ra]
-        roots = np.array([fd(i) for i in range(len(q['P']))]); drop_ = set()
+        roots = np.array([fd(i) for i in range(len(q['P']))]); drop_ = set(); blades_ = {'Left': [], 'Right': []}
         for r in np.unique(roots):
             idx = np.where(roots == r)[0]; ext = q['P'][idx].max(0) - q['P'][idx].min(0)
             if np.linalg.norm(ext) > C.get('rigid_max', 0.25): continue
@@ -259,9 +259,8 @@ for q in parts:
                 if off_ > 0.12 or al > 0.3 or abs(cen_[0] - cx) < 0.24: continue   # not the hip pieces an A-pose hand hangs beside
                 pl = np.linalg.norm(J[S + 'HandMiddle1'] - J[S + 'Hand'])
                 names_ = [seg[i][0] for i in ok]
-                if C.get('knuckle') and np.linalg.norm(ext) > 0.2 and al > -0.3:   # a long wrist blade: on the gauntlet, cut off at the end of the fingers (its tips stuck out past the hand and tore when the wrist bent)
-                    cut = float((J[S + 'HandMiddle4'] - J[S + 'Hand']) @ av); alv = (q['P'][idx] - J[S + 'Hand']) @ av
-                    drop_.update(idx[alv > cut].tolist()); cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
+                if C.get('knuckle') and np.linalg.norm(ext) > 0.2 and al > -0.3:   # a long wrist blade: on the gauntlet (shrunk below, so it never reaches past the claws)
+                    cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
                 elif al < 0: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']
                 elif C.get('knuckle') and np.linalg.norm(ext) < 0.13 and np.linalg.norm(ext) > 0.035 and min(dseg(cen_[None], seg[i][1], seg[i][2])[0] for i in ok if fingers(seg[i][0]) and seg[i][0].startswith(S)) < 0.02: cand = 'keep'   # fingers (and the palm they grow from): weighted along the bones so they bend
                 elif C.get('knuckle') and dseg(cen_[None], J[S + 'Hand'], J[S + 'HandMiddle1'])[0] > 0.035: cand = [k for k, n in enumerate(names_) if n == S + 'ForeArm']   # off the palm: the wrist blades, mounted on the gauntlet
@@ -269,10 +268,20 @@ for q in parts:
                 elif C.get('claw'): cand = [k for k, n in enumerate(names_) if n == S + 'Hand']
                 elif C.get('knuckle'): cand = [k for k, n in enumerate(names_) if n == S + 'Hand']   # the Predator: blade pieces past the fingers stay on the hand (his fingers and claw tips are weighted above)
                 else: cand = [k for k, n in enumerate(names_) if n.startswith(S + 'Hand') and n != S + 'Hand']
+                if os.environ.get('RIGDBG'): print('PIECE', S, len(idx), 'ext %.3f al %.3f off %.3f pl %.3f' % (np.linalg.norm(ext), al, off_, pl), cand if cand == 'keep' else [names_[k] for k in cand][:2], 'cen', np.round(cen_, 3).tolist())
                 if cand == 'keep': b0 = None; break
+                if C.get('knuckle') and cand and names_[cand[0]] == S + 'ForeArm': blades_[S].append(idx)   # gauntlet pieces and wrist blades
                 if cand: b0 = min(cand, key=lambda k: dseg(cen_[None], seg[ok[k]][1], seg[ok[k]][2])[0])
             if b0 is None: continue
             top4[idx] = b0; w[idx] = 0; w[idx, 0] = 1
+    if C.get('rigid') and C.get('knuckle'):   # the Predator's wrist blades: everything on the gauntlet past the wrist is squeezed along the forearm so it ends at the
+        for S, L_ in blades_.items():           # middle knuckle (short of the claws even with the fingers curled); rigid on the forearm, so nothing past the hand stretches
+            if not L_: continue
+            idx = np.unique(np.concatenate(L_)); av = J[S + 'Hand'] - J[S + 'ForeArm']; av /= np.linalg.norm(av)
+            alv = (q['P'][idx] - J[S + 'Hand']) @ av; lim = float((J[S + 'HandMiddle2'] - J[S + 'Hand']) @ av) * C.get('blade_len', 1.0); mx = alv.max()
+            if mx > lim:
+                m = alv > 0; k_ = lim / mx; q['P'][idx[m]] += av[None] * (alv[m] * (k_ - 1))[:, None]
+                if os.environ.get('RIGDBG'): print('BLADES', S, 'reach %.3f -> %.3f' % (mx, lim), m.sum(), 'vertices')
     if C.get('rigid') and drop_:   # blade parts cut off: their triangles go
         t_ = q['I'].reshape(-1, 3); dm = np.zeros(len(q['P']), bool); dm[list(drop_)] = True; q['I'] = t_[~dm[t_].any(1)].ravel()
     Jq = np.array(ok)[top4]

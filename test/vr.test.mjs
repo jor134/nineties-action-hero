@@ -308,12 +308,12 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   step(72 * 21); assert(g.heroId === 'noir' && !g.morphFrom && g.morphCool > 18, 'after 20 s he is himself again, recharging');
   g.setHero('jcvd'); step(2);
 }
-// GP-T800: a pump shotgun only (no pistol); bullets don't hurt him but his power runs down, kills add 10 s; the Predator's run
+// GP-T800: a pump shotgun only (no pistol); bullets don't hurt him but his power runs down, kills add 10 s; no run
 {
   const { SHOTGUN } = await import('../js/game/wle/chars.js');
   g.setHero('t800'); step(2);
   assert.equal(g.gunSpec('rifle'), SHOTGUN, 'GP-T800 carries the shotgun'); assert(g.hero.sidearm === 'none' && !g.gunObj.pistol.active, 'and no pistol');
-  assert.equal(g.hero.sprint.time, 10, 'the Predator\'s 10 s run');
+  assert(!g.hero.sprint && g.abil.sprint(0.1, true, true) === 1 && !g.abil.bars().some(b => b.icon === 'run'), 'no run');
   const G = g.guns.rifle; assert.equal(G.rounds, 2, 'two shells'); assert(!G.ejectMag(), 'no magazine to drop');
   let n = 0; for (let k = 0; k < 200; k++) { n += G.trigger(k % 20 < 2, 1 / 72); } assert.equal(n, 2, 'two shots, then empty'); assert(G.pumpReload() && G.rounds === 2 && G.spare === 9, 'a pump reloads both shells (one of 10 reloads)');
   await g.enterMission(1); step(2);

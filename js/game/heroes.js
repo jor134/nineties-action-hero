@@ -21,7 +21,7 @@ export const HEROES = {
   // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 10 s more (no cap); empty: he shuts down.
   // His only gun is a pump shotgun (deadly up close), no sidearm.
   t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
-    sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run
+    sprint: null },   // no run: he walks, so kills (power) have to be planned
   // the face thief: unarmed and fragile (50 health), but the button on his left wrist turns him into a random hero for 20 s - their
   // look, guns and abilities (his own 50 health) - then 20 s before he can do it again
   noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, noGuns: true, hp: 50, morph: { time: 20, recharge: 20 } },
@@ -50,7 +50,7 @@ export const HEROES = {
 };
 
 // a hero without abilities of his own yet gets the martial-arts hero's
-for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (!h[k]) h[k] = HEROES.jcvd[k];
+for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (h[k] === undefined) h[k] = HEROES.jcvd[k];
 
 // What a hero can do and how, for the moves board in the dojo and the pause menu: [name, how (VR), desktop key]. Built from his
 // numbers, so a new hero or a changed ability shows up without touching the text.
@@ -79,7 +79,7 @@ export class Abilities {
   constructor(hero = 'jcvd') { this.hero = HEROES[hero] || HEROES.jcvd; this.meter = 1; this.cloakT = 0; this.cloakCharge = 1; this.dartCool = 0; this.sprinting = false; this.kickCool = 0; this.punchCool = { L: 0, R: 0 }; this.combo = null; this.t = 0; this.fuel = 1; this.flying = false; }
   // click: the sprint button was pressed this frame; moving: the move stick is pushed. Returns the speed multiplier.
   sprint(dt, click, moving) {
-    const S = this.hero.sprint;
+    const S = this.hero.sprint; if (!S) { this.sprinting = false; return 1; }
     if (click && !this.sprinting && this.meter >= S.minStart && moving) this.sprinting = true;
     else if (click && this.sprinting) this.sprinting = false;
     if (this.sprinting && (!moving || this.meter <= 0)) this.sprinting = false;
@@ -183,7 +183,7 @@ export class Abilities {
     const arm = sd => this.reloadOn(sd) > 0 ? Math.ceil(this.reloadOn(sd)) + 'S' : String(this.dartsLeftOn(sd));
     const dt_ = this.hero.dart && this.hero.dart.shots ? `  DARTS L${arm('L')} R${arm('R')}` : '';
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
-    return `RUN ${bar}  KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}`;
+    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}`;
   }
   // the cool-down strip at the top of your view: [{ label, icon, color, frac 0..1, state ready | wait | on }]
   bars(power = null) {
