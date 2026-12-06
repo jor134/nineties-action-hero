@@ -40,7 +40,7 @@ step(40);
 if (mode === 'walk') { SL.gamepad.axes[3] = -1; step(+(process.env.WALKF || 37)); }
 if (mode === 'kick') { g.body.kickLeg(); g.hopT = 0.55; step(+(process.env.KICKF || 24)); }
 // DISPLAY=<hero id>: dump that hero as he stands on his pedestal in the dojo (instead of your own body)
-if (process.env.DISPLAY_HERO) { await g.heroesLoaded; g.enterDojo(); step(5); const D = g.displays.find(x => x.slot.id === process.env.DISPLAY_HERO); g.body = D.c; g.gunId = 'rifle'; }
+if (process.env.DISPLAY_HERO) { await g.heroesLoaded; g.enterDojo(); const D = g.displays.find(x => x.slot.id === process.env.DISPLAY_HERO); g.p.feet = [D.slot.pos[0] + 1.5, 0, D.slot.pos[2] + 1.5]; g.p.body = g.p.feet.slice(); g.placeRig(); step(8); g.body = D.hi || D.c; g.gunId = 'rifle'; console.log('SLOT', JSON.stringify(D.slot.pos), D.slot.yaw); }
 const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
 function dump(rootObj, file) {
   const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};
