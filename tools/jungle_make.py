@@ -239,7 +239,7 @@ def terrain():
         for k in range(n):
             pa = (ax_ + (bx - ax_) * k / n, az + (bz - az) * k / n); pb = (ax_ + (bx - ax_) * (k + 1) / n, az + (bz - az) * (k + 1) / n)
             ya, yb = float(height(*pa)) - 1.5, float(height(*pb)) - 1.5
-            M('forest').quad([pa[0], ya, pa[1]], [pb[0], yb, pb[1]], [pb[0], yb + Hh, pb[1]], [pa[0], ya + Hh, pa[1]], (0, 1), (1, 1), (1, 0), (0, 0), both=True)
+            M('forest').quad([pa[0], ya, pa[1]], [pb[0], yb, pb[1]], [pb[0], yb + Hh, pb[1]], [pa[0], ya + Hh, pa[1]], (0, 0), (1, 0), (1, 1), (0, 1), both=True)   # the pack's picture is stored upside down
         # a wall you can't walk or see through, 4 m inside the picture (the hill rises toward it)
         o = 4.0
         if az == bz: col((min(ax_, bx) - o, -5, az - o), (max(ax_, bx) + o, 40, az + o), 'edge', walk=False, shoot=False)
@@ -296,12 +296,12 @@ def card_rects(inside, bbox, gw, gh):
     return out, m.shape
 TREE_BB = (268, 100, 756, 968); TREE_R = card_rects(tree_in, TREE_BB, 20, 36)
 SPRIG_BB = (45, 99, 653, 751); SPRIG_R = card_rects(veg_in, SPRIG_BB, 10, 10)
-def card(mat, chunk, base, yaw, height_, bbox, rects, texwh=(1024, 1024), lean=0.0):
+def card(mat, chunk, base, yaw, height_, bbox, rects, texwh=(1024, 1024), lean=0.0, flip=False):   # flip: the picture is stored upside down
     (R, (gh, gw)) = rects; x0, y0, x1, y1 = bbox; w_ = height_ * (x1 - x0) / (y1 - y0); m = M(mat, chunk)
     d = np.array([math.cos(yaw), 0, math.sin(yaw)]); up = np.array([0, 1, 0.0]) + np.array([-d[2], 0, d[0]]) * lean; base = np.asarray(base, float)
     for (a, b, ya, yb) in R:
         ua, ub = (x0 + (x1 - x0) * a / gw) / texwh[0], (x0 + (x1 - x0) * b / gw) / texwh[0]; va, vb = (y0 + (y1 - y0) * ya / gh) / texwh[1], (y0 + (y1 - y0) * yb / gh) / texwh[1]
-        pa, pb = -w_ / 2 + w_ * a / gw, -w_ / 2 + w_ * b / gw; ha, hb = height_ * (1 - ya / gh), height_ * (1 - yb / gh)
+        pa, pb = -w_ / 2 + w_ * a / gw, -w_ / 2 + w_ * b / gw; ha, hb = (height_ * ya / gh, height_ * yb / gh) if flip else (height_ * (1 - ya / gh), height_ * (1 - yb / gh))
         m.quad(base + d * pa + up * hb, base + d * pb + up * hb, base + d * pb + up * ha, base + d * pa + up * ha, (ua, vb), (ub, vb), (ub, va), (ua, va), both=True)
 
 def palm(x, z, s=1.0):
@@ -336,7 +336,7 @@ def shrub(x, z, s=1.0):
     for k in range(2): card('veg', ch, [x, y, z], a + k * 1.57, h, SPRIG_BB, SPRIG_R)
 def jtree(x, z, s=1.0):
     ch = chunk_of(z); y = height(x, z) - 0.2; h = (11 + 6 * rng.random()) * s; a = rng.random() * 3.14
-    for k in range(2): card('tree', ch, [x, y, z], a + k * 1.57, h, TREE_BB, TREE_R)
+    for k in range(2): card('tree', ch, [x, y, z], a + k * 1.57, h, TREE_BB, TREE_R, flip=True)   # PNG_Tree is stored trunk-up
     TRUNKS.append([round(x, 2), round(z, 2), 0.3])
 
 def plants():
