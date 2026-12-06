@@ -219,7 +219,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 // BODY FIT moves your own body under the headset
 { step(2); const y0 = g.body.root.getPositionWorld([0, 0, 0])[1]; g.fitStep('up'); g.fitStep('up'); step(2);
   assert(Math.abs(g.body.root.getPositionWorld([0, 0, 0])[1] - y0 - 0.04) < 0.005, 'body up 4 cm'); g.fitStep('reset'); step(1); }
-// Neo: his rig works as your own body (hands at the controllers, fingers found), and he flies for about 5 s, then falls
+// Neo: his rig works as your own body (hands at the controllers, fingers found), and he flies for about 10 s, then falls; bullet time on his wrist
 {
   assert(g.setHero('neo') && g.heroId === 'neo' && g.body && g.body.kind === 'neo' && g.body.ok, 'became Neo with his own rig');
   assert(g.body.Y && g.body.Y.L.fingers.length === 4 && g.body.Y.R.thumb.length === 3, 'his fingers and thumbs are rigged');
@@ -231,10 +231,15 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert(g.abil.flying && g.p.air > 0.3 && g.headWorld()[1] > y0 + 0.3, 'holding B he lifts off: ' + g.p.air.toFixed(2) + ' m, flying ' + g.abil.flying + ', head ' + (g.headWorld()[1] - y0).toFixed(2));
   pose.head = { p: [0, 1.7, 0], q: M.qaxis([1, 0, 0], 0.6) }; SL.gamepad.axes[3] = -1; const a1 = g.p.air; step(36); assert(g.p.air > a1 + 0.3, 'looking up and pushing the stick, he climbs');
   pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; SL.gamepad.axes[3] = 0;
-  step(72 * 4.5); assert(!g.abil.flying && g.abil.fuel < 0.15, 'the flight runs out after about 5 s');
+  step(72 * 9.5); assert(!g.abil.flying && g.abil.fuel < 0.15, 'the flight runs out after about 10 s');
   assert.equal(g.p.air, 0, 'and he falls back to the ground'); step(72 * 2); assert(!g.abil.flying, 'still holding the button: no take-off until a fresh press'); press(SR, 5, false); step(2);
   step(72 * 9); assert(g.abil.fuel > 0.99, 'the meter refills on the ground');
   assert(/FLY/.test(g.abil.label()), 'wrist shows the flight meter');
+  { const hp0 = g.p.hp, hurt = n => { const m0 = g.mode; g.mode = 'mission'; g.hurt(n); g.mode = m0; };
+    assert(g.stopBtn && !g.abil.stopping, 'a green button on his wrist, bullet time off'); step(1); const sb = g.stopBtn.getPositionWorld([0, 0, 0]); pose.R = { p: toLocal(sb), q: [0, 0, 0, 1] }; step(2); pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2);
+    assert(g.abil.stopping, 'touching it starts bullet time'); hurt(30); assert.equal(g.p.hp, hp0, 'in bullet time no bullet hurts him');
+    for (let k = 0; k < 72 * 10.2; k++) g.abil.tick(1 / 72); assert(!g.abil.stopping && g.abil.stopCool > 19, 'after 10 s it ends, 20 s to recharge'); hurt(10); assert(g.p.hp < hp0, 'then bullets hurt again'); g.p.hp = hp0;
+    assert(g.abil.bars().some(b => b.icon === 'stop' && b.state === 'wait'), 'STOP shows recharging in the strip'); g.abil.stopCool = 0; }
   g.setHero('jcvd'); step(2); assert(g.body.kind === 'hero', 'and back to the first hero');
 }
 // every hero: on his pedestal in the dojo, selectable, his rig drives your body (hands at the controllers, fingers rigged), he walks

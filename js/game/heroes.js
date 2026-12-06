@@ -44,7 +44,8 @@ export const HEROES = {
     sprint: { mult: 2.1, time: 2.5, recharge: 6, minStart: 0.25 },
     kick: { range: 1.9, cone: 0.5, dmg: 55, cool: 1.1, stun: 1.6, push: 1.2 },
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
-    fly: { time: 5, recharge: 8, speed: 4.5, minStart: 0.2 },   // seconds of flight from full, seconds to refill, m/s
+    fly: { time: 10, recharge: 8, speed: 4.5, minStart: 0.2 },   // seconds of flight from full, seconds to refill, m/s
+    stop: { time: 10, recharge: 20 },   // bullet time: the green button on his left wrist - bullets stop short of him for 10 s, then 20 s to recharge
   },
 
 };
@@ -66,6 +67,7 @@ export function heroMoves(id) {
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
   if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
   if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
+  if (h.stop) out.push(['STOP BULLETS', `touch the green button on your left wrist: no bullet touches you for ${h.stop.time} s, then ${h.stop.recharge} s to recharge`, 'V']);
   if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);
   if (h.dart) out.push(['DARTS', `hold one hand's grip: a laser runs along that forearm from the wrist (line up elbow and wrist), a red dot where it lands; that hand's trigger fires (2 to the body or 1 to the head kills). ${h.dart.shots} darts on each arm, then ${h.dart.reload} s for that arm to reload`, 'CLICK']);
   if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
@@ -100,6 +102,7 @@ export class Abilities {
   tick(dt) {
     this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); for (const sd of ['L', 'R']) { if (this.dartCools && this.dartCools[sd] > 0) this.dartCools[sd] -= dt; if (this.dartReload && this.dartReload[sd] > 0) { this.dartReload[sd] -= dt; if (this.dartReload[sd] <= 0) { this.dartReload[sd] = 0; this.darts[sd] = this.hero.dart.shots; } } }   // each arm's 4 darts back after its reload
     const C = this.hero.cloak; if (C) { if (this.cloakT > 0) { this.cloakT = Math.max(0, this.cloakT - dt); this.cloakCharge = this.cloakT / C.time; } else this.cloakCharge = Math.min(1, this.cloakCharge + dt / C.recharge); }
+    if (this.stopT > 0) { this.stopT = Math.max(0, this.stopT - dt); if (this.stopT === 0) this.stopCool = this.hero.stop.recharge; } else if (this.stopCool > 0) this.stopCool = Math.max(0, this.stopCool - dt);
     for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
     if (this.combo && this.t - this.combo.t > this.hero.punch.combo) this.combo = null;
   }
@@ -124,6 +127,7 @@ export class Abilities {
   }
   // Predator: cloak on (a full charge needed) or off; any attack drops it
   get cloaked() { return this.cloakT > 0; }
+  get stopping() { return this.stopT > 0; }   // Neo's bullet time
   toggleCloak() { const C = this.hero.cloak; if (!C) return false; if (this.cloakT > 0) { this.cloakT = 0; return false; } if (this.cloakCharge < 0.999) return false; this.cloakT = C.time; return true; }
   uncloak() { if (this.cloakT > 0) { this.cloakT = 0; return true; } return false; }
   // a dart (when cooled down); returns true when one flies
@@ -182,8 +186,9 @@ export class Abilities {
     const ck = this.hero.cloak ? '  CLOAK ' + (this.cloakT > 0 ? 'ON ' + Math.ceil(this.cloakT) + 'S' : this.cloakCharge < 0.999 ? 'IN ' + Math.ceil((1 - this.cloakCharge) * this.hero.cloak.recharge) + 'S' : 'READY') : '';   // on: seconds left; charging: seconds to ready
     const arm = sd => this.reloadOn(sd) > 0 ? Math.ceil(this.reloadOn(sd)) + 'S' : String(this.dartsLeftOn(sd));
     const dt_ = this.hero.dart && this.hero.dart.shots ? `  DARTS L${arm('L')} R${arm('R')}` : '';
+    const st = this.hero.stop ? '  STOP ' + (this.stopT > 0 ? 'ON ' + Math.ceil(this.stopT) + 'S' : this.stopCool > 0 ? 'IN ' + Math.ceil(this.stopCool) + 'S' : 'READY') : '';
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
-    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}`;
+    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}${st}`;
   }
   // the cool-down strip at the top of your view: [{ label, icon, color, frac 0..1, state ready | wait | on }]
   bars(power = null) {
@@ -193,10 +198,11 @@ export class Abilities {
     if (H.dart && H.dart.shots) for (const sd of ['L', 'R']) { const rl = this.reloadOn(sd); out.push({ label: 'DART ' + sd, icon: 'dart' + sd, color: sd === 'L' ? '#ff3f3f' : '#ff5fc8', frac: rl > 0 ? 1 - rl / H.dart.reload : this.dartsLeftOn(sd) / H.dart.shots, state: rl > 0 ? 'wait' : 'ready' }); }
     if (H.cloak) out.push({ label: 'CLOAK', icon: 'cloak', color: '#3fe0ff', frac: this.cloakT > 0 ? this.cloakT / H.cloak.time : this.cloakCharge, state: this.cloakT > 0 ? 'on' : this.cloakCharge < 0.999 ? 'wait' : 'ready' });
     if (H.thermal) out.push({ label: 'HEAT', icon: 'heat', color: '#ff9420', frac: this.thermalT > 0 ? this.thermalT / H.thermal.time : 1, state: this.thermalT > 0 ? 'on' : 'ready' });
+    if (H.stop) out.push({ label: 'STOP', icon: 'stop', color: '#2bff9a', frac: this.stopT > 0 ? this.stopT / H.stop.time : 1 - (this.stopCool || 0) / H.stop.recharge, state: this.stopT > 0 ? 'on' : this.stopCool > 0 ? 'wait' : 'ready' });
     if (H.power && power !== null && power !== undefined) out.push({ label: 'POWER', icon: 'power', color: '#3dff6e', frac: Math.min(1, power / H.power.time), state: power < 30 ? 'wait' : 'on' });
     return out;
   }
   // the same as wrist lines: moving abilities, then the ones with cool-downs (only lines with something on them)
-  labelLines() { const L = this.label(), i = L.search(/  (CLOAK|DARTS|HEAT)/); return i > 0 ? [L.slice(0, i), L.slice(i + 2)] : [L];
+  labelLines() { const L = this.label(), i = L.search(/  (CLOAK|DARTS|HEAT|STOP)/); return i > 0 ? [L.slice(0, i), L.slice(i + 2)] : [L];
   }
 }

@@ -566,7 +566,7 @@ export class Game {
       if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
     }
     if (this.hero.dart || this.hero.cloak) this.predator(dt);
-    this.faceOff(dt);
+    this.faceOff(dt); this.bulletTime();
     // Rambo's knife: the blade tip driven into a terrorist (desktop: G or a click with the knife out stabs straight ahead)
     const kn = this.knifeOut && this.gunObj.pistol, tip = kn ? gunPoint(kn, KNIFE.tip) : null, lastTip = this.tipLast; this.tipLast = tip && I.xr ? qrot(qconj(qyaw(this.p.yaw)), sub(tip, this.toWorld([0, 0, 0]))) : null;
     if (tip && this.p.alive && dt > 0) {
@@ -584,6 +584,23 @@ export class Game {
   }
   // Castor's FACE OFF: the purple button on his left wrist (touched with the right hand; desktop M) turns him into a random hero for
   // morph.time s, then back, then morph.recharge s before the next. The button stays on his wrist (counting down) whoever he is.
+  // Neo: the green stud on top of the left wrist (touch it with the right hand; desktop V) - 10 s where bullets stop short of him, then 20 s to recharge
+  bulletTime() {
+    const I = this.input, S = this.hero.stop;
+    if (!S) { if (this.stopBtn) setActive(this.stopBtn, false); return; }
+    let tap = false;
+    if (I.xr) {
+      const A = this.hand(I.L), btn = add(addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.05), qrot(A.quat, [0, 0.045, 0]));
+      if (!this.stopBtn) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.25, -0.5], [0.5, 0.25, 0.5], 1).finish()); this.stopBtn = G.node(null, 'stop-button'); this.stopBtnM = this.stopBtn.addComponent('mesh', { mesh: m, material: G.glow([0.1, 1, 0.45, 1]) }); this.stopBtnMats = { ready: G.glow([0.1, 1, 0.45, 1]), on: G.glow([0.85, 1, 0.9, 1]), wait: G.glow([0.03, 0.22, 0.1, 1]) }; }
+      setActive(this.stopBtn, this.p.alive); this.stopBtn.setPositionWorld(btn); this.stopBtn.setRotationWorld(A.quat); this.stopBtn.setScalingLocal([0.028, 0.028, 0.028]);
+      this.stopBtnM.material = this.abil.stopping ? this.stopBtnMats.on : this.abil.stopCool > 0 ? this.stopBtnMats.wait : this.stopBtnMats.ready;
+      const tr = I.R.tracked, tip = tr ? this.toWorld(tr.tips[1]) : null, near = tip ? dist(tip, btn) < 0.035 : dist(this.hand(I.R).pos, btn) < 0.07;
+      if (near && !this.wS) tap = true; this.wS = near;
+    } else tap = I.keyPressed('KeyV');
+    if (!tap || !this.p.alive || this.abil.stopping) return;
+    if (this.abil.stopCool > 0) { this.sfx.play('click', this.headWorld(), 0.4); return; }
+    this.abil.stopT = S.time; this.sfx.play('power_1', this.headWorld(), 0.7); this.say('BULLET TIME - ' + S.time + ' S'); this.input.haptic(this.input.L, 0.6, 60);
+  }
   faceOff(dt) {
     const I = this.input, base = this.morphFrom ? HEROES[this.morphFrom] : this.hero, M = base && base.morph;
     if (!M) { if (this.morphBtn) setActive(this.morphBtn, false); return; }
@@ -736,7 +753,8 @@ export class Game {
   }
   hurt(amt) {
     if (!this.p.alive || this.mode !== 'mission') return;
-    if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }   // GP-T800: bullets ping off (not Castor wearing his face)
+    if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }
+    if (this.abil.stopping) { this.sfx.play('impact_3', this.headWorld(), 0.35); return; }   // Neo's bullet time: they stop short of him   // GP-T800: bullets ping off (not Castor wearing his face)
     if (this.hero.bleed && !this.morphFrom && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);
     if (this.p.hp <= 0) { this.p.hp = 0; this.p.alive = false; this.say(this.net.online && this.net.peers.size ? 'YOU ARE DOWN - A TEAMMATE CAN REVIVE YOU' : 'YOU ARE DOWN'); }

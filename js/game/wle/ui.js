@@ -206,6 +206,7 @@ export function drawIcon(g, icon, x, y, s, col) {
     }
     case 'cloak': g.beginPath(); g.ellipse(0, 0, 0.9 * h, 0.5 * h, 0, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, 0.22 * h, 0, Math.PI * 2); g.fill(); line(-0.8, 0.8, 0.8, -0.8); break;   // crossed-out eye
     case 'heat': g.beginPath(); g.moveTo(0, -0.95 * h); g.bezierCurveTo(0.9 * h, -0.1 * h, 0.75 * h, 0.9 * h, 0, 0.9 * h); g.bezierCurveTo(-0.75 * h, 0.9 * h, -0.9 * h, -0.1 * h, 0, -0.95 * h); g.fill(); break;   // flame
+    case 'stop': g.beginPath(); g.moveTo(0, -0.95 * h); g.lineTo(0.8 * h, -0.6 * h); g.lineTo(0.7 * h, 0.2 * h); g.lineTo(0, 0.95 * h); g.lineTo(-0.7 * h, 0.2 * h); g.lineTo(-0.8 * h, -0.6 * h); g.closePath(); g.stroke(); g.beginPath(); g.arc(0, -0.05 * h, 0.22 * h, 0, Math.PI * 2); g.fill(); break;   // shield with a stopped bullet
     case 'power': poly(0.25, -0.95, -0.6, 0.15, -0.05, 0.15, -0.3, 0.95, 0.6, -0.2, 0.05, -0.2); break;     // lightning bolt
     case 'face': g.beginPath(); g.ellipse(0, 0, 0.62 * h, 0.88 * h, 0, 0, Math.PI * 2); g.stroke(); g.save(); g.beginPath(); g.rect(0, -h, h, 2 * h); g.clip(); g.beginPath(); g.ellipse(0, 0, 0.62 * h, 0.88 * h, 0, 0, Math.PI * 2); g.fill(); g.restore();
       g.fillStyle = '#020604'; g.beginPath(); g.arc(0.28 * h, -0.2 * h, 0.12 * h, 0, Math.PI * 2); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(-0.28 * h, -0.2 * h, 0.12 * h, 0, Math.PI * 2); g.fill(); break;   // half-filled mask: the mirror
