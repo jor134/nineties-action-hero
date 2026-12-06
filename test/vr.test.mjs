@@ -312,11 +312,16 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // both grips: the red dot shows where he looks; a trigger fires a dart at it (aimed at a range target)
   const tg = g.targets.find(t => !t.mover), tp = tg.o.getPositionWorld([0, 0, 0]); tp[1] += 0.45; tg.up = true; tg.rise = 1;
   g.p.feet = [tp[0], 0, tp[2] + 4]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig(); step(2);
-  const eye = g.headWorld(), dl = M.norm(M.sub(tp, eye)); pose.head.q = M.qlook(dl); step(1);
-  press(SL, 1); press(SR, 1); step(2); assert(g.predDot && g.predDot.active, 'both grips: the red dot is up'); assert(M.dist(g.predDot.getPositionWorld([0, 0, 0]), tp) < 0.4, 'the dot sits on the target');
+  pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(1); aimR(tp); step(1);
+  press(SL, 1); press(SR, 1); step(2); assert(g.predDot && g.predDot.active && g.predBeam.active, 'both grips: the laser and its red dot are up'); assert(M.dist(g.predDot.getPositionWorld([0, 0, 0]), tp) < 0.4, 'the laser from his right forearm puts the dot on the target');
   const h0 = tg.hits; g.abil.dartCool = 0; press(SR, 0); step(2); press(SR, 0, false); press(SL, 1, false); press(SR, 1, false); step(2);
   assert(tg.hits > h0, 'the trigger fires a dart into the target'); assert(!g.abil.cloaked, 'firing drops the cloak'); assert(!g.predDot.active, 'let go: no dot');
   pose.head.q = [0, 0, 0, 1];
+  { // thermal vision: the pedestal heroes and his own arms glow hot, the dojo turns blue; back to normal as anyone else
+    step(150); const hot = g.displays.find(D => D.c).c; let any = false; const w = o => { for (const m of o.getComponents('mesh')) if (m.material === g.hotMat) any = true; o.children.forEach(w); }; w(hot.root);
+    assert(g.thermalOn && any, 'thermal: the heroes on their pedestals glow'); const [mt] = g.thermalSaved.keys(); assert(mt && mt.params.diffuseColor[2] > mt.params.diffuseColor[0] * 3, 'and the rest turns blue');
+    g.setHero('jcvd'); step(150); any = false; w(hot.root); assert(!g.thermalOn && !any && g.thermalSaved.size === 0, 'switching hero puts the colours back'); g.setHero('predator'); step(150);
+  }
   // bleeding and healing (on a mission)
   await g.enterMission(4); step(2);
   g.hurt(10); assert(g.bleeding, 'shot: he bleeds'); const hp0 = g.p.hp; step(72 * 3); assert(g.p.hp < hp0 - 5, 'losing about 2 HP a second: ' + hp0.toFixed(0) + ' -> ' + g.p.hp.toFixed(0));

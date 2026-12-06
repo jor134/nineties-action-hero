@@ -25,7 +25,7 @@ export const HEROES = {
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
   // shoulder cannon (both grips to aim, a trigger fires), claws that kill in one slash (a fist swung into a terrorist). Shot, he bleeds until he kills again.
   predator: {
-    name: 'APEX', tag: '"INTERGALACTIC PREDATOR"', rig: 'hero_predator', base: true, noGuns: true,
+    name: 'APEX', tag: '"INTERGALACTIC PREDATOR"', rig: 'hero_predator', base: true, noGuns: true, thermal: true,   // thermal: sees in heat (game.js thermal)
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 },
     punch: { dmg: 1000, speed: 1.4, reach: 0.4, cool: 0.35, stun: 0, push: 0.2, combo: 3 },        // the claws: one slash kills
     cloak: { time: 10, recharge: 20, see: 1.5 },     // terrorists only see him within `see` m while cloaked

@@ -67,6 +67,7 @@ export function makeEngine(root) {
   for (const [name, params] of Object.entries(pipelines)) {
     templates[name] = class { constructor() { this.pipeline = name; this.params = {}; } hasParameter(p) { return params.includes(p); } };
     for (const p of params) templates[name].prototype['set' + p[0].toUpperCase() + p.slice(1)] = function (v) { if (v === undefined || v === null) throw new Error('bad material value ' + p); this.params[p] = v; };
+    for (const p of params) Object.defineProperty(templates[name].prototype, p, { get() { return this.params[p] ?? (/Color$/.test(p) ? [1, 1, 1, 1] : undefined); }, configurable: true });   // reading a parameter (Wonderland: material.diffuseColor)
   }
   const engine = {
     scene, canvas: null, xr: null,

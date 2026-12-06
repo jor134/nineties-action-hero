@@ -575,12 +575,15 @@ export class Game {
     const aiming = I.xr && I.L.squeeze > 0.5 && I.R.squeeze > 0.5 && this.p.alive;
     if (!this.predDot) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 1).finish()); this.predDot = G.node(null, 'pred-dot'); this.predDot.addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) }); }
     setActive(this.predDot, aiming);
+    // the laser comes out of your gun-hand forearm (the wrist cannon), along where that hand points; the dart flies down it
+    if (!this.predBeam) { const G = this.gfx, m = G.mesh(new Geo().box([-0.0015, -0.0015, -1], [0.0015, 0.0015, 0], 1).finish()); this.predBeam = G.node(null, 'pred-beam'); this.predBeam.addComponent('mesh', { mesh: m, material: G.glow([1, 0.05, 0.05, 1]) }); }
+    setActive(this.predBeam, aiming);
     if (aiming) {
-      const o = this.headWorld(), d = qrot(this.headQuat(), [0, 0, -1]), hit = this.raycastShot(o, d, this.hero.dart.range), t = hit ? hit.t : this.hero.dart.range, at = addScaled(o, d, t - 0.02);
+      const R = this.ray(this.gunHand), d = qrot(R.quat, [0, 0, -1]), o = addScaled(add(R.pos, qrot(R.quat, [0, 0.04, 0])), d, 0.02);
+      const hit = this.raycastShot(o, d, this.hero.dart.range), t = hit ? hit.t : this.hero.dart.range, at = addScaled(o, d, t - 0.02);
       this.predDot.setPositionWorld(at); const r = Math.max(0.015, t * 0.006); this.predDot.setScalingLocal([r, r, r]);
-      for (const h of [I.L, I.R]) if (I.pressed(h, 'trigger') && this.abil.dart()) {
-        const from = add(addScaled(o, right(this.headYaw()), 0.18), [0, -0.12, 0]); this.fireDart(from, norm(sub(at, from))); I.haptic(h, 0.7, 40);
-      }
+      this.predBeam.setPositionWorld(o); this.predBeam.setRotationWorld(qlook(d)); this.predBeam.setScalingLocal([1, 1, Math.max(0.01, t - 0.02)]);
+      for (const h of [I.L, I.R]) if (I.pressed(h, 'trigger') && this.abil.dart()) { this.fireDart(o, d); I.haptic(h, 0.7, 40); }
     }
     if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart()) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
   }
@@ -593,6 +596,44 @@ export class Game {
     if (!!on === !!B.cloakOn) return; B.cloakOn = !!on;
     const walk = o => { for (const m of o.getComponents('mesh')) { if (on) { m._mat = m.material; if (M) m.material = M; } else if (m._mat) { m.material = m._mat; m._mat = null; } } o.children.forEach(walk); };
     walk(B.root); this.needTune = true;
+  }
+  // The Predator sees in thermal: everything cold turns dark blue (its own texture still shows through, darkly), anything alive
+  // (terrorists, hostages, other heroes, the pedestal heroes, your own arms) glows red-orange. Done by recolouring materials (the
+  // project has no post-processing): cold materials get a blue tint, warm meshes swap to a hot material. Off: all put back.
+  thermal(on) {
+    const G = this.gfx, S = this.engine.scene;
+    if (!on && !this.thermalOn) return;
+    if (on && !this.hotMat) {
+      this.hotMat = G.newMat(['Phong Opaque', 'Physical Opaque']);
+      if (this.hotMat) { Gfx.set(this.hotMat, 'diffuseColor', [1, 0.45, 0.08, 1]) || Gfx.set(this.hotMat, 'albedoColor', [1, 0.45, 0.08, 1]); Gfx.set(this.hotMat, 'ambientColor', [0.85, 0.12, 0.04, 1]); Gfx.set(this.hotMat, 'specularColor', [0.3, 0.3, 0.1, 1]); }
+      this.thermalSaved = new Map();
+    }
+    // warm: every character's meshes
+    const warm = new Set(), add_ = c => { if (c && c.root) warm.add(c.root); };
+    for (const ec of this.enemyChars || []) if (ec && ec.c) { add_(ec.c.hi); add_(ec.c.lo); }
+    for (const c of this.hostageChars || []) if (c) { add_(c.hi); add_(c.lo); }
+    for (const D of this.displays || []) { add_(D.lo); add_(D.hi); }
+    for (const r of (this.remotes || new Map()).values()) if (r.show) add_(r.show.c);
+    add_(this.sparChar); add_(this.body);
+    const cool = [0.07, 0.15, 0.55, 1], coolAmb = [0.02, 0.04, 0.13, 1];
+    const walk = (o, hot) => {
+      hot = hot || warm.has(o);
+      for (const m of o.getComponents('mesh')) {
+        if (on) {
+          if (hot) { if (this.hotMat && m.material !== this.hotMat && m.material !== this.cloakMat) { m._preThermal = m.material; m.material = this.hotMat; } continue; }
+          const mt = m.material; if (!mt || mt === this.hotMat || this.thermalSaved.has(mt)) continue;
+          let d = null, a = null; try { d = mt.hasParameter('diffuseColor') ? Array.from(mt.diffuseColor) : null; a = mt.hasParameter('ambientColor') ? Array.from(mt.ambientColor) : null; } catch (e) { /* flat / unlit: left alone */ }
+          if (!d) continue; this.thermalSaved.set(mt, { d, a });
+          Gfx.set(mt, 'diffuseColor', cool); if (a) Gfx.set(mt, 'ambientColor', coolAmb);
+        } else if (m._preThermal) { m.material = m._preThermal; m._preThermal = null; }
+      }
+      for (const c of o.children) walk(c, hot);
+    };
+    for (const c of S.children) walk(c, false);
+    if (on && !this.thermalOn) { this.thermalSky = S.clearColor; this.thermalFog = this.fog; S.clearColor = [0.0, 0.01, 0.04, 1]; }
+    if (!on) { for (const [mt, v] of this.thermalSaved) { Gfx.set(mt, 'diffuseColor', v.d); if (v.a) Gfx.set(mt, 'ambientColor', v.a); } this.thermalSaved.clear(); if (this.thermalSky) S.clearColor = this.thermalSky; }
+    if (on !== !!this.thermalOn && this.fog) { const f = on ? [0.0, 0.01, 0.05, 1] : this.thermalFog || this.fog; this.tuneMaterials(f); if (!on) this.fog = this.thermalFog || this.fog; }
+    this.thermalOn = on;
   }
   fireDart(o, d) {
     const D = this.hero.dart, hit = this.raycastShot(o, d, D.range), hp = addScaled(o, d, hit ? hit.t : D.range);
@@ -943,7 +984,8 @@ export class Game {
     this.menu.update(dt); this.menu.flush(); this.wrist.flush(); this.banner.flush(); this.label.flush();
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
-    if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); }
+    if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); this.thermalT = 0; }
+    this.thermalT = (this.thermalT ?? 0) - dt; if (this.thermalT <= 0) { this.thermalT = 2; this.thermal(!!this.hero.thermal && (this.mode === 'mission' || this.mode === 'dojo')); }
     I.endFrame();
   }
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal
