@@ -25,8 +25,10 @@ export class Mission {
     this.events = []; this.noise = []; this.kills = 0; this.radioDown = false; this.callT = 0; this.called = false; this.shotsHit = 0; this.extractT = 0;
   }
   // players: [{ id, head:[x,y,z], feet:[x,y,z], alive, cloak? (metres he can be seen from while cloaked) }]
-  update(dt, players) {
-    this.events.length = 0;
+  // Events handed out last time are dropped; ones pushed since (a player's shot killing a terrorist, between updates) go out now.
+  // (Clearing them all here lost every kill by a player: no kill sound, and the Predator never healed.)
+  update(dt, players) { this.events.splice(0, this.served || 0); const r = this.step(dt, players); this.served = this.events.length; return r; }
+  step(dt, players) {
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
     this.time -= dt;
     if (this.time <= 0 && (this.def.timeoutAny || this.charges.some(c => c.armed))) return this.end(false, this.def.timeoutMsg || 'THE DAM WAS DESTROYED');

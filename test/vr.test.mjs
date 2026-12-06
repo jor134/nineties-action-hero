@@ -321,6 +321,11 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   await g.enterMission(4); step(2);
   g.hurt(10); assert(g.bleeding, 'shot: he bleeds'); const hp0 = g.p.hp; step(72 * 3); assert(g.p.hp < hp0 - 5, 'losing about 2 HP a second: ' + hp0.toFixed(0) + ' -> ' + g.p.hp.toFixed(0));
   g.p.hp = 40; const hp1 = g.p.hp; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(!g.bleeding && g.p.hp > hp1 + 30, 'a kill heals 35 and stops the bleeding');
+  { // a real dart kill heals too: darts into a terrorist until he drops
+    const m = g.mission, i = m.enemies.findIndex(e => e.alive && e.state !== 'off'), e = m.enemies[i]; g.p.hp = 40; g.bleeding = true;
+    for (let k = 0; k < 6 && e.alive; k++) { const tgt = [e.pos[0], e.pos[1] + 1.2, e.pos[2]], from = M.add(tgt, [0, 0.3, 2]); g.abil.dartCool = 0; g.fireDart(from, M.norm(M.sub(tgt, from))); step(1); }
+    step(2); assert(!e.alive || e.state === 'dead', 'darts drop the terrorist'); assert(g.p.hp >= 74 && !g.bleeding, 'a dart kill heals 35 and stops the bleeding: hp ' + g.p.hp.toFixed(0));
+  }
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
 // DEV: HAND EDITOR with fake hand tracking: the hero's fingers copy yours, a fingertip pokes SNAP FIST, a joint's pivot leaves
