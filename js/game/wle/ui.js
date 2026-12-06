@@ -160,3 +160,22 @@ export class MapBoard extends Panel {
     this.dirty = true; this.flush();
   }
 }
+
+// Cool-down bars across the top of your view (head-locked, small, above where you look): one row per ability with a label and a
+// bar; green = ready, amber = recharging (fills as it comes back), cyan = running (empties as it's used up).
+export class HudBars extends Panel {
+  constructor(gfx, parent) { super(gfx, parent, 0.34, 0.1, 512, 'hud-bars'); this.key = ''; }
+  draw(rows) {
+    const key = JSON.stringify(rows.map(r => [r.label, Math.round(r.frac * 40), r.state])); if (key === this.key) return; this.key = key;
+    const g = this.g, W = this.cw, H = this.ch; g.clearRect(0, 0, W, H);
+    const n = Math.max(1, rows.length), cols = n > 3 ? 2 : 1, perCol = Math.ceil(n / cols), rh = H / perCol, cw = W / cols;
+    rows.forEach((r, i) => {
+      const cx = Math.floor(i / perCol) * cw, y = (i % perCol) * rh, bx = cx + 112, bw = cw - 124, bh = Math.max(8, rh * 0.42), by = y + (rh - bh) / 2;
+      g.fillStyle = 'rgba(0,10,4,0.65)'; g.fillRect(cx + 4, y + 3, cw - 8, rh - 6);
+      this.text(r.label, cx + 10, y + rh / 2, Math.min(19, rh * 0.45), '#d8ffe0');
+      const col = r.state === 'on' ? '#40e0ff' : r.state === 'wait' ? '#ffb020' : GREEN;
+      g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(bx, by, bw, bh); g.fillStyle = col; g.fillRect(bx + 2, by + 2, Math.max(0, (bw - 4) * Math.min(1, r.frac)), bh - 4);
+    });
+    this.dirty = true; this.flush();
+  }
+}

@@ -3,7 +3,7 @@
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
-import { MapBoard, MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
+import { HudBars, MapBoard, MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
 import { HandEditor, trackedWrist } from './wle/handedit.js';
 import { Rigger } from './wle/rigger.js';
 import { MeshEditor } from './wle/meshedit.js';
@@ -93,7 +93,7 @@ export class Game {
     this.wrist = new TextPanel(G, null, 0.19, 0.11, 512, 'wrist');   // up to 5 lines: mission, objectives, gun, abilities, cool-downs
     this.banner = new TextPanel(G, null, 1.3, 0.16, 1024, 'banner'); this.banner.show(false);
     this.label = new TextPanel(G, null, 0.5, 0.12, 512, 'label'); this.label.show(false);
-    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false); this.mapBoard = new MapBoard(G, null); this.mapBoard.show(false);
+    this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false); this.mapBoard = new MapBoard(G, null); this.mapBoard.show(false); this.hudBars = new HudBars(G, null); this.hudBars.show(false);
     // per-hero hand settings (hands.js): committed ones, then the server's (the hand editor's EXPORT), then this headset's SAVE
     this.store = store; this.handEditor = new HandEditor(this); this.rigger = new Rigger(this); this.meshEditor = new MeshEditor(this); loadHands({}, store.get('handsLocal', {}));
     fetch('/api/hands').then(r => r.ok ? r.json() : null).then(j => { if (j && j.heroes) loadHands(j.heroes, store.get('handsLocal', {})); }).catch(() => { /* offline or no server: the committed hands */ });   // the hero's moves, shown when you pick him (and from the menus)
@@ -1244,6 +1244,12 @@ export class Game {
   }
   hud(dt) {
     const L = this.hand(this.input.L), G = this.guns[this.gunId || 'rifle'];
+    // cool-down bars at the top of your view (VR; a hero with something to show), following your head
+    if (this.hudBars) {
+      const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power ? this.power : null) : [];
+      const show = rows.length > 1 || (rows.length === 1 && rows[0].state !== 'ready'); this.hudBars.show(show);
+      if (show) { const q = this.headQuat(), h = this.headWorld(); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.27, -0.85]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.3))); this.hudBars.draw(rows); }
+    }
     // wrist display over the left forearm (desktop: low left of the view)
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
