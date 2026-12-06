@@ -767,7 +767,7 @@ export class Game {
   // Red dot (You Can't Hide's holographic sight): only an eye that looks through the sight window sees it, over the point of aim.
   // Wonderland can't draw an object for one eye only (three.js has eye layers, You Can't Hide uses them), so each eye gets its own
   // dot 3.5 cm in front of it, on its line to the point of aim: that eye sees it on the target, while for the other eye it is
-  // about 60 degrees off to the nose side, outside what that eye can see (the views' near plane is 2 cm, so it isn't clipped).
+  // about 55 degrees off to the nose side, outside what that eye can see (the project's near plane is 3 cm, so it isn't clipped).
   // The point of aim is the first thing the bore line hits (terrorists and targets included), up to 50 m.
   reticleTick(obj, pose) {
     const RS = this.reticles; if (!RS) return;
@@ -779,18 +779,14 @@ export class Game {
       if (e) { const l = this.gunLocal(obj, e); if (l[2] > W.z + 0.01 && l[2] <= 0.6) { const f = [0, W.y, -50], t = (W.z - l[2]) / (f[2] - l[2]), px = l[0] + (f[0] - l[0]) * t, py = l[1] + (f[1] - l[1]) * t; vis = Math.abs(px) < W.hx && Math.abs(py - W.y) < W.hy; } }
       setActive(R, vis); if (!vis) return; any = true;
       if (!P) { const o = gunPoint(obj, [0, W.y, W.z]), d = gunDir(obj), hit = this.raycastShot(o, d, 50); P = addScaled(o, d, hit ? Math.max(0.3, hit.t) : 50); }
-      const dir = norm(sub(P, e)), k = 0.035;
+      const dir = norm(sub(P, e)), k = 0.04;
       R.setPositionWorld(addScaled(e, dir, k)); R.setRotationWorld(qmul(qlook(dir), qaxis([1, 0, 0], Math.PI / 2))); R.setScalingLocal([k, k, k]);
     });
     this.reticleOn = any;
-    if (any && !this.nearSet) this.setNear(0.02);
   }
-  // the eyes' near clipping plane (the project's is 3 cm); the red dot sits 3.5 cm from the eye
-  setNear(n) {
-    this.nearSet = true;
-    try { const vs = this.engine.scene.activeViews || []; for (const v of vs) if (v && 'near' in v && v.near > n) v.near = n; } catch (e) { /* not available */ }
-    try { const ses = this.engine.xr && this.engine.xr.session; if (ses && ses.renderState && ses.renderState.depthNear > n) ses.updateRenderState({ depthNear: n }); } catch (e) { /* not available */ }   // WebXR's own near plane
-  }
+  // No change to the near clipping plane here: lowering it during the session (WebXR updateRenderState depthNear, and the views'
+  // near) the first time an eye looked through the sight turned the headset black until the session was restarted. The project's
+  // near plane is 3 cm and the dot sits 4 cm from the eye, beyond it.
   fire(obj, spec, G) {
     const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8);
     const d = norm([d0[0] + (this.r() - 0.5) * 2 * s, d0[1] + (this.r() - 0.5) * 2 * s, d0[2] + (this.r() - 0.5) * 2 * s]);
