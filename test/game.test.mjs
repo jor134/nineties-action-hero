@@ -56,11 +56,23 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
   if (up >= 0) { const p = g.targets[up].o.getPositionWorld([0, 0, 0]); p[1] += 0.45; shootAt(g, p, 2); } else step(g, 2);
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
+// the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
+assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'dev'], 'main page: lobby, missions, settings, dev');
+g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and both missions');
+await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
+assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
+{ const d = g.previewData(g.levelDef || (await import('../js/game/levels/dam.js')).DAM, g.previews.dam); assert(d.route.length > 20 && d.areas.some(a => a.label === 'TOWER 4 - BOSS') && d.lz && d.boxes.length > 50 && d.objectives.some(o => /LZ/.test(o.text)), 'the preview: buildings, areas, the way through, the exit'); }
+step(g, 2); assert(g.mapBoard.visible, 'the preview stays up while its page is open');
+g.pick({ id: 'missions' }); step(g, 1); assert(!g.mapBoard.visible, 'back: the map goes');
+g.pick({ id: 'main' }); g.pick({ id: 'settings' }); assert(['turn', 'fit', 'moves', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'settings: turning, body fit, moves');
+g.pick({ id: 'main' }); g.pick({ id: 'dev' }); assert(['handedit', 'meshedit', 'rig'].every(k => g.menu.items.some(it => it.id === k)), 'dev: the editors');
+g.pick({ id: 'main' }); g.pick({ id: 'lobby' }); assert(['quick', 'host', 'join'].every(k => g.menu.items.some(it => it.id === k)), 'lobby: quick play, start a room, join with a code');
+g.pick({ id: 'main' }); g.pick({ id: 'settings' });
 // menu pointer: looking at the terminal and clicking picks an item
 g.p.body = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.p.feet = g.p.body.slice(); g.placeRig();
 const rects = g.menu.layout(), r = rects[g.menu.items.findIndex(it => it.id === 'turn')]; const m = g.menu, px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
 lookAt(g, [DM.pos[0], 1.75 + py * m.h, DM.pos[2] - px * m.w]); const turn0 = g.opts.turn; g.input.mouse.locked = true; g.input.mouse.clicked = true; step(g, 1);
-assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' });
+assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.pick({ id: 'turn' }); assert.equal(g.menu.page, 'settings', 'still on the settings page');
 // BODY FIT: body and gear nudge 2 cm a press, kept, and reset
 { const hp0 = g.holsterPose('pistol').pos, by0 = (g.tick(1 / 72), g.body.root.getPositionWorld([0, 0, 0])[1]);
   g.pick({ id: 'fit' }); assert.equal(g.menu.page, 'fit');
@@ -68,7 +80,7 @@ assert.notEqual(g.opts.turn, turn0, 'clicking the TURNING item toggles it'); g.p
   assert.deepEqual([g.opts.fit.up, g.opts.fit.gup, g.opts.fit.gear], [0.04, 0.02, 0.02], 'fit values');
   void by0;
   assert(Math.abs(g.holsterPose('pistol').pos[1] - hp0[1] - 0.06) < 0.005, 'gear moved up with it, plus 2 cm');
-  g.pick({ id: 'fit:reset' }); assert.deepEqual(g.opts.fit, { d: 0, up: 0, gear: 0, gup: 0 }); g.pick({ id: 'fit:done' }); assert.equal(g.menu.page, 'main'); }
+  g.pick({ id: 'fit:reset' }); assert.deepEqual(g.opts.fit, { d: 0, up: 0, gear: 0, gup: 0 }); g.pick({ id: 'fit:done' }); assert.equal(g.menu.page, 'settings', 'done: back to settings'); g.pick({ id: 'main' }); }
 
 // ---- mission ----
 await g.enterMission(1); assert.equal(g.mode, 'mission');
@@ -133,7 +145,13 @@ A.pick({ id: 'host' }); await new Promise(r => setTimeout(r, 5)); assert(A.net.o
 B.pick({ id: 'join' }); for (const ch of A.net.code) B.pick({ id: 'k' + ch }); await new Promise(r => setTimeout(r, 5));
 assert(B.net.online && !B.net.isHost, 'client joined'); assert.equal(A.net.peers.size, 1);
 step(A, 10); step(B, 10);
-A.pick({ id: 'dam' }); await new Promise(r => setTimeout(r, 30)); await new Promise(r => setTimeout(r, 30));
+// the lobby: who's in, the code for friends, the host's switch for strangers
+A.pick({ id: 'lobby' }); assert(A.menu.items.some(it => /ROOM CODE: /.test(it.label)) && A.menu.items.filter(it => it.disabled && it.note === 'HOST').length === 1, 'lobby: the code, and who hosts');
+assert(A.net.open, 'a room starts open to strangers'); let sentOpen = null; const s0 = A.net.send.bind(A.net); A.net.send = m => { if (m.t === 'open') sentOpen = m.open; s0(m); };
+A.pick({ id: 'open' }); assert(sentOpen === false && !A.net.open, 'the host closes it to strangers'); A.pick({ id: 'open' }); assert(sentOpen === true && A.net.open, 'and opens it'); A.net.send = s0;
+B.pick({ id: 'missions' }); await B.menuMission('dam'); assert(B.menu.items.find(it => it.id === 'go:dam').disabled, 'only the host starts a mission');
+B.pick({ id: 'go:dam' }); assert.equal(B.mode, 'dojo', 'a client can\'t start one');
+A.pick({ id: 'missions' }); await A.menuMission('dam'); A.pick({ id: 'go:dam' }); await new Promise(r => setTimeout(r, 30)); await new Promise(r => setTimeout(r, 30));
 assert.equal(A.mode, 'mission'); assert.equal(B.mode, 'mission', 'client followed the host into the mission');
 for (let k = 0; k < 72 * 2; k++) { A.tick(1 / 72); B.tick(1 / 72); }
 assert(A.remotes.size === 1 && [...A.remotes.values()][0].show, 'host sees the client hero');
@@ -164,6 +182,17 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   // plant on the radio mast, it goes off: the mast is gone
   const ri = B.mission.def.charges.findIndex(c => c.zone === 'radio'); B.mission.work('disarm', ri, 'b', 3.1); for (let k = 0; k < 72 * 13; k++) B.tick(1 / 72);
   assert(B.mission.charges[ri].boomed && !B.mapRoot.findByNameRecursive('jg-mast')[0].active, 'the radio mast blew up and is gone');
+}
+// quick play: an open room's code from the server, else a new room
+{
+  const f0 = globalThis.fetch; let asked = 0;
+  globalThis.fetch = async u => u === '/api/quick' ? (asked++, { ok: true, json: async () => ({ code: null }) }) : f0(u);
+  const Q = await newGame(); Q.pick({ id: 'lobby' }); Q.pick({ id: 'quick' }); for (let k = 0; k < 20 && !Q.net.online; k++) await new Promise(r => setTimeout(r, 5));
+  assert(asked === 1 && Q.net.online && Q.net.isHost, 'quick play with no open room: opens one (host)');
+  const code = Q.net.code; globalThis.fetch = async u => u === '/api/quick' ? { ok: true, json: async () => ({ code }) } : f0(u);
+  const R = await newGame(); R.pick({ id: 'quick' }); for (let k = 0; k < 20 && !R.net.online; k++) await new Promise(r => setTimeout(r, 5));
+  assert(R.net.online && R.net.code === code && !R.net.isHost, 'quick play finds the open room');
+  globalThis.fetch = f0; Q.net.close(); R.net.close();
 }
 // textures are never freed and share one atlas: going back and forth between the dojo, the dam and the jungle makes no new ones
 // (the dojo's signs and name plates were made again on every visit and filled the atlas)

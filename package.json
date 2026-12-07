@@ -8,7 +8,7 @@
     "private": true,
     "scripts": {
         "build": "echo \"The 'build' script is run by the editor and should produce your application bundle\"",
-        "test": "node test/sim.test.mjs && node test/jungle.test.mjs && node --import ./test/stub-loader.mjs test/game.test.mjs && node --import ./test/stub-loader.mjs test/vr.test.mjs",
+        "test": "node tools/map_preview.mjs --check && node test/sim.test.mjs && node test/jungle.test.mjs && node --import ./test/stub-loader.mjs test/game.test.mjs && node --import ./test/stub-loader.mjs test/vr.test.mjs",
         "deploy": "npx wrangler deploy"
     },
     "keywords": [

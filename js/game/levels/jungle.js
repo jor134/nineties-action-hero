@@ -87,6 +87,10 @@ export const JUNGLE = {
   ],
 };
 
+// the mission menu's map (tools/map_preview.mjs -> static/assets/maps/jungle.json): the camp's buildings by name, and the way in:
+// up the road to the south gate, through the camp, out the north gate and along the trail to the LZ
+JUNGLE.areas = [{ label: 'THE CAMP', pos: [-30, 0, -64], align: 'right' }, { label: 'AMMO DUMP, RADIO MAST', pos: [30, 0, -56], align: 'left' }, { label: 'CHECKPOINT', pos: P.checkpoint }];   // the camp is small at this scale: named as one
+JUNGLE.route = [...P.road.filter(p => p[2] > P.gateS[2]), P.gateS, P.gateSin, [0, 0, -62], [13, 0, -90], P.gateNin, P.gateN, ...P.trail, P.lz];
 export function buildJungle(world, seed = 1) {
   const L = JUNGLE;
   for (const [x0, y0, z0, x1, y1, z1, tag, walk, solid, shoot] of COLLIDERS) world.addBox([x0, y0, z0], [x1, y1, z1], tag, { walk, solid, shoot });

@@ -22,6 +22,10 @@ class_name = "Room"
 name = "STORE"
 class_name = "Store"
 
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"   # quick play: which co-op rooms are open to strangers
+
 # models uploaded from /upload.html for the mesh editor and rig room
 [[r2_buckets]]
 binding = "MODELS"
@@ -34,6 +38,10 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Store"]   # the hand editor's saved settings (/api/hands)
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Lobby"]   # quick play (/api/quick)
 
 [observability]
 enabled = true

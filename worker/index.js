@@ -2,7 +2,9 @@
 // - serves the packaged Wonderland build (./deploy) through the ASSETS binding
 // - adds the web-app manifest and service worker to index.html (so the game installs as an app, also on Quest)
 // - /ws/<CODE>: a co-op room for up to 3 players (Durable Object). The first player in is the host and runs the mission;
-//   the room just relays messages and tells everyone who the host is.
+//   the room just relays messages and tells everyone who the host is. A room is open to strangers unless its host closes it.
+// - /api/quick: quick play - the code of an open room with space (the fullest first), or null (then the player starts one). Rooms
+//   tell the Lobby (Durable Object) how many are in and whether they're open.
 // - /api/models: models uploaded from /upload.html (any phone or computer) for the in-game mesh editor and rig room, in the R2
 //   bucket nah-models: src/<id>.glb as uploaded, saved/<id>.glb as reduced in the headset. Writing needs the HANDS_PIN too.
 // - /api/hands, /api/rigs: the heroes' hand settings and the rig room's joint placements from the in-game hand editor (Durable Object Store). Anyone can read them (the game
@@ -17,9 +19,10 @@ export default {
     const m = url.pathname.match(/^\/ws\/([A-Z0-9]{4})$/);
     if (m) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
-      const id = env.ROOMS.idFromName(m[1]);
-      return env.ROOMS.get(id).fetch(req);
+      const id = env.ROOMS.idFromName(m[1]), r = new Request(req); r.headers.set('x-room', m[1]);
+      return env.ROOMS.get(id).fetch(r);
     }
+    if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
     const api = url.pathname.match(/^\/api\/(hands|rigs)$/);   // hands: the hand editor; rigs: joint placements from the rig room
     if (api) return env.STORE.get(env.STORE.idFromName(api[1])).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-pin-ok': env.HANDS_PIN ? '1' : '0', 'x-pin': env.HANDS_PIN || '' } }));
@@ -44,18 +47,26 @@ export default {
 };
 
 export class Room {
-  constructor(state) { this.state = state; }
-  players() { return this.state.getWebSockets().map(ws => ws.deserializeAttachment()).filter(Boolean); }
+  constructor(state, env) { this.state = state; this.env = env; }
+  players(except = null) { return this.state.getWebSockets().filter(ws => ws !== except).map(ws => ws.deserializeAttachment()).filter(Boolean); }
+  async info() { if (this.code === undefined) { this.code = (await this.state.storage.get('code')) || null; const o = await this.state.storage.get('open'); this.open = o === undefined ? true : o; } return { code: this.code, open: this.open }; }
+  async report(except = null) {   // tell the lobby how many are in and whether strangers may join
+    const { code, open } = await this.info(); if (!code || !this.env || !this.env.LOBBY) return;
+    try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code, n: this.players(except).length, open }) }); } catch (e) { /* the lobby is best effort */ }
+  }
   host() { const ps = this.players(); return ps.length ? ps.reduce((a, b) => (a.joined <= b.joined ? a : b)).id : null; }
   async fetch(req) {
     const live = this.state.getWebSockets();
     if (live.length >= MAX_PLAYERS) return new Response('room full', { status: 409 });
+    await this.info(); const code = req.headers.get('x-room'); if (code && code !== this.code) { this.code = code; await this.state.storage.put('code', code); }
+    if (live.length === 0 && !this.open) { this.open = true; await this.state.storage.put('open', true); }   // an empty room starts open again
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     const id = Math.random().toString(36).slice(2, 8);
     this.state.acceptWebSocket(server);
     server.serializeAttachment({ id, joined: Date.now(), name: 'HERO' });
-    server.send(JSON.stringify({ t: 'welcome', id, host: this.host(), players: this.players() }));
+    server.send(JSON.stringify({ t: 'welcome', id, host: this.host(), players: this.players(), open: this.open }));
     this.broadcast({ t: 'join', id, host: this.host() }, server);
+    await this.report();
     return new Response(null, { status: 101, webSocket: client });
   }
   broadcast(msg, except = null) {
@@ -65,16 +76,39 @@ export class Room {
   async webSocketMessage(ws, data) {
     const me = ws.deserializeAttachment(); if (!me || typeof data !== 'string' || data.length > 16384) return;
     let msg; try { msg = JSON.parse(data); } catch (e) { return; }
-    if (msg.t === 'hello') { me.name = String(msg.name || 'HERO').slice(0, 16); ws.serializeAttachment(me); this.broadcast({ t: 'roster', players: this.players(), host: this.host() }); return; }
+    if (msg.t === 'hello') { me.name = String(msg.name || 'HERO').slice(0, 16); me.hero = String(msg.hero || '').slice(0, 24); ws.serializeAttachment(me); this.broadcast({ t: 'roster', players: this.players(), host: this.host(), open: (await this.info()).open }); return; }
+    if (msg.t === 'open') {   // the host opens or closes the room to strangers (quick play)
+      if (me.id !== this.host()) return; this.open = !!msg.open; await this.state.storage.put('open', this.open); await this.report();
+      this.broadcast({ t: 'roster', players: this.players(), host: this.host(), open: this.open }); return;
+    }
     msg.f = me.id;
     if (msg.to) { for (const o of this.state.getWebSockets()) { const a = o.deserializeAttachment(); if (a && a.id === msg.to) o.send(JSON.stringify(msg)); } return; }
     this.broadcast(JSON.stringify(msg), ws);
   }
-  async webSocketClose(ws) { this.gone(ws); }
-  async webSocketError(ws) { this.gone(ws); }
-  gone(ws) {
+  async webSocketClose(ws) { await this.gone(ws); }
+  async webSocketError(ws) { await this.gone(ws); }
+  async gone(ws) {
     const me = ws.deserializeAttachment(); try { ws.close(1000, 'bye'); } catch (e) { /* already closed */ }
     if (me) this.broadcast({ t: 'leave', id: me.id, host: this.host() }, ws);
+    await this.report(ws);
+  }
+}
+
+// quick play: the open rooms with someone in, { code: { n, open, at } }; a room drops out when it empties, closes, or goes quiet
+// for 3 hours (a room that died without saying so)
+export class Lobby {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const url = new URL(req.url), now = Date.now(), rooms = (await this.state.storage.get('rooms')) || {};
+    for (const [c, r] of Object.entries(rooms)) if (now - r.at > 3 * 3600e3) delete rooms[c];
+    if (req.method === 'POST' && url.pathname === '/update') {
+      let b; try { b = await req.json(); } catch (e) { return new Response('bad', { status: 400 }); }
+      if (!/^[A-Z0-9]{4}$/.test(String(b.code))) return new Response('bad', { status: 400 });
+      if (b.n > 0 && b.open) rooms[b.code] = { n: Math.min(MAX_PLAYERS, +b.n || 0), at: now }; else delete rooms[b.code];
+      await this.state.storage.put('rooms', rooms); return new Response('ok');
+    }
+    const best = Object.entries(rooms).filter(([, r]) => r.n < MAX_PLAYERS).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
+    return new Response(JSON.stringify({ code: best ? best[0] : null, rooms: Object.keys(rooms).length }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 }
 

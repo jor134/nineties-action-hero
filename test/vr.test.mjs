@@ -31,10 +31,10 @@ const aimR = w => { const d = M.norm(M.sub(w, g.hand(g.input.R).pos)); pose.R.q 
 step(5);
 assert(g.input.xr && g.body && g.body.visible, 'own body shown in VR');
 // menu: stand near the terminal, aim the right controller at the TURNING item, pull the trigger
-g.p.body = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.p.feet = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.placeRig(); step(1);
+g.menuSettings(); g.p.body = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.p.feet = [DM.pos[0] + 2.2, 0, DM.pos[2]]; g.placeRig(); step(1);
 const m = g.menu, r = m.layout()[m.items.findIndex(it => it.id === 'turn')], px = (r.x + r.w / 2) / m.cw - 0.5, py = 0.5 - (r.y + r.h / 2) / m.ch;
 aimR([DM.pos[0], 1.75 + py * m.h, DM.pos[2] - px * m.w]); step(2); assert(g.aimingMenu, 'laser on the terminal');
-const t0 = g.opts.turn; press(SR, 0); step(1); press(SR, 0, false); step(1); assert.notEqual(g.opts.turn, t0, 'trigger selects the menu item');
+const t0 = g.opts.turn; press(SR, 0); step(1); press(SR, 0, false); step(1); assert.notEqual(g.opts.turn, t0, 'trigger selects the menu item'); g.menuMain();
 assert.equal(g.guns.rifle.mag, 30, 'the menu press did not fire');
 // shoot a target from the firing line
 g.p.body = [0, 0, -5.4]; g.p.feet = [0, 0, -5.4]; g.p.yaw = 0; g.placeRig(); step(1);

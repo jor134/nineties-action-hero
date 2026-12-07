@@ -169,6 +169,14 @@ export const DAM = {
 // ---------- building ----------
 const doorsOn = (axis, at, a, b, extra = []) => [...DOORS0.filter(d => d.axis === axis && Math.abs(d.at - at) < 0.5 && d.b > a && d.a < b), ...extra];
 
+// the mission menu's map (tools/map_preview.mjs -> static/assets/maps/dam.json): the areas by name, and the way through, start to
+// the LZ (the ways the route test walks)
+{
+  const c = b => [(b[0] + b[1]) / 2, 0, (b[2] + b[3]) / 2], n = k => { const q = DAM.ways.nodes[k]; return [q[0], 0, q[1]]; };
+  DAM.areas = [{ label: 'CAR PARK', pos: [-190, 0, -50] }, { label: 'EAST HALL', pos: [-168, 0, -121], align: 'left' }, { label: 'TURBINE HALL', pos: [-300, 0, -158], align: 'left' },
+    { label: 'ANNEX', pos: [-266, 0, -205] }, ...TOWERS.map((T, i) => { const p = c(T.box); return { label: i === 3 ? 'T4 BOSS' : 'T' + (i + 1), pos: [p[0], 0, p[2] - 16] }; }), { label: 'DAM CREST', pos: (() => { const p = crestPt(0.5, CREST.r0 + 5); return [p[0], 0, p[1] + 30]; })() }];
+  DAM.route = [DAM.start[0], [-240, 0, -58], [-202, 0, -60], [-202, 0, -88], [-202.4, 0, -101], ...['E4', 'E3', 'E2', 'E1', 'ehW', 'yard', 'eOut', 'eS2', 'pdS', 'pdN', 'eC', 'eNi', 'eNo', 'hF', 'hE', 'hN', 'aS', 'cor', 'cD', 'lob', 'aN', 'pN', ...Array.from({ length: 21 }, (_, i) => 'k' + i), 'LZ'].map(n)];
+}
 export function buildDam(world, seed = 1) {
   const L = DAM, G = { house: new Geo(), concrete: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), crate: new Geo(), rail: new Geo(), trim: new Geo(), lz: new Geo(), red: new Geo(), lamp: new Geo(), dark: new Geo(), yellow: new Geo(), blue: new Geo(), green: new Geo(), orange: new Geo(), wood: new Geo() };
   const box = (g, min, max, tile = 1, opts = null, skip = null) => { if (g) G[g].box(min, max, tile, skip); if (opts !== false) world.addBox(min, max, g || 'wall', opts || {}); };

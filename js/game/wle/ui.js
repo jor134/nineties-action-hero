@@ -144,8 +144,13 @@ export class MapBoard extends Panel {
     if (d.road && d.road.length > 1) { g.strokeStyle = 'rgba(160,130,80,0.8)'; g.lineWidth = Math.max(3, 5 * sc); g.beginPath(); d.road.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, px(p[0]), pz(p[2]))); g.stroke(); }
     for (const l of d.lines || []) { g.strokeStyle = l.color || 'rgba(160,160,150,0.8)'; g.lineWidth = Math.max(3, (l.width || 4) * sc); g.beginPath(); l.pts.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, px(p[0]), pz(p[1]))); g.stroke(); }   // walkways (the dam crest, the road)
     for (const b of d.boxes) { g.fillStyle = b.walk ? 'rgba(50,170,90,0.45)' : 'rgba(90,255,140,0.9)'; g.fillRect(px(b.min[0]), pz(b.min[2]), Math.max(1.5, (b.max[0] - b.min[0]) * sc), Math.max(1.5, (b.max[2] - b.min[2]) * sc)); }
+    if (d.areas) for (const a of d.areas) this.text(a.label, px(a.pos[0]), pz(a.pos[2]), 13, '#b8ffcc', a.align || 'center');   // the mission menu's preview: areas by name (align left: from that point rightwards)
+    if (d.route && d.route.length > 1) {   // the way through, start to exit
+      g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.setLineDash && g.setLineDash([10, 8]); g.beginPath(); d.route.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, px(p[0]), pz(p[2]))); g.stroke(); g.setLineDash && g.setLineDash([]);
+    }
+    if (d.start) { g.fillStyle = '#ffffff'; g.fillRect(px(d.start[0]) - 7, pz(d.start[2]) - 7, 14, 14); this.text('START', px(d.start[0]) + 11, pz(d.start[2]), 16, '#ffffff'); }
     const mark = (p, col, label, r = 9) => { g.fillStyle = col; g.beginPath(); g.arc(px(p[0]), pz(p[2]), r, 0, Math.PI * 2); g.fill(); if (label) this.text(label, px(p[0]) + r + 4, pz(p[2]), 16, col); };
-    if (d.lz) { g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.arc(px(d.lz[0]), pz(d.lz[2]), 14, 0, Math.PI * 2); g.stroke(); this.text('LZ', px(d.lz[0]), pz(d.lz[2]), 15, '#ffffff', 'center'); }
+    if (d.lz) { g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.arc(px(d.lz[0]), pz(d.lz[2]), 14, 0, Math.PI * 2); g.stroke(); this.text('LZ', px(d.lz[0]), pz(d.lz[2]), 15, '#ffffff', 'center'); if (d.preview) this.text('EXIT', px(d.lz[0]), pz(d.lz[2]) + 26, 16, '#ffffff', 'center'); }
     d.charges.forEach(c => mark(c.pos, c.done ? '#35ff6b' : '#ff4433', c.short));
     d.hostages.forEach(h => mark(h.pos, h.dead ? '#666666' : h.safe ? '#35ff6b' : h.freed ? '#88ddff' : '#ffcc33', null, 7));
     for (const t of d.targets || []) { if (t.dead) continue; const x = px(t.pos[0]), y = pz(t.pos[2]); g.strokeStyle = '#ff40ff'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 9, y - 9); g.lineTo(x + 9, y + 9); g.moveTo(x + 9, y - 9); g.lineTo(x - 9, y + 9); g.stroke(); this.text(t.label || 'HVT', x + 13, y, 16, '#ff40ff'); }   // high-value targets
@@ -157,13 +162,14 @@ export class MapBoard extends Panel {
     const LX = MX + MS + 26; let y = MY + 16;
     this.text('OBJECTIVES', LX, y, 24, '#ffffff'); y += 40;
     for (const o of d.objectives) {
-      g.strokeStyle = o.done ? GREEN : '#cfe'; g.lineWidth = 2; g.strokeRect(LX, y - 11, 22, 22); if (o.done) this.text('X', LX + 11, y, 20, GREEN, 'center');
+      if (o.plain) this.text('-', LX + 11, y, 20, GREEN, 'center');   // the preview: what to do, nothing done yet
+      else { g.strokeStyle = o.done ? GREEN : '#cfe'; g.lineWidth = 2; g.strokeRect(LX, y - 11, 22, 22); if (o.done) this.text('X', LX + 11, y, 20, GREEN, 'center'); }
       const words = o.text.split(' '); let line = '', yy = y; g.font = 'bold 20px monospace';
       for (const w of words) { const nx = line ? line + ' ' + w : w; if (((g.measureText(nx) || {}).width ?? nx.length * 12) > W - LX - 60 && line) { this.text(line, LX + 34, yy, 20, o.done ? DIM : GREEN); line = w; yy += 26; } else line = nx; }
       this.text(line, LX + 34, yy, 20, o.done ? DIM : GREEN); y = yy + 40;
     }
     y += 6; this.text('KEY', LX, y, 18, '#ffffff'); y += 28;
-    for (const [col, t] of [['#ff4433', 'TARGET / BOMB'], ['#ffcc33', 'HOSTAGE'], ['#40e0ff', 'TEAMMATE'], ...(d.targets && d.targets.length ? [['#ff40ff', 'HIGH VALUE TARGET (X)']] : []), ['#ffffff', 'YOU (ARROW) / LZ']]) { g.fillStyle = col; g.beginPath(); g.arc(LX + 8, y, 7, 0, Math.PI * 2); g.fill(); this.text(t, LX + 24, y, 16, DIM); y += 24; }
+    for (const [col, t] of d.preview ? [['#ffffff', 'START (SQUARE)'], ['#ffffff', 'THE WAY (DASHES)'], ['#ffffff', 'LZ: THE EXIT']] : [['#ff4433', 'TARGET / BOMB'], ['#ffcc33', 'HOSTAGE'], ['#40e0ff', 'TEAMMATE'], ...(d.targets && d.targets.length ? [['#ff40ff', 'HIGH VALUE TARGET (X)']] : []), ['#ffffff', 'YOU (ARROW) / LZ']]) { g.fillStyle = col; g.beginPath(); g.arc(LX + 8, y, 7, 0, Math.PI * 2); g.fill(); this.text(t, LX + 24, y, 16, DIM); y += 24; }
     this.text(d.footer || '', W / 2, H - 14, 16, DIM, 'center');
     this.dirty = true; this.flush();
   }
