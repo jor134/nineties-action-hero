@@ -41,6 +41,7 @@ def add_model(dumpd):
             TR.append((p[idx], uv[idx], tex(pr.get('material', 0))))
 add_model(P['hero'])
 if P['gun']: add_model(P['gun'])
+if P.get('gun2'): add_model(P['gun2'])   # Castor's second pistol (hand_pose.mjs dual)
 def render(eye, tgt, out, W=900, H=700, fov=1.0):
     eye = np.array(eye, float); f = np.array(tgt, float) - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f)
     Fp = W / 2 / np.tan(fov / 2); img = np.zeros((H, W, 3)); img[:] = (215, 225, 235); zb = np.full((H, W), np.inf); L = np.array([0.3, 0.8, 0.5]); L /= np.linalg.norm(L)

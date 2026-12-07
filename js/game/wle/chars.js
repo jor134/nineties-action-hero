@@ -44,6 +44,8 @@ export const SHOTGUN = { file: 'assets/models/shotgun.glb', k: 1, offset: [0, 0,
 export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.01, offset: [0, 0, -0.143], muzzle: [0, 0.064, -0.665], light: [0.036, 0.064, -0.54], well: [0, -0.02, -0.14], rack: [0, 0.09, 0.03], fore: [0, -0.03, -0.31], win: { y: 0.153, hx: 0.02, hy: 0.014, z: -0.043 }, sight: [0, 0.151, 0.045] };
 // Rambo's knife (tools/knife_extract.py): grip at the origin, blade forward (-Z in game), held at the pistol's angle; tip: the point
 export const KNIFE = { file: 'assets/models/knife.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.24], muzzle: [0, 0, -0.24], sight: [0, 0.02, 0], tilt: -0.3, knife: true };
+// Castor's gold Desert Eagle (tools/deagle_import.py): baked into the gun frame like the pistol; iron sights, no light, no red dot
+export const DEAGLE = { file: 'assets/models/deagle.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1942], sight: [0, 0.058, 0], tilt: -0.3 };
 export const PISTOL = { file: 'assets/models/pistol.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1216], light: [0, -0.0084, -0.1498], well: [0, -0.0761, 0.022], rack: [0, 0.04, 0.0577], win: { y: 0.0725, hx: 0.0142, hy: 0.0139, z: -0.038 }, sight: [0, 0.0725, 0], tilt: -0.3 };
 // GRIP_AT (You Can't Hide): where the controller origin would be for a proper grip, in the gun's frame. The hand is drawn as if
 // holding a controller there, so it sits on the gun whatever the real controller is doing.

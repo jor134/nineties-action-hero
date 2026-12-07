@@ -24,7 +24,8 @@ export const HEROES = {
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run (power: walking burns 2x, running 4x - game.js)
   // the face thief: unarmed and fragile (50 health), but the button on his left wrist turns him into a random hero for 20 s - their
   // look, guns and abilities (his own 50 health) - then 20 s before he can do it again
-  noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, noGuns: true, hp: 50, morph: { time: 20, recharge: 20 } },
+  noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, primary: 'none', sidearm: 'deagle', dual: true, hp: 50,   // dual: a gold pistol on each hip, one for each hand
+    morph: { time: 20, recharge: 20 } },
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
@@ -58,6 +59,7 @@ for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'k
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
   if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
+  if (h.dual) out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
   if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
   if (h.hp && h.hp !== 100) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, '']);

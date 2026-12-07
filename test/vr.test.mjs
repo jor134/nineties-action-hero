@@ -310,7 +310,20 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 // then back, then 20 s to recharge
 {
   g.setHero('noir'); g.gunId = null; step(3);
-  assert(g.hero.noGuns && g.maxHp === 50 && g.p.hp === 50 && !g.gunObj.rifle.active, 'Castor: no weapons, 50 health');
+  assert(g.hero.dual && g.maxHp === 50 && g.p.hp === 50 && !g.gunObj.rifle.active, 'Castor: no long gun, 50 health');
+  // two gold pistols, one on each hip: each hand draws its own, fires it with its own trigger, and holstering refills it
+  { const { DEAGLE } = await import('../js/game/wle/chars.js'); assert.equal(g.sideSpec(), DEAGLE, 'his sidearm is the gold Desert Eagle'); assert(g.dual && g.dual.obj.active && !g.dual.out, 'the second one sits on his other hip');
+    const lh = g.dualHolster().pos, rh = g.holsterPose('pistol').pos; assert(M.dist(lh, rh) > 0.35, 'on opposite hips: ' + M.dist(lh, rh).toFixed(2));
+    pose.R.p = toLocal(rh); step(1); press(SR, 1); step(1); press(SR, 1, false); step(1); assert.equal(g.gunId, 'pistol', 'right hand draws the right one');
+    pose.L.p = toLocal(lh); step(1); press(SL, 1); step(1); press(SL, 1, false); step(1); assert(g.dual.out, 'left hand draws the left one');
+    pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2);
+    assert(M.dist(g.dual.obj.getPositionWorld([0, 0, 0]), g.hand(g.input.L).pos) < 0.05, 'the left pistol is in the left hand');
+    const r0 = g.dual.G.rounds, m0 = g.guns.pistol.rounds; assert.equal(r0, 7, '7 rounds each');
+    press(SL, 0); step(1); press(SL, 0, false); step(30); assert.equal(g.dual.G.rounds, r0 - 1, 'the left trigger fires the left pistol'); assert.equal(g.guns.pistol.rounds, m0, '...not the right one'); assert(!g.kickArm && !g.kickLand, 'and is no kick');
+    press(SR, 0); step(1); press(SR, 0, false); step(30); assert.equal(g.guns.pistol.rounds, m0 - 1, 'the right trigger fires the right one');
+    press(SL, 1); step(1); press(SL, 1, false); step(1); assert(!g.dual.out && g.dual.G.rounds === 7, 'holstered: back on the hip, full again');
+    press(SR, 1); step(1); press(SR, 1, false); step(1); assert(!g.gunId && g.guns.pistol.rounds === 7, 'the right one too');
+    assert(/GOLD PISTOLS/.test(JSON.stringify((await import('../js/game/heroes.js')).heroMoves('noir'))), 'his moves board explains the pistols'); }
   pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25, 1.2, -0.3], q: [0, 0, 0, 1] }; step(3);
   const bp = g.morphBtn.getPositionWorld([0, 0, 0]); pose.R = { p: toLocal(bp), q: [0, 0, 0, 1] }; step(2); pose.R = { p: [0.2, 1.3, -0.4], q: [0, 0, 0, 1] }; step(2);
   assert(g.morphFrom === 'noir' && g.heroId !== 'noir' && g.maxHp === 50 && g.p.hp <= 50, 'the wrist button turns him into ' + g.heroId + ', still on 50 health');

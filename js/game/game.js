@@ -10,7 +10,7 @@ import { MeshEditor } from './wle/meshedit.js';
 import { LodChar } from './wle/lodchar.js';
 import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
-import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, KNIFE, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
+import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, KNIFE, DEAGLE, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
 import { Mission, Drill, PHASE } from './mission.js';
@@ -64,13 +64,13 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, knife: KNIFE.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST);
     // the player's guns and body
-    this.guns = { rifle: new Gun('rifle', this.hero.primary), pistol: new Gun('pistol') }; this.gunId = 'rifle';
-    this.gunObj = { rifle: this.longModel(), pistol: this.sideModel() };
+    this.guns = { rifle: new Gun('rifle', this.hero.primary), pistol: new Gun('pistol', this.hero.sidearm === 'deagle' ? 'deagle' : 'pistol') }; this.gunId = this.hasSlot('rifle') ? 'rifle' : 'pistol';
+    this.gunObj = { rifle: this.longModel(), pistol: this.sideModel() }; this.dual = null;
     this.body = null; this.makeBody();
     this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);   // pistol magazine
     // the rifle's magazine is its own piece (tools/split_mag.py, as You Can't Hide): hidden in the gun once dropped, a loose copy for
@@ -539,7 +539,7 @@ export class Game {
     if (!this.p.alive) { this.kickArm = 0; return; }
     let go = false;
     if (I.xr) {
-      if (I.pressed(OH, 'trigger') && OH.squeeze < 0.3 && !this.heldMag && !this.support && !this.rackG) this.kickArm = 0.1;
+      if (I.pressed(OH, 'trigger') && OH.squeeze < 0.3 && !this.heldMag && !this.support && !this.rackG && !(this.dual && this.dual.out)) this.kickArm = 0.1;   // Castor's second pistol: that trigger fires it
       if (this.kickArm > 0) { if (OH.squeeze > 0.5) this.kickArm = 0; else if ((this.kickArm -= dt) <= 0) { this.kickArm = 0; go = true; } }
     } else go = I.keyPressed('KeyF');
     // the boot lands at full extension, a quarter second in
@@ -561,7 +561,7 @@ export class Game {
     for (const side of ['L', 'R']) {
       const h = I[side], last = this.fistLast[side]; this.fistLast[side] = I.xr ? h.pos.slice() : null;
       if (!I.xr || !last || !this.p.alive || dt <= 0) continue;
-      const busy = h === this.gunHand ? !!this.gunId : !!(this.heldMag || this.support || this.rackG);
+      const busy = h === this.gunHand ? !!this.gunId : !!(this.heldMag || this.support || this.rackG || (this.dual && this.dual.out));
       if (busy || h.squeeze < 0.5 || h.trigger < 0.5) continue;
       const vel = qrot(qyaw(this.p.yaw), scale(sub(h.pos, last), 1 / dt));
       const W = this.hand(h), fist = add(W.pos, qrot(W.quat, [0, 0, -0.06]));
@@ -778,12 +778,19 @@ export class Game {
   }
   gunSpec(id = this.gunId) { return id === 'pistol' ? this.sideSpec() : this.longSpec(); }
   // the 'pistol' slot: the pistol, or the hero's own sidearm (Rambo: the knife)
-  sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : PISTOL; }
-  sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : this.prefabs.pistol, sp, parent); }
+  sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : hero.sidearm === 'deagle' && this.prefabs.deagle ? DEAGLE : PISTOL; }
+  sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : sp === DEAGLE ? this.prefabs.deagle : this.prefabs.pistol, sp, parent); }
+  // does this hero carry anything in that slot (GP-T800: no sidearm; Castor: no long gun)
+  hasSlot(k, hero = this.hero) { return k === 'pistol' ? hero.sidearm !== 'none' : hero.primary !== 'none'; }
   get knifeOut() { return this.gunId === 'pistol' && this.sideSpec() === KNIFE; }
   swapSidearm() {
     const was = this.gunObj.pistol, held = this.gunId === 'pistol'; if (was) was.destroy();
     this.gunObj.pistol = this.sideModel(); if (!held) setActive(this.gunObj.pistol, false); this.needTune = true;
+    this.guns.pistol = new Gun('pistol', this.hero.sidearm === 'deagle' ? 'deagle' : 'pistol');
+    // Castor: a second gold pistol on the other hip, for the other hand
+    if (this.dual) { this.dual.obj.destroy(); this.dual = null; }
+    if (this.hero.dual) { this.dual = { obj: this.sideModel(), G: new Gun('pistol', 'deagle'), out: false, kick: 0, near: false }; setActive(this.dual.obj, false); this.gunSide = this.opts.hand; }
+    if (!this.hasSlot('rifle') && this.gunId === 'rifle') this.gunId = null;
   }
   // the long gun in the 'rifle' slot: the M4, or the hero's own (Rambo: the machine gun)
   longSpec(hero = this.hero) { return hero.primary === 'mg' && this.prefabs.mg ? MG : hero.primary === 'shotgun' && this.prefabs.shotgun ? SHOTGUN : RIFLE; }
@@ -813,7 +820,7 @@ export class Game {
     const obj = this.gunId && this.gunObj[this.gunId], spec = this.gunSpec();
     if (isGunHand) {
       if (this.gunId) return null; let best = null, bd = 1e9;
-      for (const id of ['rifle', 'pistol']) { if (id === 'pistol' && this.hero.sidearm === 'none') continue; const d = dist(pos, this.holsterPose(id).pos), r = id === 'rifle' ? 0.22 : 0.2; if (d < r && d < bd) { bd = d; best = id; } }
+      for (const id of ['rifle', 'pistol']) { if (!this.hasSlot(id)) continue; const d = dist(pos, this.holsterPose(id).pos), r = id === 'rifle' ? 0.22 : 0.2; if (d < r && d < bd) { bd = d; best = id; } }
       return best;
     }
     if (this.heldMag || this.support || this.rackG) return null;
@@ -828,16 +835,16 @@ export class Game {
     const I = this.input, xr = I.xr;
     if (this.hero.noGuns || this.handEditor.active || this.rigger.active || this.meshEditor.active) {   // the Predator carries no guns: claws and darts (tryPunch); the hand editor needs both hands free
       this.gunId = null; this.support = false; this.rackG = null; if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; }
-      for (const k of ['rifle', 'pistol']) setActive(this.gunObj[k], false);
+      for (const k of ['rifle', 'pistol']) setActive(this.gunObj[k], false); if (this.dual) { this.dual.out = false; setActive(this.dual.obj, false); }
       setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.flashlight(null, null); this.reticleTick(null, null); this.zoneHint(null); this.magDrops(dt); return;
     }
-    if (!xr && !this.gunId) this.gunId = 'rifle';   // desktop: always a gun in hand
+    if (!xr && !this.gunId) this.gunId = this.hasSlot('rifle') ? 'rifle' : 'pistol';   // desktop: always a gun in hand
     const id = this.gunId, G = id && this.guns[id], obj = id && this.gunObj[id];
     this.kick *= Math.exp(-14 * dt);
     // guns: in the hand, or (VR) on the body
-    if (this.hero.sidearm === 'none' && id === 'pistol') this.gunId = null;   // GP-T800: the shotgun only
+    if (id && !this.hasSlot(id)) this.gunId = null;   // GP-T800: the shotgun only; Castor: the pistols only
     for (const k of ['rifle', 'pistol']) {
-      const o = this.gunObj[k], inHand = k === id, show = this.mode !== 'loading' && (inHand || (xr && this.mode !== 'boot')) && !(k === 'pistol' && this.hero.sidearm === 'none');
+      const o = this.gunObj[k], inHand = k === id, show = this.mode !== 'loading' && (inHand || (xr && this.mode !== 'boot')) && this.hasSlot(k);
       setActive(o, show); if (!show || inHand) continue;
       const hp = this.holsterPose(k); o.setPositionWorld(hp.pos); o.setRotationWorld(hp.quat);
     }
@@ -851,16 +858,17 @@ export class Game {
     const zg = xr ? this.zoneFor(true, gh.pos) : null, zh = xr && !id ? this.zoneFor(true, oh.pos) : null, zo = xr ? (zh || this.zoneFor(false, oh.pos)) : null;   // empty-handed, the other hand can draw too
     if (zg !== this.zoneG && zg) I.haptic(this.gunHand, 0.25, 15); if (zo !== this.zoneO && zo) I.haptic(this.offHand, 0.25, 15); this.zoneG = zg; this.zoneO = zo;
     this.zoneHint(zo || zg);
+    this.dualGun(dt);
     if (this.menuActive()) { if (G) G.held = xr ? I.down(this.gunHand, 'trigger') : I.mouse.down; return; }   // a menu press must not also fire
     if (xr) {
       // gun hand grip: holster the gun (unless working an objective with it), or draw the gun it is on
       if (I.pressed(this.gunHand, 'squeeze')) {
-        if (id && !this.nearWork(gh.pos)) { this.gunId = null; this.support = false; this.rackG = null; this.sfx.play('clink_1', gh.pos, 0.5); I.haptic(this.gunHand, 0.4, 30); return; }
+        if (id && !this.nearWork(gh.pos)) { if (G && G.def.holsterReload && G.rounds < G.def.magSize + 1) { G.reset(); this.sfx.play(G.def.magIn, gh.pos, 0.6); } this.gunId = null; this.support = false; this.rackG = null; this.sfx.play('clink_1', gh.pos, 0.5); I.haptic(this.gunHand, 0.4, 30); return; }
         if (!id && zg) { this.gunId = zg; this.sfx.play('clink_1', gh.pos, 0.6); I.haptic(this.gunHand, 0.5, 30); return; }
       }
-      if (!id && zh && I.pressed(this.offHand, 'squeeze')) { const h = this.offHand; this.gunSide = this.gunSide === 'R' ? 'L' : 'R'; this.gunId = zh; this.sfx.play('clink_1', oh.pos, 0.6); I.haptic(h, 0.5, 30); return; }
+      if (!id && zh && !this.hero.dual && I.pressed(this.offHand, 'squeeze')) { const h = this.offHand; this.gunSide = this.gunSide === 'R' ? 'L' : 'R'; this.gunId = zh; this.sfx.play('clink_1', oh.pos, 0.6); I.haptic(h, 0.5, 30); return; }
       // support hand grip: charging handle, fore-grip, or a magazine from the pouch
-      if (I.pressed(this.offHand, 'squeeze') && zo) {
+      if (I.pressed(this.offHand, 'squeeze') && zo && !this.hero.dual) {
         I.haptic(this.offHand, 0.5, 30);
         if (zo === 'rack') this.rackG = { start: this.gunLocal(obj, oh.pos), done: false };
         else if (zo === 'fore') this.support = true;
@@ -868,9 +876,9 @@ export class Game {
       }
       if (I.released(this.offHand, 'squeeze')) { this.support = false; this.rackG = null; if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; } }
       // tap A / X on the support hand: weapon light
-      if (I.pressed(this.offHand, 'a')) { this.light = !this.light; this.sfx.play('click', oh.pos, 0.4); }
+      if (I.pressed(this.offHand, 'a') && !this.hero.dual) { this.light = !this.light; this.sfx.play('click', oh.pos, 0.4); }
     } else {
-      if (I.keyPressed('KeyQ') && this.hero.sidearm !== 'none') { this.gunId = id === 'rifle' ? 'pistol' : 'rifle'; this.sfx.play('clink_1', pose.pos, 0.6); return; }
+      if (I.keyPressed('KeyQ') && this.hasSlot('pistol') && this.hasSlot('rifle')) { this.gunId = id === 'rifle' ? 'pistol' : 'rifle'; this.sfx.play('clink_1', pose.pos, 0.6); return; }
       if (I.keyPressed('KeyT')) { this.light = !this.light; this.sfx.play('click', pose.pos, 0.4); }
     }
     if (G && this.knifeOut) { if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; } setActive(this.magObj, false); setActive(this.heldRifleMag, false); return; }   // the knife stabs (tryPunch)
@@ -889,12 +897,13 @@ export class Game {
     } else { setActive(this.magObj, false); setActive(this.heldRifleMag, false); }
     // gun hand buttons: A / X drops the magazine, B / Y releases the bolt; turn-stick click semi / auto (the move-stick click sprints).
     // Desktop: R reloads, V mode.
-    if (xr ? I.pressed(this.gunHand, 'a') : I.keyPressed('KeyR')) {
+    if (G.def.holsterReload) { if (!xr && I.keyPressed('KeyR') && G.rounds < G.def.magSize + 1) { G.reset(); this.sfx.play(G.def.magIn, pose.pos); } }   // gold pistols: no magazines (desktop: R refills)
+    else if (xr ? I.pressed(this.gunHand, 'a') : I.keyPressed('KeyR')) {
       if (G.ejectMag()) { this.sfx.play(G.def.magOut, pose.pos); this.dropMag(id, obj, pose); I.haptic(this.gunHand, 0.4, 30); }
       if (!xr) this.deskReload = 1.1;
     }
     if (this.deskReload > 0) { this.deskReload -= dt; if (this.deskReload <= 0 && G.quickReload()) { this.sfx.play(G.def.magIn, pose.pos); this.sfx.play(G.def.rack, pose.pos, 0.6); } }
-    if (xr && I.pressed(this.gunHand, 'b') && !(this.hero.fly && this.gunHand === I.R) && G.release())   // Neo's B is flight: he releases the bolt by racking
+    if (xr && !G.def.holsterReload && I.pressed(this.gunHand, 'b') && !(this.hero.fly && this.gunHand === I.R) && G.release())   // Neo's B is flight: he releases the bolt by racking
       { this.sfx.play(G.def.rack, pose.pos, 0.7); I.haptic(this.gunHand, 0.6, 40); }
     if ((xr ? I.pressed(this.opts.hand === 'R' ? I.R : I.L, 'stickBtn') : I.keyPressed('KeyV')) && G.def.auto) { G.toggleMode(); this.sfx.play('click', pose.pos, 0.5); this.say(G.mode === 'auto' ? 'FULL AUTO' : 'SEMI AUTO'); }
     // the pump (You Can't Hide): the support hand on the fore-end slides it back along the barrel (3/4 of 9 cm) and forward again: that
@@ -913,6 +922,32 @@ export class Game {
     if (G.click) this.sfx.play('click', pose.pos, 0.7);
     for (let i = 0; i < n; i++) this.fire(obj, pose.spec, G);
     if (G.def.noReload && n && G.rounds === 0) this.say(this.sideSpec() === KNIFE ? 'OUT OF AMMO - DRAW YOUR KNIFE' : 'OUT OF AMMO');   // Rambo's MG: no reloads
+  }
+  // Castor's second gold pistol: on the hip on the other side; that hand grips there to draw it and grips again to put it back (it
+  // comes back out full), and its trigger fires it. Desktop: the one pistol only.
+  dualHolster() { const p = HOLSTER.pistol; return { pos: this.bodyPt([-p[0], p[1], p[2]]), quat: this.holsterPose('pistol').quat }; }
+  dualGun(dt) {
+    const D = this.dual; if (!D) return;
+    const I = this.input, OH = this.offHand, oh = this.hand(OH);
+    D.kick *= Math.exp(-14 * dt);
+    if (!I.xr || this.mode === 'boot' || this.mode === 'loading') { D.out = false; setActive(D.obj, false); return; }
+    setActive(D.obj, true);
+    if (!D.out) {
+      const hp = this.dualHolster(); D.obj.setPositionWorld(hp.pos); D.obj.setRotationWorld(hp.quat);
+      const near = dist(oh.pos, hp.pos) < 0.2; if (near && !D.near) I.haptic(OH, 0.25, 15); D.near = near;
+      if (near && I.pressed(OH, 'squeeze') && !this.menuActive()) { D.out = true; this.sfx.play('clink_1', oh.pos, 0.6); I.haptic(OH, 0.5, 30); }
+      return;
+    }
+    const q = qmul(qmul(oh.quat, qaxis([1, 0, 0], DEAGLE.tilt)), qaxis([1, 0, 0], D.kick)), pos = addScaled(oh.pos, qrot(q, [0, 0, 1]), D.kick * 0.25);
+    D.obj.setPositionWorld(pos); D.obj.setRotationWorld(q);
+    if (I.pressed(OH, 'squeeze') && !this.nearWork(oh.pos)) {
+      D.out = false; if (D.G.rounds < D.G.def.magSize + 1) { D.G.reset(); this.sfx.play(D.G.def.magIn, oh.pos, 0.6); }
+      this.sfx.play('clink_1', oh.pos, 0.5); I.haptic(OH, 0.4, 30); return;
+    }
+    if (this.menuActive()) { D.G.held = I.down(OH, 'trigger'); return; }
+    const n = this.p.alive ? D.G.trigger(I.down(OH, 'trigger'), dt) : 0;
+    if (D.G.click) this.sfx.play('click', pos, 0.7);
+    for (let i = 0; i < n; i++) this.fire(D.obj, DEAGLE, D.G, OH, D);
   }
   gunLocal(obj, p) { return qrot(qconj(obj.getRotationWorld([0, 0, 0, 1])), sub(p, obj.getPositionWorld([0, 0, 0]))); }
   zoneHint(z) {
@@ -950,7 +985,7 @@ export class Game {
   // No change to the near clipping plane here: lowering it during the session (WebXR updateRenderState depthNear, and the views'
   // near) the first time an eye looked through the sight turned the headset black until the session was restarted. The project's
   // near plane is 3 cm and the dot sits 4 cm from the eye, beyond it.
-  fire(obj, spec, G) {
+  fire(obj, spec, G, hand = this.gunHand, D = null) {   // D: Castor's second pistol (its own hand and recoil)
     if (G.def.pellets) return this.fireShotgun(obj, spec, G);
     const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8);
     const d = norm([d0[0] + (this.r() - 0.5) * 2 * s, d0[1] + (this.r() - 0.5) * 2 * s, d0[2] + (this.r() - 0.5) * 2 * s]);
@@ -958,9 +993,9 @@ export class Game {
     // inside a terrorist, and a barrel poking through a wall must not shoot through it
     const back = -spec.muzzle[2], o0 = addScaled(o, d, -back), hit0 = this.raycastShot(o0, d, G.def.range + back), hit = hit0 && { ...hit0, t: hit0.t - back };
     const hp = addScaled(o, d, hit ? Math.max(0.02, hit.t) : G.def.range);
-    this.sfx.play(G.def.sound, o, 1); this.input.haptic(this.gunHand, 1, 50); if (this.support) this.input.haptic(this.offHand, 0.5, 40);
-    this.kick += (this.support ? 0.03 : 0.07) * G.def.recoil; this.shotFx(o, hp, this.gunId, true);
-    if (this.net.online) this.net.send({ t: 'shot', o: o.map(r3), h: hp.map(r3), w: this.gunId });
+    this.sfx.play(G.def.sound, o, 1); this.input.haptic(hand, 1, 50); if (this.support && !D) this.input.haptic(this.offHand, 0.5, 40);
+    const k_ = (this.support && !D ? 0.03 : 0.07) * G.def.recoil; if (D) D.kick += k_; else this.kick += k_; const w = D ? 'pistol' : this.gunId; this.shotFx(o, hp, w, true);
+    if (this.net.online) this.net.send({ t: 'shot', o: o.map(r3), h: hp.map(r3), w });
     if (this.mission) { if (this.net.isHost) this.mission.heard(o); else if (this.r() < 0.3) this.net.send({ t: 'noise', p: o.map(r3) }); }
     if (!hit) return;
     if (hit.kind === 'enemy') {
@@ -1228,7 +1263,7 @@ export class Game {
     this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1] + this.hopY() + (this.p.air || 0), { stride: 0.5, still: (this.p.air || 0) > 0.05 });   // your own legs step, smaller (You Can't Hide)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
-    const offPose = this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
+    const offPose = this.dual && this.dual.out ? { i: 0.3 + 0.5 * OH.trigger, g: 0.95, t: 0.85, grip: true } : this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
     if (this.handEditor.active) {   // the hand editor: your tracked hands (or the table being edited) on the hero
       const E = this.handEditor, want = h => { const t = h.tracked, w = E.wantFor(t); if (t) w.wrist = trackedWrist(this, t); return w; };
       this.poseHands(this.body, y, gs, os, null, spec, this.hand(GH), this.hand(OH), false, false, { gunEmpty: want(GH), off: want(OH) }, this.frameDt || 1 / 72);
@@ -1303,7 +1338,11 @@ export class Game {
     // wrist display over the left forearm (desktop: low left of the view)
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
-    const ammo = this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
+    let ammo = this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
+    if (this.dual && !this.morphFrom) {   // Castor: both gold pistols, by hand (- = on the hip), and Face Off
+      const main = this.gunId === 'pistol' ? this.guns.pistol.rounds : '-', off = this.dual.out ? this.dual.G.rounds : '-', gs = this.gunSide;
+      ammo = `GOLD  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  FACE OFF ${this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY'}`;
+    }
     if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo, ...this.abil.labelLines()]); }   // the ability lines (meters and cool-downs) in the dojo too
     // banner in front of the head

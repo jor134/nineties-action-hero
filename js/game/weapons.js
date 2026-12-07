@@ -10,6 +10,9 @@ export const WEAPONS = {
   // mission; without your hand on the pump it reloads itself in 2.4 s). 8 pellets in a cone: one shot kills within 5 m, then the
   // pellets weaken to nothing at 15 m.
   shotgun: { name: 'SHOTGUN', magSize: 1, mags: 0, rpm: 110, auto: false, dmg: 25, headMul: 1.5, spread: 0.07, recoil: 2.2, range: 20, pellets: 8, near: 5, far: 15, pump: true, spare: 10, sound: ['rifle_1', 'rifle_2'], magIn: 'magin', magOut: 'magout_1', rack: 'rack' },
+  // Castor Trays' gold Desert Eagles (heroes.js sidearm: 'deagle', one on each hip): 7 rounds (6 + 1), a body shot kills, slow and
+  // heavy. No magazines: put one back on its hip and it comes out full (game.js holsterReload).
+  deagle: { name: 'GOLD .50', magSize: 6, mags: 0, rpm: 220, auto: false, dmg: 100, headMul: 2, spread: 0.007, recoil: 2.6, range: 70, holsterReload: true, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
   pistol: { name: 'SIDEARM', magSize: 17, mags: 3, rpm: 600, auto: false, dmg: 25, headMul: 4, spread: 0.006, recoil: 1.6, range: 60, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
 };
 

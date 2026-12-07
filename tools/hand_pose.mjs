@@ -25,6 +25,8 @@ if (process.env.HANDS) { const { loadHands } = await import('../js/game/hands.js
 if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); }   // HERO=neo: pose that hero (after the background loading)
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }
+if (mode === 'dual') {   // Castor (HERO=noir): a gold pistol in each hand, both aimed forward
+  pose.L = { p: [-0.16, 1.38, -0.28], q: M.qmul(yawQ(-0.05), pitch(-0.1)) }; g.gunId = 'pistol'; if (g.dual) g.dual.out = true; }
 // open / fist: no gun, both hands up in front of the chest, palms in (fist: grip and trigger held on both)
 if (mode === 'open' || mode === 'fist') {
   g.gunId = null; pose.R = { p: [0.2, 1.3, -0.45], q: M.qmul(yawQ(0.2), M.qaxis([0, 0, 1], 0.3)) }; pose.L = { p: [-0.2, 1.3, -0.45], q: M.qmul(yawQ(-0.2), M.qaxis([0, 0, 1], -0.3)) };
@@ -55,7 +57,7 @@ const gun = g.gunObj[g.gunId || 'rifle'], gunInst = gun.children.find(c => c.chi
 const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
 const gFile = g.gunSpec(g.gunId || 'rifle').file, gInst = g.gunId ? findInst(gun, gFile.split('/').pop()) : null;   // the hero's long gun (Rambo: mg.glb)
 const out = { hero: dump(g.body.inst, (await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file), gun: gInst ? dump(gInst, gFile) : null,
-  head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId };
+  head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId, gun2: g.dual && g.dual.out ? dump(findInst(g.dual.obj, gFile.split('/').pop()), gFile) : null };
 void gunInst;
 writeFileSync('/tmp/pose.json', JSON.stringify(out)); console.log('pose dumped', mode, 'twoHand', out.twoHand, 'gun', !!out.gun, 'head', out.head.map(v => v.toFixed(2)).join(','));
 if (process.env.FINGERS) {
