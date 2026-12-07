@@ -106,7 +106,7 @@ def rock(sz=1024, seed=71):
     crev = np.clip((fbm(sz, seed + 2, (16, 32, 64)) - 0.66) * 6, 0, 1) * 0.7
     img = colorize((182, 104, 66), (bands, (40, 32, 26)), (n, (40, 30, 22)), (crev, (-70, -50, -40)))   # Grand Canyon reds, cream and rust bands
     return to_img(img)
-def canyon_panorama(W=3072, H=768, seed=171):
+def canyon_panorama(W=2048, H=512, seed=171):   # 2048 x 512: 1 Mtexel of the shared atlas (3072 x 768 was 2.4)
     """The view all round from the dam, painted for the backdrop ring (tools/dam_make.py FAR_RING): a late-afternoon sky over
     layer upon layer of flat-topped buttes and stepped mesas in Grand Canyon reds, creams and rusts, each farther layer hazier and
     bluer, a far mountain line. Tiles round (the left and right edges meet). Row HORIZON is eye level."""

@@ -144,12 +144,12 @@ export class Game {
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
     this.displays = []; this.addDisplays();
     this.display = this.displays[0] ? this.displays[0].c : null;
-    for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign'), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
+    for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign', 'wing-sign:' + w.side + ':' + w.title), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
       const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
     // the ring: a sparring partner, and a score board over the ring's north side facing the hall
     this.spar = new Sparring(RING); this.pvp = { you: 0, them: 0 };
     const sk = this.prefabs.thug ? 'thug' : null; this.sparChar = sk ? new Character(this.gfx, this.prefabs[sk], sk, this.levelRoot) : null;
-    this.ringBoard = new TextPanel(this.gfx, this.levelRoot, 3.2, 0.5, 1024, 'ring-board'); this.ringBoard.place([RING.x, 4.4, RING.z - RING.half - 1.5], Math.PI);
+    this.ringBoard = new TextPanel(this.gfx, this.levelRoot, 3.2, 0.5, 1024, 'ring-board', 'ring-board'); this.ringBoard.place([RING.x, 4.4, RING.z - RING.half - 1.5], Math.PI);
     // pop-up targets and the mover
     const tg = new Geo().box([-0.28, 0, -0.01], [0.28, 0.85, 0.01], 1), post = new Geo().box([-0.02, -0.5, -0.02], [0.02, 0, 0.02], 1);
     const tgMesh = this.gfx.mesh(tg.finish()), postMesh = this.gfx.mesh(post.finish());
@@ -267,7 +267,7 @@ export class Game {
     if (on) { try { l.shadowRange = SUN_SHADOW.range; l.cascadeCount = SUN_SHADOW.cascades; } catch (e) { console.warn('sun shadow settings', e); } }
   }
   spawn(starts, yaw, i = 0) {
-    const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = this.maxHp; this.bleeding = false; this.power = this.hero.power ? this.hero.power.time : null; this.p.alive = true; this.p.pitch = 0;
+    const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = this.startHp; this.bleeding = false; this.power = this.hero.power ? this.hero.power.time : null; this.p.alive = true; this.p.pitch = 0;
     this.placeRig(true);
   }
 
@@ -381,7 +381,7 @@ export class Game {
       let D = this.displays.find(D => D.slot === sl);
       if (!D) {
         if (!lo && !hi) continue;
-        const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate'); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
+        const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 1024, 'nameplate', 'nameplate:' + sl.id); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
         plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
         D = { slot: sl, lo: null, hi: null, c: null, near: false }; this.displays.push(D);   // no rifle on display: the full rifle is 116k triangles
       }
@@ -415,6 +415,7 @@ export class Game {
     }
   }
   get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
+  get startHp() { const H = this.morphFrom ? HEROES[this.morphFrom] : this.hero; return H.startHp || this.maxHp; }   // West Pipes starts at 100 and heals up to 200
   get maxHp() { const H = this.morphFrom ? HEROES[this.morphFrom] : this.hero; return H.hp || 100; }   // Castor keeps his own health in any face
   // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
   makeBody() {
@@ -426,7 +427,7 @@ export class Game {
   setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
     if (!HEROES[id] || id === this.heroId) return false;
     if (!morph) { this.morphFrom = null; this.morphT = 0; this.morphCool = 0; }
-    const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.maxHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
+    const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.startHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
     if (morph) return true;
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && this.menu.page === 'main') this.menuMain(); this.showMoves(); return true;
   }
@@ -1189,7 +1190,7 @@ export class Game {
     this.locomotion(dt);
     this.pointer();
     if (this.mode !== 'loading') this.weapons(dt);
-    if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt / this.hero.regen.every);   // West Pipes heals 1 every 10 s
+    if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
     if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }

@@ -408,11 +408,11 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
 // WEST PIPES: a sword on his back (drawn over the shoulder; two slashes kill; swung across a bullet's path it stops it), an SMG on
-// his hip (50 rounds, full auto), 50 health healing back 1 every 10 s
+// his hip (50 rounds, full auto), starts with 100 health and heals 2 every 10 s up to 200
 {
   const { SWORD, SMG } = await import('../js/game/wle/chars.js');
   g.setHero('blade'); g.gunId = null; step(3);
-  assert(g.hero.name === 'WEST PIPES' && g.maxHp === 50 && g.longSpec() === SWORD && g.sideSpec() === SMG, 'West Pipes: sword, SMG, 50 health');
+  assert(g.hero.name === 'WEST PIPES' && g.maxHp === 200 && g.p.hp === 100 && g.longSpec() === SWORD && g.sideSpec() === SMG, 'West Pipes: sword, SMG, starts at 100 health of 200');
   assert(g.guns.pistol.def.name === 'SMG' && g.guns.pistol.def.magSize === 50 && g.guns.pistol.auto, 'the SMG: 50-round magazines, full auto');
   // the sword hangs on his back: hilt over the gun-side shoulder, blade down
   const hp = g.holsterPose('rifle'), head = g.headWorld(); assert(hp.pos[1] > head[1] - 0.3 && hp.pos[1] < head[1], 'the hilt sits at the shoulder, under the eyes');
@@ -421,9 +421,10 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert(g.swordOut && g.gunObj.rifle.active, 'drawn: the sword in hand');
   const r0 = g.guns.rifle.rounds; press(SR, 0); step(10); press(SR, 0, false); step(1); assert.equal(g.guns.rifle.rounds, r0, 'the trigger fires nothing with the sword');
   // a swing across a dummy: the edge cuts it
-  const dm = g.dummies[0]; g.p.feet = [dm.pos[0], 0, dm.pos[2] + 1.0]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig();
-  pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.R = { p: [-0.6, 1.25, -0.3], q: [0, 0, 0, 1] }; step(3);
-  for (let k = 0; k <= 12; k++) { pose.R = { p: [-0.6 + k * 0.1, 1.25, -0.3], q: [0, 0, 0, 1] }; step(1); }
+  const dm = g.dummies[0]; g.p.feet = [dm.pos[0], 0, dm.pos[2] + 0.4];   // the blade stands up out of the fist: close in g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig();
+  pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.R = { p: [-0.6, 1.0, -0.3], q: [0, 0, 0, 1] }; step(3);
+  { const up = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, -1]); assert(up[1] > 0.95, 'the blade stands straight up out of the fist (' + up.map(v => v.toFixed(2)) + ')'); }
+  for (let k = 0; k <= 12; k++) { pose.R = { p: [-0.6 + k * 0.1, 1.0, -0.3], q: [0, 0, 0, 1] }; step(1); }
   assert(g.abil.slashCools && g.abil.slashCools.size > 0, 'the swing cuts the dummy');
   // the cut itself: 50 damage, so two kill (pure logic)
   { const e = { id: 't', pos: [0, 0, -1], alive: true }, hits = g.abil.slash([[0, 1.3, -1.05]], [[4, 0, 0]], [e]); assert(hits.length === 1 && hits[0].dmg === 50, 'a slash: 50 damage');
@@ -431,13 +432,13 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // on a mission: a bullet whose path crosses the swinging blade is stopped; a still blade stops nothing; he heals 1 a 10 s
   await g.enterMission(4); g.setHero('blade'); step(2); g.gunId = 'rifle'; step(1); assert(g.swordOut, 'sword out on the mission');
   for (let k = 0; k <= 6; k++) { pose.R = { p: [-0.3 + k * 0.1, 1.25, -0.3], q: [0, 0, 0, 1] }; step(1); }
-  const mid = g.edge.pts[2], hp0 = g.p.hp = 50, bl0 = g.blocked || 0;
+  const mid = g.edge.pts[2], hp0 = g.p.hp = 100, bl0 = g.blocked || 0;
   g.hurt(8, M.add(mid, [0, 0.1, -12]), M.add(mid, [0, -0.01, 0.4])); assert(g.p.hp === hp0 && g.blocked === bl0 + 1, 'the swinging blade stops the bullet');
   g.hurt(8, M.add(mid, [3, 0.1, -12]), M.add(mid, [3, -0.01, 0.4])); assert(g.p.hp === hp0 - 8, 'a bullet off the blade still hurts');
   step(20); const mid2 = g.edge.pts[2];; const hpS = g.p.hp;
   g.hurt(8, M.add(mid2, [0, 0.1, -12]), M.add(mid2, [0, -0.01, 0.4])); assert(Math.abs(g.p.hp - (hpS - 8)) < 1e-9, 'a blade held still stops nothing');
-  g.p.hp = 40; step(72 * 10); assert(g.p.hp > 40.9 && g.p.hp < 41.2, 'healing: 1 health in 10 s (' + g.p.hp.toFixed(2) + ')');
-  g.p.hp = 49.95; step(72 * 2); assert.equal(g.p.hp, 50, 'up to 50, no further');
+  g.p.hp = 100; step(72 * 10); assert(g.p.hp > 101.9 && g.p.hp < 102.2, 'healing: 2 health in 10 s, past the 100 he starts with (' + g.p.hp.toFixed(2) + ')');
+  g.p.hp = 199.9; step(72 * 2); assert.equal(g.p.hp, 200, 'up to 200, no further');
   // the SMG from the hip: full auto
   g.gunId = 'pistol'; step(2); const G = g.guns.pistol, m0 = G.mag; press(SR, 0); step(36); press(SR, 0, false); step(2);
   assert(G.mode === 'auto' && m0 - G.mag >= 5, 'held trigger: full auto (' + (m0 - G.mag) + ' rounds)');

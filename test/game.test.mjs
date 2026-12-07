@@ -165,5 +165,13 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const ri = B.mission.def.charges.findIndex(c => c.zone === 'radio'); B.mission.work('disarm', ri, 'b', 3.1); for (let k = 0; k < 72 * 13; k++) B.tick(1 / 72);
   assert(B.mission.charges[ri].boomed && !B.mapRoot.findByNameRecursive('jg-mast')[0].active, 'the radio mast blew up and is gone');
 }
+// textures are never freed and share one atlas: going back and forth between the dojo, the dam and the jungle makes no new ones
+// (the dojo's signs and name plates were made again on every visit and filled the atlas)
+{
+  const C = await newGame(); await C.heroesLoaded; let made = 0; const oc = C.engine.textures.create; C.engine.textures.create = c => { made++; return oc(c); };
+  const round = async () => { C.enterDojo(); step(C, 3); await C.enterMission(0); step(C, 3); C.pick({ id: 'jungle' }); for (let k = 0; k < 50 && C.levelId !== 'jungle'; k++) await new Promise(r => setTimeout(r, 20)); step(C, 3); };
+  await round(); const first = made; await round(); await round();
+  assert.equal(made, first, 'no new textures on the second and third visit (' + (made - first) + ' more)');
+}
 console.log('ok');
 process.exit(0);

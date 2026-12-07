@@ -56,6 +56,24 @@ bio = io.BytesIO(); Image.fromarray(img).save(bio, 'PNG'); png = bio.getvalue()
 key = np.c_[np.round(F / 1e-6), np.round(UV * 1e4)].astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
 NW = np.zeros((len(first), 3)); np.add.at(NW, inv, FN); FN = NW / np.maximum(1e-9, np.linalg.norm(NW, axis=1, keepdims=True)); F, UV = F[first], UV[first]
 n = len(first); IDX = inv.reshape(-1, 3); IDX = IDX[(IDX[:, 0] != IDX[:, 1]) & (IDX[:, 1] != IDX[:, 2]) & (IDX[:, 0] != IDX[:, 2])].ravel().astype(np.uint32)
+if spec.get('ratio'):   # simplify each colour's part on its own (tools/qem.c keep + lock); small parts (a thin blade) are kept whole
+    import subprocess, tempfile, os
+    QEM = os.environ.get('QEM', '/tmp/qem'); T3 = IDX.reshape(-1, 3).astype(np.int64); col = inv[first][T3[:, 0]] if False else np.round(UV[T3[:, 0]] * 1e4).astype(np.int64) @ np.array([1, 100000])
+    nP, nN, nUV, nI = [], [], [], []; base = 0
+    for c in np.unique(col):
+        t = T3[col == c]; used, li = np.unique(t.ravel(), return_inverse=True); li = li.reshape(-1, 3)
+        P_c, N_c, U_c = F[used], FN[used], UV[used]
+        if len(t) > 3000:
+            with tempfile.TemporaryDirectory() as td:
+                fi, fo = os.path.join(td, 'i.bin'), os.path.join(td, 'o.bin')
+                with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P_c), len(li))); f.write(P_c.astype(np.float64).tobytes()); f.write(li.astype(np.int32).tobytes())
+                subprocess.run([QEM, fi, fo, str(max(200, int(len(li) * spec['ratio']))), 'keep', 'lock'], check=True, stderr=subprocess.DEVNULL)
+                r = open(fo, 'rb').read(); nv2, nt2 = struct.unpack('<ii', r[:8]); o = 8 + nv2 * 24
+                li = np.frombuffer(r, np.int32, nt2 * 3, o).astype(np.int64).reshape(-1, 3); orig = np.frombuffer(r, np.int32, nv2, o + nt2 * 12).astype(np.int64)
+                P_c, N_c, U_c = P_c[orig], N_c[orig], U_c[orig]
+        nP.append(P_c); nN.append(N_c); nUV.append(U_c); nI.append(li + base); base += len(P_c)
+    print('simplified', len(IDX) // 3, '->', sum(len(x) for x in nI))
+    F, FN, UV = np.vstack(nP), np.vstack(nN), np.vstack(nUV); IDX = np.concatenate(nI).ravel().astype(np.uint32); n = len(F)
 bufs = [F.astype(np.float32).tobytes(), FN.astype(np.float32).tobytes(), UV.astype(np.float32).tobytes(), png, IDX.tobytes()]
 offs = np.cumsum([0] + [len(b) + (-len(b)) % 4 for b in bufs])
 blob = b''.join(b + b'\0' * ((-len(b)) % 4) for b in bufs)

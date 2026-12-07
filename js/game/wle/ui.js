@@ -8,10 +8,15 @@ const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナ�
 export const GREEN = '#35ff6b', DIM = '#0f7a2c';
 
 export class Panel {
-  constructor(gfx, parent, w, h, px = 1024, name = 'panel') {
+  // key: a panel rebuilt with its level (dojo signs, name plates) takes back the canvas and texture it had last time. Textures are
+  // never freed and all share one atlas: making new ones each time the dojo was entered filled it (signs, then the dam's
+  // backdrop, went missing)
+  constructor(gfx, parent, w, h, px = 1024, name = 'panel', key = null) {
     this.w = w; this.h = h; this.cw = px; this.ch = Math.round(px * h / w);
-    this.canvas = makeCanvas(this.cw, this.ch); this.g = this.canvas.getContext('2d');
-    this.tex = gfx.canvasTexture(this.canvas); this.mat = this.tex ? gfx.screen(this.tex) : gfx.glow([0, 0.2, 0, 1]);
+    const K = key && key + ':' + this.cw + 'x' + this.ch, C = gfx.panelCache || (gfx.panelCache = new Map()), old = K && C.get(K);
+    if (old) { this.canvas = old.canvas; this.tex = old.tex; this.mat = old.mat; }
+    else { this.canvas = makeCanvas(this.cw, this.ch); this.tex = gfx.canvasTexture(this.canvas); this.mat = this.tex ? gfx.screen(this.tex) : gfx.glow([0, 0.2, 0, 1]); if (K) C.set(K, { canvas: this.canvas, tex: this.tex, mat: this.mat }); }
+    this.g = this.canvas.getContext('2d');
     const geo = new Geo(); geo.quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], 1, [0, 0, 1, 0, 1, 1, 0, 1]);   // Wonderland uploads canvases bottom row first
     this.obj = gfx.draw(parent, geo, this.mat, name); this.dirty = true; this.visible = true;
   }
@@ -81,7 +86,7 @@ export class MatrixMenu extends Panel {
 
 // plain text panel: wrist display, banner, labels
 export class TextPanel extends Panel {
-  constructor(gfx, parent, w, h, px = 512, name = 'text') { super(gfx, parent, w, h, px, name); this.lines = null; }
+  constructor(gfx, parent, w, h, px = 512, name = 'text', key = null) { super(gfx, parent, w, h, px, name, key); this.lines = null; }
   set(lines, { bg = 'rgba(0,12,4,0.88)', color = GREEN, size = 0, bar = null, center = false } = {}) {
     const key = JSON.stringify([lines, bar, color]); if (key === this.lines) return; this.lines = key;
     const g = this.g; g.clearRect(0, 0, this.cw, this.ch); g.fillStyle = bg; g.fillRect(0, 0, this.cw, this.ch);

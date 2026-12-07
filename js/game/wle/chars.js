@@ -44,10 +44,10 @@ export const SHOTGUN = { file: 'assets/models/shotgun.glb', k: 1, offset: [0, 0,
 export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.01, offset: [0, 0, -0.143], muzzle: [0, 0.064, -0.665], light: [0.036, 0.064, -0.54], well: [0, -0.02, -0.14], rack: [0, 0.09, 0.03], fore: [0, -0.03, -0.31], win: { y: 0.153, hx: 0.02, hy: 0.014, z: -0.043 }, sight: [0, 0.151, 0.045] };
 // Rambo's knife (tools/knife_extract.py): grip at the origin, blade forward (-Z in game), held at the pistol's angle; tip: the point
 export const KNIFE = { file: 'assets/models/knife.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.24], muzzle: [0, 0, -0.24], sight: [0, 0.02, 0], tilt: -0.3, knife: true };
-// West Pipes' sword (tools/prop_import.py, "Sword" by coin911, CC BY 4.0): 1 m, the hand 5 cm behind the guard at the origin, blade
-// forward (-Z); held tilted up from the controller's pointing line (a sword sits higher in the fist than a pistol). base/tip: the
+// West Pipes' sword (tools/prop_import.py, "Blade's Daywalker Sword" by Vxcl, CC BY 4.0): 1 m, the hand 5 cm behind the guard at the
+// origin, blade along -Z in the file; held at right angles to the controller's pointing line (up out of the fist). base/tip: the
 // ends of the cutting edge, sampled along between them for slashes and for blocking bullets.
-export const SWORD = { file: 'assets/models/sword.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.82], base: [0, 0, -0.07], muzzle: [0, 0, -0.82], sight: [0, 0.02, 0], tilt: 0.35, knife: true, sword: true };
+export const SWORD = { file: 'assets/models/sword.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.86], base: [0, 0, -0.07], muzzle: [0, 0, -0.86], sight: [0, 0.02, 0], tilt: Math.PI / 2, knife: true, sword: true };   // tilt: the blade stands straight up out of the fist, at right angles to the hand
 // West Pipes' SMG (tools/prop_import.py, "Sub Machine Gun" by Liam kendall, CC BY 4.0): on the hip like the pistol, the hand 2.2 cm in
 // front of the middle of the pistol grip and 4 cm under the bore; 50-round magazine
 export const SMG = { file: 'assets/models/smg.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.384], well: [0, -0.09, -0.168], rack: [0, 0.07, 0.08], sight: [0, 0.092, 0], tilt: -0.3 };

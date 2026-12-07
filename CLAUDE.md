@@ -23,6 +23,8 @@ Two people work on this repo: Jordan (jor134) and his friend. Read README.md for
 - Every texture in the game shares ONE texture atlas (Project Settings, 8192 px = 67 Mtexel). Overflow it and textures go
   missing everywhere, maps included (it happened with 71.8 Mtexel). New models: colour textures only (`tools/slim_textures.py`),
   heroes packed to one 1024 px texture (`tools/hero_pack.py`). Check the total before adding a model.
+  Textures are never freed: anything rebuilt with a level (canvas panels: signs, name plates) must reuse its texture
+  (`Panel` key in `ui.js`), or every visit adds more (the dojo's signs did: textures went missing after a few trips).
 
 ## Gun and hands: copy You Can't Hide, don't reinterpret it
 The reference is the code in jor134/breachline (public/js/game.js placeGuns, public/js/actors.js poseSkin), not any write-up of it.
