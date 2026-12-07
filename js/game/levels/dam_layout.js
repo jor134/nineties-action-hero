@@ -48,6 +48,9 @@ export const DOORS0 = [
   { id: 'eastOut', axis: 'x', at: -241.04, a: 105.4, b: 108.0, top: 42.6 },  // east wing out to the yard
   { id: 'ehallW', axis: 'x', at: -230.0, a: 105.4, b: 108.0, top: 42.6 },    // into the east hall
   { id: 'ehallS', axis: 'z', at: 131.7, a: -204.0, b: -200.9, top: 42.7 },   // the east hall's south door: the way in from the car park
+  // vents (vent: a duct outside): 1 m wide, 0.9 m high - only John Mcellans, crouched, fits through (levels/dam.js builds the ducts)
+  { id: 'ventAnnex', axis: 'x', at: -280.15, a: 41.5, b: 42.5, top: 40.9, vent: -1 },   // into the entrance lobby from the west
+  { id: 'ventEhall', axis: 'x', at: -175.4, a: 105.0, b: 106.0, top: 40.9, vent: 1 },     // into the east hall from the field to its east
 ];
 export const DOORS = [
   ...DOORS0.map(d => d.axis === 'z' ? { ...d, at: d.at + PLANT_DZ } : { ...d, a: d.a + PLANT_DZ, b: d.b + PLANT_DZ }),

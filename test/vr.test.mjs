@@ -481,6 +481,39 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.gunId = 'pistol'; step(2); const tip = gunPoint(g.gunObj.pistol, SPISTOL.muzzle), base = gunPoint(g.gunObj.pistol, PISTOL.muzzle); assert(M.dist(tip, base) > 0.18, 'muzzle at the suppressor tip');
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
+// JOHN MCELLANS: never dies, slowed by hits (1 m every 2 s at 100 damage) until he frees a hostage; pistol only until his first kill
+// gives him a rifle, then 10 rounds a kill; crouches (off-hand B / Y) into vents and crawl holes nobody else fits through
+{
+  g.setHero('mcclane'); await g.enterMission(4); g.setHero('mcclane'); step(2); const Mm = g.mission, me = g.net.id || 'me';
+  assert(g.hero.name === 'JOHN MCELLANS' && !g.hasSlot('rifle') && g.hasSlot('pistol'), 'John Mcellans: the pistol only, to start');
+  for (const o of Mm.enemies) o.state = 'off';
+  const kill = () => { const i = Mm.enemies.findIndex(o => o.state === 'off' && !o.hvt); Mm.enemies[i].state = 'idle'; Mm.hitEnemy(i, 'head', 500, me); step(2); };
+  kill(); assert(g.hasSlot('rifle') && g.guns.rifle.rounds === 10, 'first kill: a rifle with 10 rounds (' + g.guns.rifle.rounds + ')');
+  kill(); kill(); kill(); assert(g.guns.rifle.rounds === 31 && g.guns.rifle.reserve === 0 && g.guns.rifle.loose === 9, 'every kill 10 more: the rifle full, the rest loose (' + g.guns.rifle.rounds + ' + ' + g.guns.rifle.loose + ')');
+  kill(); kill(); assert.equal(g.guns.rifle.reserve, 0); kill(); assert.equal(g.guns.rifle.reserve, 1, 'a magazine\'s worth loose: a spare magazine');
+  // can't die; slower with every hit
+  const walk2s = () => { const p0 = g.p.body.slice(); pose.L = { ...pose.L }; SL.gamepad.axes[3] = -1; step(144); SL.gamepad.axes[3] = 0; step(1); return M.distXZ(p0, g.p.body); };
+  g.p.body = g.world.move(g.levelDef.start[0], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
+  const full = walk2s(); g.hurt(500); assert(g.p.alive && g.p.hp === 0, 'shot to pieces: still up');
+  g.p.body = g.world.move(g.levelDef.start[0], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
+  const slow = walk2s(); assert(full > 3 && Math.abs(slow - 1) < 0.15, `at 100 damage: 1 m in 2 s (full speed ${full.toFixed(2)} m, now ${slow.toFixed(2)} m)`);
+  const h = Mm.hostages.findIndex(x => !x.freed); Mm.events.push({ t: 'freed', id: h, by: me }); step(2); assert.equal(g.p.hp, g.maxHp, 'freeing a hostage: back on his feet');
+  // the vents: standing, you can't get through; crouched, you crawl into the building
+  const { DOORS0, PLANT_DZ } = await import('../js/game/levels/dam_layout.js');
+  for (const v of DOORS0.filter(d => d.vent)) {
+    const z = (v.a + v.b) / 2 + PLANT_DZ, out = [v.at + v.vent * 3.4, 0, z], dir = -v.vent;
+    const through = crouch => { if (g.crouched !== crouch) g.setCrouch(crouch); let p = g.world.move([out[0], 45, out[2]], 0, 0); for (let k = 0; k < 60; k++) p = g.world.move(p, dir * 0.1, 0, 0.25, crouch ? 0.75 : 1.7); return dir * (p[0] - v.at); };
+    assert(through(false) < -0.2, v.id + ': standing, the duct stops you outside');
+    assert(through(true) > 0.8, v.id + ': crouched, you crawl through into the building');
+  }
+  g.p.body = g.world.move([-280.15 + 0.6, 45, 42 + PLANT_DZ], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); g.crouched = true; step(1);
+  const y0 = g.headWorld()[1]; g.setCrouch(false); step(1); assert(!g.crouched && g.headWorld()[1] - y0 > 0.7, 'inside, he stands up again');
+  { const Jm = (await import('../js/game/levels/jungle_layout.js')).P; await g.enterMission(5, 'jungle'); g.setHero('mcclane'); step(2);
+    for (const [k, sx] of [['crawl_w', 1], ['crawl_e', -1]]) { const c = Jm[k], through = h => { let p = g.world.move([c[0] - sx * 2, 5, c[2]], 0, 0); for (let i = 0; i < 40; i++) p = g.world.move(p, sx * 0.1, 0, 0.25, h); return sx * (p[0] - c[0]); };
+      assert(through(1.7) < -0.1, k + ': the palisade stops a standing man'); assert(through(0.75) > 0.6, k + ': crouched, under the logs into the camp'); } }
+  // nobody else crouches
+  g.enterDojo(); g.setHero('jcvd'); step(2); g.crouched = false; press(SL, 5); step(1); press(SL, 5, false); step(1); assert(!g.crouched, 'other heroes have no crouch');
+}
 // DEV: HAND EDITOR with fake hand tracking: the hero's fingers copy yours, a fingertip pokes SNAP FIST, a joint's pivot leaves
 // the hand unchanged when nothing bends, EXPORT sends this hero's hand with the PIN
 {

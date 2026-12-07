@@ -162,6 +162,10 @@ ROADP = catmull(ROAD)
 CAMP = (-34, -100, 34, -28)               # x0 z0 x1 z1 of the fence
 GATE_S = (-3.2, 3.2)                       # gap in the south fence (x)
 GATE_N = (10.8, 15.2)                      # gap in the north fence (x), the trail to the landing zone
+# crawl holes under the palisade (side, span along it): the logs there start 0.9 m up, on a cross-bar - only John Mcellans,
+# crouched, gets under
+CRAWL = (('w', (-64.6, -63.4)), ('e', (-81.6, -80.4)))
+CRAWL_TOP = 0.9
 LZ = (24.0, -142.0)
 TRAIL = catmull(np.array([(13, -100), (14, -112), (20, -126), LZ], float), 8)
 MAPX = (-58, 58); MAPZ = (-170, 222)
@@ -485,18 +489,24 @@ def hut(name, x0, z0, x1, z1, floors=1, door=('s', None), windows='nsew', inner_
 def camp():
     x0, z0, x1, z1 = CAMP
     # log palisade with the two gates
-    def logs(ax_, az, bx, bz, gap=None):
+    def logs(ax_, az, bx, bz, gap=None, crawl=None):
         l = math.hypot(bx - ax_, bz - az); n = int(l / 0.34)
         for k in range(n + 1):
             t = k / n; x = ax_ + (bx - ax_) * t; z = az + (bz - az) * t
             if gap and gap[0] <= (x if az == bz else z) <= gap[1]: continue
-            h = 2.3 + 0.25 * rng.random(); cyl('bark', [x, -0.2, z], [x, h, z], 0.16, 0.14, 5, None, 1.4); M('bark').tri_list(np.array([[[x - 0.14, h, z], [x + 0.14, h, z], [x, h + 0.35, z]]]), np.array([[[0, 0, 1]] * 3]), np.array([[[0, 0], [1, 0], [0.5, 0.3]]]))
+            low = crawl and crawl[0] - 0.1 <= (x if az == bz else z) <= crawl[1] + 0.1
+            h = 2.3 + 0.25 * rng.random(); cyl('bark', [x, CRAWL_TOP if low else -0.2, z], [x, h, z], 0.16, 0.14, 5, None, 1.4); M('bark').tri_list(np.array([[[x - 0.14, h, z], [x + 0.14, h, z], [x, h + 0.35, z]]]), np.array([[[0, 0, 1]] * 3]), np.array([[[0, 0], [1, 0], [0.5, 0.3]]]))
+        if crawl:   # the cross-bar the short logs hang from, and the colliders: open under it
+            a, b = crawl; cyl('bark', [ax_, CRAWL_TOP, a - 0.3], [ax_, CRAWL_TOP, b + 0.3], 0.12, 0.12, 5, None, 1.4)
+            col([ax_ - 0.18, -0.5, min(az, bz)], [ax_ + 0.18, 2.6, a], 'fence'); col([ax_ - 0.18, CRAWL_TOP, a], [ax_ + 0.18, 2.6, b], 'fence'); col([ax_ - 0.18, -0.5, b], [ax_ + 0.18, 2.6, max(az, bz)], 'fence')
+            return
         # colliders, leaving the gate open
         if gap:
             if az == bz: col([ax_, -0.5, az - 0.18], [gap[0], 2.6, az + 0.18], 'fence'); col([gap[1], -0.5, az - 0.18], [bx, 2.6, az + 0.18], 'fence')
         elif az == bz: col([min(ax_, bx), -0.5, az - 0.18], [max(ax_, bx), 2.6, az + 0.18], 'fence')
         else: col([ax_ - 0.18, -0.5, min(az, bz)], [ax_ + 0.18, 2.6, max(az, bz)], 'fence')
-    logs(x0, z1, x1, z1, GATE_S); logs(x0, z0, x1, z0, GATE_N); logs(x0, z0, x0, z1); logs(x1, z0, x1, z1)
+    cr = dict(CRAWL); logs(x0, z1, x1, z1, GATE_S); logs(x0, z0, x1, z0, GATE_N); logs(x0, z0, x0, z1, crawl=cr.get('w')); logs(x1, z0, x1, z1, crawl=cr.get('e'))
+    for side, (a, b) in CRAWL: PTS['crawl_' + side] = [x0 if side == 'w' else x1, 0, (a + b) / 2]
     for gx_ in GATE_S: cyl('bark', [gx_, -0.2, z1], [gx_, 3.6, z1], 0.22, 0.2, 6, None, 1.4)
     box('bark', [GATE_S[0] - 0.3, 3.3, z1 - 0.2], [GATE_S[1] + 0.3, 3.65, z1 + 0.2], 1.0)
     PTS['gateS'] = [0, 0, z1 + 1.5]; PTS['gateSin'] = [0, 0, z1 - 2]; PTS['gateN'] = [(GATE_N[0] + GATE_N[1]) / 2, 0, z0 - 1.5]; PTS['gateNin'] = [(GATE_N[0] + GATE_N[1]) / 2, 0, z0 + 2]

@@ -17,7 +17,10 @@ export const HEROES = {
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
   rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150, killAmmo: 1,   // killAmmo: rounds back into the MG a kill   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
-  mcclane: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_mcclane', base: true },
+  // the cop who won't stay down: bullets never kill him, they slow him (to 1 m every 2 s at 100 damage) until he frees a hostage;
+  // he starts with the pistol, finds a rifle on his first kill and takes 10 rounds from every kill after; a button crouches him
+  // into the small vents and crawl holes only he fits through
+  mcclane: { name: 'JOHN MCELLANS', tag: '"CHRISTMAS COP"', rig: 'hero_mcclane', base: true, unkillable: { slowest: 0.5 }, killRounds: 10, crawl: true },
   // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 10 s more (no cap); empty: he shuts down.
   // His only gun is a pump shotgun (deadly up close), no sidearm.
   t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
@@ -78,6 +81,9 @@ export function heroMoves(id) {
   if (h.regen) out.push(['HEALING', `${h.regen.amount || 1} health back every ${h.regen.every} s, up to ${h.hp || 100}`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
+  if (h.unkillable) out.push(['WON\'T STAY DOWN', `bullets can't kill you, but every hit slows you, down to 1 m every 2 s after 100 damage. Freeing a hostage puts you back on your feet`, '']);
+  if (h.killRounds) out.push(['SCAVENGER', `you start with the pistol; your first kill gives you a rifle, and every kill gives it ${h.killRounds} rounds`, '']);
+  if (h.crawl) out.push(['CRAWL', 'press Y (B for left-handed) to crouch: you fit through the small vents and crawl holes into the buildings. Press again to stand up', 'X']);
   if (h.disguise) out.push(['DISGUISE', `touch the button on your left wrist: you become one of the terrorists on the map, to them and to your friends. It holds until a terrorist gets within ${h.disguise.see} m of you, you kill one, or one sees you shoot; then ${h.disguise.cool} s until you can again. Touch it again to drop it`, 'C']);
   if (h.sidearm === 'spistol') out.push(['SILENCED PISTOL', 'a suppressor on your pistol: only terrorists who can see you notice the shot', '']);
   if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);

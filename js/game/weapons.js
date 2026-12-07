@@ -26,6 +26,8 @@ export class Gun {
   get chambered() { return this.chamber; }
   // rounds fed into the belt (Ramon's MG: 10 a kill), up to full; returns how many went in
   addRounds(n) { let k = Math.max(0, Math.min(n, this.def.magSize + 1 - this.rounds)); const got = k; if (!this.chamber && k > 0) { this.chamber = true; this.locked = false; k--; } this.mag = (this.mag || 0) + k; return got; }
+  // John Mcellans: rounds off a dead terrorist: into the rifle (chamber, then the magazine in it), the rest loose until a magazine's worth
+  addLoose(n) { const got = this.mag === null ? 0 : this.addRounds(n); this.loose = (this.loose || 0) + n - got; while (this.loose >= this.def.magSize) { this.loose -= this.def.magSize; this.reserve++; } return n; }
   get rounds() { return (this.mag || 0) + (this.chamber ? 1 : 0); }
   get auto() { return this.def.auto && this.mode === 'auto'; }
   // every frame with the trigger state; returns how many shots go off this frame. Empty: one dry click per pull.

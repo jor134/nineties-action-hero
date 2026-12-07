@@ -32,6 +32,7 @@ import { add, sub, scale, addScaled, norm, cross, dist, distXZ, len, qrot, qmul,
 
 export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"' };   // one place to rename the hero before a store release
 const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
+const CROUCH_H = 0.75, CROUCH_DROP = 0.8;   // John Mcellans crouched: how tall he is to walls and ceilings, and how far his view drops (the vents are 0.9 m high)
 // You Can't Hide's rig: where the rifle, the pistol and the magazine pouch sit, from the head (-z forward, x to the gun side)
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16], back: [0.15, -0.14, 0.17] };   // back: West Pipes' sword hilt, over the gun-side shoulder
 const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('nah_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
@@ -135,6 +136,7 @@ export class Game {
   }
   drawGeo(G, matFor) { for (const [k, g] of Object.entries(G)) if (g.count) this.gfx.draw(this.levelRoot, g, matFor(k) || this.mat.concrete, k); }
   enterDojo() {
+    this.rifleFound = false; this.crouched = false;
     this.clearLevel(); this.mode = 'dojo'; this.paused = false;
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
@@ -173,7 +175,7 @@ export class Game {
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
-    this.levelId = level; this.levelDef = D;
+    this.levelId = level; this.levelDef = D; this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; }
     // parked cars (You Can't Hide's car pack): one copy of the pack per car, keeping only that car's kind
@@ -567,7 +569,7 @@ export class Game {
   get offHand() { return this.gunSide === 'R' ? this.input.L : this.input.R; }
   rootQuat() { return qyaw(this.p.yaw); }
   // tracking space -> world: the play space stands on your feet, lifted by a kick's hop and by flight (the rig is placed the same way)
-  toWorld(local) { const w = add(this.p.feet, qrot(this.rootQuat(), local)); w[1] += this.hopY() + (this.p.air || 0); return w; }
+  toWorld(local) { const w = add(this.p.feet, qrot(this.rootQuat(), local)); w[1] += this.hopY() + (this.p.air || 0) - (this.crouched ? CROUCH_DROP : 0); return w; }   // crouched (John Mcellans): the whole play space lower
   headLocal() { return this.input.xr ? this.input.head.pos : [0, DESK_EYE, 0]; }
   headWorld() { return this.toWorld(this.headLocal()); }
   headQuat() { return this.input.xr ? qmul(this.rootQuat(), this.input.head.quat) : qmul(qyaw(this.p.yaw), qaxis([1, 0, 0], this.p.pitch)); }
@@ -584,7 +586,7 @@ export class Game {
   // height of the kick's hop this frame (up to 15 cm, a smooth arc over the kick)
   hopY() { return this.hopT > 0 ? 0.15 * Math.sin(Math.PI * (1 - this.hopT / KICK_T)) : 0; }
   placeRig(teleport = false) {
-    const hy = this.hopY() + (this.p.air || 0); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
+    const hy = this.hopY() + (this.p.air || 0) - (this.crouched ? CROUCH_DROP : 0); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
     if (this.rig.cam) { this.rig.cam.setPositionLocal([0, DESK_EYE, 0]); this.rig.cam.setRotationLocal(qaxis([1, 0, 0], this.p.pitch)); }
     void teleport;
   }
@@ -592,7 +594,7 @@ export class Game {
     const I = this.input, xr = I.xr, moveStick = this.opts.hand === 'R' ? I.L.stick : I.R.stick, turnStick = this.opts.hand === 'R' ? I.R.stick : I.L.stick;
     // where the body is: under the head. Room-scale walking into a wall pushes the play space back.
     const hl = this.headLocal(), headXZ = this.toWorld([hl[0], 0, hl[2]]);
-    const res = this.world.move(this.p.body, headXZ[0] - this.p.body[0], headXZ[2] - this.p.body[2]);
+    const H = this.crouched ? CROUCH_H : 1.7, res = this.world.move(this.p.body, headXZ[0] - this.p.body[0], headXZ[2] - this.p.body[2], 0.25, H);
     this.p.feet[0] += res[0] - headXZ[0]; this.p.feet[2] += res[2] - headXZ[2]; this.p.body = res;
     let mx = 0, mz = 0; const hy = this.headYaw(), f = forward(hy), r = right(hy);
     if (xr) { const s = moveStick; if (Math.hypot(s[0], s[1]) > 0.15) { mx = f[0] * -s[1] + r[0] * s[0]; mz = f[2] * -s[1] + r[2] * s[0]; } }
@@ -603,7 +605,9 @@ export class Game {
     // sprint burst: click the move stick (desktop: Shift); it drains a meter and stops when you let go of the stick
     const moveHand = this.opts.hand === 'R' ? I.L : I.R, l = Math.hypot(mx, mz);
     const boost = this.abil.sprint(dt, this.p.alive && (xr ? I.pressed(moveHand, 'stickBtn') : I.keyPressed('ShiftLeft') || I.keyPressed('ShiftRight')), this.p.alive && l > 0.3);
-    let sp = this.p.alive ? SPEED * boost : 0.4;
+    let sp = this.p.alive ? SPEED * boost * this.woundSpeed() * (this.crouched ? 0.5 : 1) : 0.4;
+    // John Mcellans: crouch (off-hand B / Y, desktop X) to fit through the vents; no standing up under a low ceiling
+    if (this.hero.crawl && this.p.alive && (xr ? I.pressed(this.offHand, 'b') : I.keyPressed('KeyX'))) this.setCrouch(!this.crouched);
     // flight (Neo): hold B on the right controller (desktop: Space); fly where you look with the stick, hover without it; let go and you fall
     const P_ = this.p; P_.air = P_.air || 0; P_.vy = P_.vy || 0;
     const flying = this.abil.fly(dt, this.p.alive && (xr ? I.down(I.R, 'b') : I.key('Space')), P_.air <= 0.001);
@@ -611,7 +615,7 @@ export class Game {
       const F = this.hero.fly, f3 = qrot(this.headQuat(), [0, 0, -1]), stickF = xr ? -moveStick[1] : (I.key('KeyW') ? 1 : 0) - (I.key('KeyS') ? 1 : 0);
       sp = F.speed; P_.vy = 0; P_.air = clamp(P_.air + f3[1] * stickF * F.speed * dt + (P_.air < 0.4 ? 1.5 * dt : 0), 0, this.mode === 'dojo' ? 3.4 : 9);   // a little lift off the ground
     } else if (P_.air > 0) { P_.vy -= 9.8 * dt; P_.air += P_.vy * dt; if (P_.air <= 0) { P_.air = 0; P_.vy = 0; this.sfx.play(['step_concrete_1', 'step_concrete_2'], this.p.body, 0.6); } }
-    if (l > 1e-3) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
+    if (l > 1e-3) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k, 0.25, H); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
     this.p.feet[1] = this.p.body[1];
     if (this.p.stepAcc > 0.62) { this.p.stepAcc = 0; this.sfx.play(this.mode === 'dojo' ? ['step_wood_1', 'step_wood_2', 'step_wood_3', 'step_wood_4'] : ['step_concrete_1', 'step_concrete_2', 'step_concrete_3', 'step_concrete_4'], this.p.body, 0.35); }
     // turning around the head
@@ -622,6 +626,12 @@ export class Game {
       if (turn) { const before = this.headWorld(); this.p.yaw += turn; const after = this.headWorld(); this.p.feet[0] += before[0] - after[0]; this.p.feet[2] += before[2] - after[2]; }
     }
     this.placeRig();
+  }
+  // John Mcellans: hits slow him, from full speed to `slowest` m/s at 100 damage
+  woundSpeed() { const U = this.hero.unkillable; if (!U || this.morphFrom || this.mode !== 'mission') return 1; const k = clamp((this.maxHp - this.p.hp) / 100, 0, 1); return 1 - k * (1 - U.slowest / SPEED); }
+  setCrouch(on) {
+    if (!on && this.world && this.world.blockedAt(this.p.body[0], this.p.body[2], this.p.body[1], 0.25, 1.7)) { this.say('NO ROOM TO STAND'); this.sfx.play('error', this.headWorld(), 0.4); return; }
+    this.crouched = on; this.sfx.play('clink_1', this.headWorld(), 0.3); if (on) this.say('CROUCHED'); this.placeRig();
   }
   // what a punch or kick can land on: the terrorists on a mission, the wooden dummies in the dojo
   strikeTargets() {
@@ -901,6 +911,7 @@ export class Game {
     if (this.abil.stopping) { this.sfx.play('impact_3', this.headWorld(), 0.35); return; }   // Neo's bullet time: they stop short of him   // GP-T800: bullets ping off (not Castor wearing his face)
     if (this.hero.bleed && !this.morphFrom && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);
+    if (this.p.hp <= 0 && this.hero.unkillable && !this.morphFrom) { if (this.p.hp + amt > 0) this.say('DOWN TO A CRAWL - FREE A HOSTAGE'); this.p.hp = 0; return; }   // John Mcellans: never down, just slower
     if (this.p.hp <= 0) { this.p.hp = 0; this.p.alive = false; this.say(this.net.online && this.net.peers.size ? 'YOU ARE DOWN - A TEAMMATE CAN REVIVE YOU' : 'YOU ARE DOWN'); }
   }
 
@@ -932,7 +943,7 @@ export class Game {
     this.dual = { obj: smg ? gunModel(this.gfx, this.prefabs.smg, SMG) : this.sideModel(), spec, G: new Gun('pistol', smg ? 'smg' : 'deagle'), out: false, kick: 0, near: false }; setActive(this.dual.obj, false); this.gunSide = this.opts.hand;
   }
   // does this hero carry anything in that slot (GP-T800: no sidearm; Castor: no long gun)
-  hasSlot(k, hero = this.hero) { return k === 'pistol' ? hero.sidearm !== 'none' : hero.primary !== 'none'; }
+  hasSlot(k, hero = this.hero) { if (k === 'rifle' && hero === this.hero && hero.killRounds && !this.rifleFound) return false; return k === 'pistol' ? hero.sidearm !== 'none' : hero.primary !== 'none'; }   // John Mcellans: no rifle until his first kill
   get knifeOut() { return this.gunId === 'pistol' && this.sideSpec() === KNIFE; }
   get swordOut() { return (this.gunId === 'rifle' || this.offBlade) && this.longSpec() === SWORD; }   // in either hand (West Pipes: the other hand can hold it while the gun hand has the SMG)
   get bladeOut() { return this.knifeOut || (this.gunId === 'rifle' && this.longSpec() === SWORD); }   // a blade in the gun hand: it cuts (tryPunch), no shooting or magazines
@@ -1265,6 +1276,10 @@ export class Game {
     } else if (e.t === 'say') this.say(e.msg);
     else if (e.t === 'unmask') { if (e.id === (this.net.id || 'me')) this.dropDisguise('SEEN THROUGH'); }
     else if (e.t === 'kill') {
+      if (this.hero.killRounds && e.by === (this.net.id || 'me') && this.p.alive) {   // John Mcellans: the dead man's rifle, then his rounds
+        const R = this.guns.rifle; if (!this.rifleFound) { this.rifleFound = true; R.mag = 0; R.chamber = false; R.reserve = 0; R.loose = 0; this.say('PICKED UP A RIFLE'); }
+        R.addLoose(this.hero.killRounds); this.say('+' + this.hero.killRounds + ' RIFLE ROUNDS');
+      }
       if (e.by === (this.net.id || 'me') && this.abil.disguised) this.dropDisguise('DISGUISE BLOWN');   // Ethan Prey: a kill gives him away
       this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
       if (this.hero.killAmmo && e.by === (this.net.id || 'me') && this.p.alive && this.guns.rifle.def.noReload) { const n = this.guns.rifle.addRounds(this.hero.killAmmo); if (n) this.say('+' + n + (n === 1 ? ' ROUND' : ' ROUNDS')); }   // Ramon: every kill feeds the belt (full: nothing)
@@ -1273,7 +1288,7 @@ export class Game {
     }
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
-    else if (e.t === 'freed') this.sfx.play('unlock', m && m.hostages[e.id].pos);
+    else if (e.t === 'freed') { this.sfx.play('unlock', m && m.hostages[e.id].pos); if (this.hero.unkillable && e.by === (this.net.id || 'me') && this.p.alive && this.p.hp < this.maxHp) { this.p.hp = this.maxHp; this.say('BACK ON YOUR FEET'); } }
     else if (e.t === 'boom' && m) {   // planted C4 went off: the blast, a big flash, the target gone (tickMission hides it), close by hurts
       this.sfx.play('boom_1', e.pos, 1); this.sfx.play('boom_2', e.pos, 1);
       const fl = this.take('puff', 0.6); if (fl) { fl.o.setPositionWorld(add(e.pos, [0, 2, 0])); fl.o.setScalingLocal([60, 60, 60]); }

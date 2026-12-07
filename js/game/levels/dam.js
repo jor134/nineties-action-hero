@@ -204,7 +204,7 @@ export function buildDam(world, seed = 1) {
   // --- entrance block (annex) ---
   { const [x0, x1, z0, z1] = SHELLS.annex, top = 44.0;
     floor(x0, x1, z0, z1); ceiling(x0, x1, z0, z1, top);
-    wall('z', z0, x0, x1, F, top, +1, doorsOn('z', z0, x0, x1)); wall('x', x0, z0, z1, F, top, +1); wall('x', x1, z0, z1, F, top, -1);
+    wall('z', z0, x0, x1, F, top, +1, doorsOn('z', z0, x0, x1)); wall('x', x0, z0, z1, F, top, +1, doorsOn('x', x0, z0, z1)); wall('x', x1, z0, z1, F, top, -1);
     wall('z', 46, x0, x1, F, top, 0, [{ a: -263.6, b: -260.9, top: 42.6 }], 'house', 0.2);       // lobby | corridor
     wall('x', -270, 46, z1, F, top, 0, [{ a: 49, b: 51, top: 42.4 }], 'house', 0.2);              // office
     wall('x', -258, 46, z1, F, top, 0, [{ a: 49, b: 51, top: 42.4 }], 'house', 0.2);              // store room
@@ -212,6 +212,15 @@ export function buildDam(world, seed = 1) {
     box('crate', [-256, F, 38.5], [-254.8, F + 1.1, 39.6]);
     box('metal', [-279.5, F, 52.5], [-277, F + 0.8, 54.5]); box('crate', [-256, F, 53.5], [-253, F + 1.5, 55.2]);
     for (const x of [-275, -265, -258]) lamp(x, top - 0.2, 41);
+  }
+  // --- vents: a sheet-metal duct 2.6 m out from the wall, 1 m wide inside and 0.9 m high: standing, you can't get in; crouched
+  // (John Mcellans) you crawl through to the opening in the wall (DOORS0 vent entries)
+  for (const v of DOORS0.filter(d => d.vent)) {
+    const x0 = v.vent < 0 ? v.at - 0.32 - 2.6 : v.at + 0.32, x1 = x0 + 2.6, za = v.a - 0.08, zb = v.b + 0.08, top = v.top;
+    box('metal', [x0, F, za], [x1, top + 0.08, v.a], 1); box('metal', [x0, F, v.b], [x1, top + 0.08, zb], 1);   // sides
+    box('metal', [x0, top, za], [x1, top + 0.08, zb], 1, { walk: false });                                      // roof
+    G.dark.box([v.vent < 0 ? x0 + 0.02 : x1 - 0.06, F + 0.02, v.a + 0.02], [v.vent < 0 ? x0 + 0.06 : x1 - 0.02, top - 0.02, v.a + 0.08], 1);   // the opening's frame
+    G.dark.box([v.vent < 0 ? x0 + 0.02 : x1 - 0.06, F + 0.02, v.b - 0.08], [v.vent < 0 ? x0 + 0.06 : x1 - 0.02, top - 0.02, v.b - 0.02], 1);
   }
   // --- turbine hall ---
   { const [x0, x1, z0, z1, roof] = SHELLS.hall, wx0 = SHELLS.west[2];
@@ -261,7 +270,7 @@ export function buildDam(world, seed = 1) {
   // --- east hall: switchgear rows, transformers, a raised control room in the south-east corner ---
   { const [x0, x1, z0, z1, roof] = SHELLS.ehall;
     floor(x0, x1, z0, z1); ceiling(x0, x1, z0, z1, roof - 0.4);
-    wall('x', x0, z0, z1, F, roof, +1, doorsOn('x', x0, z0, z1)); wall('x', x1, z0, z1, F, roof, -1); wall('z', z0, x0, x1, F, roof, +1); wall('z', z1, x0, x1, F, roof, -1, doorsOn('z', z1, x0, x1));
+    wall('x', x0, z0, z1, F, roof, +1, doorsOn('x', x0, z0, z1)); wall('x', x1, z0, z1, F, roof, -1, doorsOn('x', x1, z0, z1)); wall('z', z0, x0, x1, F, roof, +1); wall('z', z1, x0, x1, F, roof, -1, doorsOn('z', z1, x0, x1));
     for (const [za, xs] of [[104, [[-224, -212], [-206, -196]]], [113.5, [[-226, -214], [-208, -198]]], [121.5, [[-224, -206]]]]) for (const [a, b] of xs) { box('metal', [a, F, za], [b, F + 2.2, za + 0.8]); G.screen.box([a + 0.3, F + 1.3, za - 0.02], [b - 0.3, F + 1.5, za], 1); }
     for (const z of [99, 106]) { box('concrete', [-188, F, z], [-184, F + 3.5, z + 5], 1.5); G.red.box([-187.5, F + 3.5, z + 1], [-184.5, F + 3.9, z + 4], 1); }
     // control room: solid base, floor at MEZ, walls with a window band onto the hall, stairs up its west side
