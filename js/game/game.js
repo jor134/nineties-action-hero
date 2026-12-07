@@ -850,8 +850,10 @@ export class Game {
       if (n) { if (t) Gfx.set(n, 'diffuseTexture', t); Gfx.set(n, 'diffuseColor', [c[0], c[1], c[2], a]); Gfx.set(n, 'ambientColor', [0.45, 0.45, 0.45, a]); Gfx.set(n, 'specularColor', [0.05, 0.05, 0.05, a]); }
       S.set(m, n); return n;
     };
-    const walk = o => { for (const m of o.getComponents('mesh')) { if (on) { const n = mk(m.material); if (n) { m._see = m.material; m.material = n; } } else if (m._see) { m.material = m._see; m._see = null; } } o.children.forEach(walk); };
+    let all = 0, done = 0;
+    const walk = o => { for (const m of o.getComponents('mesh')) { all++; if (on) { const n = mk(m.material); if (n) { m._see = m.material; m.material = n; done++; } } else if (m._see) { m.material = m._see; m._see = null; } } o.children.forEach(walk); };
     walk(B.root); this.needTune = true;
+    if (on) this.seeInfo = done ? 'SEE-THROUGH: ' + done + ' OF ' + all + ' PARTS' : 'SEE-THROUGH UNAVAILABLE (NO GHOST MATERIAL)';
   }
   // The Predator sees in thermal: everything cold turns dark blue (its own texture still shows through, darkly), anything alive
   // (terrorists, hostages, other heroes, the pedestal heroes, your own arms) glows red-orange. Done by recolouring materials (the

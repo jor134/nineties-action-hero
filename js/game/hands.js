@@ -8,6 +8,8 @@
 //                     joint bends from (a knuckle fitted too far up or down the finger stretches the skin)
 //   place:            { kn: [x, y, z] metres, rot: [pitch, yaw, roll] radians }: the hand on the controller (right hand; the left
 //                     is mirrored)
+//   track:            { pos: [along, back, across] metres, rot: quaternion }: his hand against your tracked wrist under hand
+//                     tracking, in the tracked wrist's own frame (the left mirrored); MATCH MY HAND measures it
 // BAKED: committed settings (pulled from the server after an EXPORT). HANDSET: what the game uses now = baked, then the server's
 // (/api/hands, loaded at start), then this headset's unsaved edits.
 export const BAKED = {};
@@ -18,13 +20,14 @@ export const DEFAULT_OPEN = [[0.03, 0.05, 0.04], [0.18, 0.3, 0.15], [0.26, 0.38,
 export const DEFAULT_FIST = [[0.3, 0.5, 0.4], [1.1, 1.3, 0.8], [1.2, 1.4, 0.85], [1.2, 1.4, 0.85], [1.2, 1.4, 0.85]];
 const t3 = a => a.map(r => r.slice());
 export function blankHands() {
-  return { open: t3(DEFAULT_OPEN), fist: t3(DEFAULT_FIST), grip: null, twist: [0, 0, 0, 0, 0], pivot: [0, 1, 2, 3, 4].map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]), place: { kn: [0, 0, 0], rot: [0, 0, 0] } };
+  return { open: t3(DEFAULT_OPEN), fist: t3(DEFAULT_FIST), grip: null, twist: [0, 0, 0, 0, 0], pivot: [0, 1, 2, 3, 4].map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]), place: { kn: [0, 0, 0], rot: [0, 0, 0] }, track: { pos: [0, 0, 0], rot: [0, 0, 0, 1] } };
 }
 // a hero's settings, filled out with the defaults (for editing)
 export function handsFor(rig) {
   const b = blankHands(), h = HANDSET[rig] || {};
   return { open: h.open ? t3(h.open) : b.open, fist: h.fist ? t3(h.fist) : b.fist, grip: h.grip ? t3(h.grip) : null, twist: (h.twist || b.twist).slice(),
-    pivot: h.pivot ? h.pivot.map(f => f.map(j => j.slice())) : b.pivot, place: { kn: ((h.place && h.place.kn) || b.place.kn).slice(), rot: ((h.place && h.place.rot) || b.place.rot).slice() }, rev: MODEL_REV[rig] || 0 };
+    pivot: h.pivot ? h.pivot.map(f => f.map(j => j.slice())) : b.pivot, place: { kn: ((h.place && h.place.kn) || b.place.kn).slice(), rot: ((h.place && h.place.rot) || b.place.rot).slice() },
+    track: { pos: ((h.track && h.track.pos) || b.track.pos).slice(), rot: ((h.track && h.track.rot) || b.track.rot).slice() }, rev: MODEL_REV[rig] || 0 };
 }
 export function setHands(rig, data) { HANDSET[rig] = data; }
 // merge layers: baked < server < local

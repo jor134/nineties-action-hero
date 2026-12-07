@@ -586,6 +586,14 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), at(M.add(dot.pos, [0.01, 0, 0]))); step(2);
   const pv = E.d.pivot[3][1]; assert(Math.abs(Math.hypot(...pv) - 0.01) < 0.002 && HANDS().pivot[3][1] === pv, 'dragged 1 cm: pivot ' + pv.map(v => v.toFixed(4)));
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), toLocal(M.add(dot.pos, [0, 0.1, 0]))); step(2); assert(!E.grab, 'let go: dropped');
+  // MATCH HAND: his wrist and knuckles land on your tracked ones
+  { E.view = 'live'; E.side = 'R'; step(3); const t = g.input.R.tracked, B = g.body, F = B.fingers.R, P = o => o.getPositionWorld([0, 0, 0]);
+    const err = () => Math.max(...[[F.index[0], 6], [F.middle[0], 11], [F.pinky[0], 21]].map(([o, i]) => M.dist(P(o), g.toWorld(t.pts[i]))));
+    const each = () => [[B.b.handR, 0], [F.index[0], 6], [F.middle[0], 11], [F.pinky[0], 21]].map(([o, i]) => (M.dist(P(o), g.toWorld(t.pts[i])) * 100).toFixed(1)).join(" "); console.log("  before", each());
+    const e0 = err(); E.press(E.buttons().findIndex(b => b.label === 'MATCH HAND')); step(3); console.log("  after", each(), "span his", (M.dist(P(F.index[0]), P(F.pinky[0])) * 100).toFixed(1), "yours", (M.dist(g.toWorld(t.pts[6]), g.toWorld(t.pts[21])) * 100).toFixed(1), "palm his", (M.dist(P(B.b.handR), P(F.middle[0])) * 100).toFixed(1), "yours", (M.dist(g.toWorld(t.pts[0]), g.toWorld(t.pts[11])) * 100).toFixed(1)); const e1 = err();
+    assert(e1 < 0.02 && e1 <= e0 + 1e-6, `MATCH HAND: worst knuckle ${(e0 * 100).toFixed(1)} cm -> ${(e1 * 100).toFixed(1)} cm`); console.log('  match', (e0 * 100).toFixed(1), '->', (e1 * 100).toFixed(1), 'cm');
+    const p0 = E.d.track.pos[0]; E.press(E.buttons().findIndex(b => b.y === 500 && b.label === '+')); assert(Math.abs(E.d.track.pos[0] - p0 - 0.005) < 1e-9, 'ON WRIST nudges the tracked offset');
+    E.d.track = { pos: [0, 0, 0], rot: [0, 0, 0, 1] }; E.commit(); }
   // EXPORT with the PIN
   const sent = []; const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (o && o.method === 'POST') { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, json: async () => ({ ok: true, rev: 3 }) }; } return f0(u, o); };
   g.store.set('handsPin', ''); E.press(E.buttons().findIndex(b => b.label === 'EXPORT (ALL)')); assert.equal(E.page, 'pin', 'asks for the PIN');

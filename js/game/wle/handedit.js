@@ -3,7 +3,7 @@
 // how the hand sits on the controller. Poke the buttons with a fingertip (or point a controller and pull the trigger).
 // SAVE keeps it on this headset; EXPORT sends it to the server (PIN: the Worker secret HANDS_PIN) for everyone.
 import { Panel, GREEN, DIM } from './ui.js';
-import { qrot, qconj, sub, add, scale, norm, qfromTo, dist } from '../math.js';
+import { qrot, qconj, sub, add, scale, norm, qfromTo, dist, dot, cross, qmul, qaxis, qnorm } from '../math.js';
 import { setActive } from './gfx.js';
 import { Geo } from '../geo.js';
 import { HEROES } from '../heroes.js';
@@ -43,6 +43,23 @@ export class HandEditor {
     this.g.setHero(ids[i]); if (this.g.movesBoard) this.g.movesBoard.show(false); this.d = handsFor(this.rig); this.status = 'EDITING ' + HEROES[ids[i]].name;
   }
   commit() { setHands(this.rig, this.d); this.dirty = true; }
+  tracking() { return !!(this.g.input[this.side] && this.g.input[this.side].tracked); }
+  // MATCH MY HAND: hold the fitted hand open and flat; his hand is turned and moved so his knuckles sit on your tracked knuckles,
+  // pointing the way your hand points (wrist to middle knuckle, across the knuckles), and that offset is kept as his `track` (SAVE / EXPORT to keep it)
+  match() {
+    const g = this.g, s = this.side, t = g.input[s].tracked, B = g.body, W = B && B.wrist0 && B.wrist0[s];
+    if (!t || !t.pts || t.pts.length < 22) { this.status = 'PUT THE CONTROLLERS DOWN: MATCH NEEDS YOUR TRACKED ' + (s === 'R' ? 'RIGHT' : 'LEFT') + ' HAND'; return; }
+    if (!W || !W.f1) { this.view = 'live'; this.status = 'SHOWING LIVE - PRESS MATCH HAND AGAIN'; return; }
+    const F = B.fingers[s], P = o => o.getPositionWorld([0, 0, 0]), names = ['index', 'middle', 'ring', 'pinky'].filter(n => F[n]), idx = { index: 6, middle: 11, ring: 16, pinky: 21 };
+    const hp = [P(B.b['hand' + s]), ...names.map(n => P(F[n][0]))], tp = [g.toWorld(t.pts[0]), ...names.map(n => g.toWorld(t.pts[idx[n]]))];
+    const ctr = a => scale(a.reduce((u, v) => add(u, v), [0, 0, 0]), 1 / a.length), ch = ctr(hp.slice(1)), ct = ctr(tp.slice(1));   // the knuckles on yours (his palm may be longer: the wrist gives way)
+    const frame = a => { const fw = sub(a[1 + names.indexOf('middle')], a[0]), ac = sub(a[a.length - 1], a[1]); return [fw, ac]; };
+    const [fh, ah] = frame(hp), [ft, at] = frame(tp), R = alignTo(fh, ah, ft, at);
+    const nf = qrot(R, W.f1), nb = qrot(R, W.b1), npos = add(ct, qrot(R, sub(hp[0], ch)));
+    const co = v => [dot(v, W.f), dot(v, W.b), dot(v, W.c)], c1 = co(nf), c2 = co(nb);
+    this.d.track = { pos: co(sub(npos, W.p)).map(v => Math.round(v * 2000) / 2000), rot: matQuat(c1, c2, cross(c1, c2)) };
+    this.commit(); this.status = 'MATCHED TO YOUR HAND - CHECK IT, NUDGE WITH ON WRIST / TURN, SAVE TO KEEP';
+  }
   table() { return this.view === 'fist' ? 'fist' : this.view === 'grip' ? 'grip' : 'open'; }
   // what each hand of the hero shows: your tracked fingers (LIVE) or one of his tables
   wantFor(tracked) {
@@ -72,7 +89,8 @@ export class HandEditor {
     b(560, 14, 140, 52, '< HERO', () => this.hero(-1)); b(708, 14, 140, 52, 'HERO >', () => this.hero(1)); b(856, 14, 150, 52, 'CLOSE', () => this.g.closeHandEditor());
     ['live', 'open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 150, 84, 140, 52, v.toUpperCase(), () => { this.view = v; }, this.view === v));
     b(790, 84, 214, 52, this.side === 'R' ? 'FIT: RIGHT HAND' : 'FIT: LEFT HAND', () => { this.side = this.side === 'R' ? 'L' : 'R'; this.hideGhost(); this.status = 'FITTING YOUR ' + (this.side === 'R' ? 'RIGHT' : 'LEFT') + ' HAND - PINCH HIS COLOURED DOTS WITH THE OTHER'; });
-    ['open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 200, 152, 190, 52, 'SNAP ' + v.toUpperCase(), () => this.snap(v)));
+    ['open', 'fist', 'grip'].forEach((v, i) => b(180 + i * 148, 152, 142, 52, 'SNAP ' + v.toUpperCase(), () => this.snap(v)));
+    b(624, 152, 158, 52, 'MATCH HAND', () => this.match());
     // WRIST TWIST: rolls his hand about its length to match yours under hand tracking (kept on this headset, all heroes)
     [-1, 1].forEach((sg, j) => b(790 + j * 110, 152, 104, 52, 'TWIST ' + (sg < 0 ? '-' : '+'), () => { const r = Math.round(this.g.store.get('trackRoll', 0) / D2R) + sg * 5; this.g.store.set('trackRoll', r * D2R); this.status = 'WRIST TWIST ' + r + '° (HAND TRACKING)'; }));
     FINGER_NAMES.forEach((nm, i) => b(180 + i * 122, 220, 114, 52, nm, () => { this.f = i; }, this.f === i, css(FINGER_COLS[i])));
@@ -80,8 +98,9 @@ export class HandEditor {
     [-5, -1, 1, 5].forEach((v, i) => b(180 + i * 92 + (i > 1 ? 210 : 0), 288, 84, 52, (v > 0 ? '+' : '') + v, () => this.bend(v)));
     [-5, -1, 1, 5].forEach((v, i) => b(180 + i * 92 + (i > 1 ? 210 : 0), 356, 84, 52, (v > 0 ? '+' : '') + v, () => { this.d.twist[this.f] += v * D2R; this.commit(); }));
     ['ALONG', 'BACK', 'ACROSS'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 424, 62, 52, sg < 0 ? '-' : '+', () => { this.d.pivot[this.f][this.n][k] += sg * 0.002; this.commit(); })));
-    ['FWD', 'UP', 'SIDE'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 500, 62, 52, sg < 0 ? '-' : '+', () => { const ax = [2, 1, 0][k], s2 = k === 0 ? -sg : sg; this.d.place.kn[ax] += s2 * 0.005; this.commit(); })));
-    ['PITCH', 'YAW', 'ROLL'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 568, 62, 52, sg < 0 ? '-' : '+', () => { this.d.place.rot[k] += sg * 3 * D2R; this.commit(); })));
+    // ON GRIP / TURN: with your fitted hand tracked they move his hand against your wrist (track), else on the controller (place)
+    ['FWD', 'UP', 'SIDE'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 500, 62, 52, sg < 0 ? '-' : '+', () => { if (this.tracking()) { this.d.track.pos[k] += sg * 0.005; this.commit(); return; } const ax = [2, 1, 0][k], s2 = k === 0 ? -sg : sg; this.d.place.kn[ax] += s2 * 0.005; this.commit(); })));
+    ['PITCH', 'YAW', 'ROLL'].forEach((nm, k) => [-1, 1].forEach((sg, j) => b(180 + k * 280 + j * 70, 568, 62, 52, sg < 0 ? '-' : '+', () => { if (this.tracking()) { this.d.track.rot = qnorm(qmul(this.d.track.rot, qaxis([[0, 0, 1], [0, 1, 0], [1, 0, 0]][k], sg * 3 * D2R))); this.commit(); return; } this.d.place.rot[k] += sg * 3 * D2R; this.commit(); })));
     b(20, 650, 230, 60, 'RESET FINGER', () => { const z = handsFor('__none__'); for (const t of ['open', 'fist']) this.d[t][this.f] = z[t][this.f]; if (this.d.grip) this.d.grip[this.f] = z.fist[this.f].slice(); this.d.twist[this.f] = 0; this.d.pivot[this.f] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; this.commit(); });
     b(262, 650, 230, 60, 'RESET HERO', () => { this.d = handsFor('__none__'); this.d.rev = MODEL_REV[this.rig] || 0; this.commit(); this.status = 'BACK TO THE BUILT-IN HAND'; });
     b(504, 650, 230, 60, 'SAVE (HEADSET)', () => { this.g.saveHandsLocal(this.rig, this.d); this.status = 'SAVED ON THIS HEADSET'; });
@@ -110,8 +129,15 @@ export class HandEditor {
       lab('BEND', 288); P.text(`${FINGER_NAMES[this.f]} ${this.n + 1} (${this.table().toUpperCase()}): ${deg(d[this.table()] ? d[this.table()][this.f][this.n] : d.open[this.f][this.n] + 0.9 * (d.fist[this.f][this.n] - d.open[this.f][this.n]))}`, 572, 314, 22, '#ffffff', 'center');
       lab('TWIST', 356); P.text(`${FINGER_NAMES[this.f]}: ${deg(d.twist[this.f])}`, 572, 382, 22, '#ffffff', 'center');
       lab('PIVOT', 424); ['ALONG', 'BACK', 'ACROSS'].forEach((nm, k) => P.text(`${nm} ${mm(d.pivot[this.f][this.n][k])}`, 180 + k * 280 + 142, 450, 18, '#ffffff'));
-      lab('ON GRIP', 500); ['FWD', 'UP', 'SIDE'].forEach((nm, k) => P.text(`${nm} ${mm(k === 0 ? -d.place.kn[2] : d.place.kn[[2, 1, 0][k]])}`, 180 + k * 280 + 142, 526, 18, '#ffffff'));
-      lab('TURN', 568); ['PITCH', 'YAW', 'ROLL'].forEach((nm, k) => P.text(`${nm} ${deg(d.place.rot[k])}`, 180 + k * 280 + 142, 594, 18, '#ffffff'));
+      if (this.tracking()) {   // his hand against your tracked wrist
+        const T = d.track, ang = 2 * Math.acos(Math.min(1, Math.abs(T.rot[3])));
+        lab('ON WRIST', 500); ['FWD', 'UP', 'SIDE'].forEach((nm, k) => P.text(`${nm} ${mm(T.pos[k])}`, 180 + k * 280 + 142, 526, 18, '#ffffff'));
+        lab('TURN', 568); P.text(`PITCH  YAW  ROLL   (TURNED ${deg(ang)} IN ALL)`, 180 + 142, 594, 18, '#ffffff');
+      } else {
+        lab('ON GRIP', 500); ['FWD', 'UP', 'SIDE'].forEach((nm, k) => P.text(`${nm} ${mm(k === 0 ? -d.place.kn[2] : d.place.kn[[2, 1, 0][k]])}`, 180 + k * 280 + 142, 526, 18, '#ffffff'));
+        lab('TURN', 568); ['PITCH', 'YAW', 'ROLL'].forEach((nm, k) => P.text(`${nm} ${deg(d.place.rot[k])}`, 180 + k * 280 + 142, 594, 18, '#ffffff'));
+      }
+      if (this.g.seeInfo) P.text(this.g.seeInfo, 245, 62, 14, DIM);
     }
     this.buttons().forEach((B, i) => {
       g.fillStyle = B.on ? 'rgba(53,255,107,0.35)' : i === this.hover ? 'rgba(53,255,107,0.2)' : 'rgba(0,30,8,0.85)'; g.fillRect(B.x, B.y, B.w, B.h);
@@ -181,7 +207,7 @@ export class HandEditor {
       if (!t || !t.pts) { for (const o of [...H.joints, ...H.bones]) setActive(o, false); }
       else {
         const W = t.pts.map(p => g.toWorld(p));
-        W.forEach((p, k) => { const o = H.joints[k], r = Math.max(0.006, (t.rad[k] || 0.008) * (k === 0 ? 1 : 1.6)); setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]); });
+        W.forEach((p, k) => { const o = H.joints[k], r = Math.min(0.009, Math.max(0.004, (t.rad[k] || 0.008) * 0.8)); setActive(o, true); o.setPositionWorld(p); o.setScalingLocal([r, r, r]); });
         BONES.forEach(([a, b], k) => { const o = H.bones[k], fi = s === this.side && k < 24 ? (k < 4 ? 0 : 1 + Math.floor((k - 4) / 5)) : -1, d = sub(W[b], W[a]), l = Math.hypot(d[0], d[1], d[2]); mat(o, fi < 0 ? this.mats.cyan : this.mats.fcol[fi]); if (l < 1e-4) { setActive(o, false); return; } setActive(o, true); o.setPositionWorld(W[a]); o.setRotationWorld(qfromTo([0, 0, 1], norm(d))); o.setScalingLocal([fi < 0 ? 0.004 : 0.005, fi < 0 ? 0.004 : 0.005, l]); });
       }
       if (s !== this.side) { for (const o of H.hero) setActive(o, false); return; }
@@ -197,6 +223,22 @@ export class HandEditor {
       });
     });
   }
+}
+// the rotation turning direction a (and the plane of a, b) onto c (and the plane of c, d)
+function alignTo(a, b, c, d) {
+  a = norm(a); c = norm(c); const q1 = qfromTo(a, c), p = qrot(q1, b);
+  const x = norm(sub(p, scale(c, dot(p, c)))), y = norm(sub(d, scale(c, dot(d, c))));
+  return qmul(qaxis(c, Math.atan2(dot(cross(x, y), c), dot(x, y))), q1);
+}
+// a quaternion from a rotation matrix given as its three columns
+function matQuat(X, Y, Z) {
+  const m00 = X[0], m10 = X[1], m20 = X[2], m01 = Y[0], m11 = Y[1], m21 = Y[2], m02 = Z[0], m12 = Z[1], m22 = Z[2], tr = m00 + m11 + m22;
+  let q;
+  if (tr > 0) { const S = Math.sqrt(tr + 1) * 2; q = [(m21 - m12) / S, (m02 - m20) / S, (m10 - m01) / S, 0.25 * S]; }
+  else if (m00 > m11 && m00 > m22) { const S = Math.sqrt(1 + m00 - m11 - m22) * 2; q = [0.25 * S, (m01 + m10) / S, (m02 + m20) / S, (m21 - m12) / S]; }
+  else if (m11 > m22) { const S = Math.sqrt(1 + m11 - m00 - m22) * 2; q = [(m01 + m10) / S, 0.25 * S, (m12 + m21) / S, (m02 - m20) / S]; }
+  else { const S = Math.sqrt(1 + m22 - m00 - m11) * 2; q = [(m02 + m20) / S, (m12 + m21) / S, 0.25 * S, (m10 - m01) / S]; }
+  return qnorm(q).map(v => Math.round(v * 1e5) / 1e5);
 }
 // the tracked wrist as the hand solve wants it (world): position, toward the fingers, out of the back of the hand
 export function trackedWrist(game, t) {

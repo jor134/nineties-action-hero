@@ -167,7 +167,13 @@ export class Character {
     let f1 = qrot(quat, norm([0, -0.25, -1])), b1 = qrot(quat, norm([sx * HAND_BACK[0], HAND_BACK[1], HAND_BACK[2]]));
     const knuckle = add(pos, qrot(quat, kn)), palm = dist(P(hand), P(this.fingers[s].middle[0]));
     let wp = addScaled(knuckle, f1, -palm);
-    if (want.wrist) { f1 = norm(want.wrist.f); b1 = norm(want.wrist.b); wp = want.wrist.pos; }   // hand tracking: the tracked wrist itself
+    if (want.wrist) {   // hand tracking: the tracked wrist itself, then the hero's own offset from it (hands.js track; MATCH MY HAND)
+      f1 = norm(want.wrist.f); b1 = norm(sub(want.wrist.b, scale(f1, dot(want.wrist.b, f1)))); wp = want.wrist.pos;
+      const c1 = scale(norm(cross(f1, b1)), sx), loc = v => add(add(scale(f1, v[0]), scale(b1, v[1])), scale(c1, v[2]));   // c1 mirrored for the left hand
+      (this.wrist0 || (this.wrist0 = {}))[s] = { f: f1, b: b1, c: c1, p: wp };
+      const TR = H && H.track; if (TR) { wp = add(wp, loc(TR.pos)); const q = TR.rot || [0, 0, 0, 1]; [f1, b1] = [loc(qrot(q, [1, 0, 0])), loc(qrot(q, [0, 1, 0]))]; }
+      this.wrist0[s].f1 = f1; this.wrist0[s].b1 = b1;
+    }
     const S0 = P(up); let L1 = dist(S0, P(fore)), L2 = dist(P(fore), P(hand));
     // The hero's arms are short for a real person (0.45 m shoulder to wrist; people are 0.55-0.6): when you reach further, the arm
     // stretches so the hand stays on the controller (worked out fresh each frame, so nothing carries over). The hand keeps its size.
