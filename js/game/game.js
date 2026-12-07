@@ -236,13 +236,22 @@ export class Game {
   glossMap(root) {
     const G = { window: [0.9, 96], metal: [0.6, 48], water: [0.75, 72], water_far: [0.7, 64], wall: [0.22, 22], fence: [0.28, 24], orange: [0.35, 30], teal: [0.35, 30], purple: [0.35, 30],
       yellow: [0.15, 16], paint: [0.15, 16], asphalt: [0.02, 6], carpark: [0.02, 6], roof: [0.12, 14], trim: [0.1, 14], concrete: [0.03, 8], dam: [0.06, 10], trunk: [0.03, 6], tree: [0.05, 8], grass: [0.03, 6], rock: [0.05, 8], dirt: [0.03, 6] };
-    const walk = o => { const k = (o.name || '').startsWith('dam-') ? o.name.slice(4) : null; if (k && G[k]) for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, G[k][0], G[k][1]); for (const c of o.children) walk(c); };
+    const walk = o => { const k = (o.name || '').startsWith('dam-') ? o.name.slice(4) : null; if (k && G[k]) for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, G[k][0], G[k][1]);
+      if (k === 'far') for (const m of o.getComponents('mesh')) this.backdrop(m);
+      for (const c of o.children) walk(c); };
     walk(root);
+  }
+  // the painted canyon ring round the dam (tools/dam_make.py): drawn unlit, so its sky meets the clear colour, and without haze
+  backdrop(m) {
+    try {
+      if (!this.farMat) { let t = null; try { t = m.material.diffuseTexture || m.material.albedoTexture; } catch (e) { /* no texture parameter */ } if (t) this.farMat = this.gfx.screen(t); }
+      if (this.farMat) { m.material = this.farMat; Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); }
+    } catch (e) { console.warn('backdrop', e); }
   }
   tuneMaterials(fog) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if (a && a[0] + a[1] + a[2] < 0.01) mt.setAmbientColor([0.3, 0.31, 0.34, 1]); } } catch (e) { /* pipeline without these */ } } walk(c); } };
-    walk(this.engine.scene); this.fog = fog;
+    walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]);
   }
   sunLight(L) {   // a level's sun colour and strength (the jungle at dusk); null: the scene's own
     const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;

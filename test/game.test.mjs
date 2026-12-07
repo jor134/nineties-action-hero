@@ -88,6 +88,8 @@ await g.enterMission(1); assert.equal(g.mode, 'mission');
   assert(mat('metal').specularColor[0] > 0.5 && mat('water').specularColor[0] > 0.6, 'metal and water shine');
   assert(mat('grass').specularColor[0] < 0.1, 'grass stays matte');
   assert(g.mat.red.params.specularColor[0] > 0.6 && g.mat.red.params.diffuseTexture, 'car paint is textured and glossy');
+  const far = mat('far'); assert(far.flatTexture && !far.specularColor, 'the canyon backdrop is drawn unlit with its picture');
+  assert(!far.fogColor || far.fogColor[3] === 0, 'no haze on the backdrop: ' + far.fogColor);
 }
 assert(g.enemyChars.every(e => e.c && e.c.ok), 'terrorist rigs found: ' + g.enemyChars.map(e => e.c && e.c.kind + ':' + e.c.ok));
 assert(g.hostageChars.every(c => c && c.ok), 'hostage rigs found');

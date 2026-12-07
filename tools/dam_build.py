@@ -157,8 +157,8 @@ def near_door(x, z):
     for T in TOWERS:
         x0, x1, z0, z1, _ = T['box']; out |= (x > x0 - 0.3) & (x < x1 + 0.3) & (z > z0 - 0.3) & (z < z1 + 0.3); out |= (np.abs(x - T['door']) < 2.2) & (z > z1 - 1.0) & (z < z1 + 2.0)
     return out
-H[on & (np.abs(rr - (CREST['r0'] + 0.2)) < 0.3)] = CREST['y'] + 1.1
-H[on & (np.abs(rr - (CREST['r0'] + 9.4)) < 0.3) & ~near_door(gx, gz)] = CREST['y'] + 1.1
+H[on & (rr >= CREST['r0'] - 0.1) & (rr <= CREST['r0'] + 0.6)] = CREST['y'] + 1.1   # the parapets are 0.5 m thick (dam_make.py PAR)
+H[on & (rr >= CREST['r1'] - 0.6) & (rr <= CREST['r1'] + 0.1) & ~near_door(gx, gz)] = CREST['y'] + 1.1
 # flat floor inside the buildings you can enter (the game adds their walls as colliders)
 for x0, x1, z0, z1, _ in SHELLS.values():
     H[int((z0 - Z0) / CELL):int(np.ceil((z1 - Z0) / CELL)), int((x0 - X0) / CELL):int(np.ceil((x1 - X0) / CELL))] = FLOOR

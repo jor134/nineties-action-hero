@@ -86,6 +86,13 @@ def cone(m, c, r, y0, y1, n=8):
         a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
         tri(m, [c[0] + r * math.cos(a1), y0, c[1] + r * math.sin(a1)], [c[0] + r * math.cos(a0), y0, c[1] + r * math.sin(a0)], [c[0], y1, c[1]])
         tri(m, [c[0], y0, c[1]], [c[0] + r * math.cos(a0), y0, c[1] + r * math.sin(a0)], [c[0] + r * math.cos(a1), y0, c[1] + r * math.sin(a1)])
+def quad_out(m, a, b, c, d, out):   # a quad wound to face along `out`
+    n = np.cross(np.subtract(b, a), np.subtract(c, a))
+    if np.dot(n, out) < 0: a, b, c, d = d, c, b, a
+    quad(m, a, b, c, d)
+def strip(m, L, Rr, y):   # a flat band (facing up) between two polylines of (x, z) points, left and right edges
+    for (l0, l1, r0_, r1_) in zip(L, L[1:], Rr, Rr[1:]):
+        quad_out(m, [l0[0], y, l0[1]], [r0_[0], y, r0_[1]], [r1_[0], y, r1_[1]], [l1[0], y, l1[1]], (0, 1, 0))
 def ground(m, x0, x1, z0, z1, y): quad(m, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0])
 def wall_x(m, x, z0, z1, y0, y1, out):   # a wall in the plane x, facing out (+1 / -1)
     if out > 0: quad(m, [x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1])
@@ -189,7 +196,7 @@ N = 32; crest = CREST['y']; WATER = 31.0   # the crest at plateau level: you wal
 for i in range(N):
     t0, t1 = i / N, (i + 1) / N
     a0, a1 = arc_pt(t0, R0), arc_pt(t1, R0); b0, b1 = arc_pt(t0, R0 + 10), arc_pt(t1, R0 + 10); c0, c1 = arc_pt(t0, R0 - 70), arc_pt(t1, R0 - 70)
-    quad('concrete', [a0[0], crest, a0[1]], [a1[0], crest, a1[1]], [b1[0], crest, b1[1]], [b0[0], crest, b0[1]])              # crest road (facing up: it was wound face-down, and showed only from below)
+    quad('asphalt', [a0[0], crest + 0.02, a0[1]], [a1[0], crest + 0.02, a1[1]], [b1[0], crest + 0.02, b1[1]], [b0[0], crest + 0.02, b0[1]])   # crest road, asphalt like the road that leads onto it
     quad('dam', [a1[0], crest, a1[1]], [a0[0], crest, a0[1]], [c0[0], RIVER, c0[1]], [c1[0], RIVER, c1[1]])                   # downstream face
     quad('dam', [b0[0], crest, b0[1]], [b1[0], crest, b1[1]], [b1[0], WATER - 2, b1[1]], [b0[0], WATER - 2, b0[1]])        # upstream face
     quad('water_far', [b0[0], WATER, b0[1]], [b0[0], WATER, -FAR], [b1[0], WATER, -FAR], [b1[0], WATER, b1[1]])           # reservoir
@@ -200,13 +207,21 @@ def by_tower(x, z):   # a parapet piece inside a tower, or across its door, is l
         if abs(x - T['door']) < 2.2 and z1 - 1.0 < z < z1 + 2.0: return True
     return False
 NP = N * 12
-for i in range(NP):   # crest parapets, in short pieces
+PAR = ((R0, R0 + 0.5), (R0 + 9.5, R0 + 10.0))   # crest parapets: solid precast walls 0.5 m thick, 1.1 m high, both sides of the road (tools/dam_build.py: the same bands)
+for i in range(NP):   # in short pieces, left out at the towers and their doors
     t0, t1 = i / NP, (i + 1) / NP
-    for rr in (R0 + 0.2, R0 + 9.4):
-        p0, p1 = arc_pt(t0, rr), arc_pt(t1, rr)
-        if rr > R0 + 5 and by_tower((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2): continue
-        quad('trim', [p0[0], crest, p0[1]], [p1[0], crest, p1[1]], [p1[0], crest + 1.1, p1[1]], [p0[0], crest + 1.1, p0[1]])
-        quad('trim', [p1[0], crest, p1[1]], [p0[0], crest, p0[1]], [p0[0], crest + 1.1, p0[1]], [p1[0], crest + 1.1, p1[1]])
+    for ri, ro in PAR:
+        if ri > R0 + 5 and by_tower(*((np.array(arc_pt(t0, (ri + ro) / 2)) + arc_pt(t1, (ri + ro) / 2)) / 2)): continue
+        i0, i1, o0, o1 = arc_pt(t0, ri), arc_pt(t1, ri), arc_pt(t0, ro), arc_pt(t1, ro); y0, y1 = crest, crest + 1.1
+        P = lambda q, y: [q[0], y, q[1]]
+        c = np.array([(i0[0] + o1[0]) / 2, (y0 + y1) / 2, (i0[1] + o1[1]) / 2]); fo = lambda *q: np.mean([np.array(v) for v in q], 0) - c
+        for qa in ((P(i0, y1), P(i1, y1), P(o1, y1), P(o0, y1)), (P(i0, y0), P(i1, y0), P(i1, y1), P(i0, y1)), (P(o0, y0), P(o1, y0), P(o1, y1), P(o0, y1)),
+                   (P(i0, y0), P(o0, y0), P(o0, y1), P(i0, y1)), (P(i1, y0), P(o1, y0), P(o1, y1), P(i1, y1))):
+            quad_out('trim', *qa, fo(*qa))
+    if i % 4 < 2: strip('paint', [arc_pt(t0, R0 + 4.92), arc_pt(t1, R0 + 4.92)], [arc_pt(t0, R0 + 5.08), arc_pt(t1, R0 + 5.08)], crest + 0.04)   # dashed centre line
+    for rr in (R0 + 0.8, R0 + 9.2):
+        if rr > R0 + 5 and by_tower(*((np.array(arc_pt(t0, rr)) + arc_pt(t1, rr)) / 2)): continue
+        strip('paint', [arc_pt(t0, rr - 0.08), arc_pt(t1, rr - 0.08)], [arc_pt(t0, rr + 0.08), arc_pt(t1, rr + 0.08)], crest + 0.04)   # edge lines
 for T in TOWERS:   # intake towers on the upstream edge of the crest (dam_layout.js TOWERS): a door onto the crest, windows on the sides
     x0, x1, z0, z1, top = T['box']
     box('concrete', [x0, WATER - 4, z0], [x1, top, z1], 'tXxzZ', top='roof'); parapet(x0, x1, z0, z1, top, h=0.6)
@@ -222,11 +237,12 @@ for z in (-80.5, -60.0):   # bays: white lines
     for x in np.arange(CP[0] + 6, CP[1] - 6, 3.0): ground('paint', x, x + 0.12, z, z + 5.5, CPY + 0.02)
 for z in (-52.0,):
     for x in np.arange(CP[0] + 6, CP[1] - 6, 3.0): ground('paint', x, x + 0.12, z, z + 5.5, CPY + 0.02)
-for x0, x1 in ((-261, -243), (-227, -209), (-166, -148), (-132, -114)):    # planted islands along the north fence
+for x0, x1 in ((-261, -243), (-227, -209), (-166, -148), (-146, -132)):    # planted islands along the north fence
     box('concrete', [x0, CPY, -75.6], [x1, CPY + 0.25, -73.8], 'xXzZ', top='grass')
 # car park fence (lower), gap for the gate lane
 cpf = 1.6
-fence_run((CP[0], CP[2]), (-206.0, CP[2]), h=cpf, y=CPY); fence_run((-198.0, CP[2]), (CP[1], CP[2]), h=cpf, y=CPY);   # gap x -206..-198: the way north to the power plant's east hall door
+fence_run((CP[0], CP[2]), (-206.0, CP[2]), h=cpf, y=CPY); fence_run((-198.0, CP[2]), (-126.5, CP[2]), h=cpf, y=CPY); fence_run((-115.5, CP[2]), (CP[1], CP[2]), h=cpf, y=CPY);   # gap x -126.5..-115.5: the road to the dam
+   # gap x -206..-198: the way north to the power plant's east hall door
 fence_run((CP[0], CP[2]), (CP[0], CP[3]), h=cpf, y=CPY); fence_run((CP[1], CP[2]), (CP[1], CP[3]), h=cpf, y=CPY)
 fence_run((CP[0], CP[3]), (-209.5, CP[3]), h=cpf, y=CPY); fence_run((-199.5, CP[3]), (CP[1], CP[3]), h=cpf, y=CPY)
 # gate lane down to the road, a gatehouse and a canopy over it
@@ -236,6 +252,19 @@ box('wall', [-218, F, -27], [-212, F + 3.2, -21], 'txXzZ', top='roof'); window_b
 for x in (-209.7, -199.3):
     for z in (-25.6, -21.4): box('metal', [x - 0.15, F, z - 0.15], [x + 0.15, F + 5.5, z + 0.15], 'xXzZ')
 box('trim', [-213, F + 5.5, -26.2], [-196, F + 6.3, -20.8], 'tbxXzZ'); box('yellow', [-209.45, F + 1.0, -23.6], [-209.25, F + 6.0, -23.4], 'xXzZt')   # boom, raised
+
+# ================= the road from the car park to the dam: north out of the car park's east gap, bending onto the crest's west end =================
+def bez(p0, p1, p2, p3, n=14): return [tuple(((1 - t) ** 3) * np.array(p0) + 3 * ((1 - t) ** 2) * t * np.array(p1) + 3 * (1 - t) * t * t * np.array(p2) + t ** 3 * np.array(p3)) for t in np.linspace(0, 1, n)]
+_e0, _e1 = np.array(arc_pt(0, R0)), np.array(arc_pt(0, R0 + 10))      # the crest's west end: south (east-side) and north (west-side) corners
+_tg = np.array(arc_pt(0.001, R0 + 5)) - arc_pt(0, R0 + 5); _tg /= np.linalg.norm(_tg)
+DR_L = [(-126.0, z) for z in np.linspace(CP[2], -150.0, 12)][:-1] + bez((-126.0, -150.0), (-126.0, -162.0), tuple(_e1 - _tg * 14), tuple(_e1))
+DR_R = [(-116.0, z) for z in np.linspace(CP[2], -150.0, 12)][:-1] + bez((-116.0, -150.0), (-116.0, -162.0), tuple(_e0 - _tg * 14), tuple(_e0))
+strip('asphalt', DR_L, DR_R, F + 0.02)
+lerp = lambda f: [tuple(np.array(l) * (1 - f) + np.array(r) * f) for l, r in zip(DR_L, DR_R)]
+for f in (0.08, 0.92): strip('paint', lerp(f - 0.008), lerp(f + 0.008), F + 0.04)
+C0, C1 = lerp(0.492), lerp(0.508)
+for k in range(0, len(C0) - 1, 2): strip('paint', C0[k:k + 2], C1[k:k + 2], F + 0.04)
+def on_dam_road(x, z): return -130 < x < -100 and -192 < z < CP[2] + 2
 
 # ================= the power plant site: built where it was designed, south of the road, then moved PLANT_DZ along z to stand north of the car park =================
 mark = {k: len(v) for k, v in MESH.items()}
@@ -268,7 +297,7 @@ building(EH[0], EH[1], EH[2], EH[3], EH[4], 'xXzZ')
 for x0 in (-224.1, -212.0, -199.8, -187.7): wall_z('metal', EH[2] - 0.04, x0, x0 + 6.1, F, F + 5.5, -1); box('yellow', [x0 - 0.1, F + 5.5, EH[2] - 0.3], [x0 + 6.2, F + 5.8, EH[2]], 'tbxXz')
 box('wall', [-203.9, EH[4], 114.6], [-182.6, 71.3, 125.3], 'tXxzZ', top='roof'); window_bands_z(114.6, -203.9, -182.6, -1, [EH[4] + 2.0], h=2.5, pad=1.0)
 # silos and tanks to the west, small tanks along the road side, silos east
-for (x, z, r, h) in ((-330, 52, 6, 24), (-330, 68, 6, 24), (-320, 96, 8.5, 18), (-318, 140, 7, 14), (-140, 104, 5, 20), (-125, 104, 5, 20)):
+for (x, z, r, h) in ((-330, 52, 6, 24), (-330, 68, 6, 24), (-320, 96, 8.5, 18), (-318, 140, 7, 14), (-142, 88, 5, 20), (-142, 76, 5, 20)):   # (the east pair stood back off the dam road)
     cyl('wall', (x, z), r, F, F + h, 16, top='roof'); cyl('teal', (x, z), r + 0.15, F + h - 1.2, F + h, 16, top='roof')
     box('metal', [x - 0.4, F, z + r - 0.1], [x + 0.4, F + h, z + r + 0.6], 'xXZ')
 for x in (-212, -197, -182): cyl('purple', (x, 47), 2.0, F, F + 4.2, 10, top='metal')
@@ -291,7 +320,7 @@ def in_plant(x, z, m=4.0): return PLANT_BOX[0] - m < x < PLANT_BOX[1] + m and PL
 # js/game/levels/dam_trees.js as [x, z, scale] (the random draws stay the same, so the rest of the map doesn't move)
 TREES = []
 def tree(x, z, s=1.0):
-    if not in_plant(x, z): TREES.append([round(float(x), 2), round(float(z), 2), round(float(s), 3)])
+    if not in_plant(x, z) and not on_dam_road(x, z): TREES.append([round(float(x), 2), round(float(z), 2), round(float(s), 3)])
 for x, z in [(-300, -95), (-270, -98), (-230, -96), (-180, -95), (-140, -97), (-110, -92), (-300, 5), (-285, -15), (-255, -20), (-170, -12), (-140, 5), (-120, -20),
              (-345, 40), (-350, 120), (-345, 180), (-290, 175), (-250, 178), (-170, 180), (-120, 130), (-110, 70), (-108, 40), (-300, -140), (-200, -140), (-130, -150)]:
     tree(x + R.uniform(-2, 2), z + R.uniform(-2, 2), R.uniform(0.85, 1.3))
@@ -302,6 +331,22 @@ box('trim', [-134, F, -336], [-96, F + 0.3, -326], 'txXzZ')
 
 open(os.path.join(HERE, '..', 'js', 'game', 'levels', 'dam_trees.js'), 'w').write(
     '// Tree spots round the dam town, written by tools/dam_make.py: [x, z, scale] on the plateau (the game draws the pines)\nexport const TREES = ' + json.dumps(TREES) + ';\n')
+# ================= the backdrop: a ring all round the map with the canyon country painted on it (dam_textures.canyon_panorama) =================
+# Out where the map ends you see buttes, mesas and far ranges in Grand Canyon reds instead of the edge of the ground and an empty sky.
+# Inside the camera's 900 m reach from anywhere you can walk; the game draws it unlit and without haze (game.js glossMap), so its sky
+# meets the level's clear colour (levels/dam.js sky) at the top edge. Normals up: nothing in the model depends on them for this one.
+RING_C, RING_R, RING_REP, RING_SEG = (10.0, -160.0), 540.0, 2, 128
+RING_Y0, RING_Y1, RING_BASE = 38.0, 200.0, -112.0   # picture from y0 (its bottom row) to y1 (top row); below y0 its bottom colour down past the river
+FARUV = []
+for i in range(RING_SEG):
+    a0, a1 = 2 * math.pi * i / RING_SEG, 2 * math.pi * (i + 1) / RING_SEG; u0, u1 = RING_REP * i / RING_SEG, RING_REP * (i + 1) / RING_SEG
+    p0 = (RING_C[0] + RING_R * math.cos(a0), RING_C[1] + RING_R * math.sin(a0)); p1 = (RING_C[0] + RING_R * math.cos(a1), RING_C[1] + RING_R * math.sin(a1))
+    for (ya, yb, va, vb) in ((RING_Y0, RING_Y1, 0.999, 0.0), (RING_BASE, RING_Y0, 0.999, 0.999)):
+        A, B, C, D = [p0[0], ya, p0[1]], [p1[0], ya, p1[1]], [p1[0], yb, p1[1]], [p0[0], yb, p0[1]]
+        n = np.cross(np.subtract(B, A), np.subtract(C, A)); inward = (RING_C[0] - p0[0], 0, RING_C[1] - p0[1])
+        if np.dot(n, inward) >= 0: tri('far', A, B, C); tri('far', A, C, D); FARUV += [((u0, va), (u1, va), (u1, vb)), ((u0, va), (u1, vb), (u0, vb))]
+        else: tri('far', D, C, B); tri('far', D, B, A); FARUV += [((u0, vb), (u1, vb), (u1, va)), ((u0, vb), (u1, va), (u0, va))]
+
 # ---------------- write the glTF (positions, normals, planar texture coordinates) ----------------
 blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []
 def view(b, target=None):
@@ -320,6 +365,7 @@ for name, ts in MESH.items():
     u = np.where(ax[:, 1] >= np.maximum(ax[:, 0], ax[:, 2]), P[:, 0], np.where(ax[:, 0] >= ax[:, 2], P[:, 2], P[:, 0]))
     v = np.where(ax[:, 1] >= np.maximum(ax[:, 0], ax[:, 2]), P[:, 2], -P[:, 1])
     UV = (np.stack([u, v], 1) / tile).astype(np.float32); P = P.astype(np.float32); Nn = Nn.astype(np.float32)
+    if name == 'far': UV = np.array(FARUV, np.float32).reshape(-1, 2); Nn[:] = (0, 1, 0)   # its own picture coordinates (see the backdrop above)
     I = np.arange(len(P), dtype=np.uint32); a = len(accs); ntri += len(T)
     accs += [{'bufferView': view(P.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3', 'min': P.min(0).tolist(), 'max': P.max(0).tolist()},
              {'bufferView': view(Nn.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3'},
