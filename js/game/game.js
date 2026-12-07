@@ -10,7 +10,7 @@ import { MeshEditor } from './wle/meshedit.js';
 import { LodChar } from './wle/lodchar.js';
 import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
-import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, KNIFE, DEAGLE, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
+import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
 import { Mission, Drill, PHASE } from './mission.js';
@@ -44,7 +44,7 @@ export class Game {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.heroId = HEROES[store.get('hero')] ? store.get('hero') : 'jcvd';   // which hero you play (grip one on his pedestal in the dojo)
-    this.abil = new Abilities(this.heroId);   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
+    this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
     this.p = { feet: [0, 0, 2.5], yaw: 0, pitch: 0, hp: 100, alive: true, body: [0, 0, 2.5], stepAcc: 0, revive: 0 };
     this.mode = 'boot'; this.level = null; this.world = new World({ floorY: 0 }); this.mission = null; this.drill = null;
     this.remotes = new Map(); this.fx = []; this.msgs = []; this.netT = 0; this.snapT = 0; this.workAcc = {}; this.kick = 0; this.support = false; this.rackG = null; this.light = false; this.bodyYaw = null; this.heldMag = null; this.paused = false; this.r = rng(Date.now() & 0xffff);
@@ -67,7 +67,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     this.sfx.load(SFX_LIST); this.dynres = new DynRes();
@@ -172,7 +172,7 @@ export class Game {
       if (!this.hfs[level]) { const r = await fetch(D.height); this.hfs[level] = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
-    this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId);
+    this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D;
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; }
@@ -440,11 +440,11 @@ export class Game {
     N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null); });
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
-    N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p); });
+    N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p, !!m.s, m.f); });
     N.on('work', m => { if (N.isHost && this.mission) this.mission.work(m.k, m.id, m.f, Math.min(0.2, m.dt)); });
     N.on('dmg', m => this.hurt(m.amt));
     N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = this.maxHp / 2; if (this.hero.power) this.power = Math.max(this.power || 0, 60); this.say('BACK ON YOUR FEET'); } });
-    N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, 0.9); });
+    N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, m.q ? 0.2 : 0.9); });
   }
   // a terrorist or hostage: full model within NPC_NEAR metres, the light copy (models/lo/, where there is one) beyond
   lodChar(kind) {
@@ -500,8 +500,8 @@ export class Game {
   // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
   makeBody() {
     if (this.body) { this.body.root.destroy(); this.body = null; }
-    const rig = this.hero.rig || 'hero', pf = this.prefabs[rig] || this.prefabs.hero; if (!pf) return;
-    this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
+    const rig = (this.abil && this.abil.dg && this.prefabs[this.abil.dg] && this.abil.dg) || this.hero.rig || 'hero', pf = this.prefabs[rig] || this.prefabs.hero; if (!pf) return;   // Ethan Prey in disguise: a terrorist's body
+    this.bodyRig = rig; this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
   }
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
   setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
@@ -669,7 +669,7 @@ export class Game {
       const k = this.abil.punch(side, fist, vel, this.strikeTargets());
       if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
     }
-    if (this.hero.dart || this.hero.cloak) this.predator(dt);
+    if (this.hero.dart || this.hero.cloak || this.hero.disguise) this.predator(dt);
     this.faceOff(dt); this.bulletTime();
     // West Pipes' sword: the edge swung through terrorists (desktop: G or a click slashes straight ahead)
     if (this.swordTick(dt)) return;
@@ -766,7 +766,7 @@ export class Game {
       const A = this.hand(I.L), btn = add(addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.05), qrot(A.quat, [0, 0.045, 0]));
       if (!this.cloakBtn) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.25, -0.5], [0.5, 0.25, 0.5], 1).finish()); this.cloakBtn = G.node(null, 'cloak-button'); this.cloakBtnM = this.cloakBtn.addComponent('mesh', { mesh: m, material: G.glow([1, 0.1, 0.05, 1]) }); this.cloakBtnMats = { ready: G.glow([1, 0.1, 0.05, 1]), on: G.glow([0.2, 0.95, 1, 1]), wait: G.glow([0.25, 0.05, 0.03, 1]) }; }
       setActive(this.cloakBtn, true); this.cloakBtn.setPositionWorld(btn); this.cloakBtn.setRotationWorld(A.quat); this.cloakBtn.setScalingLocal([0.028, 0.028, 0.028]);
-      this.cloakBtnM.material = this.abil.cloaked ? this.cloakBtnMats.on : this.abil.cloakCharge >= 0.999 ? this.cloakBtnMats.ready : this.cloakBtnMats.wait;
+      this.cloakBtnM.material = this.hero.disguise ? (this.abil.disguised ? this.cloakBtnMats.on : this.abil.dgCool > 0 ? this.cloakBtnMats.wait : this.cloakBtnMats.ready) : this.abil.cloaked ? this.cloakBtnMats.on : this.abil.cloakCharge >= 0.999 ? this.cloakBtnMats.ready : this.cloakBtnMats.wait;
       const tr = I.R.tracked, tip = tr ? this.toWorld(tr.tips[1]) : null, nearL = tip ? dist(tip, btn) < 0.035 : dist(this.hand(I.R).pos, btn) < 0.08;
       if (nearL && !this.wL && this.tapCool <= 0) tap = true; this.wL = nearL;
       // heat vision: the orange stud on the right wrist, touched with the left hand: 10 s of thermal (again: off early)
@@ -779,6 +779,7 @@ export class Game {
     } else { tap = I.keyPressed('KeyC'); heat = I.keyPressed('KeyT'); }
     if (heat) { this.tapCool = 0.6; const on = !(this.abil.thermalT > 0); this.abil.thermalT = on ? this.hero.thermal.time : 0; this.thermalT = 0; this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.5); this.say(on ? 'HEAT VISION' : 'NORMAL VISION'); }
     if (this.abil.thermalT <= 0 && this.thermalOn) this.thermalT = 0;   // ran out: back to normal now
+    if (tap && this.hero.disguise) { this.tapCool = 0.6; this.toggleDisguise(); }
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
     this.cloakLook(this.abil.cloaked);
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
@@ -807,6 +808,14 @@ export class Game {
     this.predDot = this.predDots.R; this.predBeam = this.predBeams.R;
     if (!I.xr && I.mouse.clicked && I.mouse.locked && this.abil.dart()) { const hq = this.headQuat(), d = qrot(hq, [0, 0, -1]); this.fireDart(addScaled(this.headWorld(), d, 0.3), d); }
   }
+  // Ethan Prey: the wrist button puts on one of the map's terrorists (a random one's look), or takes it off
+  toggleDisguise() {
+    const was = this.abil.disguised, models = this.mission ? [...new Set(this.mission.enemies.filter(e => e.state !== 'dead' && !e.hvt).map(e => e.model))].filter(k => this.prefabs[k]) : ['thug', 'gunman'].filter(k => this.prefabs[k]);
+    if (was) { this.dropDisguise('DISGUISE OFF'); return; }
+    if (!this.abil.toggleDisguise(models)) { this.sfx.play('error', this.headWorld(), 0.5); this.say(this.abil.dgCool > 0 ? 'DISGUISE IN ' + Math.ceil(this.abil.dgCool) + ' S' : 'NO ONE TO COPY'); return; }
+    this.makeBody(); this.sfx.play('power_1', this.headWorld(), 0.6); this.say('DISGUISED: STAY ' + this.hero.disguise.see + ' M FROM THEM'); if (this.input.xr) { this.input.haptic(this.input.L, 0.6, 60); this.input.haptic(this.input.R, 0.6, 60); }
+  }
+  dropDisguise(msg) { if (!this.abil.breakDisguise()) return; this.makeBody(); this.sfx.play('power_2', this.headWorld(), 0.6); this.say(msg + ' - ' + this.hero.disguise.cool + ' S TO RECHARGE'); }
   // Cloaked, your own arms and body turn to the cloak's look: dark glass with a hard white sheen that ripples, like the film's
   // distortion. (Real see-through needs a transparent material type in the project, which it doesn't have: those draw white.)
   cloakLook(on) {
@@ -911,8 +920,8 @@ export class Game {
   }
   gunSpec(id = this.gunId) { return id === 'pistol' ? this.sideSpec() : this.longSpec(); }
   // the 'pistol' slot: the pistol, or the hero's own sidearm (Rambo: the knife)
-  sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : hero.sidearm === 'deagle' && this.prefabs.deagle ? DEAGLE : hero.sidearm === 'smg' && this.prefabs.smg ? SMG : PISTOL; }
-  sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : sp === DEAGLE ? this.prefabs.deagle : sp === SMG ? this.prefabs.smg : this.prefabs.pistol, sp, parent); }
+  sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : hero.sidearm === 'deagle' && this.prefabs.deagle ? DEAGLE : hero.sidearm === 'smg' && this.prefabs.smg ? SMG : hero.sidearm === 'spistol' ? SPISTOL : PISTOL; }
+  sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : sp === DEAGLE ? this.prefabs.deagle : sp === SMG ? this.prefabs.smg : this.prefabs.pistol, sp, parent, sp === SPISTOL ? [this.prefabs.pistol_supp] : []); }
   sideGunId(hero = this.hero) { return hero.sidearm === 'deagle' || hero.sidearm === 'smg' ? hero.sidearm : 'pistol'; }   // the gun state in the 'pistol' slot (the knife keeps the pistol's)
   // the other hand's own gun (dualGun), made or dropped with the hero: Castor's second gold pistol, West Pipes' SMG (his sword in the
   // gun hand, the SMG in the other at the same time)
@@ -1142,10 +1151,10 @@ export class Game {
     // inside a terrorist, and a barrel poking through a wall must not shoot through it
     const back = -spec.muzzle[2], o0 = addScaled(o, d, -back), hit0 = this.raycastShot(o0, d, G.def.range + back), hit = hit0 && { ...hit0, t: hit0.t - back };
     const hp = addScaled(o, d, hit ? Math.max(0.02, hit.t) : G.def.range);
-    this.sfx.play(G.def.sound, o, 1); this.input.haptic(hand, 1, 50); if (this.support && !D) this.input.haptic(this.offHand, 0.5, 40);
+    this.sfx.play(G.def.sound, o, spec.silent ? 0.22 : 1); this.input.haptic(hand, 1, 50); if (this.support && !D) this.input.haptic(this.offHand, 0.5, 40);
     const k_ = (this.support && !D ? 0.03 : 0.07) * G.def.recoil; if (D) D.kick += k_; else this.kick += k_; const w = D ? 'pistol' : this.gunId; this.shotFx(o, hp, w, true);
-    if (this.net.online) this.net.send({ t: 'shot', o: o.map(r3), h: hp.map(r3), w });
-    if (this.mission) { if (this.net.isHost) this.mission.heard(o); else if (this.r() < 0.3) this.net.send({ t: 'noise', p: o.map(r3) }); }
+    if (this.net.online) this.net.send({ t: 'shot', o: o.map(r3), h: hp.map(r3), w, q: spec.silent ? 1 : 0 });
+    if (this.mission) { const me = this.net.id || 'me'; if (this.net.isHost) this.mission.heard(o, !!spec.silent, me); else if (spec.silent || this.r() < 0.3) this.net.send({ t: 'noise', p: o.map(r3), s: spec.silent ? 1 : 0 }); }   // suppressed: heard only by terrorists who can see him
     if (!hit) return;
     if (hit.kind === 'enemy') {
       const dmg = G.def.dmg * (hit.part === 'head' ? G.def.headMul : hit.part === 'limb' ? 0.7 : 1);
@@ -1254,7 +1263,9 @@ export class Game {
       if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
       void en;
     } else if (e.t === 'say') this.say(e.msg);
+    else if (e.t === 'unmask') { if (e.id === (this.net.id || 'me')) this.dropDisguise('SEEN THROUGH'); }
     else if (e.t === 'kill') {
+      if (e.by === (this.net.id || 'me') && this.abil.disguised) this.dropDisguise('DISGUISE BLOWN');   // Ethan Prey: a kill gives him away
       this.sfx.play(['hurt_1', 'hurt_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.7);
       if (this.hero.killAmmo && e.by === (this.net.id || 'me') && this.p.alive && this.guns.rifle.def.noReload) { const n = this.guns.rifle.addRounds(this.hero.killAmmo); if (n) this.say('+' + n + (n === 1 ? ' ROUND' : ' ROUNDS')); }   // Ramon: every kill feeds the belt (full: nothing)
       if (this.hero.power && !this.morphFrom && e.by === (this.net.id || 'me') && this.p.alive) { this.power += this.hero.power.kill; this.say('+' + this.hero.power.kill + ' S POWER'); }
@@ -1366,8 +1377,8 @@ export class Game {
   tickMission(dt) {
     const m = this.mission, N = this.net;
     if (N.isHost) {
-      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive, cloak: this.abil.cloaked ? this.hero.cloak.see : 0 }];
-      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, cloak: r.pose.ck ? 1.5 : 0 });
+      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
+      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
       const evs = m.update(dt, players).slice();
       for (const e of evs) this.onEvent(e);
       if (N.online && evs.length) N.send({ t: 'ev', list: evs.filter(e => e.t !== 'shout').map(e => e.o ? { ...e, o: e.o.map(r3), to: e.to.map(r3) } : e) });
@@ -1449,7 +1460,7 @@ export class Game {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
-      const rk = (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';
+      const rk = P.dg && this.prefabs[P.dg] ? P.dg : (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';   // P.dg: Ethan Prey disguised as that terrorist
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rk, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };
       if (!r.show) continue;
@@ -1472,7 +1483,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0 });
+      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }

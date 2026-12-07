@@ -53,7 +53,11 @@ export const SWORD = { file: 'assets/models/sword.glb', k: 1, offset: [0, 0, 0],
 export const SMG = { file: 'assets/models/smg.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.384], well: [0, -0.09, -0.168], rack: [0, 0.07, 0.08], sight: [0, 0.092, 0], tilt: -0.3 };
 // Castor's gold Desert Eagle (tools/deagle_import.py): baked into the gun frame like the pistol; iron sights, no light, no red dot
 export const DEAGLE = { file: 'assets/models/deagle.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1885], sight: [0, 0.058, 0], tilt: -0.3 };
+// Ethan Prey's: the same pistol with You Can't Hide's suppressor on (tools/pistol9.py ... supp: pistol_supp.glb, fitted in the same
+// frame); the shot leaves its tip, and only terrorists who can see him notice it (silent)
+export const SUPP_FILE = 'assets/models/pistol_supp.glb';
 export const PISTOL = { file: 'assets/models/pistol.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1216], light: [0, -0.0084, -0.1498], well: [0, -0.0761, 0.022], rack: [0, 0.04, 0.0577], win: { y: 0.0725, hx: 0.0142, hy: 0.0139, z: -0.038 }, sight: [0, 0.0725, 0], tilt: -0.3 };
+export const SPISTOL = { ...PISTOL, muzzle: [0, 0.04, -0.3147], silent: true };
 // GRIP_AT (You Can't Hide): where the controller origin would be for a proper grip, in the gun's frame. The hand is drawn as if
 // holding a controller there, so it sits on the gun whatever the real controller is doing.
 export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fore: [0, -0.035, 0] };
@@ -399,11 +403,11 @@ export class Character {
 }
 
 // a gun model in our gun frame (grip at the origin, barrel along -Z)
-export function gunModel(gfx, prefab, spec, parent) {
+export function gunModel(gfx, prefab, spec, parent, extras = []) {   // extras: more models in the same frame (a suppressor)
   const o = gfx.node(parent, 'gun'), m = gfx.node(o, 'gun-model');
   if (!prefab) return o;   // model failed to load: an invisible gun still shoots
   m.setPositionLocal(spec.offset); m.setRotationLocal(qyaw(Math.PI)); m.setScalingLocal([spec.k, spec.k, spec.k]);
-  const inst = gfx.engine.scene.instantiate(prefab).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = m; inst.setTransformLocal(t);
+  for (const pf of [prefab, ...extras]) { if (!pf) continue; const inst = gfx.engine.scene.instantiate(pf).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = m; inst.setTransformLocal(t); }
   return o;
 }
 export const gunPoint = (o, local) => { const q = o.getRotationWorld([0, 0, 0, 1]), p = o.getPositionWorld([0, 0, 0]); return add(p, qrot(q, local)); };

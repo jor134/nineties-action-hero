@@ -26,7 +26,10 @@ export const HEROES = {
   // look, guns and abilities (his own 50 health) - then 20 s before he can do it again
   noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, primary: 'none', sidearm: 'deagle', dual: true, hp: 50,   // dual: a gold pistol on each hip, one for each hand
     morph: { time: 20, recharge: 20 } },
-  cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
+  // the spy: the button on his left wrist turns him into one of the map's terrorists (to them, to his friends and in his own arms)
+  // until a terrorist gets within `see` m of him or he kills one, then `cool` s until he can again; his suppressed pistol is heard
+  // only by terrorists who can see him
+  cruise: { name: 'ETHAN PREY', tag: '"OBJECTIVE IMPROBABLE"', rig: 'hero_cruise', base: true, primary: 'none', sidearm: 'spistol', disguise: { see: 4, cool: 30 } },
   // the human vampire: a sword on his back (two slashes kill; swung across a bullet's path it stops the bullet), an SMG on his hip
   // (50 rounds, full auto); starts with 100 health and heals 2 every 10 s, up to 200
   blade: { name: 'WEST PIPES', tag: '"HUMAN VAMPIRE"', rig: 'hero_blade', base: true, primary: 'sword', sidearm: 'smg', hp: 200, startHp: 100,   // the sword can be drawn by either hand: with the SMG in the gun hand, the other hand takes the sword
@@ -75,6 +78,8 @@ export function heroMoves(id) {
   if (h.regen) out.push(['HEALING', `${h.regen.amount || 1} health back every ${h.regen.every} s, up to ${h.hp || 100}`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
+  if (h.disguise) out.push(['DISGUISE', `touch the button on your left wrist: you become one of the terrorists on the map, to them and to your friends. It holds until a terrorist gets within ${h.disguise.see} m of you, you kill one, or one sees you shoot; then ${h.disguise.cool} s until you can again. Touch it again to drop it`, 'C']);
+  if (h.sidearm === 'spistol') out.push(['SILENCED PISTOL', 'a suppressor on your pistol: only terrorists who can see you notice the shot', '']);
   if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
   if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
   if (h.stop) out.push(['STOP BULLETS', `touch the green button on your left wrist: no bullet touches you for ${h.stop.time} s, then ${h.stop.recharge} s to recharge`, 'V']);
@@ -109,8 +114,17 @@ export class Abilities {
     else if (grounded) this.fuel = Math.min(1, this.fuel + dt / F.recharge);
     return this.flying;
   }
+  // Ethan Prey's disguise: dg = the terrorist model he looks like, null when himself; dgCool: seconds until he can again
+  get disguised() { return !!this.dg; }
+  toggleDisguise(models) {
+    const D = this.hero.disguise; if (!D) return false;
+    if (this.dg) { this.breakDisguise(); return false; }
+    if ((this.dgCool || 0) > 0 || !models.length) return false;
+    this.dg = models[Math.floor(Math.random() * models.length)]; return true;
+  }
+  breakDisguise() { if (!this.dg) return false; this.dg = null; this.dgCool = this.hero.disguise.cool; return true; }
   tick(dt) {
-    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); this.slashTick(dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); for (const sd of ['L', 'R']) { if (this.dartCools && this.dartCools[sd] > 0) this.dartCools[sd] -= dt; if (this.dartReload && this.dartReload[sd] > 0) { this.dartReload[sd] -= dt; if (this.dartReload[sd] <= 0) { this.dartReload[sd] = 0; this.darts[sd] = this.hero.dart.shots; } } }   // each arm's 4 darts back after its reload
+    this.t += dt; if (this.dgCool > 0) this.dgCool = Math.max(0, this.dgCool - dt); this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); this.slashTick(dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); for (const sd of ['L', 'R']) { if (this.dartCools && this.dartCools[sd] > 0) this.dartCools[sd] -= dt; if (this.dartReload && this.dartReload[sd] > 0) { this.dartReload[sd] -= dt; if (this.dartReload[sd] <= 0) { this.dartReload[sd] = 0; this.darts[sd] = this.hero.dart.shots; } } }   // each arm's 4 darts back after its reload
     const C = this.hero.cloak; if (C) { if (this.cloakT > 0) { this.cloakT = Math.max(0, this.cloakT - dt); this.cloakCharge = this.cloakT / C.time; } else this.cloakCharge = Math.min(1, this.cloakCharge + dt / C.recharge); }
     if (this.stopT > 0) { this.stopT = Math.max(0, this.stopT - dt); if (this.stopT === 0) this.stopCool = this.hero.stop.recharge; } else if (this.stopCool > 0) this.stopCool = Math.max(0, this.stopCool - dt);
     for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
@@ -215,8 +229,9 @@ export class Abilities {
     const arm = sd => this.reloadOn(sd) > 0 ? Math.ceil(this.reloadOn(sd)) + 'S' : String(this.dartsLeftOn(sd));
     const dt_ = this.hero.dart && this.hero.dart.shots ? `  DARTS L${arm('L')} R${arm('R')}` : '';
     const st = this.hero.stop ? '  STOP ' + (this.stopT > 0 ? 'ON ' + Math.ceil(this.stopT) + 'S' : this.stopCool > 0 ? 'IN ' + Math.ceil(this.stopCool) + 'S' : 'READY') : '';
+    const dg = this.hero.disguise ? '  DISGUISE ' + (this.dg ? 'ON' : this.dgCool > 0 ? 'IN ' + Math.ceil(this.dgCool) + 'S' : 'READY') : '';
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
-    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dt_}${th}${st}`;
+    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dg}${dt_}${th}${st}`;
   }
   // the cool-down strip at the top of your view: [{ label, icon, color, frac 0..1, state ready | wait | on }]
   bars(power = null) {
@@ -225,12 +240,13 @@ export class Abilities {
     if (H.fly) out.push({ label: 'FLY', icon: 'fly', color: '#8fc4ff', frac: this.fuel, state: this.flying ? 'on' : this.fuel < 0.999 ? 'wait' : 'ready' });
     if (H.dart && H.dart.shots) for (const sd of ['L', 'R']) { const rl = this.reloadOn(sd); out.push({ label: 'DART ' + sd, icon: 'dart' + sd, color: sd === 'L' ? '#ff3f3f' : '#ff5fc8', frac: rl > 0 ? 1 - rl / H.dart.reload : this.dartsLeftOn(sd) / H.dart.shots, state: rl > 0 ? 'wait' : 'ready' }); }
     if (H.cloak) out.push({ label: 'CLOAK', icon: 'cloak', color: '#3fe0ff', frac: this.cloakT > 0 ? this.cloakT / H.cloak.time : this.cloakCharge, state: this.cloakT > 0 ? 'on' : this.cloakCharge < 0.999 ? 'wait' : 'ready' });
+    if (H.disguise) out.push({ label: 'DISGUISE', icon: 'mask', color: '#ff4fd8', frac: this.dg ? 1 : 1 - (this.dgCool || 0) / H.disguise.cool, state: this.dg ? 'on' : this.dgCool > 0 ? 'wait' : 'ready' });
     if (H.thermal) out.push({ label: 'HEAT', icon: 'heat', color: '#ff9420', frac: this.thermalT > 0 ? this.thermalT / H.thermal.time : 1, state: this.thermalT > 0 ? 'on' : 'ready' });
     if (H.stop) out.push({ label: 'STOP', icon: 'stop', color: '#2bff9a', frac: this.stopT > 0 ? this.stopT / H.stop.time : 1 - (this.stopCool || 0) / H.stop.recharge, state: this.stopT > 0 ? 'on' : this.stopCool > 0 ? 'wait' : 'ready' });
     if (H.power && power !== null && power !== undefined) out.push({ label: 'POWER', icon: 'power', color: '#3dff6e', frac: Math.min(1, power / H.power.time), state: power < 30 ? 'wait' : 'on' });
     return out;
   }
   // the same as wrist lines: moving abilities, then the ones with cool-downs (only lines with something on them)
-  labelLines() { const L = this.label(), i = L.search(/  (CLOAK|DARTS|HEAT|STOP)/); return i > 0 ? [L.slice(0, i), L.slice(i + 2)] : [L];
+  labelLines() { const L = this.label(), i = L.search(/  (CLOAK|DISGUISE|DARTS|HEAT|STOP)/); return i > 0 ? [L.slice(0, i), L.slice(i + 2)] : [L];
   }
 }

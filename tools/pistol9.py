@@ -5,10 +5,13 @@
 # tinted lens (the game draws its own dot; this project's pipelines don't blend glass). Every material opaque, base colour only.
 # Prints the points for PISTOL in chars.js (muzzle, light, well, rack, sight window).
 # usage: python3 tools/pistol9.py <You Can't Hide checkout>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb
+#        python3 tools/pistol9.py <...>/pistol9.blx static/assets/models/pistol_supp.glb supp   (the suppressor alone, in the same
+#        frame, to fit on the pistol: Ethan Prey's; prints its tip, the suppressed muzzle)
+# (the quest-store branch has pistol9.blx)
 import sys, io, json, struct
 import numpy as np
 
-src, out = sys.argv[1:3]
+src, out = sys.argv[1:3]; SUPP = 'supp' in sys.argv[3:]
 b = open(src, 'rb').read(); assert struct.unpack('>I', b[:4])[0] == 0x424C5831, 'not a BLX1 pack'
 n = struct.unpack('<I', b[4:8])[0]; s = np.frombuffer(b, np.uint8, n, 8); key = np.empty(n, np.uint8); x = 0x9E3779B9
 for i in range(n):   # You Can't Hide's xorshift key stream (store/obf.js)
@@ -73,7 +76,7 @@ def material(m):
         if f: out_p['baseColorFactor'] = [f[0], f[1], f[2], 1]
         mats.append({'name': M0.get('name', 'm'), 'pbrMetallicRoughness': out_p, 'doubleSided': bool(M0.get('doubleSided'))}); mat_map[m] = len(mats) - 1
     return mat_map[m]
-for name, m, P, N, UV, I in keep:
+for name, m, P, N, UV, I in ([q for q in parts if q[0] == 'supp'] if SUPP else keep):
     G = np.array([at(p) for p in P]) * np.array([-1, 1, -1]); Nn = N * np.array([-1, 1, -1]); Nn /= np.maximum(1e-9, np.linalg.norm(Nn, axis=1, keepdims=True))
     big = len(G) > 65535
     prim = {'attributes': {'POSITION': put(G.astype(np.float32), 'VEC3'), 'NORMAL': put(Nn.astype(np.float32), 'VEC3'), 'TEXCOORD_0': put(UV.astype(np.float32), 'VEC2')},
@@ -86,4 +89,5 @@ G['buffers'][0]['byteLength'] = len(blob)
 js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
 open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
 print('pistol', out, len(blob) // 1024, 'KB,', len(keep), 'parts, scale', round(k, 5))
+if SUPP: sp = box([q for q in parts if q[0] == 'supp']); print('suppressor tip (muzzle):', r3(at([0, boreY, sp[0][2]])), 'length', round(float((sp[1][2] - sp[0][2]) * k), 4))
 print("PISTOL points: muzzle %s light %s well %s rack %s win { y: %.4f, hx: %.4f, hy: %.4f, z: %.4f } sight [0, %.4f, 0]" % (r3(pts['muzzle']), r3(pts['light']), r3(pts['well']), r3(pts['rack']), win['y'], win['hx'], win['hy'], win['z'], win['y']))

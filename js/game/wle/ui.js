@@ -217,6 +217,7 @@ export function drawIcon(g, icon, x, y, s, col) {
       const d = icon === 'dartL' ? -1 : 1; line(-0.8 * d, 0, 0.55 * d, 0); poly(0.95 * d, 0, 0.45 * d, -0.35, 0.45 * d, 0.35);
       line(-0.8 * d, 0, -0.95 * d, -0.4); line(-0.8 * d, 0, -0.95 * d, 0.4); break;
     }
+    case 'mask': g.beginPath(); g.ellipse(0, 0, 0.62 * h, 0.85 * h, 0, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.ellipse(-0.25 * h, -0.15 * h, 0.16 * h, 0.1 * h, 0, 0, Math.PI * 2); g.ellipse(0.25 * h, -0.15 * h, 0.16 * h, 0.1 * h, 0, 0, Math.PI * 2); g.fill(); line(-0.25, 0.45, 0.25, 0.45); break;   // a face
     case 'cloak': g.beginPath(); g.ellipse(0, 0, 0.9 * h, 0.5 * h, 0, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, 0.22 * h, 0, Math.PI * 2); g.fill(); line(-0.8, 0.8, 0.8, -0.8); break;   // crossed-out eye
     case 'heat': g.beginPath(); g.moveTo(0, -0.95 * h); g.bezierCurveTo(0.9 * h, -0.1 * h, 0.75 * h, 0.9 * h, 0, 0.9 * h); g.bezierCurveTo(-0.75 * h, 0.9 * h, -0.9 * h, -0.1 * h, 0, -0.95 * h); g.fill(); break;   // flame
     case 'stop': g.beginPath(); g.moveTo(0, -0.95 * h); g.lineTo(0.8 * h, -0.6 * h); g.lineTo(0.7 * h, 0.2 * h); g.lineTo(0, 0.95 * h); g.lineTo(-0.7 * h, 0.2 * h); g.lineTo(-0.8 * h, -0.6 * h); g.closePath(); g.stroke(); g.beginPath(); g.arc(0, -0.05 * h, 0.22 * h, 0, Math.PI * 2); g.fill(); break;   // shield with a stopped bullet

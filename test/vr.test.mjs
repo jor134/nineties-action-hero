@@ -452,6 +452,35 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   pose.L = { p: toLocal(g.zonePos('pouch')), q: [0, 0, 0, 1] }; step(1); press(SL, 1); step(2); assert.equal(g.heldMag, 'pistol', 'an SMG magazine from the pouch'); press(SL, 1, false); step(1);
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
+// ETHAN PREY: the wrist button makes him one of the map's terrorists until one gets within 4 m or he kills one (then 30 s); only a
+// suppressed pistol, heard only by terrorists who can see him
+{
+  const { SPISTOL, PISTOL } = await import('../js/game/wle/chars.js');
+  g.setHero('cruise'); step(2);
+  assert(g.hero.name === 'ETHAN PREY' && !g.hasSlot('rifle') && g.sideSpec() === SPISTOL && SPISTOL.silent && SPISTOL.muzzle[2] < -0.3, 'Ethan Prey: the silenced pistol only');
+  await g.enterMission(4); g.setHero('cruise'); step(2); const Mi = g.mission, me = g.net.id || 'me';
+  const place = (e, d, behind = false) => { const f = M.forward(e.yaw), k = behind ? -d : d; g.p.body = g.world.move(e.pos, f[0] * k, f[2] * k); g.p.feet = g.p.body.slice(); g.placeRig(); g.p.hp = 100; g.p.alive = true; return M.distXZ(g.p.body, e.pos); };
+  for (const o of Mi.enemies) { o.state = 'off'; }   // one terrorist at a time
+  const e = Mi.enemies.find(o => !o.hvt && o.model === 'thug'); e.state = 'idle'; e.aware = 0; e.patrol = null;
+  // the wrist button (desktop: C)
+  g.toggleDisguise(); assert(g.abil.disguised && ['thug', 'gunman'].includes(g.bodyRig), 'disguised as one of the terrorists (' + g.bodyRig + ')');
+  const d10 = place(e, 10); step(72 * 2); assert(d10 > 8 && e.state !== 'alert' && g.abil.disguised, 'a terrorist looking straight at him from ' + d10.toFixed(1) + ' m takes him for one of theirs');
+  const d3 = place(e, 3, true); step(6); assert(d3 < 4 && !g.abil.disguised && g.abil.dgCool > 29, 'within 4 m (even behind him) he is seen through: 30 s to wait (' + d3.toFixed(1) + ' m)');
+  assert(g.bodyRig === 'hero_cruise' || !g.prefabs.hero_cruise, 'himself again');
+  g.toggleDisguise(); assert(!g.abil.disguised, 'not again until the 30 s are up');
+  // a kill gives him away
+  e.state = 'off'; g.abil.dgCool = 0; g.toggleDisguise(); assert(g.abil.disguised);
+  const v = Mi.enemies.indexOf(Mi.enemies.find(o => o !== e && !o.hvt)); Mi.enemies[v].state = 'idle'; Mi.hitEnemy(v, 'head', 500, me); step(2); assert(!g.abil.disguised, 'a kill drops the disguise');
+  // the suppressed shot: a terrorist facing away from him (and not seeing him) isn't alerted; one who sees him is
+  const e2 = Mi.enemies.find(o => o.state !== 'dead' && !o.hvt && o !== e && o.model === 'thug'); e2.state = 'idle'; e2.aware = 0; e2.patrol = null; e2.stun = 0;
+  place(e2, 6, true); step(1); Mi.heard(g.headWorld(), true, me); step(3); assert(e2.state !== 'alert', 'a silenced shot behind his back: not heard');
+  e2.state = 'idle'; place(e2, 8, true); Mi.heard(g.headWorld(), false, me); step(3); assert.equal(e2.state, 'alert', 'a loud shot behind his back is heard'); e2.state = 'idle'; e2.aware = 0;
+  g.abil.dgCool = 0; g.toggleDisguise(); place(e2, 6); step(2); assert(g.abil.disguised && e2.state !== 'alert', 'disguised, 6 m in front of him');
+  Mi.heard(g.headWorld(), true, me); step(3); assert(e2.state === 'alert' && !g.abil.disguised, 'shooting where a terrorist can see him: noticed, and the disguise is blown');
+  // the gun itself: the shot leaves the suppressor's tip
+  g.gunId = 'pistol'; step(2); const tip = gunPoint(g.gunObj.pistol, SPISTOL.muzzle), base = gunPoint(g.gunObj.pistol, PISTOL.muzzle); assert(M.dist(tip, base) > 0.18, 'muzzle at the suppressor tip');
+  g.enterDojo(); g.setHero('jcvd'); step(2);
+}
 // DEV: HAND EDITOR with fake hand tracking: the hero's fingers copy yours, a fingertip pokes SNAP FIST, a joint's pivot leaves
 // the hand unchanged when nothing bends, EXPORT sends this hero's hand with the PIN
 {
