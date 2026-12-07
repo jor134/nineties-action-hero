@@ -407,6 +407,42 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   }
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
+// WEST PIPES: a sword on his back (drawn over the shoulder; two slashes kill; swung across a bullet's path it stops it), an SMG on
+// his hip (50 rounds, full auto), 50 health healing back 1 every 10 s
+{
+  const { SWORD, SMG } = await import('../js/game/wle/chars.js');
+  g.setHero('blade'); g.gunId = null; step(3);
+  assert(g.hero.name === 'WEST PIPES' && g.maxHp === 50 && g.longSpec() === SWORD && g.sideSpec() === SMG, 'West Pipes: sword, SMG, 50 health');
+  assert(g.guns.pistol.def.name === 'SMG' && g.guns.pistol.def.magSize === 50 && g.guns.pistol.auto, 'the SMG: 50-round magazines, full auto');
+  // the sword hangs on his back: hilt over the gun-side shoulder, blade down
+  const hp = g.holsterPose('rifle'), head = g.headWorld(); assert(hp.pos[1] > head[1] - 0.3 && hp.pos[1] < head[1], 'the hilt sits at the shoulder, under the eyes');
+  const down = M.qrot(hp.quat, [0, 0, -1]); assert(down[1] < -0.8, 'the blade hangs down the back (' + down[1].toFixed(2) + ')');
+  pose.R = { p: toLocal(hp.pos), q: [0, 0, 0, 1] }; step(1); assert.equal(g.zoneG, 'rifle', 'reaching over the shoulder lights the sword'); press(SR, 1); step(2); press(SR, 1, false); step(1);
+  assert(g.swordOut && g.gunObj.rifle.active, 'drawn: the sword in hand');
+  const r0 = g.guns.rifle.rounds; press(SR, 0); step(10); press(SR, 0, false); step(1); assert.equal(g.guns.rifle.rounds, r0, 'the trigger fires nothing with the sword');
+  // a swing across a dummy: the edge cuts it
+  const dm = g.dummies[0]; g.p.feet = [dm.pos[0], 0, dm.pos[2] + 1.0]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig();
+  pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.R = { p: [-0.6, 1.25, -0.3], q: [0, 0, 0, 1] }; step(3);
+  for (let k = 0; k <= 12; k++) { pose.R = { p: [-0.6 + k * 0.1, 1.25, -0.3], q: [0, 0, 0, 1] }; step(1); }
+  assert(g.abil.slashCools && g.abil.slashCools.size > 0, 'the swing cuts the dummy');
+  // the cut itself: 50 damage, so two kill (pure logic)
+  { const e = { id: 't', pos: [0, 0, -1], alive: true }, hits = g.abil.slash([[0, 1.3, -1.05]], [[4, 0, 0]], [e]); assert(hits.length === 1 && hits[0].dmg === 50, 'a slash: 50 damage');
+    assert.equal(g.abil.slash([[0, 1.3, -1.05]], [[4, 0, 0]], [e]).length, 0, 'the same pass doesn\'t cut him twice'); g.abil.slashTick(1); assert.equal(g.abil.slash([[0, 1.3, -1.05]], [[0.5, 0, 0]], [e]).length, 0, 'a slow blade cuts nothing'); }
+  // on a mission: a bullet whose path crosses the swinging blade is stopped; a still blade stops nothing; he heals 1 a 10 s
+  await g.enterMission(4); g.setHero('blade'); step(2); g.gunId = 'rifle'; step(1); assert(g.swordOut, 'sword out on the mission');
+  for (let k = 0; k <= 6; k++) { pose.R = { p: [-0.3 + k * 0.1, 1.25, -0.3], q: [0, 0, 0, 1] }; step(1); }
+  const mid = g.edge.pts[2], hp0 = g.p.hp = 50, bl0 = g.blocked || 0;
+  g.hurt(8, M.add(mid, [0, 0.1, -12]), M.add(mid, [0, -0.01, 0.4])); assert(g.p.hp === hp0 && g.blocked === bl0 + 1, 'the swinging blade stops the bullet');
+  g.hurt(8, M.add(mid, [3, 0.1, -12]), M.add(mid, [3, -0.01, 0.4])); assert(g.p.hp === hp0 - 8, 'a bullet off the blade still hurts');
+  step(20); const mid2 = g.edge.pts[2];; const hpS = g.p.hp;
+  g.hurt(8, M.add(mid2, [0, 0.1, -12]), M.add(mid2, [0, -0.01, 0.4])); assert(Math.abs(g.p.hp - (hpS - 8)) < 1e-9, 'a blade held still stops nothing');
+  g.p.hp = 40; step(72 * 10); assert(g.p.hp > 40.9 && g.p.hp < 41.2, 'healing: 1 health in 10 s (' + g.p.hp.toFixed(2) + ')');
+  g.p.hp = 49.95; step(72 * 2); assert.equal(g.p.hp, 50, 'up to 50, no further');
+  // the SMG from the hip: full auto
+  g.gunId = 'pistol'; step(2); const G = g.guns.pistol, m0 = G.mag; press(SR, 0); step(36); press(SR, 0, false); step(2);
+  assert(G.mode === 'auto' && m0 - G.mag >= 5, 'held trigger: full auto (' + (m0 - G.mag) + ' rounds)');
+  g.enterDojo(); g.setHero('jcvd'); step(2);
+}
 // DEV: HAND EDITOR with fake hand tracking: the hero's fingers copy yours, a fingertip pokes SNAP FIST, a joint's pivot leaves
 // the hand unchanged when nothing bends, EXPORT sends this hero's hand with the PIN
 {

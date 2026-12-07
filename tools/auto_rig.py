@@ -16,7 +16,7 @@ CFG = {
     'rambo': {'rot': [0, 90, 0]},
     'noir': {}, 'cruise': {}, 'mcclane': {},
     'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.9},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
-    'blade': {'drop': ['Object_9', 'Object_13']},                      # the swords in his hands (the sheath on his back stays)
+    'blade': {'steep_arms': True},                                                       # West Pipes: the MCU coat model (no swords in his hands; the sword on his back stays)
     't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # claw off when built from rig-room joints (rig_build ... '{"claw": false}'): the fingers are placed by hand   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
     't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
 }
@@ -130,9 +130,10 @@ for S, sx in (('Left', 1), ('Right', -1)):   # model faces +Z: its left is +X
         J[S + 'ToeBase'] = np.array([front[:, 0].mean(), 0.03, J[S + 'Foot'][2] + 0.62 * (bt[:, 2].max() - J[S + 'Foot'][2])])
     # arm: a line fitted to the arm; the fingertip is the furthest point along it, the wrist 70% of the way out (as on the hero)
     ap = body[((body[:, 0] - cx) * sx > 0.30) & ((body[:, 0] - cx) * sx < 0.52) & (body[:, 1] > 0.85)]
-    c0 = ap.mean(0); _, _, V = np.linalg.svd(ap - c0); d = V[0] * np.sign(V[0][0] * sx)
+    c0 = ap.mean(0); _, _, V = np.linalg.svd(ap - c0, full_matrices=False); d = V[0] * np.sign(V[0][0] * sx)
     on = lambda x: c0 + d * ((x - c0[0]) / d[0])
-    sh = on(J[S + 'Arm'][0]); side_pts = body[((body[:, 0] - cx) * sx > 0.25) & (body[:, 1] > 0.6)]
+    sh = on(J[S + 'Arm'][0]) if not C.get('steep_arms') else c0 + d * ((J[S + 'Arm'][1] - c0[1]) / d[1])   # steep A-pose (arms ~60 degrees down): the shoulder where the arm's line reaches shoulder height (the x of the hero's shoulder put it 15 cm too high)
+    side_pts = body[((body[:, 0] - cx) * sx > 0.25) & (body[:, 1] > 0.6)]
     reach_ = ((side_pts - sh) @ d).max(); hr = np.linalg.norm(HW[S + 'Hand'] - HW[S + 'Arm']) / (np.linalg.norm(HW[S + 'HandMiddle4'] - HW[S + 'Arm']) + 0.025)
     wr = sh + d * reach_ * hr; hl = [np.linalg.norm(HW[S + 'ForeArm'] - HW[S + 'Arm']), np.linalg.norm(HW[S + 'Hand'] - HW[S + 'ForeArm'])]
     wr = c0 + d * ((wr - c0) @ d)   # on the arm's line

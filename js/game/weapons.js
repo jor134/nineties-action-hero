@@ -13,6 +13,8 @@ export const WEAPONS = {
   // Castor Trays' gold Desert Eagles (heroes.js sidearm: 'deagle', one on each hip): 7 rounds (6 + 1), a body shot kills, slow and
   // heavy. No magazines: put one back on its hip and it comes out full (game.js holsterReload).
   deagle: { name: 'GOLD .50', magSize: 6, mags: 0, rpm: 220, auto: false, dmg: 100, headMul: 2, spread: 0.007, recoil: 2.6, range: 70, holsterReload: true, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
+  // West Pipes' SMG (heroes.js sidearm: 'smg', on the hip): 50 rounds a magazine, full auto, light hits, some spread
+  smg: { name: 'SMG', magSize: 50, mags: 4, rpm: 850, auto: true, mode: 'auto', dmg: 20, headMul: 3, spread: 0.011, recoil: 0.9, range: 60, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
   pistol: { name: 'SIDEARM', magSize: 17, mags: 3, rpm: 600, auto: false, dmg: 25, headMul: 4, spread: 0.006, recoil: 1.6, range: 60, sound: ['pistol_1', 'pistol_2'], magIn: 'pistol_magin_1', magOut: 'pistol_magout_1', rack: 'pistol_rack' },
 };
 

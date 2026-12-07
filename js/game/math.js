@@ -73,3 +73,10 @@ export function ikElbow(S, T, a, b, P) {
   const toP = sub(P, S); const perp = sub(toP, scale(dn, dot(toP, dn))); const pn = len(perp) > 1e-6 ? norm(perp) : norm(cross(dn, [1, 0, 0]));
   return add(addScaled(S, dn, x), scale(pn, h));
 }
+// the closest approach of segments p0-p1 and q0-q1: { d: the distance, p: the point on the second segment, s, t: 0..1 along each }
+export function segSeg(p0, p1, q0, q1) {
+  const u = sub(p1, p0), v = sub(q1, q0), w = sub(p0, q0), a = dot(u, u), b = dot(u, v), c = dot(v, v), d = dot(u, w), e = dot(v, w), D = a * c - b * b;
+  let s = D > 1e-12 ? clamp((b * e - c * d) / D, 0, 1) : 0, t = c > 1e-12 ? clamp((b * s + e) / c, 0, 1) : 0;
+  s = a > 1e-12 ? clamp((b * t - d) / a, 0, 1) : 0;
+  const P = addScaled(p0, u, s), Q = addScaled(q0, v, t); return { d: dist(P, Q), p: Q, s, t };
+}

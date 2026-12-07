@@ -5,13 +5,16 @@
 #    heroes' many separate textures overflowed it and textures went missing everywhere, maps included.
 #  - simplified with tools/qem.c in keep + lock mode: corners on open edges (texture seams, part edges) never move, so nothing cracks
 #  - each triangle turned to face the way the model's own normals point (instead of doubling every triangle for the back faces)
-# usage: python3 tools/hero_pack.py rigged.glb out.glb [triangles=24000] [texture_px=1024]   (gcc -O2 -o /tmp/qem tools/qem.c -lm)
+# usage: python3 tools/hero_pack.py rigged.glb out.glb [triangles=24000] [texture_px=1024] [nolock|seam|weld]   (gcc -O2 -o /tmp/qem tools/qem.c -lm)
 import sys, io, json, struct, os, subprocess, tempfile
 import numpy as np
 from PIL import Image
 
 src, dst = sys.argv[1], sys.argv[2]; TRIS = int(sys.argv[3]) if len(sys.argv) > 3 else 24000; W = int(sys.argv[4]) if len(sys.argv) > 4 else 1024
 LOCK = 'nolock' not in sys.argv[5:]   # nolock: for models made of separate pieces (no seams to keep shut)
+SEAM = 'seam' in sys.argv[5:] or 'weld' in sys.argv[5:]; HOLD = 'seam' in sys.argv[5:]   # weld: the same without holding the seams (far copies: smaller, a little texture smear along seams)
+# seam: models cut into many texture islands (a scan's atlas: locked, they barely simplify; unlocked, they crack): simplified as one
+# welded surface, then each triangle's corners take the copies whose texture coordinates sit together (the same island)
 QEM = os.environ.get('QEM', '/tmp/qem')
 d = open(src, 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); B = d[20 + jl + 8:]
 def acc(i):
@@ -102,12 +105,41 @@ nt0 = len(I) // 3
 if nt0 > TRIS:
     with tempfile.TemporaryDirectory() as td:
         fi, fo = os.path.join(td, 'in.bin'), os.path.join(td, 'out.bin')
-        with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P), nt0)); f.write(P.astype(np.float64).tobytes()); f.write(I.astype(np.int32).tobytes())
-        subprocess.run([QEM, fi, fo, str(TRIS), 'keep'] + (['lock'] if LOCK else []), check=True, stderr=subprocess.DEVNULL)
+        if SEAM:
+            _, gfirst, ginv = np.unique(np.round(P / 1e-5).astype(np.int64), axis=0, return_index=True, return_inverse=True); ginv = ginv.ravel()
+            ok = ~((ginv[I].reshape(-1, 3)[:, [0, 1, 2]] == ginv[I].reshape(-1, 3)[:, [1, 2, 0]]).any(1)); I3 = I.reshape(-1, 3)[ok]
+            GP, GI = P[gfirst], ginv[I3].ravel()
+            # seams: an edge of the welded surface where the copies differ (each copy's edge used by one face, the welded edge by two)
+            oe = np.sort(np.c_[I3.ravel(), np.roll(I3, -1, 1).ravel()], 1); ge = np.sort(ginv[oe], 1)
+            ok_, oc = np.unique(oe, axis=0, return_counts=True); open_o = set(map(tuple, ok_[oc == 1]))
+            gk, gc = np.unique(ge, axis=0, return_counts=True); two = set(map(tuple, gk[gc == 2]))
+            seams = np.array(sorted({tuple(g) for o, g in zip(map(tuple, oe), map(tuple, ge)) if o in open_o and g in two}), np.int64).reshape(-1, 2)
+            deg = np.bincount(seams.ravel(), minlength=len(GP)); flag = np.where(deg == 0, 0, np.where(deg == 2, 1, 2)).astype(np.uint8)
+            print('seam edges', len(seams), 'corners', int((flag == 2).sum()))
+        else: GP, GI = P, I
+        with open(fi, 'wb') as f:
+            f.write(struct.pack('<ii', len(GP), len(GI) // 3)); f.write(GP.astype(np.float64).tobytes()); f.write(GI.astype(np.int32).tobytes())
+            if HOLD: f.write(flag.tobytes()); f.write(struct.pack('<i', len(seams))); f.write(seams.astype(np.int32).tobytes())
+        subprocess.run([QEM, fi, fo, str(TRIS), 'keep'] + (['seam'] if HOLD else [] if SEAM else ['lock'] if LOCK else []), check=True, stderr=subprocess.DEVNULL)
         r = open(fo, 'rb').read(); nv2, nt2 = struct.unpack('<ii', r[:8]); o = 8
         P2 = np.frombuffer(r, np.float64, nv2 * 3, o).reshape(-1, 3); o += nv2 * 24; I2 = np.frombuffer(r, np.int32, nt2 * 3, o).astype(np.int64); o += nt2 * 12
         orig = np.frombuffer(r, np.int32, nv2, o).astype(np.int64)
-    P, N, UV, Jn, Wt, I = P2, N[orig], UV[orig], Jn[orig], Wt[orig], I2
+    if SEAM:   # each corner: the copy at that point (among the welded group's members) that keeps the triangle in one texture island
+        import itertools
+        order = np.argsort(ginv, kind='stable'); starts = np.searchsorted(ginv[order], np.arange(len(gfirst) + 1))
+        mem = lambda g: order[starts[g]:starts[g + 1]]
+        T2 = I2.reshape(-1, 3); out = np.empty_like(T2)
+        for t, (a_, b_, c_) in enumerate(orig[T2]):
+            A, Bm, Cm = mem(a_), mem(b_), mem(c_)
+            if len(A) == 1 and len(Bm) == 1 and len(Cm) == 1: out[t] = (A[0], Bm[0], Cm[0]); continue
+            best, bc = None, 1e9
+            for x, y, z in itertools.product(A, Bm, Cm):
+                c = np.abs(UV[x] - UV[y]).sum() + np.abs(UV[y] - UV[z]).sum() + np.abs(UV[z] - UV[x]).sum()
+                if c < bc: bc, best = c, (x, y, z)
+            out[t] = best
+        used, I = np.unique(out.ravel(), return_inverse=True); I = I.ravel()
+        P, N, UV, Jn, Wt = P[used], N[used], UV[used], Jn[used], Wt[used]
+    else: P, N, UV, Jn, Wt, I = P2, N[orig], UV[orig], Jn[orig], Wt[orig], I2
 print('triangles', nt0, '->', len(I) // 3)
 
 # ---- write: same skeleton, one skinned mesh, one material ----

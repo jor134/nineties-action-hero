@@ -27,7 +27,11 @@ export const HEROES = {
   noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, primary: 'none', sidearm: 'deagle', dual: true, hp: 50,   // dual: a gold pistol on each hip, one for each hand
     morph: { time: 20, recharge: 20 } },
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
-  blade: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_blade', base: true },
+  // the human vampire: a sword on his back (two slashes kill; swung across a bullet's path it stops the bullet), an SMG on his hip
+  // (50 rounds, full auto), 50 health that heals back 1 point every 10 s
+  blade: { name: 'WEST PIPES', tag: '"HUMAN VAMPIRE"', rig: 'hero_blade', base: true, primary: 'sword', sidearm: 'smg', hp: 50,
+    sword: { dmg: 50, speed: 1.8, reach: 0.38, cool: 0.6, block: 1.2, guard: 0.09 },   // the edge moving at least `speed` m/s through a terrorist (within `reach` m of his middle), each terrorist hit again after `cool` s; it stops a bullet whose path passes within `guard` m of the blade while the tip moves at least `block` m/s
+    regen: { every: 10 } },   // 1 health back every `every` s, up to full
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
   // shoulder cannon (both grips to aim, a trigger fires), claws that kill in one slash (a fist swung into a terrorist). Shot, he bleeds until he kills again.
   predator: {
@@ -65,6 +69,9 @@ export function heroMoves(id) {
   if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, '']);
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading, every kill feeds a round back in (up to 150) - empty: the knife; free hand on the wooden handle on top', '']);
+  if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
+  if (h.sidearm === 'smg') out.push(['SMG', 'on your hip like the pistol: 50 rounds a magazine, full auto (click the turn stick for semi)', '']);
+  if (h.regen) out.push(['HEALING', `1 health back every ${h.regen.every} s, up to full`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
   if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
@@ -102,7 +109,7 @@ export class Abilities {
     return this.flying;
   }
   tick(dt) {
-    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); for (const sd of ['L', 'R']) { if (this.dartCools && this.dartCools[sd] > 0) this.dartCools[sd] -= dt; if (this.dartReload && this.dartReload[sd] > 0) { this.dartReload[sd] -= dt; if (this.dartReload[sd] <= 0) { this.dartReload[sd] = 0; this.darts[sd] = this.hero.dart.shots; } } }   // each arm's 4 darts back after its reload
+    this.t += dt; this.kickCool = Math.max(0, this.kickCool - dt); this.stabCool = Math.max(0, (this.stabCool || 0) - dt); this.slashTick(dt); if (this.thermalT > 0) this.thermalT = Math.max(0, this.thermalT - dt); for (const sd of ['L', 'R']) { if (this.dartCools && this.dartCools[sd] > 0) this.dartCools[sd] -= dt; if (this.dartReload && this.dartReload[sd] > 0) { this.dartReload[sd] -= dt; if (this.dartReload[sd] <= 0) { this.dartReload[sd] = 0; this.darts[sd] = this.hero.dart.shots; } } }   // each arm's 4 darts back after its reload
     const C = this.hero.cloak; if (C) { if (this.cloakT > 0) { this.cloakT = Math.max(0, this.cloakT - dt); this.cloakCharge = this.cloakT / C.time; } else this.cloakCharge = Math.min(1, this.cloakCharge + dt / C.recharge); }
     if (this.stopT > 0) { this.stopT = Math.max(0, this.stopT - dt); if (this.stopT === 0) this.stopCool = this.hero.stop.recharge; } else if (this.stopCool > 0) this.stopCool = Math.max(0, this.stopCool - dt);
     for (const k in this.punchCool) this.punchCool[k] = Math.max(0, this.punchCool[k] - dt);
@@ -160,6 +167,24 @@ export class Abilities {
     this.stabCool = K.cool;
     return { target: best, dmg: K.dmg, stun: 0, push: [0, 0, 0], combo: 0 };
   }
+  // West Pipes' sword: points along the edge (world), each with its velocity; an edge point moving at least `speed` m/s inside a
+  // terrorist's body (within `reach` of his middle, thigh to head) cuts him. Every terrorist cut gets `cool` s before the same swing
+  // (or the next) can cut him again, so one pass through him is one slash. Returns the cuts: [{ target, dmg, stun, push, combo }]
+  slash(pts, vels, enemies) {
+    const S = this.hero.sword, out = []; if (!S) return out;
+    this.slashCools = this.slashCools || new Map();
+    for (const e of enemies) {
+      if (!e.alive || (this.slashCools.get(e.id) || 0) > 0) continue;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], v = vels[i], sp = Math.hypot(v[0], v[1], v[2]); if (sp < S.speed) continue;
+        const d = Math.hypot(e.pos[0] - p[0], e.pos[2] - p[2]), y = p[1] - e.pos[1];
+        if (d > S.reach || y < 0.35 || y > 1.95) continue;
+        this.slashCools.set(e.id, S.cool); out.push({ target: e, dmg: S.dmg, stun: 0.3, push: [v[0] / sp * 0.15, 0, v[2] / sp * 0.15], combo: 0 }); break;
+      }
+    }
+    return out;
+  }
+  slashTick(dt) { if (this.slashCools) for (const [k, v] of this.slashCools) { if (v - dt <= 0) this.slashCools.delete(k); else this.slashCools.set(k, v - dt); } }
   // the terrorist a kick from `at` facing `yaw` (0 = -z) lands on, or null. enemies: [{ id, pos, alive }]
   kickTarget(at, yaw, enemies) {
     const K = this.hero.kick, fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = null, bd = Infinity;
