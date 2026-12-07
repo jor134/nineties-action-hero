@@ -463,7 +463,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   for (const o of Mi.enemies) { o.state = 'off'; }   // one terrorist at a time
   const e = Mi.enemies.find(o => !o.hvt && o.model === 'thug'); e.state = 'idle'; e.aware = 0; e.patrol = null;
   // the wrist button (desktop: C)
-  g.toggleDisguise(); assert(g.abil.disguised && ['thug', 'gunman'].includes(g.bodyRig), 'disguised as one of the terrorists (' + g.bodyRig + ')');
+  g.toggleDisguise(); assert(g.abil.disguised && ['hero_thug', 'hero_gunman'].includes(g.bodyRig), 'disguised as one of the terrorists, rigged with hands (' + g.bodyRig + ')');
+  { const B = g.body.b; assert(B.handL && B.handR && B.foreR, 'the disguise body has arms and hands to drive'); }
   const d10 = place(e, 10); step(72 * 2); assert(d10 > 8 && e.state !== 'alert' && g.abil.disguised, 'a terrorist looking straight at him from ' + d10.toFixed(1) + ' m takes him for one of theirs');
   const d3 = place(e, 3, true); step(6); assert(d3 < 4 && !g.abil.disguised && g.abil.dgCool > 29, 'within 4 m (even behind him) he is seen through: 30 s to wait (' + d3.toFixed(1) + ' m)');
   assert(g.bodyRig === 'hero_cruise' || !g.prefabs.hero_cruise, 'himself again');

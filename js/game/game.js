@@ -495,6 +495,8 @@ export class Game {
       try { this.prefabs[H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file); } catch (e) { console.error('hero model failed', H.rig, e); continue; }
       this.addDisplays();
     }
+    // the terrorists rigged like the heroes (tools/auto_rig.py), for Ethan Prey's disguise: his own arms and what his friends see
+    for (const k of ['hero_thug', 'hero_gunman']) if (!this.prefabs[k]) { try { this.prefabs[k] = await this.engine.loadGLTF(RIGS[k].file); } catch (e) { console.error('disguise model failed', k, e); } }
   }
   get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
   get startHp() { const H = this.morphFrom ? HEROES[this.morphFrom] : this.hero; return H.startHp || this.maxHp; }   // West Pipes starts at 100 and heals up to 200
@@ -502,7 +504,7 @@ export class Game {
   // your own body: the chosen hero's model (head hidden, arms that stretch to your controllers)
   makeBody() {
     if (this.body) { this.body.root.destroy(); this.body = null; }
-    const rig = (this.abil && this.abil.dg && this.prefabs[this.abil.dg] && this.abil.dg) || this.hero.rig || 'hero', pf = this.prefabs[rig] || this.prefabs.hero; if (!pf) return;   // Ethan Prey in disguise: a terrorist's body
+    const dgr = this.abil && this.abil.dg && 'hero_' + this.abil.dg, rig = (dgr && this.prefabs[dgr] && dgr) || this.hero.rig || 'hero', pf = this.prefabs[rig] || this.prefabs.hero; if (!pf) return;   // Ethan Prey in disguise: a terrorist's body
     this.bodyRig = rig; this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
   }
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
@@ -1475,7 +1477,7 @@ export class Game {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
-      const rk = P.dg && this.prefabs[P.dg] ? P.dg : (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';   // P.dg: Ethan Prey disguised as that terrorist
+      const rk = P.dg && this.prefabs['hero_' + P.dg] ? 'hero_' + P.dg : (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';   // P.dg: Ethan Prey disguised as that terrorist
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rk, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };
       if (!r.show) continue;

@@ -21,7 +21,9 @@ export const RIGS = {
   hero_noir: { file: 'assets/models/hero_noir.glb', k: 1.0, roles: MIXAMO },
   hero_cruise: { file: 'assets/models/hero_cruise.glb', k: 1.0, roles: MIXAMO },
   hero_blade: { file: 'assets/models/hero_blade.glb', k: 1.0, roles: MIXAMO },
-  hero_predator: { file: 'assets/models/hero_predator.glb', k: 1.0, roles: MIXAMO },   // Neo Pintura (Nerorule, CC BY 4.0), rigged by tools/neo_rig.py
+  hero_predator: { file: 'assets/models/hero_predator.glb', k: 1.0, roles: MIXAMO },
+  hero_thug: { file: 'assets/models/hero_thug.glb', k: 1.0, roles: MIXAMO },     // the terrorists rigged as heroes (tools/auto_rig.py thug / gunman,
+  hero_gunman: { file: 'assets/models/hero_gunman.glb', k: 1.0, roles: MIXAMO }, // hero_pack 512 px): Ethan Prey in disguise, with hands   // Neo Pintura (Nerorule, CC BY 4.0), rigged by tools/neo_rig.py
   thug: { file: 'assets/models/thug.glb', k: 1.8 / 185.155, roles: { hips: 'hip', spine: 'chest', neck: 'neck', head: 'head', upL: 'larm', foreL: 'lelbow', handL: 'lwrist', upR: 'rarm', foreR: 'relbow', handR: 'rwrist', thighL: 'lleg', shinL: 'lknee', footL: 'lankle', thighR: 'rleg', shinR: 'rknee', footR: 'rankle' } },
   gunman: { file: 'assets/models/gunman.glb', k: 1.78 / 0.019466, roles: { hips: 'roothips', spine: 'spineupper1', neck: 'headnecklower', head: 'headneckupper', upL: 'armleftshoulder2', foreL: 'armleftelbow', handL: 'armleftwrist', upR: 'armrightshoulder2', foreR: 'armrightelbow', handR: 'armrightwrist', thighL: 'legleftthigh', shinL: 'legleftknee', footL: 'legleftankle', thighR: 'legrightthigh', shinR: 'legrightknee', footR: 'legrightankle' } },
 };

@@ -15,6 +15,7 @@ import numpy as np
 CFG = {
     'rambo': {'rot': [0, 90, 0]},
     'noir': {}, 'cruise': {}, 'mcclane': {},
+    'thug': {'mitten': True, 'steep_arms': True, 'arm_down': [45, 'L_arm_015', 'R_arm_00']}, 'gunman': {'steep_arms': True, 'mitten': True},                                         # the terrorists, as Ethan Prey's own body in disguise (hero_thug, hero_gunman)
     'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.9},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
     'blade': {'steep_arms': True},                                                       # West Pipes: the MCU coat model (no swords in his hands; the sword on his back stays)
     't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # claw off when built from rig-room joints (rig_build ... '{"claw": false}'): the fingers are placed by hand   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
@@ -58,6 +59,14 @@ def wk(i, P):
     W = P @ node_m(CJ['nodes'][i]); world[i] = W
     for c in CJ['nodes'][i].get('children', []): wk(c, W)
 for r in CJ['scenes'][CJ.get('scene', 0)]['nodes']: wk(r, np.eye(4))
+if C.get('arm_down'):   # a T-pose character with its own skeleton: lower its upper arms (and everything on them) this many degrees first, to the
+    # A-pose the hero's joints are made for (fitted straight out sideways, the arm's twist and elbow come out wrong: the gun hand folded up)
+    a_ = np.radians(C['arm_down'][0]); kids = lambda i: [i] + [x for c in CJ['nodes'][i].get('children', []) for x in kids(c)]
+    for nm_ in C['arm_down'][1:]:
+        j = next(i for i, nd in enumerate(CJ['nodes']) if nd.get('name', '').split(':')[-1] == nm_); piv = world[j][:3, 3]
+        sgn = -1 if piv[0] > np.median([w[0, 3] for w in world.values()]) else 1; c_, s_ = np.cos(sgn * a_), np.sin(sgn * a_)
+        R = np.eye(4); R[:3, :3] = [[c_, -s_, 0], [s_, c_, 0], [0, 0, 1]]; T = np.eye(4); T[:3, 3] = piv; Ti = np.eye(4); Ti[:3, 3] = -piv; M_ = T @ R @ Ti
+        for x in kids(j): world[x] = M_ @ world[x]
 for i, nd in enumerate(CJ['nodes']):
     if 'mesh' not in nd: continue
     nm = nd.get('name', '')
@@ -137,6 +146,7 @@ for S, sx in (('Left', 1), ('Right', -1)):   # model faces +Z: its left is +X
     reach_ = ((side_pts - sh) @ d).max(); hr = np.linalg.norm(HW[S + 'Hand'] - HW[S + 'Arm']) / (np.linalg.norm(HW[S + 'HandMiddle4'] - HW[S + 'Arm']) + 0.025)
     wr = sh + d * reach_ * hr; hl = [np.linalg.norm(HW[S + 'ForeArm'] - HW[S + 'Arm']), np.linalg.norm(HW[S + 'Hand'] - HW[S + 'ForeArm'])]
     wr = c0 + d * ((wr - c0) @ d)   # on the arm's line
+    if C.get('wrist_out'): wr = on(cx + sx * C['wrist_out'])   # the wrist measured by hand (the narrowest point of the arm, m from the middle): big mitten hands put the 70% rule short
     J[S + 'Arm'] = sh; J[S + 'ForeArm'] = sh + (wr - sh) * hl[0] / sum(hl); J[S + 'Hand'] = wr
     J[S + 'Shoulder'] = np.array([cx + (J[S + 'Shoulder'][0] - cx), (J['Neck'][1] + sh[1]) / 2, (J['Neck'][2] + sh[2]) / 2])
     # hand: across-the-hand axis (horizontal, toward +Z, where the thumb is), fingertips clustered across it
@@ -293,6 +303,11 @@ for q in parts:
                 if os.environ.get('RIGDBG'): print('BLADES', S, 'reach %.3f -> %.3f' % (mx, lim), m.sum(), 'vertices')
     if C.get('rigid') and drop_:   # blade parts cut off: their triangles go
         t_ = q['I'].reshape(-1, 3); dm = np.zeros(len(q['P']), bool); dm[list(drop_)] = True; q['I'] = t_[~dm[t_].any(1)].ravel()
+    if C.get('mitten'):   # a hand modelled as a mitten (no fingers to measure): all of it on the hand bone, so curling the fingers can't drag it out in streaks
+        nm_ = [seg[i][0] for i in ok]
+        for S in ('Left', 'Right'):
+            hb = nm_.index(S + 'Hand'); fcols = [k for k, n in enumerate(nm_) if n.startswith(S + 'Hand') and n != S + 'Hand']
+            top4[np.isin(top4, fcols)] = hb
     Jq = np.array(ok)[top4]
     if Jq.shape[1] < 4: Jq = np.pad(Jq, ((0, 0), (0, 4 - Jq.shape[1])), mode='edge'); w = np.pad(w, ((0, 0), (0, 4 - w.shape[1])))   # always 4 per vertex
     q['J'] = Jq; q['W'] = w
