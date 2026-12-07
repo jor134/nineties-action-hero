@@ -831,10 +831,13 @@ export class Game {
   sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : hero.sidearm === 'deagle' && this.prefabs.deagle ? DEAGLE : hero.sidearm === 'smg' && this.prefabs.smg ? SMG : PISTOL; }
   sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : sp === DEAGLE ? this.prefabs.deagle : sp === SMG ? this.prefabs.smg : this.prefabs.pistol, sp, parent); }
   sideGunId(hero = this.hero) { return hero.sidearm === 'deagle' || hero.sidearm === 'smg' ? hero.sidearm : 'pistol'; }   // the gun state in the 'pistol' slot (the knife keeps the pistol's)
-  // Castor's second gold pistol (dualGun), made or dropped with the hero
+  // the other hand's own gun (dualGun), made or dropped with the hero: Castor's second gold pistol, West Pipes' SMG (his sword in the
+  // gun hand, the SMG in the other at the same time)
   makeDual() {
     if (this.dual) { this.dual.obj.destroy(); this.dual = null; }
-    if (this.hero.dual) { this.dual = { obj: this.sideModel(), G: new Gun('pistol', 'deagle'), out: false, kick: 0, near: false }; setActive(this.dual.obj, false); this.gunSide = this.opts.hand; }
+    if (!this.hero.dual) return;
+    const smg = this.hero.dual === 'smg' && this.prefabs.smg, spec = smg ? SMG : DEAGLE;
+    this.dual = { obj: smg ? gunModel(this.gfx, this.prefabs.smg, SMG) : this.sideModel(), spec, G: new Gun('pistol', smg ? 'smg' : 'deagle'), out: false, kick: 0, near: false }; setActive(this.dual.obj, false); this.gunSide = this.opts.hand;
   }
   // does this hero carry anything in that slot (GP-T800: no sidearm; Castor: no long gun)
   hasSlot(k, hero = this.hero) { return k === 'pistol' ? hero.sidearm !== 'none' : hero.primary !== 'none'; }
@@ -995,7 +998,7 @@ export class Game {
       if (near && I.pressed(OH, 'squeeze') && !this.menuActive()) { D.out = true; this.sfx.play('clink_1', oh.pos, 0.6); I.haptic(OH, 0.5, 30); }
       return;
     }
-    const q = qmul(qmul(oh.quat, qaxis([1, 0, 0], DEAGLE.tilt)), qaxis([1, 0, 0], D.kick)), pos = addScaled(oh.pos, qrot(q, [0, 0, 1]), D.kick * 0.25);
+    const q = qmul(qmul(oh.quat, qaxis([1, 0, 0], D.spec.tilt)), qaxis([1, 0, 0], D.kick)), pos = addScaled(oh.pos, qrot(q, [0, 0, 1]), D.kick * 0.25);
     D.obj.setPositionWorld(pos); D.obj.setRotationWorld(q);
     if (I.pressed(OH, 'squeeze') && !this.nearWork(oh.pos)) {
       D.out = false; if (D.G.rounds < D.G.def.magSize + 1) { D.G.reset(); this.sfx.play(D.G.def.magIn, oh.pos, 0.6); }
@@ -1004,7 +1007,7 @@ export class Game {
     if (this.menuActive()) { D.G.held = I.down(OH, 'trigger'); return; }
     const n = this.p.alive ? D.G.trigger(I.down(OH, 'trigger'), dt) : 0;
     if (D.G.click) this.sfx.play('click', pos, 0.7);
-    for (let i = 0; i < n; i++) this.fire(D.obj, DEAGLE, D.G, OH, D);
+    for (let i = 0; i < n; i++) this.fire(D.obj, D.spec, D.G, OH, D);
   }
   gunLocal(obj, p) { return qrot(qconj(obj.getRotationWorld([0, 0, 0, 1])), sub(p, obj.getPositionWorld([0, 0, 0]))); }
   zoneHint(z) {
@@ -1396,7 +1399,8 @@ export class Game {
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0, 0.045, 0.09]))); this.wrist.obj.setRotationWorld(qmul(W.quat, qaxis([1, 0, 0], -1.0))); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     let ammo = this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.swordOut ? 'SWORD' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
-    if (this.dual && !this.morphFrom) {   // Castor: both gold pistols, by hand (- = on the hip), and Face Off
+    if (this.dual && this.dual.spec === SMG) ammo = `${this.swordOut ? 'SWORD' : 'SWORD ON BACK'}  SMG ${this.dual.out ? this.dual.G.rounds : 'ON HIP'}`;   // West Pipes
+    else if (this.dual && !this.morphFrom) {   // Castor: both gold pistols, by hand (- = on the hip), and Face Off
       const main = this.gunId === 'pistol' ? this.guns.pistol.rounds : '-', off = this.dual.out ? this.dual.G.rounds : '-', gs = this.gunSide;
       ammo = `GOLD  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  FACE OFF ${this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY'}`;
     }

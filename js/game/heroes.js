@@ -29,7 +29,8 @@ export const HEROES = {
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   // the human vampire: a sword on his back (two slashes kill; swung across a bullet's path it stops the bullet), an SMG on his hip
   // (50 rounds, full auto); starts with 100 health and heals 2 every 10 s, up to 200
-  blade: { name: 'WEST PIPES', tag: '"HUMAN VAMPIRE"', rig: 'hero_blade', base: true, primary: 'sword', sidearm: 'smg', hp: 200, startHp: 100,
+  blade: { name: 'WEST PIPES', tag: '"HUMAN VAMPIRE"', rig: 'hero_blade', base: true, primary: 'sword', sidearm: 'none', dual: 'smg', hp: 200, startHp: 100,   // dual 'smg': the SMG is the other hand's gun, so sword and SMG are out together
+   
     sword: { dmg: 50, speed: 1.8, reach: 0.38, cool: 0.6, block: 1.2, guard: 0.09 },   // the edge moving at least `speed` m/s through a terrorist (within `reach` m of his middle), each terrorist hit again after `cool` s; it stops a bullet whose path passes within `guard` m of the blade while the tip moves at least `block` m/s
     regen: { every: 10, amount: 2 } },   // `amount` health back every `every` s, up to `hp`
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
@@ -63,7 +64,7 @@ for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'k
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
   if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
-  if (h.dual) out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
+  if (h.dual === true) out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
   if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
   if (h.hp && h.hp !== 100 && !h.startHp) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.startHp) out.push(['VAMPIRE BLOOD', `starts with ${h.startHp} health and can heal up to ${h.hp}`, '']);
@@ -71,7 +72,7 @@ export function heroMoves(id) {
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading, every kill feeds a round back in (up to 150) - empty: the knife; free hand on the wooden handle on top', '']);
   if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
-  if (h.sidearm === 'smg') out.push(['SMG', 'on your hip like the pistol: 50 rounds a magazine, full auto (click the turn stick for semi)', '']);
+  if (h.dual === 'smg') out.push(['SMG', 'on your other hip, for your other hand: grip there to draw it, so sword and SMG are out at once. 50 rounds, full auto (trigger). Grip again to put it back: it comes out reloaded', '']);
   if (h.regen) out.push(['HEALING', `${h.regen.amount || 1} health back every ${h.regen.every} s, up to ${h.hp || 100}`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);

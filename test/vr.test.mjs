@@ -412,8 +412,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 {
   const { SWORD, SMG } = await import('../js/game/wle/chars.js');
   g.setHero('blade'); g.gunId = null; step(3);
-  assert(g.hero.name === 'WEST PIPES' && g.maxHp === 200 && g.p.hp === 100 && g.longSpec() === SWORD && g.sideSpec() === SMG, 'West Pipes: sword, SMG, starts at 100 health of 200');
-  assert(g.guns.pistol.def.name === 'SMG' && g.guns.pistol.def.magSize === 50 && g.guns.pistol.auto, 'the SMG: 50-round magazines, full auto');
+  assert(g.hero.name === 'WEST PIPES' && g.maxHp === 200 && g.p.hp === 100 && g.longSpec() === SWORD && g.dual && g.dual.spec === SMG && !g.hasSlot('pistol'), 'West Pipes: sword, SMG, starts at 100 health of 200');
+  assert(g.dual.G.def.name === 'SMG' && g.dual.G.def.magSize === 50 && g.dual.G.auto, 'the SMG: 50-round magazines, full auto, in the other hand');
   // the sword hangs on his back: hilt over the gun-side shoulder, blade down
   const hp = g.holsterPose('rifle'), head = g.headWorld(); assert(hp.pos[1] > head[1] - 0.3 && hp.pos[1] < head[1], 'the hilt sits at the shoulder, under the eyes');
   const down = M.qrot(hp.quat, [0, 0, -1]); assert(down[1] < -0.8, 'the blade hangs down the back (' + down[1].toFixed(2) + ')');
@@ -439,9 +439,12 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.hurt(8, M.add(mid2, [0, 0.1, -12]), M.add(mid2, [0, -0.01, 0.4])); assert(Math.abs(g.p.hp - (hpS - 8)) < 1e-9, 'a blade held still stops nothing');
   g.p.hp = 100; step(72 * 10); assert(g.p.hp > 101.9 && g.p.hp < 102.2, 'healing: 2 health in 10 s, past the 100 he starts with (' + g.p.hp.toFixed(2) + ')');
   g.p.hp = 199.9; step(72 * 2); assert.equal(g.p.hp, 200, 'up to 200, no further');
-  // the SMG from the hip: full auto
-  g.gunId = 'pistol'; step(2); const G = g.guns.pistol, m0 = G.mag; press(SR, 0); step(36); press(SR, 0, false); step(2);
-  assert(G.mode === 'auto' && m0 - G.mag >= 5, 'held trigger: full auto (' + (m0 - G.mag) + ' rounds)');
+  // the SMG from the other hip with the other hand, the sword still in the gun hand: both out, the SMG fires full auto
+  assert(g.swordOut, 'the sword still in hand'); pose.L = { p: toLocal(g.dualHolster().pos), q: [0, 0, 0, 1] }; step(1); press(SL, 1); step(1); press(SL, 1, false); step(1);
+  assert(g.dual.out && g.swordOut, 'sword and SMG out together');
+  const D = g.dual.G, m0 = D.rounds; press(SL, 0); step(36); press(SL, 0, false); step(2);
+  assert(m0 - D.rounds >= 5, 'held trigger: full auto (' + (m0 - D.rounds) + ' rounds)');
+  press(SL, 1); step(1); press(SL, 1, false); step(1); assert(!g.dual.out && D.rounds === 51, 'back on the hip: reloaded');
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
 // DEV: HAND EDITOR with fake hand tracking: the hero's fingers copy yours, a fingertip pokes SNAP FIST, a joint's pivot leaves
