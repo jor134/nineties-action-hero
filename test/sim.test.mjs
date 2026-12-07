@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
 import { buildDam, DAM, wayOut } from '../js/game/levels/dam.js';
-import { FLOOR, SHELLS, TOWERS } from '../js/game/levels/dam_layout.js';
+import { FLOOR, SHELLS, TOWERS, PLANT_DZ as DZ } from '../js/game/levels/dam_layout.js';
 import { buildDojo } from '../js/game/levels/dojo.js';
 import { Mission, Drill, PHASE } from '../js/game/mission.js';
 import { Gun } from '../js/game/weapons.js';
@@ -31,19 +31,20 @@ const walk = (p, pts, label) => {
   return p;
 };
 const at = (x, z) => [x, 0, z], node = k => { const n = DAM.ways.nodes[k]; return [n[0], 0, n[1]]; };
-// the whole route on foot: car park, gate lane, over the road, into the entrance block, through the plant to the landing zone
-let p = walk(L.start[0].slice(), [at(-240, -58), at(-204.5, -40), at(-204.5, -12), at(-204, 12), at(-204, 20), at(-204, 28), at(-204, 31.5), at(-262.2, 33), at(-262.2, 39), at(-262.2, 44), at(-262.2, 48), node('cor')], 'route');
-assert(p[1] > FLOOR - 0.1 && p[1] < FLOOR + 0.2, 'inside the entrance block at floor level');
-p = walk(p, ['aS', 'hN', 'hE', 'hF', 'eNo', 'eNi', 'eC', 'pdN', 'pdS', 'eS2', 'eOut', 'yard', 'ehW', 'E1', 'E2', 'E3', 'E4', 'E3', 'E2', 'E1', 'ehW', 'yard', 'yN', 'yS', 'f2', 'br', 'st', 'rd', 'st2', 'kb', 'gl', 'cp', 'cpm', 'cpe', 'ng', 'ng2', 'LZ'].map(node), 'route');
-// and from the landing zone up onto the dam, along the crest to the last tower and into it
-p = walk(p, ['dw', ...Array.from({ length: 17 }, (_, i) => 'k' + i), 'tower4d', 'tower4i'].map(node), 'dam crest'); assert(Math.abs(p[1] - FLOOR) < 0.05, 'in the last tower at ' + p[1]);
+// the whole route on foot: through the car park and its north gate into the plant by the east hall's south door, through the plant
+// (east hall, yard, east wing, turbine hall, entrance block), out to the dam, along the crest into the last tower, on to the LZ
+let p = walk(L.start[0].slice(), [at(-240, -58), at(-202, -60), at(-202, -88), at(-202.4, -101), node('E4')], 'route');
+assert(p[1] > FLOOR - 0.1 && p[1] < FLOOR + 0.2, 'inside the east hall at floor level');
+p = walk(p, ['E3', 'E2', 'E1', 'ehW', 'yard', 'eOut', 'eS2', 'pdS', 'pdN', 'eC', 'eNi', 'eNo', 'hF', 'hE', 'hN', 'aS', 'cor', 'cD', 'lob', 'aN', 'pN', ...Array.from({ length: 17 }, (_, i) => 'k' + i), 'tower4d', 'tower4i'].map(node), 'route');
+assert(Math.abs(p[1] - FLOOR) < 0.05, 'in the last tower at ' + p[1]);
+p = walk(p, ['tower4d', 'k16', 'k17', 'k18', 'k19', 'k20', 'LZ'].map(node), 'route');
 console.log('walked start -> LZ, feet', p.map(v => v.toFixed(2)));
 // up the turbine hall's west catwalk stairs, and the east hall's control room stairs
-p = walk([-280, FLOOR, 60], [at(-285.5, 62.5), at(-285.5, 70.2), at(-288.5, 70.2), at(-288.5, 100)], 'west catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the west catwalk at ' + p[1]);
-p = walk([-258, FLOOR, 110], [at(-257.4, 112.6), at(-257.4, 119.4), at(-254.4, 119.4), at(-254.4, 90)], 'east catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the east catwalk at ' + p[1]);
-p = walk([-200, FLOOR, 117], [node('S0'), node('stTop'), node('land'), node('crIn'), node('cr')], 'control room'); assert(Math.abs(p[1] - 44) < 0.05, 'in the control room at ' + p[1]);
+p = walk([-280, FLOOR, 60 + DZ], [at(-285.5, 62.5 + DZ), at(-285.5, 70.2 + DZ), at(-288.5, 70.2 + DZ), at(-288.5, 100 + DZ)], 'west catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the west catwalk at ' + p[1]);
+p = walk([-258, FLOOR, 110 + DZ], [at(-257.4, 112.6 + DZ), at(-257.4, 119.4 + DZ), at(-254.4, 119.4 + DZ), at(-254.4, 90 + DZ)], 'east catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the east catwalk at ' + p[1]);
+p = walk([-200, FLOOR, 117 + DZ], [node('S0'), node('stTop'), node('land'), node('crIn'), node('cr')], 'control room'); assert(Math.abs(p[1] - 44) < 0.05, 'in the control room at ' + p[1]);
 // you can't walk out through the walls or off the map
-const wallTest = world.move([-270, FLOOR, 90], -40, 0); assert(wallTest[0] > -291, 'hall wall holds: x=' + wallTest[0].toFixed(2));
+const wallTest = world.move([-270, FLOOR, 90 + DZ], -40, 0); assert(wallTest[0] > -291, 'hall wall holds: x=' + wallTest[0].toFixed(2));
 const road = world.move([-230, 38.15, 18], 0, 10); assert(road[2] < 25, 'road kerb stops you away from the steps');
 // every hostage slot has a way out that a walker can follow
 for (const h of DAM.hostageSlots) {
@@ -68,8 +69,8 @@ assert.equal(JSON.stringify(buildDam(new World({ hf }), 9).def), JSON.stringify(
 for (const [i, e] of L.def.enemies.entries()) assert(isFinite(e.pos[1]) && e.pos[1] >= 38 && !world.blockedAt(e.pos[0], e.pos[2], e.pos[1], 0.25, 1.7), 'enemy ' + i + ' placed ' + e.pos);
 // the plant's walls hide its inside from the car park
 const eye = [L.start[0][0], L.start[0][1] + 1.6, L.start[0][2]];
-assert(!world.los([-262, 41.6, 33], [-262, 41.6, 80]), 'entrance block wall blocks sight into the hall');
-assert(world.los([-262.2, 41.6, 30], [-262.2, 41.6, 44]), 'you can see into the lobby through the door');
+assert(!world.los([-262, 41.6, 33 + DZ], [-262, 41.6, 80 + DZ]), 'entrance block wall blocks sight into the hall');
+assert(world.los([-262.2, 41.6, 30 + DZ], [-262.2, 41.6, 44 + DZ]), 'you can see into the lobby through the door');
 
 // mission: teleport through the objectives
 const m = new Mission(L.def, world, 5);
@@ -85,7 +86,7 @@ for (const h of m.hostages) { for (let t = 0; t < 1.6; t += 0.1) { m.work('free'
 assert.equal(m.phase, PHASE.PLAY, 'no chopper while the businessman lives'); assert(m.events.some(e => e.t === 'say' && /BUSINESSMAN/.test(e.msg)) || m.hvtNag, 'you are told to find him');
 m.hitEnemy(boss.id, 'head', 200, 'a'); assert(boss.alive, 'one 200 hit does not kill him'); m.hitEnemy(boss.id, 'body', 150, 'a'); assert(!boss.alive, 'more does');
 m.update(0.1, [pl]); assert.equal(m.phase, PHASE.EXTRACT);
-for (let t = 0; t < 300 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);   // from the far towers it is a long walk
+for (let t = 0; t < 600 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);   // from the far towers it is a long walk
 console.log('hostages', m.hostages.map(h => [h.safe, distXZ(h.pos, L.def.lz).toFixed(1)]));
 assert(m.hostages.every(h => h.safe), 'all hostages reach the LZ');
 pl.feet = L.def.lz.slice(); pl.head = [L.def.lz[0], L.def.lz[1] + 1.6, L.def.lz[2]];

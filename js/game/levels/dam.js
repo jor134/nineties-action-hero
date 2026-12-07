@@ -1,13 +1,11 @@
 // Mission 01: THE DAM. Terrorists hold the power plant and the dam above the canyon. They have rigged both with five charges,
-// hold three engineers, and their paymaster - the businessman - is up in the last intake tower on the dam. Two areas, in any
-// order: the power plant south of the road (entrance block, turbine hall, wings, east hall) and the dam crest north of the
-// car park with its four towers. Kill the businessman, disarm every charge, free the hostages, then get everyone to the
-// chopper on the field between the car park and the dam.
-// Where the charges and hostages are changes every run (picked from slots with the mission seed, the same for every player).
-// Coordinates are the map's own (metres, ground at y = 40): see dam_layout.js, tools/dam_make.py and tools/dam_build.py.
+// hold three engineers, and their paymaster - the businessman - is up in the last intake tower on the dam. One way through:
+// from the car park through its north gate into the power plant by the east hall's south door, through the east hall, the
+// yard, the east wing, the turbine hall (the west wing off it) and out of the entrance block toward the dam; then along the
+// crest, tower by tower, to the businessman, and on to the chopper past the dam's east end.
 import { Geo } from '../geo.js';
 import { rng } from '../math.js';
-import { FLOOR, SHELLS, DOORS, CREST, TOWERS, crestPt } from './dam_layout.js';
+import { FLOOR, PLANT0, DOORS0, PLANT_DZ, CREST, TOWERS, crestPt } from './dam_layout.js';
 
 // parked cars: "Generic passenger car pack" by Comrade1280 (CC BY 4.0), as You Can't Hide uses it (models/cars.glb, one node per kind,
 // nose toward +z, origin on the ground). Sizes in metres (length, width, height) from You Can't Hide's core/maps/cars.js.
@@ -23,7 +21,7 @@ export const DAM = {
   terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
   sky: [0.62, 0.72, 0.84, 1], fog: 0.0016, sun: { dir: [0.45, -0.8, 0.4], color: [1, 0.95, 0.85], intensity: 2.2 },
   start: [[-272, 0, -60], [-272, 0, -58.5], [-272, 0, -61.5]], startYaw: E,   // west end of the car park, facing east
-  lz: [-145, 0, -114],   // the field north of the car park, between the plant and the dam
+  lz: [318, 0, -160],   // the chopper: past the dam's east end, on the far plateau
   chargeCount: 5, hostageCount: 3,
   // charge slots: pos (y absolute), facing, zone. At most two charges per zone; always one in the turbine hall and one in the east hall.
   chargeSlots: [
@@ -61,14 +59,12 @@ export const DAM = {
       eNo: [-254, 78.3], eNi: [-250, 78.3], eC: [-247, 80], eCtl: [-249.5, 70], pdN: [-246.6, 87.5], pdS: [-246.6, 92.5], eS2: [-246.6, 100], eSo: [-254, 102.3], eSi: [-250, 102.3],
       eOut: [-243, 106.7], yard: [-237, 106.7], ehW: [-232, 106.7], E1: [-227, 106.7], E2: [-227, 125], hs: [-226.5, 128.5], E3: [-202.5, 126], E4: [-202.5, 130],
       cr: [-183, 127.5, MEZ], crIn: [-190.5, 125.2, MEZ], land: [-193.2, 125.2, MEZ], stTop: [-193.2, 123.0, MEZ], S0: [-193.2, 117.6], S1: [-200, 117],
-      cD: [-262.2, 48.2], lob: [-262.2, 42.5], aN: [-262.2, 34.6], yN: [-235.5, 96], yS: [-235.5, 37], f2: [-204, 34.6],   // out of the plant to the north
-      br: [-204, 30.5], st: [-204, 26.5], rd: [-204, 19.2], st2: [-204, 12.2], kb: [-204, 1], gl: [-204, -20], cp: [-204, -41], cpm: [-160, -41], cpe: [-143, -60],
-      ng: [-143, -79], ng2: [-145, -90], LZ: [-145, -114],   // across the road (the breach steps), up the gate lane, through the car park's north gate
+      cD: [-262.2, 48.2], lob: [-262.2, 42.5], aN: [-262.2, 34.6], yN: [-235.5, 96], yS: [-235.5, 37], pN: [-200, 34.6],   // out of the plant's north side, toward the dam
     },
     links: 'aOff-aOffD aOffD-cor cor-aS aS-hN hN-hE hN-hA hA-hB hB-hC hC-hD hE-hF hF-hG hG-hH hB-hF hC-hG hD-hH hB-hW1 hW1-wD1 wD1-wc1 wc1-wc2 wc2-wc3 ' +
       'hD-hW2 hW2-wc3 wc1-r1 wc2-r2 wc3-r3 hF-eNo eNo-eNi eNi-eC eC-eCtl eC-pdN pdN-pdS pdS-eS2 hG-eSo eSo-eSi eSi-eS2 eS2-eOut eOut-yard yard-ehW ehW-E1 ' +
       'E1-E2 E2-hs E2-E3 E3-E4 cr-crIn crIn-land land-stTop stTop-S0 S0-S1 S1-E3 ' +
-      'cor-cD cD-lob lob-aN aN-f2 yard-yN yN-yS yS-f2 f2-br br-st st-rd rd-st2 st2-kb kb-gl gl-cp cp-cpm cpm-cpe cpe-ng ng-ng2 ng2-LZ',
+      'cor-cD cD-lob lob-aN aN-pN yard-yN yN-yS yS-pN',
   },
   // terrorists (y: absolute when given, else the ground). Positions and patrol points are [x, z] or [x, y, z].
   enemies: [
@@ -107,7 +103,7 @@ export const DAM = {
     { pos: [-180, MEZ, 121], yaw: Wst, model: 'gunman', accuracy: 0.5 },
     // outside, south of the east hall
     { pos: [-196, 145], yaw: N, model: 'gunman' },
-    // the field by the landing zone
+    // the field between the plant and the dam
     { pos: [-150, -135], yaw: N, model: 'gunman', patrol: [[-150, -135], [-125, -140]] },
   ],
   // cover outside: [x, z, kind, yaw]
@@ -119,6 +115,17 @@ export const DAM = {
   ],
 };
 
+// ---------- the plant moved north of the car park (dam_layout.js PLANT_DZ) ----------
+// Its slots, terrorists, cover and ways above are written where it was designed (south of the road, z > 25); they move with it.
+{
+  const mv = p => p.length === 2 ? [p[0], p[1] + PLANT_DZ] : [p[0], p[1], p[2] + PLANT_DZ], zOf = p => p.length === 2 ? p[1] : p[2];
+  DAM.chargeSlots = DAM.chargeSlots.map(c => c.zone === 'carpark' ? c : { ...c, pos: mv(c.pos) });
+  DAM.hostageSlots = DAM.hostageSlots.map(h => ({ ...h, pos: mv(h.pos) }));
+  DAM.enemies = DAM.enemies.map(e => zOf(e.pos) > 25 ? { ...e, pos: mv(e.pos), patrol: e.patrol && e.patrol.map(mv) } : e);
+  DAM.cover = DAM.cover.map(c => c[1] > 25 ? [c[0], c[1] + PLANT_DZ, ...c.slice(2)] : c);
+  for (const n of Object.values(DAM.ways.nodes)) n[1] += PLANT_DZ;
+}
+
 // ---------- the dam crest and its intake towers (dam_layout.js CREST, TOWERS) ----------
 // Each of the first three towers holds a charge slot and a hostage slot, a terrorist inside and one at the door; the fourth is
 // the businessman's (300 health, two bodyguards inside). Terrorists hold the crest's west end and patrol it; cars and barriers
@@ -128,8 +135,8 @@ export const DAM = {
   const W = DAM.ways, K = 20;
   DAM.mapLines = [{ pts: Array.from({ length: 41 }, (_, i) => P(i / 40, 5)), width: 10 }, { pts: [[-340, 19.2], [330, 19.2]], width: 11, color: 'rgba(160,130,80,0.8)' }];   // the crest and the road on the pause-menu map
   for (let i = 0; i <= K; i++) W.nodes['k' + i] = P(i / K, 5);
-  W.nodes.dw = [-118, -150];
-  W.links += ' ' + Array.from({ length: K }, (_, i) => `k${i}-k${i + 1}`).join(' ') + ' k0-dw dw-LZ';
+  W.nodes.LZ = [DAM.lz[0], DAM.lz[2]];
+  W.links += ' ' + Array.from({ length: K }, (_, i) => `k${i}-k${i + 1}`).join(' ') + ` pN-k0 k${K}-LZ`;   // out of the plant along the crest to the chopper at its east end
   TOWERS.forEach((T, i) => {
     const [, , z0, z1] = T.box, dx = T.door, zone = T.id, kn = 'k' + Math.round(T.t * K);
     W.nodes[zone + 'i'] = [dx, z1 - 2.5]; W.nodes[zone + 'd'] = [dx, z1 + 1.6];
@@ -160,7 +167,7 @@ export const DAM = {
 }
 
 // ---------- building ----------
-const doorsOn = (axis, at, a, b, extra = []) => [...DOORS.filter(d => d.axis === axis && Math.abs(d.at - at) < 0.5 && d.b > a && d.a < b), ...extra];
+const doorsOn = (axis, at, a, b, extra = []) => [...DOORS0.filter(d => d.axis === axis && Math.abs(d.at - at) < 0.5 && d.b > a && d.a < b), ...extra];
 
 export function buildDam(world, seed = 1) {
   const L = DAM, G = { house: new Geo(), concrete: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), crate: new Geo(), rail: new Geo(), trim: new Geo(), lz: new Geo(), red: new Geo(), lamp: new Geo(), dark: new Geo(), yellow: new Geo(), blue: new Geo(), green: new Geo(), orange: new Geo(), wood: new Geo() };
@@ -184,6 +191,8 @@ export function buildDam(world, seed = 1) {
   // a wall between the hall and a low wing / the entrance block: through both up to the wing's ceiling, the hall's side only above
   const shared = (axis, at, a, b, roof, hallSide) => { const ds = doorsOn(axis, at, a, b); wall(axis, at, a, b, F, 44.3, 0, ds); wall(axis, at, a, b, 44.3, roof, hallSide); };
 
+  // the plant, built where it was designed and then moved PLANT_DZ north (geometry and colliders added from here on)
+  const SHELLS = PLANT0, gmark = Object.fromEntries(Object.entries(G).map(([k, g]) => [k, g.p.length])), bmark = world.boxes.length;
   // --- entrance block (annex) ---
   { const [x0, x1, z0, z1] = SHELLS.annex, top = 44.0;
     floor(x0, x1, z0, z1); ceiling(x0, x1, z0, z1, top);
@@ -260,7 +269,10 @@ export function buildDam(world, seed = 1) {
     for (const z of [100, 112, 124]) for (const x of [-220, -205, -190]) lamp(x, roof - 1.0, z);
     lamp(-184, ctop - 0.2, 124);
   }
-  furnish(G, box, world, wall, lamp, ceiling, floor);
+  furnish(G, box, world, wall, lamp, ceiling, floor, 'plant');
+  for (const [k, g] of Object.entries(G)) for (let i = gmark[k] + 2; i < g.p.length; i += 3) g.p[i] += PLANT_DZ;
+  { const seen = new Set(); for (const bx of world.boxes.slice(bmark)) for (const v of [bx.min, bx.max]) if (!seen.has(v)) { seen.add(v); v[2] += PLANT_DZ; } }
+  furnish(G, box, world, wall, lamp, ceiling, floor, 'towers');
   // --- outside: steps out of the road cutting (in the road, rising to each retaining wall), cover, the landing zone ---
   for (const [z0, dir, base] of [[23.0, 1, 38.15], [15.5, -1, 38.15]]) for (let k = 0; k < 4; k++) { const za = z0 + dir * 0.5 * k, zb = za + dir * 0.5; box('concrete', [-207, base - 0.3, Math.min(za, zb)], [-201, base + 0.55 * (k + 1), Math.max(za, zb)], 1); }
   const gnd = (x, z) => { const g = world.ground(x, z, 60); return g === -Infinity ? F : g; }, cars = [];
@@ -289,7 +301,7 @@ export function buildDam(world, seed = 1) {
   for (const s of shuffle(L.hostageSlots)) { if (hostages.length >= L.hostageCount) break; if (!hz.has(s.zone)) { hostages.push(s); hz.add(s.zone); } }
   for (const s of charges) if (s.prop) { const [a, b, c, d, h] = s.prop, g = gnd((a + c) / 2, (b + d) / 2); box('metal', [a, g - 0.2, b], [c, g + h, d]); }
   // order charges along the route (start to finish) so the HUD lists them in the order you'll meet them
-  const order = ['carpark', 'tower1', 'tower2', 'tower3', 'annex', 'hall', 'west', 'east', 'ehall']; charges.sort((p, q) => order.indexOf(p.zone) - order.indexOf(q.zone));
+  const order = ['carpark', 'ehall', 'east', 'hall', 'west', 'annex', 'tower1', 'tower2', 'tower3'];   // the way you meet them: in at the east hall, out of the entrance block, along the dam charges.sort((p, q) => order.indexOf(p.zone) - order.indexOf(q.zone));
 
   // a terrorist guards each hostage
   const guards = hostages.map(h => ({ pos: [h.pos[0] + (h.zone === 'west' ? 2.2 : 1.8), h.pos[1], h.pos[2] + 1.6], yaw: h.yaw, model: 'thug' }));
@@ -324,7 +336,7 @@ export function wayOut(from, gnd, W = DAM.ways) {
 // Everything at floor level is cover (solid, stops bullets); pipes and trays overhead are only drawn. Placed clear of the routes
 // in DAM.ways, the patrols and the charge and hostage slots.
 const PR = rng(4242);   // the same crates for every player
-function furnish(G, box, world, wall, lamp, ceiling, floor) {
+function furnish(G, box, world, wall, lamp, ceiling, floor, part) {
   const F_ = FLOOR, solid = (min, max) => world.addBox(min, max, 'prop', { walk: false });
   // pallet racking: uprights every 2.7 m along its length, orange beams at each level, a pallet of boxes on most bays
   const rack = (x0, x1, z0, z1, levels = 3, lh = 1.45) => {
@@ -391,6 +403,7 @@ function furnish(G, box, world, wall, lamp, ceiling, floor) {
   };
   const tray = (axis, a, b, y, c) => G.metal.box(axis === 'x' ? [a, y, c - 0.3] : [c - 0.3, y, a], axis === 'x' ? [b, y + 0.1, c + 0.3] : [c + 0.3, y + 0.1, b], 1);   // cable tray overhead
 
+  if (part === 'plant') {
   // --- turbine hall [x -290.66 .. -252.25, z 55.68 .. 120.03] ---
   rack(-290.35, -289.15, 76.5, 92.0); rack(-290.35, -289.15, 94.0, 106.0);          // racking along the west wall, under the catwalk
   rack(-285.6, -284.4, 80.5, 92.0); rack(-285.6, -284.4, 94.5, 103.0);              // and a second row: an aisle between them
@@ -412,6 +425,7 @@ function furnish(G, box, world, wall, lamp, ceiling, floor) {
   drums(-222.0, 129.2, 6, 3);
   for (const [z, w] of [[95.8, 1], [131.2, -1]]) { pipe('metal', 'x', -229.5, -176.0, 50.0, z, 0.35); pipe('green', 'x', -229.5, -176.0, 51.0, z + w * 0.05, 0.2); }
   for (const z of [104.4, 113.9]) tray('x', -226, -196, 45.0, z);
+  return; }
   // --- the intake towers: a pump room each at crest level (shaft hatch, pump, control panel), lit, door onto the crest ---
   for (const T of TOWERS) {
     const [x0, x1, z0, z1, roof] = T.box, top = F_ + 4.8, dx = T.door;

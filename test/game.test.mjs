@@ -114,7 +114,7 @@ for (const e of M.enemies) if (e.alive) M.hitEnemy(e.id, 'head', 500, 'me');
 g.input.pressedKeys.add('KeyR'); step(g, 72 * 2); assert(g.guns.rifle.hasMag && g.guns.rifle.mag === 30, 'reloaded');
 // disarm charges and free hostages by holding F next to them
 const hold = (pos) => { g.p.body = g.world.move([pos[0], pos[1] - 0.6, pos[2]], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); lookAt(g, pos); g.input.keys.add('KeyF'); step(g, 72 * 3.4); g.input.keys.delete('KeyF'); };
-for (const c of M.charges) { hold([c.pos[0] + 0.0, c.pos[1], c.pos[2] + (c.pos[2] < 0 ? 0.9 : -0.9)]); }
+for (const c of M.charges) { hold([c.pos[0] + Math.sin(c.yaw) * 0.9, c.pos[1], c.pos[2] + Math.cos(c.yaw) * 0.9]); }   // in front of it (its face is its local +z)
 console.log('charges', M.charges.map(c => c.armed ? 'ARMED ' + c.prog.toFixed(2) : 'safe'));
 assert(M.charges.every(c => !c.armed), 'all charges disarmed');
 for (const h of M.hostages) hold([h.pos[0] - 1.0, h.pos[1] + 0.9, h.pos[2]]);

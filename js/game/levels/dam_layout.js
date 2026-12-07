@@ -6,13 +6,19 @@ export const FLOOR = 40.0;
 
 // Footprints of the buildings you can go into: [x0, x1, z0, z1, roofY]. The height field is flat floor inside them and the
 // game builds their walls as colliders along these lines (doors left open).
-export const SHELLS = {
-  annex: [-280.15, -252.25, 36.7, 55.68, 48.7],      // entrance block on the north side of the power plant
+// The power plant was designed south of the road (these 'designed' numbers, also used throughout levels/dam.js and
+// tools/dam_make.py); it now stands north of the car park, on the way to the dam: everything of it is moved PLANT_DZ metres
+// along z (north). You go in through the east hall's south door from the car park and out of the entrance block's north
+// door toward the dam.
+export const PLANT_DZ = -235.0;
+export const PLANT0 = {
+  annex: [-280.15, -252.25, 36.7, 55.68, 48.7],      // entrance block (its door faces the dam)
   hall: [-290.66, -252.25, 55.68, 120.03, 64.0],     // turbine hall
   west: [-301.78, -290.66, 60.89, 120.03, 58.9],     // west wing (offices)
   east: [-252.25, -241.04, 60.89, 120.03, 58.9],     // east wing (control room, switch room)
-  ehall: [-230.0, -175.4, 95.3, 131.7, 62.5],        // east hall (switchgear)
+  ehall: [-230.0, -175.4, 95.3, 131.7, 62.5],        // east hall (switchgear; its south door faces the car park)
 };
+export const SHELLS = Object.fromEntries(Object.entries(PLANT0).map(([k, [x0, x1, z0, z1, y]]) => [k, [x0, x1, z0 + PLANT_DZ, z1 + PLANT_DZ, y]]));
 
 // The dam: an arch across the canyon (centre cx, cz downstream; the crest road runs between radius r0 and r0 + 10, at plateau level y
 // so it joins the plateau at its west end), parapets either side, four intake towers on its upstream (north) edge. Arc parameter t
@@ -32,7 +38,7 @@ for (const T of TOWERS) SHELLS[T.id] = T.box;
 
 // Doorways: a wall plane ('x' or 'z' = that coordinate is constant), its position, the span along the wall and the top.
 // The build tool cuts these out of the model; the game leaves them open in the colliders.
-export const DOORS = [
+export const DOORS0 = [
   { id: 'annexN', axis: 'z', at: 36.7, a: -263.6, b: -260.9, top: 42.7 },    // way in from the road
   { id: 'annexS', axis: 'z', at: 55.68, a: -268.0, b: -265.0, top: 43.0 },   // annex corridor into the turbine hall
   { id: 'westN', axis: 'x', at: -290.66, a: 68.9, b: 71.1, top: 42.6 },      // hall to the west wing corridor
@@ -41,7 +47,10 @@ export const DOORS = [
   { id: 'eastS', axis: 'x', at: -252.25, a: 101.0, b: 103.6, top: 42.6 },
   { id: 'eastOut', axis: 'x', at: -241.04, a: 105.4, b: 108.0, top: 42.6 },  // east wing out to the yard
   { id: 'ehallW', axis: 'x', at: -230.0, a: 105.4, b: 108.0, top: 42.6 },    // into the east hall
-  { id: 'ehallS', axis: 'z', at: 131.7, a: -204.0, b: -200.9, top: 42.7 },   // out of the east hall to the landing zone
+  { id: 'ehallS', axis: 'z', at: 131.7, a: -204.0, b: -200.9, top: 42.7 },   // the east hall's south door: the way in from the car park
+];
+export const DOORS = [
+  ...DOORS0.map(d => d.axis === 'z' ? { ...d, at: d.at + PLANT_DZ } : { ...d, a: d.a + PLANT_DZ, b: d.b + PLANT_DZ }),
   ...TOWERS.map(T => ({ id: T.id, axis: 'z', at: T.box[3], a: T.door - 1.3, b: T.door + 1.3, top: 42.6 })),   // each tower onto the crest
 ];
 

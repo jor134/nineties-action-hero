@@ -10,8 +10,8 @@ from PIL import Image, ImageDraw, ImageFilter
 
 out = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
-lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, FLOOR: m.FLOOR, CREST: m.CREST, TOWERS: m.TOWERS })))"], cwd=os.path.join(HERE, '..')))
-SH, F, CREST, TOWERS = lay['SHELLS'], lay['FLOOR'], lay['CREST'], lay['TOWERS']
+lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ PLANT0: m.PLANT0, PLANT_DZ: m.PLANT_DZ, FLOOR: m.FLOOR, CREST: m.CREST, TOWERS: m.TOWERS })))"], cwd=os.path.join(HERE, '..')))
+SH, F, CREST, TOWERS, PLANT_DZ = lay['PLANT0'], lay['FLOOR'], lay['CREST'], lay['TOWERS'], lay['PLANT_DZ']   # SH: the plant as designed (moved PLANT_DZ north below)
 R = np.random.default_rng(42)
 ROAD_Y, ROAD_Z0, ROAD_Z1 = 38.15, 13.5, 25.0
 RIM_W, RIM_E, RIVER = -95.0, 305.0, -100.0
@@ -226,7 +226,7 @@ for x0, x1 in ((-261, -243), (-227, -209), (-166, -148), (-132, -114)):    # pla
     box('concrete', [x0, CPY, -75.6], [x1, CPY + 0.25, -73.8], 'xXzZ', top='grass')
 # car park fence (lower), gap for the gate lane
 cpf = 1.6
-fence_run((CP[0], CP[2]), (-146.0, CP[2]), h=cpf, y=CPY); fence_run((-140.0, CP[2]), (CP[1], CP[2]), h=cpf, y=CPY);   # gap x -146..-140: the way north to the dam and the landing zone
+fence_run((CP[0], CP[2]), (-206.0, CP[2]), h=cpf, y=CPY); fence_run((-198.0, CP[2]), (CP[1], CP[2]), h=cpf, y=CPY);   # gap x -206..-198: the way north to the power plant's east hall door
 fence_run((CP[0], CP[2]), (CP[0], CP[3]), h=cpf, y=CPY); fence_run((CP[1], CP[2]), (CP[1], CP[3]), h=cpf, y=CPY)
 fence_run((CP[0], CP[3]), (-209.5, CP[3]), h=cpf, y=CPY); fence_run((-199.5, CP[3]), (CP[1], CP[3]), h=cpf, y=CPY)
 # gate lane down to the road, a gatehouse and a canopy over it
@@ -237,8 +237,9 @@ for x in (-209.7, -199.3):
     for z in (-25.6, -21.4): box('metal', [x - 0.15, F, z - 0.15], [x + 0.15, F + 5.5, z + 0.15], 'xXzZ')
 box('trim', [-213, F + 5.5, -26.2], [-196, F + 6.3, -20.8], 'tbxXzZ'); box('yellow', [-209.45, F + 1.0, -23.6], [-209.25, F + 6.0, -23.4], 'xXzZt')   # boom, raised
 
-# ================= the power plant site (south of the road) =================
-for (x0, x1, z0, z1) in ((-270, -196, 29.2, 36.4), (-241.0, -230.0, 95.3, 120.0), (-216, -189, 132.0, 166.0), (-252.25, -241.04, 120.3, 131.0)):   # paved paths and aprons (clear of the buildings)
+# ================= the power plant site: built where it was designed, south of the road, then moved PLANT_DZ along z to stand north of the car park =================
+mark = {k: len(v) for k, v in MESH.items()}
+for (x0, x1, z0, z1) in ((-270, -196, 29.2, 36.4), (-241.0, -230.0, 95.3, 120.0), (-216, -189, 132.0, 140.0), (-252.25, -241.04, 120.3, 131.0)):   # paved paths and aprons (clear of the buildings)
     ground('concrete', x0, x1, z0, z1, F + 0.04)
 A, H_, W_, E_, EH = SH['annex'], SH['hall'], SH['west'], SH['east'], SH['ehall']
 TW = [-275.0, -253.0, H_[3], 143.4, 69.3]   # tower behind the turbine hall (closed)
@@ -267,7 +268,7 @@ building(EH[0], EH[1], EH[2], EH[3], EH[4], 'xXzZ')
 for x0 in (-224.1, -212.0, -199.8, -187.7): wall_z('metal', EH[2] - 0.04, x0, x0 + 6.1, F, F + 5.5, -1); box('yellow', [x0 - 0.1, F + 5.5, EH[2] - 0.3], [x0 + 6.2, F + 5.8, EH[2]], 'tbxXz')
 box('wall', [-203.9, EH[4], 114.6], [-182.6, 71.3, 125.3], 'tXxzZ', top='roof'); window_bands_z(114.6, -203.9, -182.6, -1, [EH[4] + 2.0], h=2.5, pad=1.0)
 # silos and tanks to the west, small tanks along the road side, silos east
-for (x, z, r, h) in ((-330, 52, 6, 24), (-330, 68, 6, 24), (-320, 96, 8.5, 18), (-318, 140, 7, 14), (-140, 104, 5, 20), (-125, 104, 5, 20), (-140, 150, 5.5, 26), (-140, 166, 5.5, 26)):
+for (x, z, r, h) in ((-330, 52, 6, 24), (-330, 68, 6, 24), (-320, 96, 8.5, 18), (-318, 140, 7, 14), (-140, 104, 5, 20), (-125, 104, 5, 20)):
     cyl('wall', (x, z), r, F, F + h, 16, top='roof'); cyl('teal', (x, z), r + 0.15, F + h - 1.2, F + h, 16, top='roof')
     box('metal', [x - 0.4, F, z + r - 0.1], [x + 0.4, F + h, z + r + 0.6], 'xXZ')
 for x in (-212, -197, -182): cyl('purple', (x, 47), 2.0, F, F + 4.2, 10, top='metal')
@@ -281,16 +282,20 @@ for x in (-218, -199, -180):
         box('teal', [x + 5 - 0.3, F, z - 0.3], [x + 5 + 0.3, F + 9.0, z + 0.3], 'xXzZ'); box('teal', [x + 5 - 0.3, F + 9.0, z - 0.3], [x + 5 + 0.3, F + 9.6, z + 0.3], 'txXzZ')
     box('teal', [x + 4.7, F + 8.4, 62.2], [x + 5.3, F + 9.0, 83.8], 'tbxXzZ')
 
+for k, v in MESH.items():   # move the plant north
+    for i in range(mark[k], len(v)): v[i] = tuple(np.array([q[0], q[1], q[2] + PLANT_DZ]) for q in v[i])
+PLANT_BOX = (-306.0, -165.0, 28.0 + PLANT_DZ, 145.0 + PLANT_DZ)   # where it stands now (trees and town buildings keep out)
+def in_plant(x, z, m=4.0): return PLANT_BOX[0] - m < x < PLANT_BOX[1] + m and PLANT_BOX[2] - m < z < PLANT_BOX[3] + m
 # ================= around: trees, a few town buildings, the visitor centre on the rim =================
 # The trees are not in the model: the game draws the Grand Prix pines (tools/gp_trees.py) at these spots, written to
 # js/game/levels/dam_trees.js as [x, z, scale] (the random draws stay the same, so the rest of the map doesn't move)
 TREES = []
 def tree(x, z, s=1.0):
-    TREES.append([round(float(x), 2), round(float(z), 2), round(float(s), 3)])
+    if not in_plant(x, z): TREES.append([round(float(x), 2), round(float(z), 2), round(float(s), 3)])
 for x, z in [(-300, -95), (-270, -98), (-230, -96), (-180, -95), (-140, -97), (-110, -92), (-300, 5), (-285, -15), (-255, -20), (-170, -12), (-140, 5), (-120, -20),
              (-345, 40), (-350, 120), (-345, 180), (-290, 175), (-250, 178), (-170, 180), (-120, 130), (-110, 70), (-108, 40), (-300, -140), (-200, -140), (-130, -150)]:
     tree(x + R.uniform(-2, 2), z + R.uniform(-2, 2), R.uniform(0.85, 1.3))
-for (x0, x1, z0, z1, h) in ((-420, -380, -120, -80, 12), (-420, -390, 40, 90, 16), (-470, -430, 120, 170, 10), (-300, -260, -170, -140, 9), (-210, -170, -180, -150, 14)):
+for (x0, x1, z0, z1, h) in ((-420, -380, -120, -80, 12), (-420, -390, 40, 90, 16), (-470, -430, 120, 170, 10)):   # (two more stood where the plant is now)
     building(x0, x1, z0, z1, F + h)
 building(-130, -100, -360, -330, F + 10)   # visitor centre on the west rim, looking at the dam
 box('trim', [-134, F, -336], [-96, F + 0.3, -326], 'txXzZ')
