@@ -29,8 +29,7 @@ export const HEROES = {
   cruise: { name: 'UNNAMED HERO', tag: 'NAME TO COME', rig: 'hero_cruise', base: true },
   // the human vampire: a sword on his back (two slashes kill; swung across a bullet's path it stops the bullet), an SMG on his hip
   // (50 rounds, full auto); starts with 100 health and heals 2 every 10 s, up to 200
-  blade: { name: 'WEST PIPES', tag: '"HUMAN VAMPIRE"', rig: 'hero_blade', base: true, primary: 'sword', sidearm: 'none', dual: 'smg', hp: 200, startHp: 100,   // dual 'smg': the SMG is the other hand's gun, so sword and SMG are out together
-   
+  blade: { name: 'WEST PIPES', tag: '"HUMAN VAMPIRE"', rig: 'hero_blade', base: true, primary: 'sword', sidearm: 'smg', hp: 200, startHp: 100,   // the sword can be drawn by either hand: with the SMG in the gun hand, the other hand takes the sword
     sword: { dmg: 50, speed: 1.8, reach: 0.38, cool: 0.6, block: 1.2, guard: 0.09 },   // the edge moving at least `speed` m/s through a terrorist (within `reach` m of his middle), each terrorist hit again after `cool` s; it stops a bullet whose path passes within `guard` m of the blade while the tip moves at least `block` m/s
     regen: { every: 10, amount: 2 } },   // `amount` health back every `every` s, up to `hp`
   // the Predator: no guns. Cloak 10 s (tap a wrist with the other hand; a dart or a slash drops it), a 10 s run, darts from his
@@ -71,8 +70,8 @@ export function heroMoves(id) {
   if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, '']);
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading, every kill feeds a round back in (up to 150) - empty: the knife; free hand on the wooden handle on top', '']);
-  if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
-  if (h.dual === 'smg') out.push(['SMG', 'on your other hip, for your other hand: grip there to draw it, so sword and SMG are out at once. 50 rounds, full auto (trigger). Grip again to put it back: it comes out reloaded', '']);
+  if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder with either hand and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
+  if (h.sidearm === 'smg') out.push(['SMG', 'on your hip like the pistol, magazines in the pouch: 50 rounds, full auto. With the SMG in one hand, reach over your shoulder with the other and grip: sword and SMG together. Put the sword back to reload', '']);
   if (h.regen) out.push(['HEALING', `${h.regen.amount || 1} health back every ${h.regen.every} s, up to ${h.hp || 100}`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
