@@ -59,7 +59,10 @@ export const DEAGLE = { file: 'assets/models/deagle.glb', k: 1, offset: [0, 0, 0
 // frame); the shot leaves its tip, and only terrorists who can see him notice it (silent)
 export const SUPP_FILE = 'assets/models/pistol_supp.glb';
 export const PISTOL = { file: 'assets/models/pistol.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1216], light: [0, -0.0084, -0.1498], well: [0, -0.0761, 0.022], rack: [0, 0.04, 0.0577], win: { y: 0.0725, hx: 0.0142, hy: 0.0139, z: -0.038 }, sight: [0, 0.0725, 0], tilt: -0.3 };
-export const SPISTOL = { ...PISTOL, muzzle: [0, 0.04, -0.3147], silent: true };
+// Ethan's silenced pistol: the same pistol a quarter bigger (scaled about the grip, so it stays in the hand), suppressor on
+const SUPP_K = 1.25, sk = v => v.map(x => Math.round(x * SUPP_K * 1e4) / 1e4);
+export const SPISTOL = { ...PISTOL, k: SUPP_K, muzzle: sk([0, 0.04, -0.3147]), light: sk(PISTOL.light), well: sk(PISTOL.well), rack: sk(PISTOL.rack), sight: sk(PISTOL.sight),
+  win: Object.fromEntries(Object.entries(PISTOL.win).map(([k, v]) => [k, Math.round(v * SUPP_K * 1e4) / 1e4])), silent: true };
 // GRIP_AT (You Can't Hide): where the controller origin would be for a proper grip, in the gun's frame. The hand is drawn as if
 // holding a controller there, so it sits on the gun whatever the real controller is doing.
 export const GRIP_AT = { rifle: [0, -0.035, 0.02], pistol: [0, -0.03, 0.012], fore: [0, -0.035, 0] };
