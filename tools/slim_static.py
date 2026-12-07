@@ -37,7 +37,7 @@ def simplify(P, I, target):
     with tempfile.TemporaryDirectory() as t:
         fi, fo = os.path.join(t, 'i.bin'), os.path.join(t, 'o.bin')
         with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P), len(I))); f.write(P.astype(np.float64).tobytes()); f.write(I.astype(np.int32).tobytes())
-        subprocess.run([QEM, fi, fo, str(target), 'keep'], check=True, stderr=subprocess.DEVNULL)
+        subprocess.run([QEM, fi, fo, str(target), 'keep'] + (['lock'] if os.environ.get('LOCK') else []), check=True, stderr=subprocess.DEVNULL)   # LOCK=1: seam corners stay put (no cracks)
         o = open(fo, 'rb').read(); mv, mt = struct.unpack('<ii', o[:8]); q = 8
         NP = np.frombuffer(o, np.float64, mv * 3, q).reshape(mv, 3); q += mv * 24; NI = np.frombuffer(o, np.int32, mt * 3, q).reshape(mt, 3); q += mt * 12; orig = np.frombuffer(o, np.int32, mv, q)
         return NP, NI, orig

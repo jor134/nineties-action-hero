@@ -2,7 +2,7 @@
 # this game's gun frame like tools/shotgun_import.py: the Sketchfab node transforms applied, scaled to a real Desert Eagle (26.9 cm
 # long), the hand (origin) 2.2 cm in front of the middle of the grip and 4 cm under the bore (the sidearm layout, tools/pistol9.py),
 # turned to face +Z in the file (gunModel turns every gun 180 degrees). Base colour only, two-sided. Prints DEAGLE for chars.js.
-# usage: python3 tools/slim_static.py golden_desert_eagle.glb /tmp/de.glb 0.16 512 && python3 tools/deagle_import.py /tmp/de.glb static/assets/models/deagle.glb
+# usage: LOCK=1 python3 tools/slim_static.py golden_desert_eagle.glb /tmp/de.glb 0.16 512 && python3 tools/deagle_import.py /tmp/de.glb static/assets/models/deagle.glb
 import sys, json, struct
 import numpy as np
 src, dst = sys.argv[1:3]
