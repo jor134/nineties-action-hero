@@ -189,7 +189,7 @@ N = 32; crest = CREST['y']; WATER = 31.0   # the crest at plateau level: you wal
 for i in range(N):
     t0, t1 = i / N, (i + 1) / N
     a0, a1 = arc_pt(t0, R0), arc_pt(t1, R0); b0, b1 = arc_pt(t0, R0 + 10), arc_pt(t1, R0 + 10); c0, c1 = arc_pt(t0, R0 - 70), arc_pt(t1, R0 - 70)
-    quad('concrete', [b0[0], crest, b0[1]], [b1[0], crest, b1[1]], [a1[0], crest, a1[1]], [a0[0], crest, a0[1]])              # crest road
+    quad('concrete', [a0[0], crest, a0[1]], [a1[0], crest, a1[1]], [b1[0], crest, b1[1]], [b0[0], crest, b0[1]])              # crest road (facing up: it was wound face-down, and showed only from below)
     quad('dam', [a1[0], crest, a1[1]], [a0[0], crest, a0[1]], [c0[0], RIVER, c0[1]], [c1[0], RIVER, c1[1]])                   # downstream face
     quad('dam', [b0[0], crest, b0[1]], [b1[0], crest, b1[1]], [b1[0], WATER - 2, b1[1]], [b0[0], WATER - 2, b0[1]])        # upstream face
     quad('water_far', [b0[0], WATER, b0[1]], [b0[0], WATER, -FAR], [b1[0], WATER, -FAR], [b1[0], WATER, b1[1]])           # reservoir
