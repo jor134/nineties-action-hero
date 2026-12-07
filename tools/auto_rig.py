@@ -192,6 +192,14 @@ for S, sx in (('Left', 1), ('Right', -1)):   # model faces +Z: its left is +X
 if C.get('joints_file'):
     for jj in json.load(open(C['joints_file']))['joints']:
         if jj['name'] in J: J[jj['name']] = np.array(jj['pos'], float)
+# mirror_hand: 'Right' (or 'Left'): that hand's joints, mirrored across the body's middle, replace the other hand's (Castor: his left
+# hand's fitted fingers came out wrong while the right was good)
+if C.get('mirror_hand'):
+    src_s = C['mirror_hand']; dst_s = 'Left' if src_s == 'Right' else 'Right'; mx = (J['LeftShoulder'][0] + J['RightShoulder'][0]) / 2
+    for n in list(J):
+        if n.startswith(src_s + 'Hand'): p_ = J[n].copy(); p_[0] = 2 * mx - p_[0]; J[dst_s + n[len(src_s):]] = p_
+    print('mirrored', src_s, 'hand onto', dst_s, 'about x', round(float(mx), 4))
+if os.environ.get('DUMP_JOINTS'): json.dump({'joints': [{'name': n, 'pos': [float(v) for v in J[n]]} for n in J]}, open(os.environ['DUMP_JOINTS'], 'w'))
 # ---- skin weights: distance to bone segments, by part ----
 kids = {n: [c for c in names if par.get(c) == n] for n in names}
 seg = [(n, J[n], J[kids[n][0]] if kids[n] else None) for n in names if kids[n]]

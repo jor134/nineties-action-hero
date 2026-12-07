@@ -70,7 +70,7 @@ export class Game {
     this.sfx.load(SFX_LIST);
     // the player's guns and body
     this.guns = { rifle: new Gun('rifle', this.hero.primary), pistol: new Gun('pistol', this.hero.sidearm === 'deagle' ? 'deagle' : 'pistol') }; this.gunId = this.hasSlot('rifle') ? 'rifle' : 'pistol';
-    this.gunObj = { rifle: this.longModel(), pistol: this.sideModel() }; this.dual = null;
+    this.gunObj = { rifle: this.longModel(), pistol: this.sideModel() }; this.dual = null; this.makeDual();   // starting as Castor: his second pistol too
     this.body = null; this.makeBody();
     this.magObj = G.draw(null, new Geo().box([-0.017, -0.11, -0.035], [0.017, 0, 0.035], 1), this.mat.mag, 'held-mag'); setActive(this.magObj, false);   // pistol magazine
     // the rifle's magazine is its own piece (tools/split_mag.py, as You Can't Hide): hidden in the gun once dropped, a loose copy for
@@ -780,6 +780,11 @@ export class Game {
   // the 'pistol' slot: the pistol, or the hero's own sidearm (Rambo: the knife)
   sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : hero.sidearm === 'deagle' && this.prefabs.deagle ? DEAGLE : PISTOL; }
   sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : sp === DEAGLE ? this.prefabs.deagle : this.prefabs.pistol, sp, parent); }
+  // Castor's second gold pistol (dualGun), made or dropped with the hero
+  makeDual() {
+    if (this.dual) { this.dual.obj.destroy(); this.dual = null; }
+    if (this.hero.dual) { this.dual = { obj: this.sideModel(), G: new Gun('pistol', 'deagle'), out: false, kick: 0, near: false }; setActive(this.dual.obj, false); this.gunSide = this.opts.hand; }
+  }
   // does this hero carry anything in that slot (GP-T800: no sidearm; Castor: no long gun)
   hasSlot(k, hero = this.hero) { return k === 'pistol' ? hero.sidearm !== 'none' : hero.primary !== 'none'; }
   get knifeOut() { return this.gunId === 'pistol' && this.sideSpec() === KNIFE; }
@@ -788,8 +793,7 @@ export class Game {
     this.gunObj.pistol = this.sideModel(); if (!held) setActive(this.gunObj.pistol, false); this.needTune = true;
     this.guns.pistol = new Gun('pistol', this.hero.sidearm === 'deagle' ? 'deagle' : 'pistol');
     // Castor: a second gold pistol on the other hip, for the other hand
-    if (this.dual) { this.dual.obj.destroy(); this.dual = null; }
-    if (this.hero.dual) { this.dual = { obj: this.sideModel(), G: new Gun('pistol', 'deagle'), out: false, kick: 0, near: false }; setActive(this.dual.obj, false); this.gunSide = this.opts.hand; }
+    this.makeDual();
     if (!this.hasSlot('rifle') && this.gunId === 'rifle') this.gunId = null;
   }
   // the long gun in the 'rifle' slot: the M4, or the hero's own (Rambo: the machine gun)
@@ -823,7 +827,7 @@ export class Game {
       for (const id of ['rifle', 'pistol']) { if (!this.hasSlot(id)) continue; const d = dist(pos, this.holsterPose(id).pos), r = id === 'rifle' ? 0.22 : 0.2; if (d < r && d < bd) { bd = d; best = id; } }
       return best;
     }
-    if (this.heldMag || this.support || this.rackG) return null;
+    if (this.heldMag || this.support || this.rackG || this.hero.dual) return null;   // Castor: that hand has its own pistol, no magazines
     if (obj && spec.rack && dist(pos, gunPoint(obj, spec.rack)) < 0.11) return 'rack';
     if (obj && spec.fore && this.gunId === 'rifle' && dist(pos, gunPoint(obj, spec.fore)) < (spec.pump ? 0.14 : 0.2)) return 'fore';
     if (dist(pos, this.bodyPt(HOLSTER.pouch)) < 0.17) return 'pouch';
