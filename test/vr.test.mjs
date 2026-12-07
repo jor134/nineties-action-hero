@@ -311,6 +311,9 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 {
   g.setHero('noir'); g.gunId = null; step(3);
   assert(g.hero.dual && g.maxHp === 50 && g.p.hp === 50 && !g.gunObj.rifle.active, 'Castor: no long gun, 50 health');
+  { const mag = g.rifleMagNode, o0 = Object.getPrototypeOf(mag), d = Object.getOwnPropertyDescriptor(o0, 'active') || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(o0), 'active'); let flips = 0;
+    Object.defineProperty(mag, 'active', { get() { return d.get.call(this); }, set(v) { if (d.get.call(this) !== v) flips++; d.set.call(this, v); }, configurable: true });
+    step(30); delete mag.active; assert.equal(flips, 0, 'nothing switched off and on every frame (the hidden rifle\'s magazine was: 25 fps)'); }
   // two gold pistols, one on each hip: each hand draws its own, fires it with its own trigger, and holstering refills it
   { const { DEAGLE } = await import('../js/game/wle/chars.js'); assert.equal(g.sideSpec(), DEAGLE, 'his sidearm is the gold Desert Eagle'); assert(g.dual && g.dual.obj.active && !g.dual.out, 'the second one sits on his other hip');
     const lh = g.dualHolster().pos, rh = g.holsterPose('pistol').pos; assert(M.dist(lh, rh) > 0.35, 'on opposite hips: ' + M.dist(lh, rh).toFixed(2));

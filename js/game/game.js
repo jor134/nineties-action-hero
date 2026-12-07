@@ -856,7 +856,7 @@ export class Game {
       setActive(o, show); if (!show || inHand) continue;
       const hp = this.holsterPose(k); o.setPositionWorld(hp.pos); o.setRotationWorld(hp.quat);
     }
-    if (this.rifleMagNode) setActive(this.rifleMagNode, !!this.guns.rifle.hasMag);
+    if (this.rifleMagNode && this.gunObj.rifle.active) setActive(this.rifleMagNode, !!this.guns.rifle.hasMag);   // only with the rifle shown: for Castor (no long gun) this switched the hidden rifle's magazine off and on every frame, and the engine re-registered its mesh each time (Castor ran at 25 fps)
     this.magDrops(dt);
     let pose = null;
     if (obj) { pose = this.gunPose(); obj.setPositionWorld(pose.pos); obj.setRotationWorld(pose.quat); }
