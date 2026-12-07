@@ -19,3 +19,4 @@ deploy/locale/
 
 # Wonderland Editor window layout (per machine)
 .editor/
+__pycache__/

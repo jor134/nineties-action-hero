@@ -10,8 +10,8 @@ from PIL import Image, ImageDraw, ImageFilter
 
 out = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
-lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, FLOOR: m.FLOOR })))"], cwd=os.path.join(HERE, '..')))
-SH, F = lay['SHELLS'], lay['FLOOR']
+lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, FLOOR: m.FLOOR, CREST: m.CREST, TOWERS: m.TOWERS })))"], cwd=os.path.join(HERE, '..')))
+SH, F, CREST, TOWERS = lay['SHELLS'], lay['FLOOR'], lay['CREST'], lay['TOWERS']
 R = np.random.default_rng(42)
 ROAD_Y, ROAD_Z0, ROAD_Z1 = 38.15, 13.5, 25.0
 RIM_W, RIM_E, RIVER = -95.0, 305.0, -100.0
@@ -182,10 +182,10 @@ for zr in (ROAD_Z0 + 1.0, ROAD_Z1 - 1.5):
         if ROAD_Y - 1.4 - (y + 2.2) > 0.5: box('teal', [x - 0.3, y + 2.2, zr], [x + 0.3, ROAD_Y - 1.4, zr + 0.5], 'xXzZ')
 
 # ================= the dam, the reservoir =================
-cz, R0 = 60.0, 320.0      # arch centre (downstream, south) and crest radius: the dam bows north into the reservoir
-TH = math.asin((span / 2 + 12) / R0)
+cz, R0 = CREST['cz'], CREST['r0']      # arch centre (downstream, south) and crest radius: the dam bows north into the reservoir (dam_layout.js CREST)
+TH = CREST['th']; assert abs(mid - CREST['cx']) < 1e-6
 def arc_pt(t, r): a = (t - 0.5) * 2 * TH; return mid + r * math.sin(a), cz - r * math.cos(a)
-N = 32; crest = 36.0; WATER = 31.0
+N = 32; crest = CREST['y']; WATER = 31.0   # the crest at plateau level: you walk onto it from the west plateau
 for i in range(N):
     t0, t1 = i / N, (i + 1) / N
     a0, a1 = arc_pt(t0, R0), arc_pt(t1, R0); b0, b1 = arc_pt(t0, R0 + 10), arc_pt(t1, R0 + 10); c0, c1 = arc_pt(t0, R0 - 70), arc_pt(t1, R0 - 70)
@@ -193,13 +193,26 @@ for i in range(N):
     quad('dam', [a1[0], crest, a1[1]], [a0[0], crest, a0[1]], [c0[0], RIVER, c0[1]], [c1[0], RIVER, c1[1]])                   # downstream face
     quad('dam', [b0[0], crest, b0[1]], [b1[0], crest, b1[1]], [b1[0], WATER - 2, b1[1]], [b0[0], WATER - 2, b0[1]])        # upstream face
     quad('water_far', [b0[0], WATER, b0[1]], [b0[0], WATER, -FAR], [b1[0], WATER, -FAR], [b1[0], WATER, b1[1]])           # reservoir
-    for rr in (R0 + 0.2, R0 + 9.4):   # crest parapets
+def by_tower(x, z):   # a parapet piece inside a tower, or across its door, is left out
+    for T in TOWERS:
+        x0, x1, z0, z1, _ = T['box']
+        if x0 - 0.3 < x < x1 + 0.3 and z0 - 0.3 < z < z1 + 0.3: return True
+        if abs(x - T['door']) < 2.2 and z1 - 1.0 < z < z1 + 2.0: return True
+    return False
+NP = N * 12
+for i in range(NP):   # crest parapets, in short pieces
+    t0, t1 = i / NP, (i + 1) / NP
+    for rr in (R0 + 0.2, R0 + 9.4):
         p0, p1 = arc_pt(t0, rr), arc_pt(t1, rr)
+        if rr > R0 + 5 and by_tower((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2): continue
         quad('trim', [p0[0], crest, p0[1]], [p1[0], crest, p1[1]], [p1[0], crest + 1.1, p1[1]], [p0[0], crest + 1.1, p0[1]])
         quad('trim', [p1[0], crest, p1[1]], [p0[0], crest, p0[1]], [p0[0], crest + 1.1, p0[1]], [p1[0], crest + 1.1, p1[1]])
-for t in (0.2, 0.4, 0.6, 0.8):   # intake towers on the upstream side of the crest
-    x, z = arc_pt(t, R0 + 15)
-    box('concrete', [x - 5, WATER - 4, z - 4], [x + 5, crest + 9, z + 4], 'tXxzZ', top='roof'); window_bands_z(z + 4, x - 5, x + 5, 1, [crest + 2.5, crest + 5.5], h=1.2, pad=1.2)
+for T in TOWERS:   # intake towers on the upstream edge of the crest (dam_layout.js TOWERS): a door onto the crest, windows on the sides
+    x0, x1, z0, z1, top = T['box']
+    box('concrete', [x0, WATER - 4, z0], [x1, top, z1], 'tXxzZ', top='roof'); parapet(x0, x1, z0, z1, top, h=0.6)
+    window_bands_x(x0, z0, z1, -1, [crest + 5.5], h=1.2, pad=1.5); window_bands_x(x1, z0, z1, 1, [crest + 5.5], h=1.2, pad=1.5)
+    box('trim', [T['door'] - 1.8, crest + 2.6, z1], [T['door'] + 1.8, crest + 2.9, z1 + 0.6], 'tbxXZ')   # a hood over the door
+    box('yellow', [x0 - 0.05, crest + 7.6, z1 - 0.05], [x1 + 0.05, crest + 8.0, z1 + 0.05], 'Z')   # a painted band
 ground('water', RIM_W + 34, RIM_E - 34, arc_pt(0.5, R0 - 70)[1], FAR, RIVER + 0.4)   # the river below the dam
 
 # ================= car park (north of the road) =================
@@ -213,7 +226,8 @@ for x0, x1 in ((-261, -243), (-227, -209), (-166, -148), (-132, -114)):    # pla
     box('concrete', [x0, CPY, -75.6], [x1, CPY + 0.25, -73.8], 'xXzZ', top='grass')
 # car park fence (lower), gap for the gate lane
 cpf = 1.6
-fence_run((CP[0], CP[2]), (CP[1], CP[2]), h=cpf, y=CPY); fence_run((CP[0], CP[2]), (CP[0], CP[3]), h=cpf, y=CPY); fence_run((CP[1], CP[2]), (CP[1], CP[3]), h=cpf, y=CPY)
+fence_run((CP[0], CP[2]), (-146.0, CP[2]), h=cpf, y=CPY); fence_run((-140.0, CP[2]), (CP[1], CP[2]), h=cpf, y=CPY);   # gap x -146..-140: the way north to the dam and the landing zone
+fence_run((CP[0], CP[2]), (CP[0], CP[3]), h=cpf, y=CPY); fence_run((CP[1], CP[2]), (CP[1], CP[3]), h=cpf, y=CPY)
 fence_run((CP[0], CP[3]), (-209.5, CP[3]), h=cpf, y=CPY); fence_run((-199.5, CP[3]), (CP[1], CP[3]), h=cpf, y=CPY)
 # gate lane down to the road, a gatehouse and a canopy over it
 ground('asphalt', -209.5, -199.5, CP[3], 0.6, F + 0.02)

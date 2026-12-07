@@ -1,11 +1,13 @@
-// Mission 01: THE DAM. Terrorists hold the power plant above the canyon dam. They have rigged it with five charges and
-// hold three engineers. Fight across the car park, cross the road, clear the power plant (entrance block, turbine hall,
-// west and east wings), dash across the yard into the east hall, then get everyone to the chopper south of it.
+// Mission 01: THE DAM. Terrorists hold the power plant and the dam above the canyon. They have rigged both with five charges,
+// hold three engineers, and their paymaster - the businessman - is up in the last intake tower on the dam. Two areas, in any
+// order: the power plant south of the road (entrance block, turbine hall, wings, east hall) and the dam crest north of the
+// car park with its four towers. Kill the businessman, disarm every charge, free the hostages, then get everyone to the
+// chopper on the field between the car park and the dam.
 // Where the charges and hostages are changes every run (picked from slots with the mission seed, the same for every player).
 // Coordinates are the map's own (metres, ground at y = 40): see dam_layout.js, tools/dam_make.py and tools/dam_build.py.
 import { Geo } from '../geo.js';
 import { rng } from '../math.js';
-import { FLOOR, SHELLS, DOORS } from './dam_layout.js';
+import { FLOOR, SHELLS, DOORS, CREST, TOWERS, crestPt } from './dam_layout.js';
 
 // parked cars: "Generic passenger car pack" by Comrade1280 (CC BY 4.0), as You Can't Hide uses it (models/cars.glb, one node per kind,
 // nose toward +z, origin on the ground). Sizes in metres (length, width, height) from You Can't Hide's core/maps/cars.js.
@@ -17,11 +19,11 @@ const cE = PI / 2, cW = -PI / 2, cS = 0, cN = PI;              // facing for cha
 const F = FLOOR, CAT = 45.0, MEZ = 44.0;                        // turbine hall catwalks, east hall control room floor
 
 export const DAM = {
-  id: 'dam', title: 'MISSION 01: THE DAM', time: 1200,
+  id: 'dam', title: 'MISSION 01: THE DAM', time: 1500, brief: 'KILL THE BUSINESSMAN ON THE DAM - DISARM 5 CHARGES - FREE 3 HOSTAGES',
   terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
   sky: [0.62, 0.72, 0.84, 1], fog: 0.0016, sun: { dir: [0.45, -0.8, 0.4], color: [1, 0.95, 0.85], intensity: 2.2 },
   start: [[-272, 0, -60], [-272, 0, -58.5], [-272, 0, -61.5]], startYaw: E,   // west end of the car park, facing east
-  lz: [-202.5, 0, 152],
+  lz: [-145, 0, -114],   // the field north of the car park, between the plant and the dam
   chargeCount: 5, hostageCount: 3,
   // charge slots: pos (y absolute), facing, zone. At most two charges per zone; always one in the turbine hall and one in the east hall.
   chargeSlots: [
@@ -59,13 +61,16 @@ export const DAM = {
       eNo: [-254, 78.3], eNi: [-250, 78.3], eC: [-247, 80], eCtl: [-249.5, 70], pdN: [-246.6, 87.5], pdS: [-246.6, 92.5], eS2: [-246.6, 100], eSo: [-254, 102.3], eSi: [-250, 102.3],
       eOut: [-243, 106.7], yard: [-237, 106.7], ehW: [-232, 106.7], E1: [-227, 106.7], E2: [-227, 125], hs: [-226.5, 128.5], E3: [-202.5, 126], E4: [-202.5, 130],
       cr: [-183, 127.5, MEZ], crIn: [-190.5, 125.2, MEZ], land: [-193.2, 125.2, MEZ], stTop: [-193.2, 123.0, MEZ], S0: [-193.2, 117.6], S1: [-200, 117],
-      out: [-202.5, 134.5], LZ: [-202.5, 152],
+      cD: [-262.2, 48.2], lob: [-262.2, 42.5], aN: [-262.2, 34.6], yN: [-235.5, 96], yS: [-235.5, 37], f2: [-204, 34.6],   // out of the plant to the north
+      br: [-204, 30.5], st: [-204, 26.5], rd: [-204, 19.2], st2: [-204, 12.2], kb: [-204, 1], gl: [-204, -20], cp: [-204, -41], cpm: [-160, -41], cpe: [-143, -60],
+      ng: [-143, -79], ng2: [-145, -90], LZ: [-145, -114],   // across the road (the breach steps), up the gate lane, through the car park's north gate
     },
     links: 'aOff-aOffD aOffD-cor cor-aS aS-hN hN-hE hN-hA hA-hB hB-hC hC-hD hE-hF hF-hG hG-hH hB-hF hC-hG hD-hH hB-hW1 hW1-wD1 wD1-wc1 wc1-wc2 wc2-wc3 ' +
       'hD-hW2 hW2-wc3 wc1-r1 wc2-r2 wc3-r3 hF-eNo eNo-eNi eNi-eC eC-eCtl eC-pdN pdN-pdS pdS-eS2 hG-eSo eSo-eSi eSi-eS2 eS2-eOut eOut-yard yard-ehW ehW-E1 ' +
-      'E1-E2 E2-hs E2-E3 E3-E4 E4-out out-LZ cr-crIn crIn-land land-stTop stTop-S0 S0-S1 S1-E3',
+      'E1-E2 E2-hs E2-E3 E3-E4 cr-crIn crIn-land land-stTop stTop-S0 S0-S1 S1-E3 ' +
+      'cor-cD cD-lob lob-aN aN-f2 yard-yN yN-yS yS-f2 f2-br br-st st-rd rd-st2 st2-kb kb-gl gl-cp cp-cpm cpm-cpe cpe-ng ng-ng2 ng2-LZ',
   },
-  // terrorists (y: absolute when given, else the ground). Patrols are lists of [x, z] (or [x, z, y]).
+  // terrorists (y: absolute when given, else the ground). Positions and patrol points are [x, z] or [x, y, z].
   enemies: [
     // car park
     { pos: [-250, -70], yaw: N, model: 'thug' },
@@ -84,7 +89,7 @@ export const DAM = {
     { pos: [-262, F, 86], yaw: N, model: 'thug', patrol: [[-262, 64], [-262, 112]] },
     { pos: [-279, F, 104], yaw: N, model: 'thug' },
     { pos: [-288.5, CAT, 96], yaw: N, model: 'gunman', accuracy: 0.45 },
-    { pos: [-254.4, CAT, 88], yaw: N, model: 'gunman', patrol: [[-254.4, 70, CAT], [-254.4, 110, CAT]] },
+    { pos: [-254.4, CAT, 88], yaw: N, model: 'gunman', patrol: [[-254.4, CAT, 70], [-254.4, CAT, 110]] },
     { pos: [-271, F, 96.5], yaw: Wst, model: 'thug' },
     // west wing
     { pos: [-292.3, F, 100], yaw: N, model: 'thug' },
@@ -100,8 +105,10 @@ export const DAM = {
     { pos: [-200, F, 118], yaw: Wst, model: 'thug', patrol: [[-200, 118], [-212, 126], [-226, 126]] },
     { pos: [-186, F, 114], yaw: Wst, model: 'gunman' },
     { pos: [-180, MEZ, 121], yaw: Wst, model: 'gunman', accuracy: 0.5 },
-    // outside, by the landing zone
+    // outside, south of the east hall
     { pos: [-196, 145], yaw: N, model: 'gunman' },
+    // the field by the landing zone
+    { pos: [-150, -135], yaw: N, model: 'gunman', patrol: [[-150, -135], [-125, -140]] },
   ],
   // cover outside: [x, z, kind, yaw]
   cover: [
@@ -112,11 +119,51 @@ export const DAM = {
   ],
 };
 
+// ---------- the dam crest and its intake towers (dam_layout.js CREST, TOWERS) ----------
+// Each of the first three towers holds a charge slot and a hostage slot, a terrorist inside and one at the door; the fourth is
+// the businessman's (300 health, two bodyguards inside). Terrorists hold the crest's west end and patrol it; cars and barriers
+// on the road are the cover. Freed hostages walk the crest back to its west end and across the field to the landing zone.
+{
+  const at = (t, r) => crestPt(t, CREST.r0 + r), ang = t => (t - 0.5) * 2 * CREST.th, P = (t, r) => { const p = at(t, r); return [+p[0].toFixed(2), +p[1].toFixed(2)]; };
+  const W = DAM.ways, K = 20;
+  DAM.mapLines = [{ pts: Array.from({ length: 41 }, (_, i) => P(i / 40, 5)), width: 10 }, { pts: [[-340, 19.2], [330, 19.2]], width: 11, color: 'rgba(160,130,80,0.8)' }];   // the crest and the road on the pause-menu map
+  for (let i = 0; i <= K; i++) W.nodes['k' + i] = P(i / K, 5);
+  W.nodes.dw = [-118, -150];
+  W.links += ' ' + Array.from({ length: K }, (_, i) => `k${i}-k${i + 1}`).join(' ') + ' k0-dw dw-LZ';
+  TOWERS.forEach((T, i) => {
+    const [, , z0, z1] = T.box, dx = T.door, zone = T.id, kn = 'k' + Math.round(T.t * K);
+    W.nodes[zone + 'i'] = [dx, z1 - 2.5]; W.nodes[zone + 'd'] = [dx, z1 + 1.6];
+    W.links += ` ${zone}i-${zone}d ${zone}d-${kn}`;
+    DAM.enemies.push({ pos: [dx + 2.4, F, z1 + 1.7], yaw: S, model: 'thug' });                        // at the door
+    if (i < 3) {
+      DAM.chargeSlots.push({ pos: [dx - 2.6, F + 1.2, z0 + 0.55], yaw: cS, zone });                  // on the north wall
+      W.nodes[zone + 'h'] = [dx - 3.0, z0 + 5.0]; W.links += ` ${zone}h-${zone}i`;
+      DAM.hostageSlots.push({ pos: [dx - 3.0, F, z0 + 5.0], yaw: S, zone, node: zone + 'h' });
+      DAM.enemies.push({ pos: [dx + 0.4, F, z0 + 6.4], yaw: S, model: 'gunman' });
+    } else {
+      DAM.enemies.push({ pos: [dx, F, z0 + 4.6], yaw: S, model: 'boss', hp: 300, hvt: true, accuracy: 0.5, hearing: 20 });   // the businessman
+      DAM.enemies.push({ pos: [dx - 3.0, F, z0 + 6.0], yaw: S, model: 'gunman', accuracy: 0.5 }, { pos: [dx + 3.0, F, z0 + 6.4], yaw: S, model: 'gunman', accuracy: 0.5 });
+      DAM.enemies.push({ pos: [dx - 2.4, F, z1 + 1.7], yaw: S, model: 'gunman' });
+    }
+    DAM.cover.push([...P(T.t + 0.012, 8.0), 'crate', -ang(T.t)]);
+  });
+  const PT = (t, r) => { const p = P(t, r); return [p[0], F, p[1]]; };
+  DAM.enemies.push(
+    { pos: [...P(0.035, 3)], yaw: Wst, model: 'gunman' }, { pos: [...P(0.045, 7.5)], yaw: Wst, model: 'thug' },   // the checkpoint at the west end
+    { pos: [...P(0.1, 5)], yaw: E, model: 'thug', patrol: [PT(0.1, 5), PT(0.2, 4), PT(0.3, 5)] },
+    { pos: [...P(0.45, 5)], yaw: E, model: 'gunman', patrol: [PT(0.45, 5), PT(0.55, 5), PT(0.68, 5)] },
+    { pos: [...P(0.74, 5)], yaw: E, model: 'thug', patrol: [PT(0.74, 5), PT(0.82, 4), PT(0.92, 5)] },
+    { pos: [...P(0.97, 5)], yaw: Wst, model: 'gunman' },
+  );
+  for (const [t, r, kind] of [[0.03, 2.0, 'barrier'], [0.05, 8.0, 'barrier'], [0.12, 2.5, 'car'], [0.26, 7.2, 'car'], [0.36, 2.2, 'barrier'], [0.5, 2.6, 'car'], [0.62, 7.5, 'barrier'], [0.67, 7.0, 'car'], [0.86, 2.6, 'car'], [0.9, 7.6, 'barrier']])
+    DAM.cover.push([...P(t, r), kind, -ang(t)]);
+}
+
 // ---------- building ----------
 const doorsOn = (axis, at, a, b, extra = []) => [...DOORS.filter(d => d.axis === axis && Math.abs(d.at - at) < 0.5 && d.b > a && d.a < b), ...extra];
 
 export function buildDam(world, seed = 1) {
-  const L = DAM, G = { house: new Geo(), concrete: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), crate: new Geo(), rail: new Geo(), trim: new Geo(), lz: new Geo(), red: new Geo(), lamp: new Geo() };
+  const L = DAM, G = { house: new Geo(), concrete: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), crate: new Geo(), rail: new Geo(), trim: new Geo(), lz: new Geo(), red: new Geo(), lamp: new Geo(), dark: new Geo(), yellow: new Geo(), blue: new Geo(), green: new Geo(), orange: new Geo(), wood: new Geo() };
   const box = (g, min, max, tile = 1, opts = null, skip = null) => { if (g) G[g].box(min, max, tile, skip); if (opts !== false) world.addBox(min, max, g || 'wall', opts || {}); };
   // a wall along a plane with door gaps. side 0: centred (inside both ways); +1 / -1: lines the model's wall on its + / - side only
   const wall = (axis, at, a, b, y0, y1, side = 0, doors = [], g = 'house', th = 0.3, opts = null) => {
@@ -213,6 +260,7 @@ export function buildDam(world, seed = 1) {
     for (const z of [100, 112, 124]) for (const x of [-220, -205, -190]) lamp(x, roof - 1.0, z);
     lamp(-184, ctop - 0.2, 124);
   }
+  furnish(G, box, world, wall, lamp, ceiling, floor);
   // --- outside: steps out of the road cutting (in the road, rising to each retaining wall), cover, the landing zone ---
   for (const [z0, dir, base] of [[23.0, 1, 38.15], [15.5, -1, 38.15]]) for (let k = 0; k < 4; k++) { const za = z0 + dir * 0.5 * k, zb = za + dir * 0.5; box('concrete', [-207, base - 0.3, Math.min(za, zb)], [-201, base + 0.55 * (k + 1), Math.max(za, zb)], 1); }
   const gnd = (x, z) => { const g = world.ground(x, z, 60); return g === -Infinity ? F : g; }, cars = [];
@@ -234,12 +282,14 @@ export function buildDam(world, seed = 1) {
   const charges = [], perZone = {};
   const takeC = s => { charges.push(s); perZone[s.zone] = (perZone[s.zone] || 0) + 1; };
   takeC(shuffle(L.chargeSlots.filter(s => s.zone === 'hall'))[0]); takeC(shuffle(L.chargeSlots.filter(s => s.zone === 'ehall'))[0]);
+  for (const s of shuffle(L.chargeSlots.filter(s => s.zone.startsWith('tower'))).slice(0, 2)) takeC(s);   // two up on the dam
   for (const s of shuffle(L.chargeSlots)) { if (charges.length >= L.chargeCount) break; if (!charges.includes(s) && (perZone[s.zone] || 0) < 2) takeC(s); }
   const hostages = [], hz = new Set();
+  { const s = shuffle(L.hostageSlots.filter(s => s.zone.startsWith('tower')))[0]; if (s) { hostages.push(s); hz.add(s.zone); } }   // one up on the dam
   for (const s of shuffle(L.hostageSlots)) { if (hostages.length >= L.hostageCount) break; if (!hz.has(s.zone)) { hostages.push(s); hz.add(s.zone); } }
   for (const s of charges) if (s.prop) { const [a, b, c, d, h] = s.prop, g = gnd((a + c) / 2, (b + d) / 2); box('metal', [a, g - 0.2, b], [c, g + h, d]); }
   // order charges along the route (start to finish) so the HUD lists them in the order you'll meet them
-  const order = ['carpark', 'annex', 'hall', 'west', 'east', 'ehall']; charges.sort((p, q) => order.indexOf(p.zone) - order.indexOf(q.zone));
+  const order = ['carpark', 'tower1', 'tower2', 'tower3', 'annex', 'hall', 'west', 'east', 'ehall']; charges.sort((p, q) => order.indexOf(p.zone) - order.indexOf(q.zone));
 
   // a terrorist guards each hostage
   const guards = hostages.map(h => ({ pos: [h.pos[0] + (h.zone === 'west' ? 2.2 : 1.8), h.pos[1], h.pos[2] + 1.6], yaw: h.yaw, model: 'thug' }));
@@ -268,4 +318,111 @@ export function wayOut(from, gnd, W = DAM.ways) {
   const path = []; for (let k = 'LZ'; k !== undefined; k = prev[k]) path.unshift(k);
   if (path[0] !== from) throw new Error('no way out from ' + from);
   return path.slice(1).map(k => { const n = nodes[k]; return [n[0], n.length > 2 ? n[2] : gnd(n[0], n[1]), n[1]]; });
+}
+
+// ---------- furnishing: storage and plant machinery in the big halls, the intake towers' rooms ----------
+// Everything at floor level is cover (solid, stops bullets); pipes and trays overhead are only drawn. Placed clear of the routes
+// in DAM.ways, the patrols and the charge and hostage slots.
+const PR = rng(4242);   // the same crates for every player
+function furnish(G, box, world, wall, lamp, ceiling, floor) {
+  const F_ = FLOOR, solid = (min, max) => world.addBox(min, max, 'prop', { walk: false });
+  // pallet racking: uprights every 2.7 m along its length, orange beams at each level, a pallet of boxes on most bays
+  const rack = (x0, x1, z0, z1, levels = 3, lh = 1.45) => {
+    const alongX = x1 - x0 > z1 - z0, a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, d0 = alongX ? z0 : x0, d1 = alongX ? z1 : x1;
+    const P = (a, d) => alongX ? [a, d] : [d, a], n = Math.max(1, Math.round((a1 - a0) / 2.7)), bay = (a1 - a0) / n, top = F_ + levels * lh + 0.1;
+    const bx = (g, aA, aB, dA, dB, y0, y1) => { const [xa, za] = P(aA, dA), [xb, zb] = P(aB, dB); G[g].box([Math.min(xa, xb), y0, Math.min(za, zb)], [Math.max(xa, xb), y1, Math.max(za, zb)], 1); };
+    for (let k = 0; k <= n; k++) { const a = a0 + k * bay; for (const d of [d0, d1 - 0.08]) bx('blue', a - 0.04, a + 0.04, d, d + 0.08, F_, top); }
+    for (let l = 0; l < levels; l++) {
+      const y = F_ + 0.15 + l * lh;
+      for (const d of [d0, d1 - 0.1]) bx('orange', a0, a1, d, d + 0.1, y, y + 0.12);
+      bx('wood', a0 + 0.05, a1 - 0.05, d0 + 0.1, d1 - 0.1, y + 0.12, y + 0.16);
+      for (let k = 0; k < n; k++) { if (PR() < 0.18) continue; const aA = a0 + k * bay + 0.15, aB = aA + bay - 0.3, h = 0.6 + PR() * 0.6; bx(PR() < 0.5 ? 'crate' : 'wood', aA, aB, d0 + 0.15, d1 - 0.15, y + 0.16, y + 0.16 + Math.min(h, lh - 0.3)); }
+    }
+    solid([x0, F_, z0], [x1, top, z1]);
+  };
+  const pallet = (x, z, w = 1.2, d = 1.0, h = 1.1) => {   // a pallet with a stack of boxes, shrink-wrapped
+    G.wood.box([x - w / 2, F_, z - d / 2], [x + w / 2, F_ + 0.14, z + d / 2], 1);
+    G.crate.box([x - w / 2 + 0.05, F_ + 0.14, z - d / 2 + 0.05], [x + w / 2 - 0.05, F_ + h, z + d / 2 - 0.05], 1);
+    solid([x - w / 2, F_, z - d / 2], [x + w / 2, F_ + h, z + d / 2]);
+  };
+  const drums = (x0, z0, nx, nz) => {   // oil drums in a block
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const c = [x0 + 0.3 + i * 0.65, F_, z0 + 0.3 + j * 0.65]; G.blue.cyl(c, 0.29, 0.88, 10); G.metal.cyl([c[0], F_ + 0.88, c[2]], 0.27, 0.02, 10); }
+    solid([x0, F_, z0], [x0 + nx * 0.65, F_ + 0.9, z0 + nz * 0.65]);
+  };
+  const forklift = (x, z, alongX = true, dir = 1) => {   // body, cab cage, mast and forks; facing +/- its long axis
+    const B = (g, a0, a1, y0, y1, w0, w1) => { const [p, q] = alongX ? [[x + a0 * dir, z + w0], [x + a1 * dir, z + w1]] : [[x + w0, z + a0 * dir], [x + w1, z + a1 * dir]]; G[g].box([Math.min(p[0], q[0]), F_ + y0, Math.min(p[1], q[1])], [Math.max(p[0], q[0]), F_ + y1, Math.max(p[1], q[1])], 1); };
+    B('yellow', -1.1, 0.9, 0.25, 1.15, -0.55, 0.55); B('dark', -1.25, -0.85, 0.25, 1.3, -0.5, 0.5);                 // body, counterweight
+    for (const w of [-0.55, 0.45]) for (const a of [-0.8, 0.55]) B('dark', a - 0.25, a + 0.25, 0, 0.5, w, w + 0.1);  // wheels
+    for (const w of [-0.5, 0.45]) { B('dark', -0.4, -0.35, 1.15, 2.2, w, w + 0.05); B('dark', 0.35, 0.4, 1.15, 2.2, w, w + 0.05); }   // cab posts
+    B('dark', -0.4, 0.4, 2.2, 2.26, -0.5, 0.5);                                                                      // roof guard
+    for (const w of [-0.45, 0.35]) B('metal', 0.95, 1.05, 0.05, 2.6, w, w + 0.1);                                    // mast
+    for (const w of [-0.4, 0.25]) B('metal', 1.05, 2.15, 0.08, 0.14, w, w + 0.15);                                   // forks
+    const [p, q] = alongX ? [[x - 1.3 * dir, z - 0.6], [x + 2.2 * dir, z + 0.6]] : [[x - 0.6, z - 1.3 * dir], [x + 0.6, z + 2.2 * dir]];
+    solid([Math.min(p[0], q[0]), F_, Math.min(p[1], q[1])], [Math.max(p[0], q[0]), F_ + 2.3, Math.max(p[1], q[1])]);
+  };
+  // a horizontal pipe along x or z: an 8-sided tube (drawn only)
+  const pipe = (g, axis, a, b, y, c, r) => {
+    const pt = (u, ang) => { const dy = Math.sin(ang) * r, dc = Math.cos(ang) * r; return axis === 'x' ? [u, y + dy, c + dc] : [c + dc, y + dy, u]; };
+    for (let k = 0; k < 8; k++) {
+      const t0 = k / 8 * Math.PI * 2, t1 = (k + 1) / 8 * Math.PI * 2, q = [pt(a, t0), pt(b, t0), pt(b, t1), pt(a, t1)];
+      const m = (t0 + t1) / 2, out = axis === 'x' ? [0, Math.sin(m), Math.cos(m)] : [Math.cos(m), Math.sin(m), 0];
+      const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], e2 = [q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]];
+      const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) q.reverse();
+      G[g].quad(q[0], q[1], q[2], q[3], 1);
+    }
+    for (let u = Math.min(a, b) + 0.6; u < Math.max(a, b); u += 6) { const p0 = pt(u, 0); G.dark.box(axis === 'x' ? [u - 0.06, y - r - 0.03, c - r - 0.03] : [c - r - 0.03, y - r - 0.03, u - 0.06], axis === 'x' ? [u + 0.06, y + r + 0.03, c + r + 0.03] : [c + r + 0.03, y + r + 0.03, u + 0.06], 1); void p0; }   // flanges
+  };
+  const riser = (x, z, y0, y1, r = 0.18, g = 'metal') => G[g].cyl([x, y0, z], r, y1 - y0, 8);
+  const valve = (x, y, z) => { G.red.cyl([x, y, z], 0.22, 0.05, 10); G.dark.box([x - 0.03, y - 0.15, z - 0.03], [x + 0.03, y + 0.05, z + 0.03], 1); };
+  const pumpSkid = (x0, z0, alongX = false) => {   // concrete base, a green pump, its motor, pipes in and out, a valve
+    const [w, d] = alongX ? [4, 2.2] : [2.2, 4], x1 = x0 + w, z1 = z0 + d, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    G.concrete.box([x0, F_, z0], [x1, F_ + 0.3, z1], 1);
+    if (alongX) { G.green.box([x0 + 0.3, F_ + 0.3, cz - 0.5], [cx, F_ + 1.3, cz + 0.5], 1); G.green.box([cx + 0.1, F_ + 0.3, cz - 0.4], [x1 - 0.3, F_ + 1.1, cz + 0.4], 1); pipe('metal', 'x', x0, x0 + 0.6, F_ + 0.9, cz, 0.2); riser(x0 + 0.5, cz, F_ + 1.1, F_ + 2.6, 0.18); valve(x0 + 0.5, F_ + 2.0, cz + 0.25); }
+    else { G.green.box([cx - 0.5, F_ + 0.3, z0 + 0.3], [cx + 0.5, F_ + 1.3, cz], 1); G.green.box([cx - 0.4, F_ + 0.3, cz + 0.1], [cx + 0.4, F_ + 1.1, z1 - 0.3], 1); pipe('metal', 'z', z0, z0 + 0.6, F_ + 0.9, cx, 0.2); riser(cx, z0 + 0.5, F_ + 1.1, F_ + 2.6, 0.18); valve(cx + 0.25, F_ + 2.0, z0 + 0.5); }
+    solid([x0, F_, z0], [x1, F_ + 1.35, z1]);
+  };
+  const cabinets = (x0, x1, z0, z1, h = 2.1) => {   // electrical cabinets in a row, lit panel strips
+    G.metal.box([x0, F_, z0], [x1, F_ + h, z1], 1); const alongX = x1 - x0 > z1 - z0;
+    for (let u = (alongX ? x0 : z0) + 0.3; u < (alongX ? x1 : z1) - 0.4; u += 0.9) {
+      if (alongX) G.screen.box([u, F_ + 1.5, z1], [u + 0.5, F_ + 1.6, z1 + 0.02], 1); else G.screen.box([x0 - 0.02, F_ + 1.5, u], [x0, F_ + 1.6, u + 0.5], 1);
+    }
+    solid([x0, F_, z0], [x1, F_ + h, z1]);
+  };
+  const tray = (axis, a, b, y, c) => G.metal.box(axis === 'x' ? [a, y, c - 0.3] : [c - 0.3, y, a], axis === 'x' ? [b, y + 0.1, c + 0.3] : [c + 0.3, y + 0.1, b], 1);   // cable tray overhead
+
+  // --- turbine hall [x -290.66 .. -252.25, z 55.68 .. 120.03] ---
+  rack(-290.35, -289.15, 76.5, 92.0); rack(-290.35, -289.15, 94.0, 106.0);          // racking along the west wall, under the catwalk
+  rack(-285.6, -284.4, 80.5, 92.0); rack(-285.6, -284.4, 94.5, 103.0);              // and a second row: an aisle between them
+  pallet(-287.3, 93.2, 1.0, 1.2, 0.9);
+  drums(-290.2, 56.4, 4, 3);                                                      // oil drums in the north-west corner
+  forklift(-273.0, 117.6, true, 1); pallet(-268.6, 118.4); pallet(-277.6, 118.6, 1.0, 1.2, 0.8);
+  pumpSkid(-255.9, 83.0); pumpSkid(-255.9, 92.4);                                  // cooling-water pumps between the east doors
+  for (const y of [F_ + 1.2, F_ + 2.0]) pipe('green', 'z', 81.0, 99.5, y, -252.6, 0.16);   // their manifold on the wall
+  for (const z of [81.4, 99.0]) riser(-252.6, z, F_, F_ + 6.5, 0.16, 'green');
+  cabinets(-253.3, -252.45, 61.5, 74.5);                                            // switch cabinets in the north-east corner
+  for (const [x, w] of [[-289.8, 1], [-253.1, -1]]) { pipe('metal', 'z', 56.5, 119.5, 50.0, x, 0.4); pipe('red', 'z', 56.5, 119.5, 51.2, x + w * 0.1, 0.25); }   // big pipes high on both long walls
+  for (const z of [66, 84, 102]) { riser(-271.5, z + 3.2, F_ + 4.4, 50.0, 0.25); pipe('metal', 'x', -289.4, -271.5, 50.0, z + 3.2, 0.25); }   // each generator's pipe up to the west main
+  for (const x of [-283.0, -259.0]) tray('z', 57, 119, 47.5, x);
+  // --- east hall [x -230 .. -175.4, z 95.3 .. 131.7] ---
+  rack(-229.75, -228.55, 110.0, 122.5);                                             // racking along the west wall
+  pallet(-219.6, 97.2); pallet(-215.4, 97.0, 1.2, 1.0, 1.4); pallet(-206.0, 97.6, 1.0, 1.2, 0.9); pallet(-192.6, 97.4);
+  forklift(-200.2, 98.6, true, -1);
+  pumpSkid(-183.5, 112.4, true); pumpSkid(-179.0, 112.4, true);                      // pumps by the transformers
+  drums(-222.0, 129.2, 6, 3);
+  for (const [z, w] of [[95.8, 1], [131.2, -1]]) { pipe('metal', 'x', -229.5, -176.0, 50.0, z, 0.35); pipe('green', 'x', -229.5, -176.0, 51.0, z + w * 0.05, 0.2); }
+  for (const z of [104.4, 113.9]) tray('x', -226, -196, 45.0, z);
+  // --- the intake towers: a pump room each at crest level (shaft hatch, pump, control panel), lit, door onto the crest ---
+  for (const T of TOWERS) {
+    const [x0, x1, z0, z1, roof] = T.box, top = F_ + 4.8, dx = T.door;
+    floor(x0, x1, z0, z1); ceiling(x0, x1, z0, z1, top);
+    wall('z', z1, x0, x1, F_, top, -1, [{ a: dx - 1.3, b: dx + 1.3, top: 42.6 }]); wall('z', z0, x0, x1, F_, top, +1); wall('x', x0, z0, z1, F_, top, +1); wall('x', x1, z0, z1, F_, top, -1);
+    G.metal.box([dx + 1.2, F_, z0 + 1.0], [dx + 3.8, F_ + 0.06, z0 + 3.6], 1);                 // shaft hatch
+    G.green.box([dx + 1.6, F_ + 0.06, z0 + 1.6], [dx + 3.4, F_ + 1.2, z0 + 3.0], 1); riser(dx + 2.5, z0 + 2.3, F_ + 1.2, top, 0.3);
+    valve(dx + 2.5, F_ + 1.8, z0 + 2.65); solid([dx + 1.2, F_, z0 + 1.0], [dx + 3.8, F_ + 1.3, z0 + 3.6]);
+    cabinets(x1 - 0.85, x1 - 0.05, z0 + 4.2, z0 + 7.4);
+    pipe('metal', 'x', x0 + 0.3, x1 - 0.3, top - 0.6, z0 + 0.5, 0.2); tray('x', x0 + 0.5, x1 - 0.5, top - 0.3, z0 + 6.0);
+    pallet(x0 + 1.0, z1 - 1.2, 1.0, 1.0, 0.9);
+    lamp(dx - 1.5, top - 0.2, z0 + 4.5);
+  }
 }

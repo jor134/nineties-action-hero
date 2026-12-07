@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
 import { buildDam, DAM, wayOut } from '../js/game/levels/dam.js';
-import { FLOOR, SHELLS } from '../js/game/levels/dam_layout.js';
+import { FLOOR, SHELLS, TOWERS } from '../js/game/levels/dam_layout.js';
 import { buildDojo } from '../js/game/levels/dojo.js';
 import { Mission, Drill, PHASE } from '../js/game/mission.js';
 import { Gun } from '../js/game/weapons.js';
@@ -34,7 +34,9 @@ const at = (x, z) => [x, 0, z], node = k => { const n = DAM.ways.nodes[k]; retur
 // the whole route on foot: car park, gate lane, over the road, into the entrance block, through the plant to the landing zone
 let p = walk(L.start[0].slice(), [at(-240, -58), at(-204.5, -40), at(-204.5, -12), at(-204, 12), at(-204, 20), at(-204, 28), at(-204, 31.5), at(-262.2, 33), at(-262.2, 39), at(-262.2, 44), at(-262.2, 48), node('cor')], 'route');
 assert(p[1] > FLOOR - 0.1 && p[1] < FLOOR + 0.2, 'inside the entrance block at floor level');
-p = walk(p, ['aS', 'hN', 'hE', 'hF', 'eNo', 'eNi', 'eC', 'pdN', 'pdS', 'eS2', 'eOut', 'yard', 'ehW', 'E1', 'E2', 'E3', 'E4', 'out', 'LZ'].map(node), 'route');
+p = walk(p, ['aS', 'hN', 'hE', 'hF', 'eNo', 'eNi', 'eC', 'pdN', 'pdS', 'eS2', 'eOut', 'yard', 'ehW', 'E1', 'E2', 'E3', 'E4', 'E3', 'E2', 'E1', 'ehW', 'yard', 'yN', 'yS', 'f2', 'br', 'st', 'rd', 'st2', 'kb', 'gl', 'cp', 'cpm', 'cpe', 'ng', 'ng2', 'LZ'].map(node), 'route');
+// and from the landing zone up onto the dam, along the crest to the last tower and into it
+p = walk(p, ['dw', ...Array.from({ length: 17 }, (_, i) => 'k' + i), 'tower4d', 'tower4i'].map(node), 'dam crest'); assert(Math.abs(p[1] - FLOOR) < 0.05, 'in the last tower at ' + p[1]);
 console.log('walked start -> LZ, feet', p.map(v => v.toFixed(2)));
 // up the turbine hall's west catwalk stairs, and the east hall's control room stairs
 p = walk([-280, FLOOR, 60], [at(-285.5, 62.5), at(-285.5, 70.2), at(-288.5, 70.2), at(-288.5, 100)], 'west catwalk'); assert(Math.abs(p[1] - 45) < 0.05, 'on the west catwalk at ' + p[1]);
@@ -75,11 +77,15 @@ const pl = { id: 'a', head: eye.slice(), feet: L.start[0].slice(), alive: true }
 let shots = 0;
 for (let t = 0; t < 5; t += 0.05) for (const ev of m.update(0.05, [pl])) if (ev.t === 'eshot') shots++;
 console.log('enemy shots at the start in 5 s:', shots);
-for (let i = 0; i < m.enemies.length; i++) m.hitEnemy(i, 'head', 200, 'a');
+const boss = m.enemies.find(e => e.hvt); assert(boss && boss.hp === 300 && boss.model === 'boss', 'the businessman: 300 health');
+assert(L.def.enemies.find(e => e.hvt) && (() => { const T = TOWERS[3].box, b = boss.pos; return b[0] > T[0] && b[0] < T[1] && b[2] > T[2] && b[2] < T[3]; })(), 'he is in the last tower');
+for (let i = 0; i < m.enemies.length; i++) if (!m.enemies[i].hvt) m.hitEnemy(i, 'head', 200, 'a');
 for (const c of m.charges) { for (let t = 0; t < 3.2; t += 0.1) { m.work('disarm', c.id, 'a', 0.1); m.update(0.1, [pl]); } assert(!c.armed, 'charge disarmed'); }
 for (const h of m.hostages) { for (let t = 0; t < 1.6; t += 0.1) { m.work('free', h.id, 'a', 0.1); m.update(0.1, [pl]); } assert(h.freed, 'hostage freed'); }
-assert.equal(m.phase, PHASE.EXTRACT);
-for (let t = 0; t < 150 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);
+assert.equal(m.phase, PHASE.PLAY, 'no chopper while the businessman lives'); assert(m.events.some(e => e.t === 'say' && /BUSINESSMAN/.test(e.msg)) || m.hvtNag, 'you are told to find him');
+m.hitEnemy(boss.id, 'head', 200, 'a'); assert(boss.alive, 'one 200 hit does not kill him'); m.hitEnemy(boss.id, 'body', 150, 'a'); assert(!boss.alive, 'more does');
+m.update(0.1, [pl]); assert.equal(m.phase, PHASE.EXTRACT);
+for (let t = 0; t < 300 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);   // from the far towers it is a long walk
 console.log('hostages', m.hostages.map(h => [h.safe, distXZ(h.pos, L.def.lz).toFixed(1)]));
 assert(m.hostages.every(h => h.safe), 'all hostages reach the LZ');
 pl.feet = L.def.lz.slice(); pl.head = [L.def.lz[0], L.def.lz[1] + 1.6, L.def.lz[2]];

@@ -5,10 +5,12 @@ served by a **Cloudflare Worker**, installable as a web app.
 
 - **The Dojo** – where you start. Tatami floor, firing line with pop-up targets and a moving target, a timed
   10-target drill with a best score, the hero on his pedestal, and the **Matrix terminal** (the main menu) on the west wall.
-- **Mission 01: The Dam** – terrorists hold the power plant above the canyon dam, with five charges and three engineers
-  held hostage. 20 minutes. Fight across the car park, cross the road through the breach in the fence, clear the power
-  plant (entrance block, turbine hall with catwalks, west and east wings), cross the yard into the east hall, then get
-  everyone to the chopper south of it. The charges and hostages are in different places every run (same for all players).
+- **Mission 01: The Dam** – terrorists hold the power plant and the dam above the canyon, with five charges, three engineers
+  held hostage and their paymaster, the businessman (300 health, bodyguards), in the last intake tower on the dam. 25 minutes,
+  two areas in any order: the power plant south of the road (entrance block, a turbine hall and an east hall full of racking,
+  pallets, pumps and pipework, the office wings) and the dam crest north of the car park, with four intake towers to clear.
+  Kill the businessman, disarm the charges, free the hostages, then get everyone to the chopper on the field between the car
+  park and the dam. The charges and hostages move every run (two charges and a hostage always up on the dam; same for all players).
 - **Mission 02: The Jungle Base** – leave the jeep and follow the dirt road (about 245 m) through dense jungle to a log-fenced
   camp of five huts on stilts. Free four hostages (bamboo cages in the yard, locked rooms in the HQ or barracks), plant C4 on the
   ammo dump and the radio mast, then lead everyone to the helicopter landing zone. Get spotted while the radio stands and they call

@@ -62,6 +62,8 @@ export class Game {
       lz: G.textured(this.tex.hazard, 'lz', [1, 1, 1, 1], { shine: 0.2, gloss: 20 }), rail: G.textured(this.tex.rail, 'rail', [1, 1, 1, 1], { shine: 0.45, gloss: 36 }),
       trim: G.textured(this.tex.trim, 'trim', [1, 1, 1, 1], { shine: 0.3, gloss: 28 }), red: G.textured(this.tex.carpaint, 'carpaint', [1, 1, 1, 1], { shine: 0.75, gloss: 80 }),   // car paint
       stone: G.textured(this.tex.stone, 'stone'),
+      yellow: G.textured(this.tex.metal, 'paint-yellow', [1, 0.78, 0.12, 1], { shine: 0.5, gloss: 40 }), blue: G.textured(this.tex.metal, 'paint-blue', [0.22, 0.38, 0.78, 1], { shine: 0.45, gloss: 36 }),   // dam storage and machinery
+      green: G.textured(this.tex.metal, 'paint-green', [0.32, 0.52, 0.36, 1], { shine: 0.4, gloss: 30 }), orange: G.textured(this.tex.metal, 'paint-orange', [1, 0.42, 0.08, 1], { shine: 0.4, gloss: 30 }),
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
@@ -267,7 +269,7 @@ export class Game {
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'drill', label: 'TRAINING DRILL', note: this.opts.best !== null ? 'BEST ' + this.opts.best : '' },
-      { id: 'dam', label: DAM.title, disabled: online && !host, note: online && !host ? 'HOST STARTS' : '20 MIN' },
+      { id: 'dam', label: DAM.title, disabled: online && !host, note: online && !host ? 'HOST STARTS' : Math.round(DAM.time / 60) + ' MIN' },
       { id: 'jungle', label: JUNGLE.title, disabled: online && !host, note: online && !host ? 'HOST STARTS' : '25 MIN' },
       online ? { id: 'leave', label: `LEAVE ROOM ${this.net.code}` } : { id: 'host', label: 'CO-OP: HOST A ROOM', note: 'UP TO 3' },
       online ? { id: 'noop', label: 'SHARE THE CODE: ' + this.net.code, disabled: true } : { id: 'join', label: 'CO-OP: JOIN A ROOM' },
@@ -441,10 +443,12 @@ export class Game {
     if (tg.some(c => c.label)) tg.forEach((c, i) => objectives.push({ text: (c.label || 'TARGET').replace(/ - PLANT C4$/, '') + ' - PLANT ' + word, done: done(m.charges[i]) }));
     else objectives.push({ text: `DISARM THE BOMBS (${m.charges.filter(c => !c.armed).length}/${m.charges.length})`, done: m.charges.every(c => !c.armed) });
     objectives.push({ text: `FREE THE HOSTAGES (${m.hostages.filter(h => h.freed || h.safe).length}/${m.hostages.length})`, done: m.hostages.every(h => h.freed || h.safe || h.dead) });
+    const hvts = m.enemies.filter(e => e.hvt); if (hvts.length) objectives.push({ text: (m.def.hvtTask || 'KILL THE BUSINESSMAN') + (hvts.every(e => e.state === 'dead') ? '' : ` (${Math.max(0, Math.round(hvts[0].hp))} HP)`), done: hvts.every(e => e.state === 'dead') });
     objectives.push({ text: 'GET EVERYONE TO THE LZ', done: m.phase === 'won' });
     const short = c => (c.label || '').split(' ').slice(0, 2).join(' ');
     return { title: (L.title || 'MISSION') + '  -  MAP', bounds: [x0 - 5, z0 - 5, x1 + 5, z1 + 5], boxes, road: (L.road || (L.points && L.points.road)) || null, lz: m.def.lz,
-      charges: m.charges.map((c, i) => ({ pos: c.pos, done: done(c), short: short(tg[i] || {}) })), hostages: m.hostages, objectives,
+      charges: m.charges.map((c, i) => ({ pos: c.pos, done: done(c), short: short(tg[i] || {}) })), hostages: m.hostages, objectives, lines: L.mapLines || null,
+      targets: m.enemies.filter(e => e.hvt).map(e => ({ pos: e.pos, dead: e.state === 'dead', label: m.def.hvtLabel || 'BUSINESSMAN' })),
       team: [...this.remotes.values()].filter(r => r.pose).map(r => ({ pos: r.pose.b })), me: { pos: this.p.body, yaw: this.p.yaw + (this.bodyYaw !== undefined ? 0 : 0) },
       footer: `TIME LEFT ${fmt(Math.max(0, m.time))}   KILLS ${m.kills}   -   PICK RESUME TO CLOSE` };
   }
@@ -1351,7 +1355,7 @@ export class Game {
       const main = this.gunId === 'pistol' ? this.guns.pistol.rounds : '-', off = this.dual.out ? this.dual.G.rounds : '-', gs = this.gunSide;
       ammo = `GOLD  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  FACE OFF ${this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY'}`;
     }
-    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
+    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}${m.enemies.some(e => e.hvt) ? (m.enemies.some(e => e.hvt && e.state !== 'dead') ? '  BOSS UP' : '  BOSS DOWN') : ''}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo, ...this.abil.labelLines()]); }   // the ability lines (meters and cool-downs) in the dojo too
     // banner in front of the head
     if (this.msgs.length) {

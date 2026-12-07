@@ -11,11 +11,11 @@ from PIL import Image
 
 src, out_glb, out_h = sys.argv[1:4]
 HERE = os.path.dirname(os.path.abspath(__file__))
-lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, DOORS: m.DOORS, FLOOR: m.FLOOR, BREACHES: m.BREACHES })))"], cwd=os.path.join(HERE, '..')))
-SHELLS, DOORS, FLOOR, BREACHES = lay['SHELLS'], lay['DOORS'], lay['FLOOR'], lay['BREACHES']
+lay = json.loads(subprocess.check_output(['node', '-e', "import('./js/game/levels/dam_layout.js').then(m => console.log(JSON.stringify({ SHELLS: m.SHELLS, DOORS: m.DOORS, FLOOR: m.FLOOR, BREACHES: m.BREACHES, CREST: m.CREST, TOWERS: m.TOWERS })))"], cwd=os.path.join(HERE, '..')))
+SHELLS, DOORS, FLOOR, BREACHES, CREST, TOWERS = lay['SHELLS'], lay['DOORS'], lay['FLOOR'], lay['BREACHES'], lay['CREST'], lay['TOWERS']
 DROP = {'SKYBOX'}
 NO_GROUND = {'SKYBOX', 'ALPHA', 'Alpha_2', 'material_19', 'water', 'water_far'}       # foliage and water never count as ground
-REGION = (-340.0, -90.0, -100.0, 175.0)                           # play area for the height field: x0, x1, z0, z1
+REGION = (-340.0, 330.0, -345.0, 175.0)                           # play area for the height field: x0, x1, z0, z1 (the town, the plant, the dam crest and its towers)
 CELL = 0.5
 
 d = open(src, 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); off = 20 + jl; BIN = d[off + 8:off + 8 + struct.unpack('<I', d[off:off + 4])[0]]
@@ -147,6 +147,18 @@ for tri in walls:
     for t in np.linspace(0, 1, n):
         x = p0[0] + (p1[0] - p0[0]) * t; z = p0[2] + (p1[2] - p0[2]) * t; j, i = cell(x, z)
         if 0 <= i < NX and 0 <= j < NZ and np.isfinite(H[j, i]) and lo < H[j, i] + 1.0: H[j, i] = max(H[j, i], hi)
+# the dam crest: its road is the floor (the 'lowest surface' rule above took the dam face far below it), parapets 1.1 m high on both
+# sides, open where a tower door meets the north one (the same rule as tools/dam_make.py's parapet pieces)
+gx, gz = np.meshgrid(cx, cz); rr = np.hypot(gx - CREST['cx'], gz - CREST['cz']); aa = np.arctan2(gx - CREST['cx'], CREST['cz'] - gz)
+on = (np.abs(aa) <= CREST['th'])
+H[on & (rr >= CREST['r0']) & (rr <= CREST['r1'])] = CREST['y']
+def near_door(x, z):
+    out = np.zeros(x.shape, bool)
+    for T in TOWERS:
+        x0, x1, z0, z1, _ = T['box']; out |= (x > x0 - 0.3) & (x < x1 + 0.3) & (z > z0 - 0.3) & (z < z1 + 0.3); out |= (np.abs(x - T['door']) < 2.2) & (z > z1 - 1.0) & (z < z1 + 2.0)
+    return out
+H[on & (np.abs(rr - (CREST['r0'] + 0.2)) < 0.3)] = CREST['y'] + 1.1
+H[on & (np.abs(rr - (CREST['r0'] + 9.4)) < 0.3) & ~near_door(gx, gz)] = CREST['y'] + 1.1
 # flat floor inside the buildings you can enter (the game adds their walls as colliders)
 for x0, x1, z0, z1, _ in SHELLS.values():
     H[int((z0 - Z0) / CELL):int(np.ceil((z1 - Z0) / CELL)), int((x0 - X0) / CELL):int(np.ceil((x1 - X0) / CELL))] = FLOOR

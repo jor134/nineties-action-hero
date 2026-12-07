@@ -7,7 +7,7 @@ export const PHASE = { PLAY: 'play', EXTRACT: 'extract', WON: 'won', LOST: 'lost
 
 export class Enemy {
   constructor(id, d) {
-    this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = 100; this.state = 'idle'; this.model = d.model || 'thug';
+    this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = d.hp || 100; this.maxHp = this.hp; this.hvt = !!d.hvt; this.state = 'idle'; this.model = d.model || 'thug';   // hvt: a target the mission needs dead (the businessman)
     this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
     this.alertT = 0; this.deadT = 0; if (d.reserve) this.state = 'off'; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
   }
@@ -59,7 +59,9 @@ export class Mission {
     // unattended progress drains away (you have to keep at it); remote players' work arrives in 10 Hz steps, hence the grace time
     for (const o of [...this.charges, ...this.hostages]) { o.idle = (o.idle || 0) + dt; if (o.idle > 0.35 && !o.freed && o.armed !== false) o.prog = Math.max(0, o.prog - dt * 0.5); }
     this.noise.length = 0;
-    const objectives = this.charges.every(c => !c.armed) && this.hostages.every(h => h.freed || h.dead);
+    const hvtDown = this.enemies.every(e => !e.hvt || e.state === 'dead');
+    const objectives = this.charges.every(c => !c.armed) && this.hostages.every(h => h.freed || h.dead) && hvtDown;
+    if (this.phase === PHASE.PLAY && !hvtDown && !this.hvtNag && this.charges.every(c => !c.armed) && this.hostages.every(h => h.freed || h.dead)) { this.hvtNag = true; this.events.push({ t: 'say', msg: this.def.hvtNag || 'THE BUSINESSMAN IS STILL UP THERE - LAST TOWER ON THE DAM' }); }
     if (this.phase === PHASE.PLAY && objectives) { this.phase = PHASE.EXTRACT; this.events.push({ t: 'say', msg: 'CHOPPER INBOUND - GET TO THE LZ' }); }
     if (this.phase === PHASE.EXTRACT) {
       this.extractT += dt;
@@ -135,7 +137,7 @@ export class Mission {
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
-    if (e.hp <= 0) { e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); }
+    if (e.hp <= 0) { e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
     return true;
   }
   hitHostage(id, by) { const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true; this.events.push({ t: 'say', msg: 'HOSTAGE DOWN!' }); }
