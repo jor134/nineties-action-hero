@@ -526,6 +526,41 @@
                 "name": "AtmosphericSky",
                 "file": "default"
             }
+        },
+        "100": {
+            "link": {
+                "name": "Phong Opaque",
+                "file": "default"
+            },
+            "features": {
+                "DEPRECATED_LIGHT_ATTENUATION": true,
+                "WITH_EMISSIVE": true
+            },
+            "name": "Phong Ghost",
+            "blending": true,
+            "depthWrite": false,
+            "blendSrcRgb": "source alpha",
+            "blendDestRgb": "one minus source alpha",
+            "blendSrcAlpha": "zero",
+            "blendDestAlpha": "one"
+        },
+        "101": {
+            "link": {
+                "name": "Phong Opaque Textured",
+                "file": "default"
+            },
+            "features": {
+                "DEPRECATED_LIGHT_ATTENUATION": true,
+                "WITH_EMISSIVE": true,
+                "WITH_FOG": true
+            },
+            "name": "Phong Ghost Textured",
+            "blending": true,
+            "depthWrite": false,
+            "blendSrcRgb": "source alpha",
+            "blendDestRgb": "one minus source alpha",
+            "blendSrcAlpha": "zero",
+            "blendDestAlpha": "one"
         }
     },
     "fonts": {

@@ -578,6 +578,11 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   const dot = E.dots.find(D => D.f5 === 3 && D.n === 1), at = (w) => { const l = toLocal(w); l.pinch = true; return l; };
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), at(dot.pos)); step(2);
   assert(E.grab && E.grab.f5 === 3 && E.grab.n === 1, 'pinching his RING 2 dot grabs it');
+  { const GR = E.ghost[1], mats = E.dots.map(D => D.o.getComponent('mesh').material);
+    assert(E.dots.every(D => D.o.getComponent('mesh').material === E.mats.fcol[D.f5]) && new Set(mats).size === 5, 'his dots: one colour per finger');
+    assert(GR.bones[5].getComponent('mesh').material === E.mats.fcol[1] && GR.bones[25].getComponent('mesh').material === E.mats.cyan, 'your fitted hand: finger bones in the same colours, knuckle line cyan');
+    const ms = []; const w = o => { ms.push(...o.getComponents('mesh')); o.children.forEach(w); }; w(g.body.root);
+    assert(g.body.seeOn && ms.length && ms.every(m => /Ghost/.test(m.material.pipeline)) && ms.some(m => m.material.diffuseColor[3] < 0.5), 'his hands are see-through while the ghost shows'); }
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), at(M.add(dot.pos, [0.01, 0, 0]))); step(2);
   const pv = E.d.pivot[3][1]; assert(Math.abs(Math.hypot(...pv) - 0.01) < 0.002 && HANDS().pivot[3][1] === pv, 'dragged 1 cm: pivot ' + pv.map(v => v.toFixed(4)));
   hands.L = makeHand([-0.2, 1.1, -0.3], fist.map(r => r.map(() => 0.05)), toLocal(M.add(dot.pos, [0, 0.1, 0]))); step(2); assert(!E.grab, 'let go: dropped');
@@ -588,6 +593,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert(sent.length === 1 && sent[0].pin === '4321' && sent[0].hero === 'hero_rambo' && sent[0].data.fist, 'exported Rambo\'s hand with the PIN'); assert(/EXPORTED/.test(E.status), E.status);
   globalThis.fetch = f0;
   E.press(E.buttons().findIndex(b => b.label === 'RESET HERO'));
+  { const gb = () => E.buttons().findIndex(b => /^GHOST/.test(b.label)); E.press(gb()); step(1); assert(!g.body.seeOn && E.ghostOn, 'GHOST ON: solid hands'); E.press(gb()); E.press(gb()); step(1); assert(g.body.seeOn, 'GHOST+CLEAR again'); }
   SR.gamepad = gpR; SL.gamepad = gpL; delete SR.hand; delete SL.hand; g.closeHandEditor(); step(2); assert(!g.handEditor.active, 'editor closed');
   g.setHero('jcvd'); step(2);
 }

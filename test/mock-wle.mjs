@@ -64,7 +64,7 @@ export function makeEngine(root) {
     return { root: top };
   };
   const templates = {};
-  const pipelines = { 'Phong Opaque': ['diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Phong Opaque Textured': ['diffuseTexture', 'diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Flat Opaque': ['color'], 'Flat Opaque Textured': ['flatTexture', 'color'] };
+  const pipelines = { 'Phong Opaque': ['diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Phong Opaque Textured': ['diffuseTexture', 'diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Flat Opaque': ['color'], 'Flat Opaque Textured': ['flatTexture', 'color'], 'Phong Ghost': ['diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'], 'Phong Ghost Textured': ['diffuseTexture', 'diffuseColor', 'ambientColor', 'specularColor', 'shininess', 'fogColor'] };
   for (const [name, params] of Object.entries(pipelines)) {
     templates[name] = class { constructor() { this.pipeline = name; this.params = {}; } hasParameter(p) { return params.includes(p); } };
     for (const p of params) templates[name].prototype['set' + p[0].toUpperCase() + p.slice(1)] = function (v) { if (v === undefined || v === null) throw new Error('bad material value ' + p); this.params[p] = v; };

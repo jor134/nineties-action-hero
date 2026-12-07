@@ -554,7 +554,7 @@ export class Game {
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), pos = add(addScaled(addScaled(h, f, 1.85), r, -2.0), [0, -0.1, 0]);
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI);
   }
-  closeHandEditor() { this.handEditor.close(); }
+  closeHandEditor() { this.handEditor.close(); this.seeThrough(false); }
   closeRigger() { this.rigger.close(); }
   closeMeshEditor() { this.meshEditor.close(); }
   rigImported(id) { this.meshEditor.close(); this.rigger.open(id); }   // SAVE + RIG IT: straight to the rig room on that model
@@ -836,6 +836,21 @@ export class Game {
     const M = this.cloakMat; if (on && M) { const t = performance.now() / 1000, k = 0.03 + 0.02 * Math.sin(t * 7); Gfx.set(M, 'diffuseColor', [k, k * 1.2, k * 1.4, 1]); Gfx.set(M, 'ambientColor', [0.01, 0.012, 0.015, 1]); Gfx.set(M, 'specularColor', [1, 1, 1, 1]); Gfx.set(M, 'shininess', 70 + 30 * Math.sin(t * 3)); Gfx.set(M, 'roughnessFactor', 0.05); }
     if (!!on === !!B.cloakOn) return; B.cloakOn = !!on;
     const walk = o => { for (const m of o.getComponents('mesh')) { if (on) { m._mat = m.material; if (M) m.material = M; } else if (m._mat) { m.material = m._mat; m._mat = null; } } o.children.forEach(walk); };
+    walk(B.root); this.needTune = true;
+  }
+  // The hand editor's see-through look: every mesh of your own body swaps to a blended copy of its material (same texture, 35%
+  // opaque), so the ghost skeleton and the finger dots show through his hands. Needs the "Phong Ghost" pipelines in the project.
+  seeThrough(on) {
+    const B = this.body; if (!B || !!on === !!B.seeOn) return; B.seeOn = !!on;
+    const S = this.seeMats || (this.seeMats = new Map()), a = 0.35;
+    const mk = m => {
+      if (!m) return null; if (S.has(m)) return S.get(m);
+      let t = null, c = [1, 1, 1, 1]; try { t = m.diffuseTexture || null; c = m.diffuseColor || c; } catch (e) { /* not that pipeline */ }
+      const n = this.gfx.newMat(t ? ['Phong Ghost Textured'] : ['Phong Ghost']);
+      if (n) { if (t) Gfx.set(n, 'diffuseTexture', t); Gfx.set(n, 'diffuseColor', [c[0], c[1], c[2], a]); Gfx.set(n, 'ambientColor', [0.45, 0.45, 0.45, a]); Gfx.set(n, 'specularColor', [0.05, 0.05, 0.05, a]); }
+      S.set(m, n); return n;
+    };
+    const walk = o => { for (const m of o.getComponents('mesh')) { if (on) { const n = mk(m.material); if (n) { m._see = m.material; m.material = n; } } else if (m._see) { m.material = m._see; m._see = null; } } o.children.forEach(walk); };
     walk(B.root); this.needTune = true;
   }
   // The Predator sees in thermal: everything cold turns dark blue (its own texture still shows through, darkly), anything alive
