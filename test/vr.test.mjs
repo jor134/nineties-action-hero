@@ -544,4 +544,16 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   assert(T.length >= 60 && th[1] > 80 && th[1] < 110 && (!tt || tt.pos[1] > 165), 'an unrigged model gets the standard skeleton at its size: hips ' + th[1].toFixed(0));
   g.closeRigger(); globalThis.fetch = f0; g.engine.loadGLTF = lg;
 }
+// dynamic resolution: late frames shrink each eye's drawn area, steady ones grow it back; the scale reaches the engine's views
+{
+  const { DynRes } = await import('../js/game/dynres.js');
+  class FView { requestViewportScale(s) { this.s = s; } }
+  class FFrame { getViewerPose() { return { views: [new FView(), new FView()] }; } }
+  const D = new DynRes().install(FFrame, FView); D.setRate(72);
+  for (let i = 0; i < 72; i++) D.tick(1 / 36); assert(D.scale < 0.9 && D.scale >= 0.65, 'half-rate frames: resolution drops (' + D.scale + ')');
+  const low = D.scale; for (let i = 0; i < 72 * 6; i++) D.tick(1 / 72); assert(D.scale > low, 'steady 72 fps: it grows back (' + D.scale + ')');
+  for (let i = 0; i < 72 * 60; i++) D.tick(1 / 72); assert.equal(D.scale, 1, 'up to full');
+  for (let i = 0; i < 10; i++) D.tick(1 / 36); const pose = new FFrame().getViewerPose(); assert(pose.views.every(v => v.s === D.scale) && D.scale < 1, 'every eye view gets the scale');
+  assert(g.dynres && typeof g.dynres.tick === 'function', 'the game runs it');
+}
 console.log('ok');

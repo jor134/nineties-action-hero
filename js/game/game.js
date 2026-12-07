@@ -20,6 +20,7 @@ import { Net, newCode, CODE_CHARS } from './net.js';
 import { Abilities, HEROES , heroMoves } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
+import { DynRes } from './dynres.js';
 import { DAM, buildDam } from './levels/dam.js';
 import { JUNGLE, buildJungle } from './levels/jungle.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
@@ -67,7 +68,7 @@ export class Game {
     const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
-    this.sfx.load(SFX_LIST);
+    this.sfx.load(SFX_LIST); this.dynres = new DynRes();
     // the player's guns and body
     this.guns = { rifle: new Gun('rifle', this.hero.primary), pistol: new Gun('pistol', this.hero.sidearm === 'deagle' ? 'deagle' : 'pistol') }; this.gunId = this.hasSlot('rifle') ? 'rifle' : 'pistol';
     this.gunObj = { rifle: this.longModel(), pistol: this.sideModel() }; this.dual = null; this.makeDual();   // starting as Castor: his second pistol too
@@ -105,8 +106,11 @@ export class Game {
     this.engine.onXRSessionStart.add(() => {
       this.sfx.unlock(); const xr = this.engine.xr; let s = null;
       try { s = xr.referenceSpaceForType('local-floor'); } catch (e) { s = null; }
-      // fixed foveated rendering: the edges of each eye drawn at lower resolution (Quest; the GPU was the limit at 100%)
-      try { const rs = xr.session && xr.session.renderState, L = rs && (rs.baseLayer || (rs.layers && rs.layers[0])); if (L && 'fixedFoveation' in L) L.fixedFoveation = 1; } catch (e) { /* not supported */ }
+      // fixed foveated rendering: the edges of each eye drawn at lower resolution (Quest; the GPU was the limit at 100%). Wonderland
+      // renders into a WebXR projection layer (engine.xr.baseLayer); the session's render state is only the fallback.
+      try { const rs = xr.session && xr.session.renderState, L = xr.baseLayer || (rs && (rs.baseLayer || (rs.layers && rs.layers[0]))); if (L && 'fixedFoveation' in L) { L.fixedFoveation = 1; this.foveation = L.fixedFoveation; } } catch (e) { /* not supported */ }
+      // dynamic resolution (dynres.js): the drawn part of each eye shrinks when frames run late
+      try { this.dynres.install(); const fr = xr.session && xr.session.frameRate; if (fr) this.dynres.setRate(fr); } catch (e) { console.warn('dynamic resolution', e); }
       if (s) { xr.currentReferenceSpace = s; this.input.floorOffset = 0; } else this.input.floorOffset = 1.6;   // 'local' starts at head height
     });
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
@@ -1131,7 +1135,7 @@ export class Game {
   modal() { return this.menu.visible && (this.mode === 'loading' || this.paused || !!(this.mission && (this.mission.phase === PHASE.WON || this.mission.phase === PHASE.LOST))); }
   menuActive() { return this.modal() || (this.menu.visible && this.aimingMenu); }
   tick(dt) {
-    this.frameDt = dt;
+    this.frameDt = dt; if (this.input.xr) this.dynres.tick(dt);
     const I = this.input; I.update();
     if (this.mode === 'boot') { I.endFrame(); return; }
     if (this.mode === 'mission' && (I.pressed(I.L, 'menu') || I.keyPressed('Escape') || I.keyPressed('KeyP'))) { this.paused = !this.paused; if (this.paused) { this.menuPause(); this.menuFront(); this.menu.show(true); } else this.menu.show(false); }

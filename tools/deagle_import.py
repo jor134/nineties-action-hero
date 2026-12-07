@@ -1,8 +1,8 @@
 # Castor Trays' gold pistols: "Golden Desert Eagle - Game Ready Asset" by azoz@toji (Sketchfab, CC BY 4.0), slimmed and baked into
 # this game's gun frame like tools/shotgun_import.py: the Sketchfab node transforms applied, scaled to a real Desert Eagle (26.9 cm
 # long), the hand (origin) 2.2 cm in front of the middle of the grip and 4 cm under the bore (the sidearm layout, tools/pistol9.py),
-# turned to face +Z in the file (gunModel turns every gun 180 degrees). Base colour only, single-sided. Prints DEAGLE for chars.js.
-# usage: python3 tools/slim_static.py golden_desert_eagle.glb /tmp/de.glb 0.08 512 && python3 tools/deagle_import.py /tmp/de.glb static/assets/models/deagle.glb
+# turned to face +Z in the file (gunModel turns every gun 180 degrees). Base colour only, two-sided. Prints DEAGLE for chars.js.
+# usage: python3 tools/slim_static.py golden_desert_eagle.glb /tmp/de.glb 0.16 512 && python3 tools/deagle_import.py /tmp/de.glb static/assets/models/deagle.glb
 import sys, json, struct
 import numpy as np
 src, dst = sys.argv[1:3]
@@ -32,8 +32,11 @@ if ni is not None:
 J['nodes'] = [{'name': 'deagle', 'mesh': 0}]; J['scenes'] = [{'nodes': [0]}]; J['scene'] = 0
 for mt in J.get('materials', []):
     for x in ('emissiveFactor', 'emissiveTexture', 'alphaMode', 'normalTexture', 'occlusionTexture'): mt.pop(x, None)
-    mt['doubleSided'] = False; mt['pbrMetallicRoughness'].pop('metallicRoughnessTexture', None)
+    mt['doubleSided'] = True; mt['pbrMetallicRoughness'].pop('metallicRoughnessTexture', None)   # two-sided as made: the engraved parts are single sheets (one-sided, they showed holes)
+for sm in J.get('samplers', []): sm['minFilter'] = 9987   # mipmapped (it had none: shimmer and slow sampling at a distance)
 J.pop('extensionsUsed', None); J.pop('extensionsRequired', None)
+bt = J['materials'][0]['pbrMetallicRoughness']['baseColorTexture']; tex = J['textures'][bt['index']]   # only the colour picture (the normal map's would still go into the texture atlas)
+J['images'] = [J['images'][tex['source']]]; tex['source'] = 0; J['textures'] = [tex]; bt['index'] = 0
 js = json.dumps(J, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4); B += b'\0' * ((4 - len(B) % 4) % 4)
 open(dst, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(B)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(B), 0x004E4942) + B)
 G = F * [-1, 1, -1]
