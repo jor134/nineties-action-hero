@@ -423,7 +423,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // a swing across a dummy: the edge cuts it
   const dm = g.dummies[0]; g.p.feet = [dm.pos[0], 0, dm.pos[2] + 0.4];   // the blade stands up out of the fist: close in g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig();
   pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.R = { p: [-0.6, 1.0, -0.3], q: [0, 0, 0, 1] }; step(3);
-  { const up = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, -1]); assert(up[1] > 0.95, 'the blade stands straight up out of the fist (' + up.map(v => v.toFixed(2)) + ')'); }
+  { const up = M.qrot(g.gunObj.rifle.getRotationWorld([0, 0, 0, 1]), [0, 0, -1]); assert(Math.abs(Math.asin(-up[2]) * 180 / Math.PI - 15) < 1 && up[1] > 0.95, 'the blade stands up out of the fist, leaning 15 degrees forward (' + up.map(v => v.toFixed(2)) + ')'); }
   for (let k = 0; k <= 12; k++) { pose.R = { p: [-0.6 + k * 0.1, 1.0, -0.3], q: [0, 0, 0, 1] }; step(1); }
   assert(g.abil.slashCools && g.abil.slashCools.size > 0, 'the swing cuts the dummy');
   // the cut itself: 50 damage, so two kill (pure logic)
