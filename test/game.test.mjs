@@ -61,7 +61,7 @@ assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings'
 g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and both missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
-{ const d = g.previewData(g.levelDef || (await import('../js/game/levels/dam.js')).DAM, g.previews.dam); assert(d.route.length > 20 && d.areas.some(a => a.label === 'TOWER 4 - BOSS') && d.lz && d.boxes.length > 50 && d.objectives.some(o => /LZ/.test(o.text)), 'the preview: buildings, areas, the way through, the exit'); }
+{ const d = g.previewData(g.levelDef || (await import('../js/game/levels/dam.js')).DAM, g.previews.dam); assert(d.route.length > 20 && d.areas.some(a => a.label === 'T4 BOSS') && d.lz && d.boxes.length > 50 && d.objectives.some(o => /LZ/.test(o.text)), 'the preview: buildings, areas, the way through, the exit'); }
 step(g, 2); assert(g.mapBoard.visible, 'the preview stays up while its page is open');
 g.pick({ id: 'missions' }); step(g, 1); assert(!g.mapBoard.visible, 'back: the map goes');
 g.pick({ id: 'main' }); g.pick({ id: 'settings' }); assert(['turn', 'fit', 'moves', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'settings: turning, body fit, moves');
