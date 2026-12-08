@@ -3,7 +3,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from glb_render import load, render
-tris = load(sys.argv[1]) + load(sys.argv[2])
+tris = load(sys.argv[1]) + (load(sys.argv[2]) if sys.argv[2] else [])
 for a in sys.argv[3:]:
     v = a.split(',')
     if v[0] == 'top': render(tris, None, None, v[4], top=(float(v[1]), float(v[2]), float(v[3])), W=800, H=800)

@@ -24,8 +24,9 @@ import { DOJO, buildDojo, RING } from './levels/dojo.js';
 import { DynRes } from './dynres.js';
 import { DAM, buildDam } from './levels/dam.js';
 import { JUNGLE, buildJungle } from './levels/jungle.js';
+import { CITY, buildCity } from './levels/city.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
-const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' } };
+const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' }, city: { L: CITY, build: buildCity, trees: false, name: 'DOWNTOWN' } };
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
@@ -127,6 +128,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    this.cityLamps = null;
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
     if (this.movesBoard) this.movesBoard.show(false);
@@ -169,7 +171,7 @@ export class Game {
     this.tuneMaterials([0, 0, 0, 0]);
     this.say('WELCOME TO THE DOJO');
   }
-  async enterMission(seed = 1, level = 'dam') {
+  async enterMission(seed = 1, level = 'dam', night = false) {
     const LV = LEVELS[level] || LEVELS.dam, D = LV.L; level = D.id;
     this.mode = 'loading'; this.menu.title = 'LOADING...'; this.menu.setItems([]); this.menu.draw(); this.say('LOADING ' + LV.name);
     this.hfs = this.hfs || {};
@@ -178,7 +180,7 @@ export class Game {
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
-    this.levelId = level; this.levelDef = D; this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
+    this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; }
     // parked cars (You Can't Hide's car pack): one copy of the pack per car, keeping only that car's kind
@@ -190,7 +192,7 @@ export class Game {
     }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
-    this.engine.scene.clearColor = D.sky; this.levelSky = D.sky.slice(); this.sunShadows(true);
+    this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true);
     this.mission = new Mission(L.def, this.world, seed);
     for (const g of Object.values(this.guns)) g.reset();
     // terrorists with rifles, hostages
@@ -208,7 +210,8 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
-    this.sunDir(D.sun.dir); this.sunLight(D.sun.set ? D.sun : null); this.tuneMaterials([D.sky[0], D.sky[1], D.sky[2], D.fog]);
+    this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
+    if (level === 'city') this.cityLights(this.night, D);
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
   }
@@ -253,6 +256,38 @@ export class Game {
       if (this.farMat) { m.material = this.farMat; Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); }
     } catch (e) { console.warn('backdrop', e); }
   }
+  // The city by day or night (tools/city_make.py): by night the buildings and the tower take their night pictures (unlit, so the
+  // windows glow), the lamp heads glow, and their pools of light show on the road; four real lights follow you from lamp to lamp
+  // (Quest can't afford one per lamp). By day the pools are hidden.
+  cityLights(night, D) {
+    const root = this.mapRoot; if (!root) return;
+    const nodes = []; const walk = o => { nodes.push(o); o.children.forEach(walk); }; walk(root);
+    const matOf = pre => { const o = nodes.find(n => (n.name || '').startsWith(pre)); const m = o && o.getComponents('mesh')[0]; return m && m.material; };
+    const nightB = matOf('ct-bldg_night'), nightF = matOf('ct-facade_night'), lampOn = matOf('ct-lamp_on');
+    const tex = m => { try { return m && (m.diffuseTexture || m.albedoTexture); } catch (e) { return null; } };
+    const unlitB = nightB && tex(nightB) ? this.gfx.screen(tex(nightB)) : null, unlitF = nightF && tex(nightF) ? this.gfx.screen(tex(nightF)) : null;
+    for (const o of nodes) {
+      const n = o.name || '';
+      if (n.startsWith('ct-pool-')) { setActive(o, night); for (const m of o.getComponents('mesh')) if (m.material) { Gfx.set(m.material, 'emissiveColor', [1, 0.82, 0.55, 1]); Gfx.set(m.material, 'diffuseColor', [1, 1, 1, 0.9]); } }
+      if (!night) continue;
+      for (const m of o.getComponents('mesh')) {
+        if (n.startsWith('ct-bldg-') && unlitB) m.material = unlitB;
+        else if (n.startsWith('ct-facade-') && unlitF) m.material = unlitF;
+        else if (n.startsWith('ct-lamp-') && lampOn) { m.material = lampOn; Gfx.set(lampOn, 'emissiveColor', [1, 0.85, 0.55, 1]); }
+      }
+    }
+    this.cityLamps = null;
+    if (night && D.lamps) {
+      this.cityLamps = { pos: D.lamps, lights: [0, 1, 2, 3].map(() => { const o = this.gfx.node(this.levelRoot, 'streetlight'); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 2.2; l.color = [1, 0.82, 0.55]; } return o; }), t: 0 };
+    }
+  }
+  // the four real street lights: on the lamps nearest you (every half second)
+  cityLampsTick(dt) {
+    const C = this.cityLamps; if (!C || !this.p) return; C.t -= dt; if (C.t > 0) return; C.t = 0.5;
+    const f = this.p.feet || this.p.body || [0, 0, 0];
+    const near = C.pos.map(p => [p, (p[0] - f[0]) ** 2 + (p[2] - f[2]) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, C.lights.length);
+    near.forEach(([p], i) => C.lights[i].setPositionWorld([p[0], p[1] - 0.6, p[2]]));
+  }
   tuneMaterials(fog) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if (a && a[0] + a[1] + a[2] < 0.01) mt.setAmbientColor([0.3, 0.31, 0.34, 1]); } } catch (e) { /* pipeline without these */ } } walk(c); } };
@@ -285,7 +320,7 @@ export class Game {
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
-      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE DAM, THE JUNGLE' },
+      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE DAM, THE JUNGLE, DOWNTOWN' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, BODY FIT, MOVES' },
       { id: 'dev', label: 'DEV', note: 'EDITORS AND RIGGING' },
     ]); M.draw(); this.hidePreview();
@@ -329,6 +364,7 @@ export class Game {
     M.page = 'mission:' + id; M.title = L.title; M.sub = L.brief || '';
     M.setItems([
       { id: 'go:' + id, label: 'START MISSION', disabled: online && !host, note: online ? (host ? 'EVERYONE IN THE ROOM GOES' : 'THE HOST STARTS') : Math.round(L.time / 60) + ' MIN' },
+      ...(L.night ? [{ id: 'tod:' + id, label: this.nightPick ? 'TIME: NIGHT' : 'TIME: DAY', disabled: online && !host, note: 'STREET LIGHTS AND LIT WINDOWS AT NIGHT' }] : []),
       { id: 'missions', label: '< BACK' },
     ]); M.draw();
     this.previews = this.previews || {};
@@ -410,7 +446,7 @@ export class Game {
     else if (id.startsWith('mis:')) this.menuMission(id.slice(4));
     else if (id === 'quick') { this.menu.status = 'FINDING A ROOM...'; this.menu.draw(); this.net.quick().then(code => { if (this.net.online) return; this.net.connect(code || newCode(this.r), this.hero.name, this.heroId); this.menu.status = code ? 'JOINING ' + code + '...' : 'NO OPEN ROOM - OPENING ONE...'; this.menuLobby(); }); }
     else if (id === 'open') { if (this.net.online && this.net.isHost) { this.net.setOpen(!this.net.open); this.menuLobby(); } }
-    else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; const seed = 1 + ((this.r() * 1e6) | 0); if (this.net.online) this.net.send({ t: 'start', level: lv, seed }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv); }
+    else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; const seed = 1 + ((this.r() * 1e6) | 0); const night = !!(LEVELS[lv] && LEVELS[lv].L.night && this.nightPick); if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv, night); }
     else if (id === 'host') { this.net.connect(newCode(this.r), this.hero.name, this.heroId); this.menu.status = 'CONNECTING...'; this.menuLobby(); }
     else if (id === 'leave') { this.net.close(); this.dropRemotes(); this.menuLobby(); }
     else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
@@ -426,7 +462,8 @@ export class Game {
     else if (id === 'meshedit') { if (this.movesBoard) this.movesBoard.show(false); this.handEditor.close(); this.rigger.close(); this.meshEditor.open(); }
     else if (id === 'handedit') { this.rigger.close(); this.meshEditor.close(); if (this.movesBoard) this.movesBoard.show(false); this.handEditor.open(); }
     else if (id === 'resume') { this.paused = false; this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); }
-    else if (id === 'restart') { const seed = (this.r() * 1e6) | 0, lv = this.levelId || 'dam'; if (this.net.online) this.net.send({ t: 'start', level: lv, seed }); this.enterMission(seed, lv); }
+    else if (id === 'restart') { const seed = (this.r() * 1e6) | 0, lv = this.levelId || 'dam', night = !!this.night; if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); this.enterMission(seed, lv, night); }
+    else if (id.startsWith('tod:')) { this.nightPick = !this.nightPick; this.menuMission(id.slice(4)); }
     else if (id === 'dojo') { if (this.net.online) this.net.send({ t: 'dojo' }); this.enterDojo(); }
   }
 
@@ -434,11 +471,11 @@ export class Game {
   netHandlers() {
     const N = this.net;
     N.on('status', s => { this.menu.status = s === 'online' ? '' : s === 'full' ? 'ROOM FULL' : s === 'offline' ? '' : this.menu.status; if (this.mode === 'dojo' && this.menu.page !== 'join') this.menuRefresh(); if (s === 'online') this.say(N.isHost ? 'ROOM ' + N.code + ' OPEN' : 'JOINED ROOM ' + N.code); });
-    N.on('join', m => { this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: this.levelId || 'dam', seed: this.missionSeed || 1, to: m.id }); if (this.mode === 'dojo') this.menuRefresh(); });
+    N.on('join', m => { this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: this.levelId || 'dam', seed: this.missionSeed || 1, night: !!this.night, to: m.id }); if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('leave', m => { const r = this.remotes.get(m.id); if (r) { this.dropRemoteVisual(r); this.remotes.delete(m.id); } this.say('A HERO LEFT'); if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('roster', () => { if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('p', m => { let r = this.remotes.get(m.f); if (!r) { r = { id: m.f, pose: m, show: null }; this.remotes.set(m.f, r); } r.pose = m; r.seen = performance.now(); });
-    N.on('start', m => { if (m.f !== N.host) return; this.enterMission(m.seed || 1, m.level || 'dam'); });
+    N.on('start', m => { if (m.f !== N.host) return; this.enterMission(m.seed || 1, m.level || 'dam', !!m.night); });
     N.on('dojo', m => { if (m.f === N.host && this.mode !== 'dojo') this.enterDojo(); });
     N.on('s', m => { if (this.mission && !N.isHost && m.f === N.host) this.mission.applySnapshot(m.s); });
     N.on('ev', m => { if (!N.isHost) for (const e of m.list) this.onEvent(e, true); });
@@ -1329,6 +1366,7 @@ export class Game {
     if (this.mode === 'mission' && (I.pressed(I.L, 'menu') || I.keyPressed('Escape') || I.keyPressed('KeyP'))) { this.paused = !this.paused; if (this.paused) { this.menuPause(); this.menuFront(); this.menu.show(true); } else this.menu.show(false); }
     this.locomotion(dt);
     this.pointer();
+    if (this.cityLamps) this.cityLampsTick(dt);
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }

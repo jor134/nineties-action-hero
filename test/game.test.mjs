@@ -58,7 +58,7 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
 assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'dev'], 'main page: lobby, missions, settings, dev');
-g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and both missions');
+g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'mis:city', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and the three missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
 { const d = g.previewData(g.levelDef || (await import('../js/game/levels/dam.js')).DAM, g.previews.dam); assert(d.route.length > 20 && d.areas.some(a => a.label === 'T4 BOSS') && d.lz && d.boxes.length > 50 && d.objectives.some(o => /LZ/.test(o.text)), 'the preview: buildings, areas, the way through, the exit'); }
@@ -182,6 +182,21 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   // plant on the radio mast, it goes off: the mast is gone
   const ri = B.mission.def.charges.findIndex(c => c.zone === 'radio'); B.mission.work('disarm', ri, 'b', 3.1); for (let k = 0; k < 72 * 13; k++) B.tick(1 / 72);
   assert(B.mission.charges[ri].boomed && !B.mapRoot.findByNameRecursive('jg-mast')[0].active, 'the radio mast blew up and is gone');
+}
+// downtown: by day, then by night from the mission page's TIME button: the lamps' pools and four street lights come on
+{
+  const C = await newGame(); C.pick({ id: 'mis:city' }); assert(C.menu.items.some(it => it.id === 'tod:city' && it.label === 'TIME: DAY'), 'the city has a DAY / NIGHT button');
+  C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(C.levelId, 'city'); assert(!C.night && !C.cityLamps, 'by day: no street lights');
+  for (let k = 0; k < 10; k++) C.tick(1 / 72);
+  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 3 && C.mission.hostages.length === 3, 'terrorists, three bombs, three hostages');
+  const pools = () => { const out = []; const w = o => { if ((o.name || '').startsWith('ct-pool-')) out.push(o); o.children.forEach(w); }; w(C.mapRoot); return out; };
+  assert(pools().length && pools().every(o => !o.active), 'the pools of light are off by day');
+  C.enterDojo(); C.pick({ id: 'mis:city' }); C.pick({ id: 'tod:city' }); assert(C.menu.items.some(it => it.label === 'TIME: NIGHT'), 'TIME switches to NIGHT');
+  C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
+  for (let k = 0; k < 40; k++) C.tick(1 / 72);
+  assert(C.night && C.cityLamps && C.cityLamps.lights.length === 4, 'by night: four real street lights'); assert(pools().every(o => o.active), 'the pools of light are on');
+  const f = C.p.feet, d = C.cityLamps.lights.map(o => { const p = o.getPositionWorld([0, 0, 0]); return Math.hypot(p[0] - f[0], p[2] - f[2]); }); assert(Math.min(...d) < 40, 'a street light near you');
 }
 // quick play: an open room's code from the server, else a new room
 {

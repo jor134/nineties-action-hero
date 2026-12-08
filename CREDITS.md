@@ -42,3 +42,5 @@ dojo textures, the Matrix terminal, icons and all code are original to this proj
 Re-rigged with Mixamo's auto-rigger (its skeleton and skin weights, `tools/dae_import.py`): hero_mcclane, hero_rambo, hero_predator, hero_cruise, hero_noir, neo.
 
 Animations: Mixamo "Pro Rifle Pack" (Adobe Mixamo, https://www.mixamo.com; Mixamo terms: royalty-free in games), baked to `static/assets/anim/rifle.json` (`tools/anim_bake.py`).
+
+City map (`static/assets/city.glb`): "Downtown City MegaKit" (Standard) by Quaternius (https://quaternius.com), CC0 1.0. Streets and sidewalks used as modelled; its three buildings drawn into picture boxes (`tools/city_bake.py`); the tower, street lights and layout are our own (`tools/city_make.py`).
