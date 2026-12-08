@@ -192,6 +192,13 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 3 && C.mission.hostages.length === 3, 'terrorists, three bombs, three hostages');
   const pools = () => { const out = []; const w = o => { if ((o.name || '').startsWith('ct-pool-')) out.push(o); o.children.forEach(w); }; w(C.mapRoot); return out; };
   assert(pools().length && pools().every(o => !o.active), 'the pools of light are off by day');
+  // levels of detail: full cars and the 3D ground floors only near you
+  const near = (l, r) => Math.hypot(l.x - C.p.feet[0], l.z - C.p.feet[2]) < r;
+  const cars = C.lods.filter(l => l.o.name.startsWith('car-')), gfs = C.lods.filter(l => l.o.name === 'gf');
+  assert(cars.length > 100 && gfs.length > 100, 'cars and ground floors are level-of-detail items: ' + cars.length + ', ' + gfs.length);
+  assert(cars.filter(l => l.o.active).length < 15 && cars.every(l => !l.o.active || near(l, 27)), 'only the cars near you are full models: ' + cars.filter(l => l.o.active).length);
+  assert(!C.lods.some(l => l.o.name.startsWith('carlo-')), 'the city\'s far cars are baked into its map');
+  assert(gfs.some(l => l.o.active) && gfs.every(l => !l.o.active || near(l, 45)), 'the ground floors near you are 3D');
   C.enterDojo(); C.pick({ id: 'mis:city' }); C.pick({ id: 'tod:city' }); assert(C.menu.items.some(it => it.label === 'TIME: NIGHT'), 'TIME switches to NIGHT');
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
   for (let k = 0; k < 40; k++) C.tick(1 / 72);

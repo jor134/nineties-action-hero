@@ -118,6 +118,7 @@ python3 tools/dae_import.py <id>.dae textures/<id>.png /tmp/r.glb && python3 too
 # body animation clips (Mixamo Pro Rifle Pack, Collada; each clip zipped or not, plus its character .dae for the rest pose):
 python3 tools/anim_bake.py <clips folder> <clips folder>/Rocketbox.dae static/assets/anim/rifle.json
 # the city (Mission 03): Quaternius's Downtown City MegaKit (Standard), unzipped
+python3 tools/cars_lo.py 600   # the far cars (all levels; the city bakes them into its map)
 python3 tools/city_make.py "<kit>/Exports/glTF (Godot)" "<kit>/Textures" && node tools/map_preview.mjs
 python3 tools/prop_import.py blades_daywalker_sword.glb static/assets/models/sword.glb imports/sword_import.json   # (the SMG: prop_import to /tmp/s.glb, then LOCK=1 python3 tools/slim_static.py /tmp/s.glb static/assets/models/smg.glb 1.0 64)   # West Pipes' sword (imports/smg_import.json for the SMG)
 python3 tools/blend_shoulders.py static/assets/models/hero_<id>.glb && python3 tools/fix_hand_weights.py static/assets/models/hero_<id>.glb   # then: no gaps at the shoulders, no arm weight in the fingers

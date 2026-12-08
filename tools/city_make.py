@@ -175,21 +175,45 @@ SEQ = [['L', 'M', 'S'], ['S', 'L', 'M'], ['M', 'S', 'L']]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from city_bake import bake
 DAY, NIGHT, RECTS = bake(piece, MATMAP, TEXD, [v[0] for v in BLD.values()])
+HGF = 4.2          # the ground floor's top: real geometry below it near you, the picture above (and a recessed picture band from afar)
+GFDONE = set()
+GF = []            # [x, z] of each building's 3D ground floor (nodes 'ct-<material>-gf<i>', shown near you only: levels/city.js)
 def building(name, pos, yaw, chunk=None):
     (x0, y0, z0), (x1, y1, z1) = RECTS[name]['box']; R_ = RECTS[name]
     c, s_ = math.cos(yaw), math.sin(yaw); Rm = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]]); pos = np.asarray(pos, float); ch = chunk or chunk_of(pos[0], pos[2])
     T = lambda p: (Rm @ np.asarray(p, float)) + pos
-    def face(side, a, b, c_, d):
-        u0, v0, u1, v1 = R_[side]; quad('bldg', T(a), T(b), T(c_), T(d), (u0, v1), (u1, v1), (u1, v0), (u0, v0), chunk=ch)
-    face('front', [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); face('back', [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0])
+    vg = lambda r: r[1] + (r[3] - r[1]) * (y1 - HGF) / (y1 - y0)   # the atlas v at the ground floor's top
+    def face(side, a, b, c_, d, inset):
+        """a wall from a (bottom left) to b (bottom right): the picture above the ground floor; below it, set back by inset"""
+        r = R_[side]; u0, v0, u1, v1 = r; vm = vg(r); a, b, c_, d = map(np.array, (a, b, c_, d)); y = lambda p, h: np.array([p[0], h, p[2]])
+        quad('bldg', T(y(a, HGF)), T(y(b, HGF)), T(c_), T(d), (u0, vm), (u1, vm), (u1, v0), (u0, v0), chunk=ch)
+        n = np.cross(b - a, [0, 1, 0]); n = -n / (np.linalg.norm(n) + 1e-9) * inset   # inward
+        A, Bp = a + n, b + n
+        quad('bldg', T(A), T(Bp), T(y(Bp, HGF)), T(y(A, HGF)), (u0, v1), (u1, v1), (u1, vm), (u0, vm), chunk=ch)
+        if inset: quad('bldg', T(y(A, HGF)), T(y(Bp, HGF)), T(y(b, HGF)), T(y(a, HGF)), (u0, vm), (u1, vm), (u1, vm), (u0, vm), chunk=ch)   # the soffit
+    face('front', [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0.5); face('back', [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0.0)
     # the sides: the kit's are mostly bare brick; on a corner they face the street, so they get the front's picture (a little stretched)
-    face('front', [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); face('front', [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0])
+    face('front', [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 0.5); face('front', [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.5)
     u0, v0, u1, v1 = R_['top']; quad('bldg', T([x0, y1, z1]), T([x1, y1, z1]), T([x1, y1, z0]), T([x0, y1, z0]), (u0, v1), (u1, v1), (u1, v0), (u0, v0), chunk=ch)
+    # the 3D ground floor: the kit's own front, up to HGF and 2.5 m deep, kept once per kind in static/assets/city_gf.glb; the game
+    # puts a copy at each building near you: [kind, x, y, z, yaw]
+    GF.append([name, round(float(pos[0]), 3), round(float(pos[1]), 3), round(float(pos[2]), 3), round(float(yaw), 4)])
+    if 'gf-' + name in GFDONE: return
+    GFDONE.add('gf-' + name); g = 'gf-' + name
+    for kmat, (P, N, U) in piece(name).items():
+        m = MATMAP.get(kmat, 'concrete')
+        if m is None: continue
+        keep = (P[:, :, 1].max(1) <= HGF + 0.01) & (P[:, :, 2].min(1) > z1 - 2.5)
+        if not keep.any(): continue
+        P_, N_, U_ = P[keep], N[keep], U[keep].copy()
+        if m == 'lit': U_[..., 0] = (LIT_U.get(kmat, 0) + np.clip(U_[..., 0], 0, 1)) / 2
+        M(m, g).add(P_, N_, U_)
 def block(x0, z0, x1, z1, i):
     """a 48 m block (sidewalk to sidewalk): three buildings on its north and south sides, one on each end; solid"""
     frontage(x0, x1, z1, +1, SEQ[i % 3]); frontage(x0, x1, z0, -1, SEQ[(i + 1) % 3][::-1])
     frontage_z(z0 + 16.3, z1 - 16.3, x0, -1, ['M']); frontage_z(z0 + 16.3, z1 - 16.3, x1, +1, ['M'])
-    box('brick', [x0 + 1.2, 0, z0 + 1.2], [x1 - 1.2, 15, z1 - 1.2], 3, skip=('bottom',))   # behind them: no gaps through to the yard
+    box('brick', [x0 + 1.2, 0, z0 + 1.2], [x1 - 1.2, 15, z1 - 1.2], 3, skip=('bottom',))
+    box('concrete', [x0, -0.3, z0], [x1, 0, z1], 3, skip=('bottom',))   # the ground under the set-back shop fronts   # behind them: no gaps through to the yard
     col([x0, -1, z0], [x1, 30, z1], 'building')
 inner = []
 for xa, xb in zip(AV[:-1], AV[1:]):
@@ -210,6 +234,7 @@ def row_z(z0, z1, xf, face):
 row_z(Z0 - 2, Z1 + 2, X0, -1); row_z(Z0 - 2, Z1 + 2, X1, +1)          # west and east
 row_x(X0 - 1, X1 + 1, Z0, -1)                                          # north (behind the tower)
 row_x(X0 - 1, -HALF, Z1, +1); row_x(HALF, X1 + 1, Z1, +1)             # south, open on the middle avenue
+for (a, b, c_, d) in [(X0 - 22, Z0 - 22, X0, Z1 + 22), (X1, Z0 - 22, X1 + 22, Z1 + 22), (X0, Z0 - 22, X1, Z0), (X0, Z1, -HALF, Z1 + 50), (HALF, Z1, X1, Z1 + 50)]: box('concrete', [a, -0.3, b], [c_, 0, d], 3, skip=('bottom',))
 col([X0 - 40, -1, Z0 - 40], [X0, 30, Z1 + 40], 'building'); col([X1, -1, Z0 - 40], [X1 + 40, 30, Z1 + 40], 'building')
 col([X0, -1, Z0 - 40], [X1, 30, Z0], 'building'); col([X0, -1, Z1], [-HALF, 30, Z1 + 40], 'building'); col([HALF, -1, Z1], [X1, 30, Z1 + 40], 'building')
 # the south end: the avenue's last stretch, between buildings, closed by a police barricade behind you
@@ -296,6 +321,24 @@ for z in ST:
                 if rng.random() < 0.5: continue
                 x = xa + 14 + 7.0 * k; cz = z + side * 4.8
                 CARS.append({'kind': KINDS[int(rng.integers(len(KINDS)))], 'pos': [round(x, 2), -0.15, round(cz, 2)], 'yaw': math.pi / 2 if side > 0 else -math.pi / 2})
+# the far cars (tools/cars_lo.py) baked into the map, a hair smaller than the full ones so a near car's own model hides its far copy
+def lo_cars():
+    d = open(os.path.join(ROOT, 'static/assets/models/cars_lo.glb'), 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); Bb = d[20 + jl + 8:]
+    def acc(i):
+        a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]; dt = {5126: np.float32, 5123: np.uint16}[a['componentType']]
+        return np.frombuffer(Bb, dt, a['count'] * n, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n).astype(float)
+    out = {}
+    for ki in J['scenes'][0]['nodes']:
+        n = J['nodes'][ki]; K = np.array(n['matrix']).reshape(4, 4).T if 'matrix' in n else np.eye(4); ch = J['nodes'][n['children'][0]]; p = J['meshes'][ch['mesh']]['primitives'][0]
+        P = acc(p['attributes']['POSITION']) @ K[:3, :3].T + K[:3, 3]; Nn = acc(p['attributes']['NORMAL']) @ K[:3, :3].T; Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-9
+        I = acc(p['indices']).astype(int).reshape(-1, 3); out[n['name']] = (P[I], Nn[I], acc(p['attributes']['TEXCOORD_0'])[I])
+    pd = J['bufferViews'][J['images'][0]['bufferView']]; pal = Image.open(io.BytesIO(Bb[pd.get('byteOffset', 0):pd.get('byteOffset', 0) + pd['byteLength']])).convert('RGB')
+    return out, pal
+LOCAR, CARPAL = lo_cars()
+for c in CARS:
+    P, N, U = LOCAR[c['kind']]; cen = P.reshape(-1, 3).mean(0); P = (P - cen) * 0.97 + cen
+    y = c['yaw']; cs, sn = math.cos(y), math.sin(y); Rm = np.array([[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]])
+    M('carlo', chunk_of(c['pos'][0], c['pos'][2])).add(P @ Rm.T + c['pos'], N @ Rm.T, U)
 for c in CARS:   # cars are cover: a box (their own model is drawn by the game)
     x, _, z = c['pos']; along_z = abs(math.sin(c['yaw'])) < 0.5
     hx, hz = (0.95, 2.2) if along_z else (2.2, 0.95); col([x - hx, -0.15, z - hz], [x + hx, 1.35, z + hz], 'car')
@@ -317,6 +360,7 @@ dec = Image.open(os.path.join(TEXD, 'T_Street_Decals.png')).convert('RGBA').resi
 asp = np.asarray(TEX['asphalt'].resize((1024, 1024)), np.float32); a = np.asarray(dec, np.float32)
 TEX['decals'] = dec.convert('RGB')   # painted lines (drawn blended over the road, levels/city.js: their own alpha)
 TEX['decals_alpha'] = dec
+TEX['carlo'] = CARPAL
 TEX['facade'] = TEXP['facade']; TEX['facade_night'] = TEXP['facade_night']; TEX['bldg'] = DAY; TEX['bldg_night'] = NIGHT
 pool = Image.new('RGBA', (128, 128)); pa = np.zeros((128, 128, 4), np.uint8); yy, xx = np.mgrid[0:128, 0:128]; rr = np.hypot(xx - 63.5, yy - 63.5) / 64
 pa[..., 0], pa[..., 1], pa[..., 2] = 255, 214, 150; pa[..., 3] = (np.clip(1 - rr, 0, 1) ** 1.6 * 150).astype(np.uint8); TEX['pool'] = Image.fromarray(pa, 'RGBA')
@@ -329,48 +373,51 @@ HGT = np.zeros(GX.shape)
 for (x0, z0, x1, z1) in ROADS: HGT[(GX >= x0) & (GX < x1) & (GZ >= z0) & (GZ < z1)] = -0.15
 
 # ---------------------------------------------------------------- write the glb
-blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []
-def view(data, target=None):
+def write_glb(path, items, prefix):
+    global blob, views, accs, meshes, nodes, mats, imgs, texs, MATI
+    blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []; MATI = {}
+    def view(data, target=None):
+        while len(blob) % 4: blob.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data), **({'target': target} if target else {})}); blob.extend(data); return len(views) - 1
+    def put(arr, typ, comp=5126, target=34962):
+        a = {'bufferView': view(arr.tobytes(), target), 'componentType': comp, 'count': (len(arr) if typ != 'SCALAR' else arr.size), 'type': typ}
+        if typ == 'VEC3': a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
+        accs.append(a); return len(accs) - 1
+    def material(name):
+        if name in MATI: return MATI[name]
+        if name in COLOR: mats.append({'name': 'ct-' + name, 'pbrMetallicRoughness': {'baseColorFactor': COLOR[name], 'metallicFactor': 0, 'roughnessFactor': 0.6}})
+        else:
+            im = TEX['decals_alpha'] if name == 'decals' else TEX[name]; b2 = io.BytesIO()
+            if im.mode == 'RGBA': im.save(b2, 'PNG'); mime = 'image/png'
+            else: im.save(b2, 'JPEG', quality=86); mime = 'image/jpeg'
+            imgs.append({'bufferView': view(b2.getvalue()), 'mimeType': mime}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
+            m = {'name': 'ct-' + name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0, 'roughnessFactor': 1}}
+            if name in ('decals', 'pool'): m['alphaMode'] = 'BLEND'
+            mats.append(m)
+        MATI[name] = len(mats) - 1; return MATI[name]
+    total = 0; stats = {}
+    for (mat, ch), m in sorted(items.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
+        if not m.P: continue
+        P = np.concatenate(m.P).reshape(-1, 3).astype(np.float32); N = np.concatenate(m.N).reshape(-1, 3).astype(np.float32); U = np.concatenate(m.U).reshape(-1, 2).astype(np.float32)
+        # weld identical corners (smaller buffers)
+        key = np.c_[np.round(P / 1e-3), np.round(N * 100), np.round(U * 1e3)].astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        P, N, U = P[first], N[first], U[first]; I = inv.ravel().astype(np.uint32)
+        for s in range(0, len(I), 3 * 21000):   # 16-bit indices: split big meshes
+            Is = I[s:s + 3 * 21000]; used, li = np.unique(Is, return_inverse=True)
+            prim = {'attributes': {'POSITION': put(P[used], 'VEC3'), 'NORMAL': put(N[used], 'VEC3'), 'TEXCOORD_0': put(U[used], 'VEC2')}, 'indices': put(li.astype(np.uint16 if len(used) < 65536 else np.uint32), 'SCALAR', 5123 if len(used) < 65536 else 5125, 34963), 'material': material(mat)}
+            meshes.append({'primitives': [prim]}); nodes.append({'name': f'ct-{mat}-{ch}', 'mesh': len(meshes) - 1})
+        total += len(I) // 3; stats[mat] = stats.get(mat, 0) + len(I) // 3
+    G = {'asset': {'version': '2.0', 'generator': 'tools/city_make.py', 'extras': {'source': 'Downtown City MegaKit (Standard) by Quaternius, CC0'}},
+         'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': mats, 'textures': texs, 'images': imgs, 'samplers': [{}], 'accessors': accs, 'bufferViews': views}
     while len(blob) % 4: blob.append(0)
-    views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data), **({'target': target} if target else {})}); blob.extend(data); return len(views) - 1
-def put(arr, typ, comp=5126, target=34962):
-    a = {'bufferView': view(arr.tobytes(), target), 'componentType': comp, 'count': (len(arr) if typ != 'SCALAR' else arr.size), 'type': typ}
-    if typ == 'VEC3': a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
-    accs.append(a); return len(accs) - 1
-MATI = {}
-def material(name):
-    if name in MATI: return MATI[name]
-    if name in COLOR: mats.append({'name': 'ct-' + name, 'pbrMetallicRoughness': {'baseColorFactor': COLOR[name], 'metallicFactor': 0, 'roughnessFactor': 0.6}})
-    else:
-        im = TEX['decals_alpha'] if name == 'decals' else TEX[name]; b2 = io.BytesIO()
-        if im.mode == 'RGBA': im.save(b2, 'PNG'); mime = 'image/png'
-        else: im.save(b2, 'JPEG', quality=86); mime = 'image/jpeg'
-        imgs.append({'bufferView': view(b2.getvalue()), 'mimeType': mime}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
-        m = {'name': 'ct-' + name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0, 'roughnessFactor': 1}}
-        if name in ('decals', 'pool'): m['alphaMode'] = 'BLEND'
-        mats.append(m)
-    MATI[name] = len(mats) - 1; return MATI[name]
-total = 0; stats = {}
-for (mat, ch), m in sorted(MESH.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
-    if not m.P: continue
-    P = np.concatenate(m.P).reshape(-1, 3).astype(np.float32); N = np.concatenate(m.N).reshape(-1, 3).astype(np.float32); U = np.concatenate(m.U).reshape(-1, 2).astype(np.float32)
-    # weld identical corners (smaller buffers)
-    key = np.c_[np.round(P / 1e-3), np.round(N * 100), np.round(U * 1e3)].astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    P, N, U = P[first], N[first], U[first]; I = inv.ravel().astype(np.uint32)
-    for s in range(0, len(I), 3 * 21000):   # 16-bit indices: split big meshes
-        Is = I[s:s + 3 * 21000]; used, li = np.unique(Is, return_inverse=True)
-        prim = {'attributes': {'POSITION': put(P[used], 'VEC3'), 'NORMAL': put(N[used], 'VEC3'), 'TEXCOORD_0': put(U[used], 'VEC2')}, 'indices': put(li.astype(np.uint16 if len(used) < 65536 else np.uint32), 'SCALAR', 5123 if len(used) < 65536 else 5125, 34963), 'material': material(mat)}
-        meshes.append({'primitives': [prim]}); nodes.append({'name': f'ct-{mat}-{ch}', 'mesh': len(meshes) - 1})
-    total += len(I) // 3; stats[mat] = stats.get(mat, 0) + len(I) // 3
-G = {'asset': {'version': '2.0', 'generator': 'tools/city_make.py', 'extras': {'source': 'Downtown City MegaKit (Standard) by Quaternius, CC0'}},
-     'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': mats, 'textures': texs, 'images': imgs, 'samplers': [{}], 'accessors': accs, 'bufferViews': views}
-while len(blob) % 4: blob.append(0)
-G['buffers'] = [{'byteLength': len(blob)}]
-js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
-open(os.path.join(ROOT, 'static/assets/city.glb'), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
-texel = sum((TEX['decals_alpha'] if k == 'decals' else TEX[k]).size[0] * (TEX['decals_alpha'] if k == 'decals' else TEX[k]).size[1] for k in MATI if k in TEX)
-print('city.glb', len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
-print('  by material', {k: v for k, v in sorted(stats.items(), key=lambda kv: -kv[1])})
+    G['buffers'] = [{'byteLength': len(blob)}]
+    js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
+    texel = sum((TEX['decals_alpha'] if k == 'decals' else TEX[k]).size[0] * (TEX['decals_alpha'] if k == 'decals' else TEX[k]).size[1] for k in MATI if k in TEX)
+    print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
+    print('  by material', {k: v for k, v in sorted(stats.items(), key=lambda kv: -kv[1])})
+write_glb('static/assets/city.glb', {k: v for k, v in MESH.items() if not str(k[1]).startswith('gf-')}, 'ct')
+write_glb('static/assets/city_gf.glb', {k: v for k, v in MESH.items() if str(k[1]).startswith('gf-')}, 'ct')
 hf = np.round(HGT / 0.01).astype(np.int16)
 open(os.path.join(ROOT, 'static/assets/city_height.bin'), 'wb').write(b'HFLD' + struct.pack('<ffff', MX[0], MZ[0], CELL, 0.01) + struct.pack('<ii', len(gx), len(gz)) + hf.tobytes())
 r3 = lambda v: round(float(v), 3)
@@ -381,6 +428,7 @@ def jsv(v):
     if isinstance(v, (int, np.integer)): return str(int(v))
     if isinstance(v, (float, np.floating)): s = repr(r3(v)); return s[:-2] if s.endswith('.0') else s
     return json.dumps(v)
+PTS['gf'] = GF
 with open(os.path.join(ROOT, 'js/game/levels/city_layout.js'), 'w') as f:
     f.write('// Generated by tools/city_make.py: do not edit. Colliders [x0, y0, z0, x1, y1, z1, tag, walk, solid, shoot] and named points\n// of the city (metres; x east, z south; sidewalks at y 0, roads at -0.15).\n')
     f.write('export const COLLIDERS = [\n' + ',\n'.join('  ' + jsv(c) for c in COL) + '];\n')

@@ -27,7 +27,9 @@ def load(path):
         x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
     N = J['nodes']; par = {c: i for i, n in enumerate(N) for c in n.get('children', [])}
     def wm(i):
-        n = N[i]; M = np.eye(4); M[:3, :3] = q2m(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0])
+        n = N[i]; M = np.eye(4)
+        if 'matrix' in n: M = np.array(n['matrix']).reshape(4, 4).T
+        else: M[:3, :3] = q2m(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0])
         return wm(par[i]) @ M if i in par else M
     tris = []
     for i, n in enumerate(N):

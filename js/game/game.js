@@ -26,6 +26,7 @@ import { DAM, buildDam } from './levels/dam.js';
 import { JUNGLE, buildJungle } from './levels/jungle.js';
 import { CITY, buildCity } from './levels/city.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
+const CAR_NEAR = 22;   // metres: full cars within this of you
 const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' }, city: { L: CITY, build: buildCity, trees: false, name: 'DOWNTOWN' } };
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
@@ -70,7 +71,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', cars_lo: 'assets/models/cars_lo.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     // walk / run / crouch / death clips for every character (Mixamo Pro Rifle Pack, tools/anim_bake.py); without them: the old gait
@@ -128,7 +129,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
-    this.cityLamps = null;
+    this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
     if (this.movesBoard) this.movesBoard.show(false);
@@ -178,18 +179,28 @@ export class Game {
     try {
       if (!this.hfs[level]) { const r = await fetch(D.height); this.hfs[level] = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
+      if (D.gf && !this.prefabs['gf_' + level]) this.prefabs['gf_' + level] = await this.engine.loadGLTF(D.gf);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; }
-    // parked cars (You Can't Hide's car pack): one copy of the pack per car, keeping only that car's kind
+    // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
+    // CAR_NEAR of you; further off a 600-triangle copy in one draw (models/cars_lo.glb, tools/cars_lo.py), which the city has
+    // baked into its map already (D.carsBaked). this.lods: what lodTick shows near you ({ o, x, z, near: true }) or far ({ near: false })
+    this.lods = []; this.lodT = 0;
+    const one = (pf, c, name) => { const o = this.gfx.node(this.levelRoot, name), inst = this.engine.scene.instantiate(pf).root; inst.parent = o; for (const ch of inst.children.slice()) if (ch.name !== c.kind) ch.destroy(); o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw)); return o; };
     if (this.prefabs.cars) for (const c of L.cars || []) {
-      const o = this.gfx.node(this.levelRoot, 'car-' + c.kind), inst = this.engine.scene.instantiate(this.prefabs.cars).root; inst.parent = o;
-      for (const ch of inst.children.slice()) if (ch.name !== c.kind) ch.destroy();
-      o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
-      this.carGloss(o);
+      const o = one(this.prefabs.cars, c, 'car-' + c.kind); this.carGloss(o); this.lods.push({ o, x: c.pos[0], z: c.pos[2], near: true });
+      if (!D.carsBaked && this.prefabs.cars_lo) this.lods.push({ o: one(this.prefabs.cars_lo, c, 'carlo-' + c.kind), x: c.pos[0], z: c.pos[2], near: false });
     }
+    // the city's 3D ground floors (static/assets/city_gf.glb: one per building kind), a copy at each building, shown near you
+    if (D.groundFloors && this.prefabs['gf_' + level]) for (const [kind, x, y, z, yaw] of D.groundFloors) {
+      const o = this.gfx.node(this.levelRoot, 'gf'), inst = this.engine.scene.instantiate(this.prefabs['gf_' + level]).root; inst.parent = o;
+      const keep = '-gf-' + kind; const prune = n => { for (const ch of n.children.slice()) { if ((ch.name || '').endsWith(keep)) continue; if (ch.children.length && ch.children.some(k => (k.name || '').endsWith(keep))) prune(ch); else ch.destroy(); } }; prune(inst);
+      o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw)); this.lods.push({ o, x, z, near: true, r: 40 });
+    }
+    for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true);
@@ -210,6 +221,7 @@ export class Game {
     if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
+    this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
     this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
     if (level === 'city') this.cityLights(this.night, D);
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
@@ -261,7 +273,7 @@ export class Game {
   // (Quest can't afford one per lamp). By day the pools are hidden.
   cityLights(night, D) {
     const root = this.mapRoot; if (!root) return;
-    const nodes = []; const walk = o => { nodes.push(o); o.children.forEach(walk); }; walk(root);
+    const nodes = []; const walk = o => { nodes.push(o); o.children.forEach(walk); }; walk(root); for (const l of this.lods || []) if (l.o.name === 'gf') walk(l.o);   // and the 3D ground floors
     const matOf = pre => { const o = nodes.find(n => (n.name || '').startsWith(pre)); const m = o && o.getComponents('mesh')[0]; return m && m.material; };
     const nightB = matOf('ct-bldg_night'), nightF = matOf('ct-facade_night'), lampOn = matOf('ct-lamp_on');
     const tex = m => { try { return m && (m.diffuseTexture || m.albedoTexture); } catch (e) { return null; } };
@@ -274,11 +286,21 @@ export class Game {
         if (n.startsWith('ct-bldg-') && unlitB) m.material = unlitB;
         else if (n.startsWith('ct-facade-') && unlitF) m.material = unlitF;
         else if (n.startsWith('ct-lamp-') && lampOn) { m.material = lampOn; Gfx.set(lampOn, 'emissiveColor', [1, 0.85, 0.55, 1]); }
+        else if (n.startsWith('ct-lit-') && m.material) { this.litUnlit = this.litUnlit || new Map(); if (!this.litUnlit.has(m.material)) { const t = tex(m.material); this.litUnlit.set(m.material, t ? this.gfx.screen(t) : null); } const u = this.litUnlit.get(m.material); if (u) m.material = u; }   // ground-floor windows glow
       }
     }
     this.cityLamps = null;
     if (night && D.lamps) {
       this.cityLamps = { pos: D.lamps, lights: [0, 1, 2, 3].map(() => { const o = this.gfx.node(this.levelRoot, 'streetlight'); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 2.2; l.color = [1, 0.82, 0.55]; } return o; }), t: 0 };
+    }
+  }
+  // levels of detail (cars, the city's ground floors): every 0.3 s, near ones within their radius (cars CAR_NEAR), far ones beyond
+  lodTick(dt) {
+    if (!this.lods || !this.lods.length || !this.p) return; this.lodT -= dt; if (this.lodT > 0) return; this.lodT = 0.3;
+    const f = this.p.feet || this.p.body || [0, 0, 0];
+    for (const l of this.lods) {
+      const r = l.r || CAR_NEAR, d2 = (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = d2 < (l.on === l.near ? (r + 4) * (r + 4) : r * r);   // 4 m of slack: no flicker at the edge
+      const on = l.near ? inside : !inside; if (on !== l.on) { l.on = on; setActive(l.o, on); }
     }
   }
   // the four real street lights: on the lamps nearest you (every half second)
@@ -1367,6 +1389,7 @@ export class Game {
     this.locomotion(dt);
     this.pointer();
     if (this.cityLamps) this.cityLampsTick(dt);
+    if (this.lods && this.mode === 'mission') this.lodTick(dt);
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
