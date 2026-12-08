@@ -15,6 +15,7 @@ export const RIGS = {
   boss: { file: 'assets/models/boss.glb', k: 1.78 / 1.6365, roles: MIXAMO },
   hostage: { file: 'assets/models/hostage.glb', k: 1.098, roles: MIXAMO },   // "Praying Soldier" (Next Stop Willoughby, CC BY 4.0), tools/hero_pack.py
   neo: { file: 'assets/models/neo.glb', k: 1.0, roles: MIXAMO },
+  hero_jcdam: { file: 'assets/models/hero_jcdam.glb', k: 1.0, roles: MIXAMO },   // Mixamo's ninja (Ch24), rigged by Mixamo
   hero_rambo: { file: 'assets/models/hero_rambo.glb', k: 1.0, roles: MIXAMO },
   hero_mcclane: { file: 'assets/models/hero_mcclane.glb', k: 1.0, roles: MIXAMO },
   hero_t800: { file: 'assets/models/hero_t800.glb', k: 1.0, roles: MIXAMO },

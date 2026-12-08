@@ -8,7 +8,7 @@
 // punches and then a kick on the same terrorist is a combo that finishes him. Pure logic here so the tests run it without the engine.
 export const HEROES = {
   jcvd: {
-    name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"', rig: 'hero',   // display name (rename before a store release), model
+    name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"', rig: 'hero_jcdam',   // display name (rename before a store release), model
     sprint: { mult: 2.1, time: 2.5, recharge: 6, minStart: 0.25 },     // x walk speed, seconds of burst from full, seconds to refill, meter to start
     kick: { range: 1.9, cone: 0.5, dmg: 55, cool: 1.1, stun: 1.6, push: 1.2 },   // cone: cos of the half angle (60 degrees)
     // punch: 34 damage (3 drop a terrorist at 100), fist at least `speed` m/s toward him and within `reach` m of his body,

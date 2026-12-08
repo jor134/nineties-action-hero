@@ -34,7 +34,7 @@ export function setHands(rig, data) { HANDSET[rig] = data; }
 // A hero's hand settings belong to one build of his model: pivots and placement are measured from his finger joints, so after
 // he is rebuilt (rig room joints) the old ones throw his finger pieces apart. MODEL_REV counts each rig's rebuilds; settings
 // saved with another rev (none = 0) are left out. Bump a rig here whenever its model is rebuilt.
-export const MODEL_REV = { neo: 1, hero_mcclane: 1, hero_rambo: 1, hero_t800: 1, hero_predator: 1, hero_blade: 2, hero_noir: 1 };
+export const MODEL_REV = { neo: 2, hero_jcdam: 1, hero_mcclane: 1, hero_rambo: 2, hero_t800: 1, hero_predator: 2, hero_cruise: 1, hero_blade: 2, hero_noir: 1 };   // Mixamo re-rigs: neo, jcdam, mcclane, rambo, predator, cruise
 const current = (L) => Object.fromEntries(Object.entries(L || {}).filter(([k, v]) => v && (v.rev || 0) === (MODEL_REV[k] || 0)));
 export function loadHands(server = {}, local = {}) {
   for (const k of Object.keys(HANDSET)) delete HANDSET[k];

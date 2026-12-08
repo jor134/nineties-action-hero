@@ -240,7 +240,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     assert(g.abil.stopping, 'touching it starts bullet time'); hurt(30); assert.equal(g.p.hp, hp0, 'in bullet time no bullet hurts him');
     for (let k = 0; k < 72 * 10.2; k++) g.abil.tick(1 / 72); assert(!g.abil.stopping && g.abil.stopCool > 29, 'after 10 s it ends, 30 s to recharge'); hurt(10); assert(g.p.hp < hp0, 'then bullets hurt again'); g.p.hp = hp0;
     assert(g.abil.bars().some(b => b.icon === 'stop' && b.state === 'wait'), 'STOP shows recharging in the strip'); g.abil.stopCool = 0; }
-  g.setHero('jcvd'); step(2); assert(g.body.kind === 'hero', 'and back to the first hero');
+  g.setHero('jcvd'); step(2); assert(g.body.kind === 'hero_jcdam', 'and back to the first hero (the Mixamo ninja)');
 }
 // every hero: on his pedestal in the dojo, selectable, his rig drives your body (hands at the controllers, fingers rigged), he walks
 {
