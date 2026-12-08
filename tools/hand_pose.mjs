@@ -47,7 +47,7 @@ if (process.env.DISPLAY_HERO) { await g.heroesLoaded; g.enterDojo(); const D = g
 // NPC=<rig> CLIP=walk|run|sprint|crouch|idle|death T=<s> [DK=<death kind>] [DIR=<deg, 0 forward, 90 his left>]: a character on the clips
 // (anim.js) instead of your own body, at [0, 0, -3.1] facing the camera of the full-body render
 if (process.env.NPC) {
-  const { Character } = await import('../js/game/wle/chars.js'); await g.heroesLoaded; const k = process.env.NPC, c = new Character(g.gfx, g.prefabs[k], k);
+  const { Character } = await import('../js/game/wle/chars.js'); await g.heroesLoaded; const k = process.env.NPC, c = new Character(g.gfx, g.prefabs[(process.env.LO ? 'lo_' : '') + k], k);   // LO=1: its light copy
   const clip = process.env.CLIP || 'idle', T = +(process.env.T || 0.4), dir = (+(process.env.DIR || 0)) * Math.PI / 180, sp = { idle: 0, walk: 1.3, run: 4.2, sprint: 6, crouch: 1.0 }[clip] ?? 0;
   const hipH = c.A.hipH, v = sp * hipH, f = M.forward(0), r = M.right(0), vel = [f[0] * Math.cos(dir) - r[0] * Math.sin(dir), 0, f[2] * Math.cos(dir) - r[2] * Math.sin(dir)];
   let p = [0, 0, -3.1]; const dt = 1 / 60;
@@ -68,7 +68,7 @@ const gun = g.gunObj[g.gunId || 'rifle'], gunInst = gun.children.find(c => c.chi
 // the gun model's glTF instance root: the object made by instantiate (named after the file)
 const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
 const gFile = g.gunSpec(g.gunId || 'rifle').file, gInst = g.gunId ? findInst(gun, gFile.split('/').pop()) : null;   // the hero's long gun (Rambo: mg.glb)
-const out = { hero: dump(g.body.inst, (await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file), gun: gInst ? dump(gInst, gFile) : null,
+const out = { hero: dump(g.body.inst, (f => process.env.LO ? f.replace('models/', 'models/lo/') : f)((await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file)), gun: gInst ? dump(gInst, gFile) : null,
   head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId, gun2: g.dual && g.dual.out ? dump(findInst(g.dual.obj, gFile.split('/').pop()), gFile) : null };
 void gunInst;
 writeFileSync('/tmp/pose.json', JSON.stringify(out)); console.log('pose dumped', mode, 'twoHand', out.twoHand, 'gun', !!out.gun, 'head', out.head.map(v => v.toFixed(2)).join(','));

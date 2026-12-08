@@ -199,6 +199,12 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(cars.filter(l => l.o.active).length < 15 && cars.every(l => !l.o.active || near(l, 27)), 'only the cars near you are full models: ' + cars.filter(l => l.o.active).length);
   assert(!C.lods.some(l => l.o.name.startsWith('carlo-')), 'the city\'s far cars are baked into its map');
   assert(gfs.some(l => l.o.active) && gfs.every(l => !l.o.active || near(l, 45)), 'the ground floors near you are 3D');
+  // terrorists: the light model and the far rifle beyond NPC_NEAR, the full ones near
+  for (let k = 0; k < 3; k++) C.tick(1 / 72);
+  const ecs = C.mission.enemies.map((e, i) => [e, C.enemyChars[i]]).filter(([e, ec]) => ec && ec.gunFar && e.state !== 'off');
+  const dd = e => Math.hypot(e.pos[0] - C.headWorld()[0], e.pos[2] - C.headWorld()[2]);
+  { const bad = ecs.filter(([e, ec]) => !(dd(e) < 14 || (dd(e) > 68 && !ec.gun.active) || (!ec.gunHi.active && ec.gunFar.active))).map(([e, ec]) => [dd(e).toFixed(0), ec.gunHi.active, ec.gunFar.active, ec.gunNear, e.state, ec.gun.active]); assert(ecs.length > 20 && !bad.length, 'far terrorists carry the light rifle ' + ecs.length + JSON.stringify(bad.slice(0, 4))); }
+  assert(C.prefabs.lo_gunman && C.mission.enemies.some((e, i) => e.model === 'gunman' && dd(e) > 20 && C.enemyChars[i].c.c !== C.enemyChars[i].c.hi), 'far gunmen are the light model');
   C.enterDojo(); C.pick({ id: 'mis:city' }); C.pick({ id: 'tod:city' }); assert(C.menu.items.some(it => it.label === 'TIME: NIGHT'), 'TIME switches to NIGHT');
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
   for (let k = 0; k < 40; k++) C.tick(1 / 72);

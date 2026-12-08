@@ -71,7 +71,7 @@ export class Game {
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
       lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', cars_lo: 'assets/models/cars_lo.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_gunman: 'assets/models/lo/gunman.glb', rifleFar: 'assets/models/rifle_far.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', cars_lo: 'assets/models/cars_lo.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     // walk / run / crouch / death clips for every character (Mixamo Pro Rifle Pack, tools/anim_bake.py); without them: the old gait
@@ -209,7 +209,10 @@ export class Game {
     // terrorists with rifles, hostages
     this.enemyChars = this.mission.enemies.map(e => {
       const kind = this.prefabs[e.model] ? e.model : 'thug', c = this.prefabs[kind] ? this.lodChar(kind) : null;
-      return { c, gun: gunModel(this.gfx, this.prefabs.rifleLo || this.prefabs.rifle, RIFLE, this.levelRoot) };   // 7k-triangle rifle for NPCs
+      // the NPC rifle (11k triangles, 32 draws) within NPC_NEAR; beyond, its far copy in the same frame (1,900 triangles, 1 draw: rifle_far.glb, tools/prop_lo.py)
+      const gun = gunModel(this.gfx, this.prefabs.rifleLo || this.prefabs.rifle, RIFLE, this.levelRoot), gm = gun.children[0], gunHi = gm && gm.children[0];
+      let gunFar = null; if (gm && this.prefabs.rifleFar) { const inst = this.engine.scene.instantiate(this.prefabs.rifleFar).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = gm; inst.setTransformLocal(t); gunFar = inst; setActive(gunFar, false); }
+      return { c, gun, gunHi, gunFar, gunNear: true };
     });
     this.hostageChars = this.mission.hostages.map(() => { const k = this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? this.lodChar(k) : null; });
     this.charges = this.mission.charges.map(c => {
@@ -511,6 +514,11 @@ export class Game {
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, m.q ? 0.2 : 0.9); });
   }
   // a terrorist or hostage: full model within NPC_NEAR metres, the light copy (models/lo/, where there is one) beyond
+  // a terrorist's rifle shown or hidden (only when that changes: the rifle is 32 parts), the near or the far copy
+  showGun(ec, on) {
+    if (ec.shown === on) return; ec.shown = on; setActive(ec.gun, on);
+    if (on && ec.gunFar && ec.gunHi) { setActive(ec.gunHi, ec.gunNear); setActive(ec.gunFar, !ec.gunNear); }
+  }
   lodChar(kind) {
     const hi = new Character(this.gfx, this.prefabs[kind], kind, this.levelRoot), lp = this.prefabs['lo_' + kind];
     return new LodChar(hi, lp ? new Character(this.gfx, lp, kind, this.levelRoot) : null, NPC_NEAR);
@@ -1485,9 +1493,10 @@ export class Game {
     const head = this.headWorld();
     m.enemies.forEach((e, i) => {
       const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos), far = d > 70; if (c) c.lod(d);
-      if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { setActive(ec.gun, false); return; } c.place(e.pos, e.yaw); }
-      if (e.state === 'dead') { if (c) c.dieAnim(e.deadT, e.dk || 0); setActive(ec.gun, false); return; }
-      setActive(ec.gun, true);
+      if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
+      if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
+      if (e.state === 'dead') { if (c) c.dieAnim(e.deadT, e.dk || 0); this.showGun(ec, false); return; }
+      this.showGun(ec, true);
       const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert', grip = add(addScaled(addScaled(e.pos, f, alert ? 0.3 : 0.22), r, 0.14), [0, alert ? 1.33 : 1.08, 0]);
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
       if (alert && Math.abs(aim[0] * f[0] + aim[2] * f[2]) < 0.4) aim = f;
