@@ -39,4 +39,4 @@ The dam map (`static/assets/dam.glb`, `dam_height.bin`: model, textures, layout;
 dojo textures, the Matrix terminal, icons and all code are original to this project.
 `tools/qem.c`, `tools/rig_glb.py`, `tools/pack_glb.py` come from You Can't Hide.
 
-Re-rigged with Mixamo's auto-rigger (its skeleton and skin weights, `tools/dae_import.py`): hero_mcclane, hero_rambo, hero_predator, hero_cruise, neo.
+Re-rigged with Mixamo's auto-rigger (its skeleton and skin weights, `tools/dae_import.py`): hero_mcclane, hero_rambo, hero_predator, hero_cruise, hero_noir, neo.
