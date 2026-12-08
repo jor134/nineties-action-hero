@@ -27,7 +27,7 @@ import { JUNGLE, buildJungle } from './levels/jungle.js';
 import { CITY, buildCity } from './levels/city.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
 const CAR_NEAR = 22;   // metres: full cars within this of you
-const BLD_NEAR = Infinity;   // metres: the city's 3D buildings within this of you (for now every one: to see the kit's own models), picture boxes beyond
+const BLD_NEAR = 50;   // metres from a building's centre: its full 3D model within, its picture box beyond
 const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' }, city: { L: CITY, build: buildCity, trees: false, name: 'DOWNTOWN' } };
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
@@ -195,21 +195,16 @@ export class Game {
       const o = one(this.prefabs.cars, c, 'car-' + c.kind); this.carGloss(o); this.lods.push({ o, x: c.pos[0], z: c.pos[2], near: true });
       if (!D.carsBaked && this.prefabs.cars_lo) this.lods.push({ o: one(this.prefabs.cars_lo, c, 'carlo-' + c.kind), x: c.pos[0], z: c.pos[2], near: false });
     }
-    // the city's buildings: each a full 3D copy of its kit building (static/assets/city_bld.glb, one per kind), grouped by the map's
-    // 66 m chunks; a chunk within BLD_NEAR shows its 3D buildings, further off its picture boxes (the map's 'ct-bldg-<chunk>' nodes)
+    // the city's buildings: each a full 3D copy of its kit building (static/assets/city_bld.glb, one per kind) within BLD_NEAR of
+    // its centre, beyond that its picture box (the map's node 'ct-bldg-<pb#>', tools/city_bake.py)
     if (D.buildings && this.prefabs['bld_' + level]) {
-      const pics = {}; const walkP = o => { const m = /^ct-bldg-(\w+)$/.exec(o.name || ''); if (m) (pics[m[1]] = pics[m[1]] || []).push(o); o.children.forEach(walkP); }; walkP(this.mapRoot);
-      const groups = {};
-      for (const [kind, x, y, z, yaw, ch] of D.buildings) {
-        const G = groups[ch] = groups[ch] || { o: this.gfx.node(this.levelRoot, 'bld-' + ch), xs: [], zs: [] };
-        const o = this.gfx.node(G.o, 'bld'), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o;
+      const pics = {}; const walkP = o => { const m = /^ct-bldg-(pb\d+)$/.exec(o.name || ''); if (m) (pics[m[1]] = pics[m[1]] || []).push(o); o.children.forEach(walkP); }; walkP(this.mapRoot);
+      for (const [kind, x, y, z, yaw, pb, cx, cz] of D.buildings) {
+        const o = this.gfx.node(this.levelRoot, 'bld-' + pb), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o;
         const keep = '-bld-' + kind; const prune = n => { for (const k of n.children.slice()) { if ((k.name || '').endsWith(keep)) continue; if (k.children.some(q => (q.name || '').endsWith(keep))) prune(k); else k.destroy(); } }; prune(inst);
-        o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw)); G.xs.push(x); G.zs.push(z);
-      }
-      for (const [ch, G] of Object.entries(groups)) {
-        const x = G.xs.reduce((a, b) => a + b) / G.xs.length, z = G.zs.reduce((a, b) => a + b) / G.zs.length;
-        this.lods.push({ o: G.o, x, z, near: true, r: BLD_NEAR });
-        for (const p of pics[ch] || []) this.lods.push({ o: p, x, z, near: false, r: BLD_NEAR });
+        o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw));
+        this.lods.push({ o, x: cx, z: cz, near: true, r: BLD_NEAR });
+        for (const p of pics[pb] || []) this.lods.push({ o: p, x: cx, z: cz, near: false, r: BLD_NEAR });
       }
     }
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }

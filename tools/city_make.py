@@ -177,11 +177,11 @@ from city_bake import bake
 DAY, NIGHT, RECTS = bake(piece, MATMAP, TEXD, [v[0] for v in BLD.values()])
 HGF = 4.2          # where the picture box splits (a band below, the rest above)
 BDONE = set()
-BLDS = []          # [kind, x, y, z, yaw, chunk]: each building's full 3D model (static/assets/city_bld.glb, one per kind), shown in the
+BLDS = []          # [kind, x, y, z, yaw, picture node, centre x, centre z]: each building's full 3D model (static/assets/city_bld.glb, one per kind), shown in the
                    # chunks near you instead of that chunk's picture boxes (nodes 'ct-bldg-<chunk>'): levels/city.js
 def building(name, pos, yaw, chunk=None):
     (x0, y0, z0), (x1, y1, z1) = RECTS[name]['box']; R_ = RECTS[name]
-    c, s_ = math.cos(yaw), math.sin(yaw); Rm = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]]); pos = np.asarray(pos, float); ch = chunk or chunk_of(pos[0], pos[2])
+    c, s_ = math.cos(yaw), math.sin(yaw); Rm = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]]); pos = np.asarray(pos, float); ch = 'pb%d' % len(BLDS)   # each building's picture box its own node
     T = lambda p: (Rm @ np.asarray(p, float)) + pos
     vg = lambda r: r[1] + (r[3] - r[1]) * (y1 - HGF) / (y1 - y0)   # the atlas v at the ground floor's top
     def face(side, a, b, c_, d, inset):
@@ -197,7 +197,7 @@ def building(name, pos, yaw, chunk=None):
     face('front', [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 0.0); face('front', [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.0)
     u0, v0, u1, v1 = R_['top']; quad('bldg', T([x0, y1, z1]), T([x1, y1, z1]), T([x1, y1, z0]), T([x0, y1, z0]), (u0, v1), (u1, v1), (u1, v0), (u0, v0), chunk=ch)
     # the full 3D building (kept once per kind in static/assets/city_bld.glb; the game puts a copy at each building)
-    BLDS.append([name, round(float(pos[0]), 3), round(float(pos[1]), 3), round(float(pos[2]), 3), round(float(yaw), 4), ch])
+    cen = T([(x0 + x1) / 2, 0, (z0 + z1) / 2]); BLDS.append([name, round(float(pos[0]), 3), round(float(pos[1]), 3), round(float(pos[2]), 3), round(float(yaw), 4), ch, round(float(cen[0]), 2), round(float(cen[2]), 2)])
     if name in BDONE: return
     BDONE.add(name)
     for kmat, (P, N, U) in piece(name).items():
