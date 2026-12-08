@@ -343,6 +343,15 @@ PTS['cars'] = CARS
 TEX = {}
 def kt(name, size, tint=None):
     im = Image.open(os.path.join(TEXD, name + '.png')).convert('RGB').resize(size, Image.LANCZOS)
+    # our pipelines draw colour only: bake the kit's relief in (its normal map lit from the upper left front, and its ambient occlusion),
+    # or its big plain surfaces (the stone trim) read as flat paint
+    base = name.replace('_BaseColor', '')
+    if os.path.exists(os.path.join(TEXD, base + '_Normal.png')):
+        n = np.asarray(Image.open(os.path.join(TEXD, base + '_Normal.png')).convert('RGB').resize(size, Image.LANCZOS), np.float32) / 127.5 - 1
+        n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-6; L = np.array([-0.35, 0.45, 0.82]); L /= np.linalg.norm(L)
+        sh = (0.62 + 0.38 * np.clip(n @ L, 0, 1)) / (0.62 + 0.38 * L[2])
+        if os.path.exists(os.path.join(TEXD, base + '_ORM.png')): sh *= 0.35 + 0.65 * np.asarray(Image.open(os.path.join(TEXD, base + '_ORM.png')).convert('RGB').resize(size, Image.LANCZOS), np.float32)[..., 0] / 255
+        im = Image.fromarray(np.clip(np.asarray(im, np.float32) * sh[..., None], 0, 255).astype(np.uint8))
     if tint is not None: im = Image.fromarray(np.clip(np.asarray(im, np.float32) * np.array(tint), 0, 255).astype(np.uint8))
     return im
 TEX['asphalt'] = kt('T_Concrete_Asphalt_BaseColor', (1024, 1024)); TEX['metalcon'] = kt('T_MetalConcrete_BaseColor', (512, 512))

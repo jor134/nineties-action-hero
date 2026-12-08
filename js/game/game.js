@@ -26,8 +26,8 @@ import { DAM, buildDam } from './levels/dam.js';
 import { JUNGLE, buildJungle } from './levels/jungle.js';
 import { CITY, buildCity } from './levels/city.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
-const CAR_NEAR = 22;   // metres: full cars within this of you
-const BLD_NEAR = 50;   // metres from a building's centre: its full 3D model within, its picture box beyond
+const CAR_NEAR = 35;   // metres: full cars within this of you
+const BLD_NEAR = 30;   // metres from a building's centre: its full 3D model within, its picture box beyond
 const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' }, city: { L: CITY, build: buildCity, trees: false, name: 'DOWNTOWN' } };
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
@@ -1476,7 +1476,7 @@ export class Game {
     }
     const P = S.partner, c = this.sparChar;
     if (c) {
-      c.place(P.pos, P.yaw); c.animate(dt, RING.h, { parts: 'body', aim: false });
+      c.place(P.pos, P.yaw); c.animate(dt, RING.h, { parts: 'legs', aim: false });
       // guard up; the punching hand drives at your head through the wind-up and strike; staggered: arms drop a little
       const f = forward(P.yaw), r = right(P.yaw), sh = add(P.pos, [0, 1.45, 0]), SW = SPAR.windup + SPAR.strike;
       for (const [s, sg] of [['L', -1], ['R', 1]]) {
@@ -1508,14 +1508,14 @@ export class Game {
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
       if (alert && Math.abs(aim[0] * f[0] + aim[2] * f[2]) < 0.4) aim = f;
       ec.gun.setPositionWorld(grip); ec.gun.setRotationWorld(qlook(aim));
-      if (c) { c.animate(dt, e.pos[1], { parts: 'body', aim: alert }); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
+      if (c) { c.animate(dt, e.pos[1], { parts: 'legs', aim: alert }); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
     });
     // hostages
     m.hostages.forEach((h, i) => {
       const c = this.hostageChars[i]; if (!c) return; c.lod(dist(head, h.pos)); c.setVisible(!h.safe); if (h.safe) return;
       c.place(h.dead ? h.pos : h.freed ? h.pos : add(h.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), 0]), h.yaw);
       if (h.dead) c.dieAnim(h.deadT = (h.deadT || 0) + dt, 0);
-      else if (h.freed) { c.animate(dt, h.pos[1], { parts: 'body', aim: false }); c.armsDown(); }
+      else if (h.freed) { c.animate(dt, h.pos[1], { parts: 'legs', aim: false }); c.armsDown(); }
       else { c.kneel(); c.handsOnHead(); }
     });
     // charges blink until disarmed
@@ -1586,7 +1586,7 @@ export class Game {
       r.downT = down ? (r.downT || 0) + dt : 0;
       if (down) { c.dieAnim(r.downT, 0); setActive(r.show.gun, false); continue; }
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); continue; }   // a cloaked Predator: unseen by his friends too
-      const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'body', aim: armed }); setActive(r.show.gun, armed);
+      const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed }); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
       this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? this.sideSpec(HEROES[P.hk] || HEROES.jcvd) : this.longSpec(HEROES[P.hk] || HEROES.jcvd), { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');

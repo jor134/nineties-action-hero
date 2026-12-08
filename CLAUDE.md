@@ -38,7 +38,7 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
 ## Body animation (clips)
 - Walking, running, sprinting, crouching, idle and deaths come from Mixamo's Pro Rifle Pack, baked by `tools/anim_bake.py` into
   `static/assets/anim/rifle.json` and played by `js/game/anim.js` + `Character.animate / dieAnim` (chars.js), retargeted by role so
-  every rig takes them (terrorists, hostages, the sparring dummy, teammates, your own legs). Feet are planted on the floor after the
+  every rig takes them, legs only (terrorists, hostages, the sparring dummy, teammates, your own legs: their upper bodies stay upright, the clips leaned them back); deaths play whole. Feet are planted on the floor after the
   clip; arms are still placed by the hand solve wherever a hand holds something. Without the clip file the old gait (`walk`) runs.
 - Deaths are picked by where the killing shot came from (`deathKind`, mission.js `hitEnemy`), with headshot versions.
 

@@ -9,7 +9,15 @@ from PIL import Image
 
 SIDES = ['front', 'back', 'left', 'right', 'top']
 def _tex(texd, name, size=1024):
-    return np.asarray(Image.open(os.path.join(texd, name + '.png')).convert('RGB').resize((size, size), Image.LANCZOS), np.float32)
+    im = np.asarray(Image.open(os.path.join(texd, name + '.png')).convert('RGB').resize((size, size), Image.LANCZOS), np.float32)
+    base = name.replace('_BaseColor', '')   # the kit's relief baked in, as tools/city_make.py kt() does
+    if os.path.exists(os.path.join(texd, base + '_Normal.png')):
+        n = np.asarray(Image.open(os.path.join(texd, base + '_Normal.png')).convert('RGB').resize((size, size), Image.LANCZOS), np.float32) / 127.5 - 1
+        n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-6; L = np.array([-0.35, 0.45, 0.82]); L /= np.linalg.norm(L)
+        sh = (0.62 + 0.38 * np.clip(n @ L, 0, 1)) / (0.62 + 0.38 * L[2])
+        if os.path.exists(os.path.join(texd, base + '_ORM.png')): sh *= 0.35 + 0.65 * np.asarray(Image.open(os.path.join(texd, base + '_ORM.png')).convert('RGB').resize((size, size), Image.LANCZOS), np.float32)[..., 0] / 255
+        im = im * sh[..., None]
+    return im
 def bake(piece, matmap, texd, buildings, px_per_m=30, atlas=2048, night_atlas=1024, cache='/tmp/city_bake'):
     os.makedirs(cache, exist_ok=True); key = os.path.join(cache, f'atlas_{px_per_m}_{atlas}.json')
     if os.path.exists(key):
