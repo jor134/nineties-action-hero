@@ -44,6 +44,17 @@ if (mode === 'walk') { SL.gamepad.axes[3] = -1; step(+(process.env.WALKF || 37))
 if (mode === 'kick') { g.body.kickLeg(); g.hopT = 0.55; step(+(process.env.KICKF || 24)); }
 // DISPLAY=<hero id>: dump that hero as he stands on his pedestal in the dojo (instead of your own body)
 if (process.env.DISPLAY_HERO) { await g.heroesLoaded; g.enterDojo(); const D = g.displays.find(x => x.slot.id === process.env.DISPLAY_HERO); g.p.feet = [D.slot.pos[0] + 1.5, 0, D.slot.pos[2] + 1.5]; g.p.body = g.p.feet.slice(); g.placeRig(); step(8); g.body = D.hi || D.c; g.gunId = 'rifle'; console.log('SLOT', JSON.stringify(D.slot.pos), D.slot.yaw); }
+// NPC=<rig> CLIP=walk|run|sprint|crouch|idle|death T=<s> [DK=<death kind>] [DIR=<deg, 0 forward, 90 his left>]: a character on the clips
+// (anim.js) instead of your own body, at [0, 0, -3.1] facing the camera of the full-body render
+if (process.env.NPC) {
+  const { Character } = await import('../js/game/wle/chars.js'); await g.heroesLoaded; const k = process.env.NPC, c = new Character(g.gfx, g.prefabs[k], k);
+  const clip = process.env.CLIP || 'idle', T = +(process.env.T || 0.4), dir = (+(process.env.DIR || 0)) * Math.PI / 180, sp = { idle: 0, walk: 1.3, run: 4.2, sprint: 6, crouch: 1.0 }[clip] ?? 0;
+  const hipH = c.A.hipH, v = sp * hipH, f = M.forward(0), r = M.right(0), vel = [f[0] * Math.cos(dir) - r[0] * Math.sin(dir), 0, f[2] * Math.cos(dir) - r[2] * Math.sin(dir)];
+  let p = [0, 0, -3.1]; const dt = 1 / 60;
+  if (clip === 'death') { for (let t = 0; t < 0.5; t += dt) { c.place(p, 0); c.animate(dt, 0, { parts: 'all' }); } for (let t = 0; t <= T; t += dt) { c.place(p, 0); c.dieAnim(t, +(process.env.DK || 0)); } }
+  else { const n = Math.round((1 + T) / dt); for (let i = 0; i < n; i++) { p = M.addScaled(p, vel, v * dt); c.place(i === n - 1 ? [0, 0, -3.1] : M.addScaled([0, 0, -3.1], vel, -v * (n - 1 - i) * dt), 0); c.animate(dt, 0, { parts: 'all', crouch: clip === 'crouch' ? 1 : 0, aim: true }); } }
+  g.body = c; g.gunId = null;
+}
 const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
 function dump(rootObj, file) {
   const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};

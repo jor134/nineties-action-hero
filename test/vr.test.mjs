@@ -10,7 +10,7 @@ globalThis.localStorage = globalThis.localStorage || (() => { const m = new Map(
 const { Game } = await import('../js/game/game.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const M = await import('../js/game/math.js');
-const { gunPoint, RIFLE } = await import('../js/game/wle/chars.js');
+const { gunPoint, RIFLE, Character } = await import('../js/game/wle/chars.js');
 const { HANDSET } = await import('../js/game/hands.js'); const HANDS = () => HANDSET.hero_rambo;
 
 const engine = makeEngine(ROOT); const s = engine.scene;
@@ -212,9 +212,16 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   SL.gamepad.axes[3] = 0;
   assert(mx > 0.12 && mn < -0.12, 'the feet take turns in front: ' + mn.toFixed(2) + '..' + mx.toFixed(2));
   assert(lowest > -0.05 && highest < 0.35, 'feet stay on the ground while stepping: ' + lowest.toFixed(2) + '..' + highest.toFixed(2));
+  // the clips (anim.js): loaded, deaths picked by where the shot came from, mirrored left deaths
+  { assert(Character.ANIM && Character.ANIM.sets.walk && Character.ANIM.sets.run && Character.ANIM.sets.crouch, 'the Pro Rifle Pack clips are loaded');
+    const { deathKind } = await import('../js/game/anim.js'), S = Character.ANIM;
+    assert.equal(deathKind([0, 0, 0], 0, [0, 0, -5], false), 0, 'shot from in front (yaw 0 faces -Z)'); assert.equal(deathKind([0, 0, 0], 0, [0, 0, 5], true), 5, 'from behind, in the head');
+    assert.equal(deathKind([0, 0, 0], 0, [5, 0, 0], false), 2, 'from his right (+X)'); assert.equal(deathKind([0, 0, 0], 0, [-5, 0, 0], false), 3, 'from his left');
+    const R = S.death(2, 1.5), L = S.death(3, 1.5); assert(Math.abs(R[0] + L[0]) < 1e-6 && Math.abs(R[2] - L[2]) < 1e-6, 'a death from the left is the right one mirrored');
+    const st = {}; let F; for (let k = 0; k < 60; k++) F = S.locomotion(st, 1 / 60, [0, 1.3], 0); assert(st.u > 0, 'walking advances the cycle'); assert(F.every(Number.isFinite), 'a finite pose'); }
   g.body.gait.idle = 0;   // the idle weight shift (a slow sway, You Can't Hide's) starts from zero, so this measures the stance
   step(90); const gap = Math.abs(M.dot(M.sub(foot('L'), foot('R')), fwd));
-  assert(gap < 0.15, 'standing still, the feet come together: ' + gap.toFixed(2));
+  assert(gap < (Character.ANIM ? 0.45 : 0.15), 'standing still, the feet come together (the clips: a rifleman\'s staggered stance): ' + gap.toFixed(2));
 }
 // BODY FIT moves your own body under the headset
 { step(2); const y0 = g.body.root.getPositionWorld([0, 0, 0])[1]; g.fitStep('up'); g.fitStep('up'); step(2);

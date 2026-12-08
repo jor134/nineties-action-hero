@@ -1,6 +1,7 @@
 // Mission simulation: terrorists, charges, hostages, timer, win/lose. Runs on the host only; clients get snapshots.
 // Pure logic over a World (collision) so it runs the same in the headset and in Node tests.
 import { sub, norm, dist, distXZ, forward, yawOf, wrapAngle, clamp, rng } from './math.js';
+import { deathKind } from './anim.js';
 
 const EYE = 1.6, TURN = 3.2, WALK = 1.5, RUN = 3.2;
 export const PHASE = { PLAY: 'play', EXTRACT: 'extract', WON: 'won', LOST: 'lost' };
@@ -28,7 +29,7 @@ export class Mission {
   // dressed as a terrorist: a terrorist within that many metres, with a line of sight, sees through it - event 'unmask') }]
   // Events handed out last time are dropped; ones pushed since (a player's shot killing a terrorist, between updates) go out now.
   // (Clearing them all here lost every kill by a player: no kill sound, and the Predator never healed.)
-  update(dt, players) { this.events.splice(0, this.served || 0); const r = this.step(dt, players); this.served = this.events.length; return r; }
+  update(dt, players) { this.players = players; this.events.splice(0, this.served || 0); const r = this.step(dt, players); this.served = this.events.length; return r; }
   step(dt, players) {
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
     this.time -= dt;
@@ -147,7 +148,7 @@ export class Mission {
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
-    if (e.hp <= 0) { e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
+    if (e.hp <= 0) { const P = (this.players || []).find(p => p.id === by); e.dk = deathKind(e.pos, e.yaw, P && P.head, part === 'head'); e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
     return true;
   }
   hitHostage(id, by) { const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true; this.events.push({ t: 'say', msg: 'HOSTAGE DOWN!' }); }
@@ -175,14 +176,14 @@ export class Mission {
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp)]),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0]),
       ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse)]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; e.dk = a[7] || 0; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
     s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }

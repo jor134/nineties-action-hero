@@ -13,9 +13,11 @@ export class LodChar {
     this.isNear = d < (this.isNear ? this.near * 1.1 : this.near);
     const c = this.isNear ? this.hi : this.lo; if (c === this.c) return;
     if (this.c.gait && c.gait) Object.assign(c.gait, this.c.gait, { last: null });
+    if (this.c.animSt && c.animSt) { Object.assign(c.animSt, this.c.animSt); c.lastF = this.c.lastF; }
     this.c.setVisible(false); this.c = c; c.setVisible(this.want);
   }
   setVisible(v) { this.want = v; this.c.setVisible(v); }
   place(p, y) { this.c.place(p, y); } walk(dt, g, o) { this.c.walk(dt, g, o); } legs(...a) { this.c.legs(...a); } kneel() { this.c.kneel(); }
   handsOnHead() { this.c.handsOnHead(); } armsDown() { this.c.armsDown(); } holdGun(g, f) { this.c.holdGun(g, f); } die(t) { this.c.die(t); }
+  animate(dt, g, o) { this.c.animate(dt, g, o); } dieAnim(t, k) { this.c.dieAnim(t, k); } reach(s, T, P) { this.c.reach(s, T, P); }
 }

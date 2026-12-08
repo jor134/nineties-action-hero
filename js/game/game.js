@@ -10,6 +10,7 @@ import { MeshEditor } from './wle/meshedit.js';
 import { LodChar } from './wle/lodchar.js';
 import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
+import { AnimSet } from './anim.js';
 import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
@@ -71,6 +72,8 @@ export class Game {
     const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
+    // walk / run / crouch / death clips for every character (Mixamo Pro Rifle Pack, tools/anim_bake.py); without them: the old gait
+    try { const r = await fetch('assets/anim/rifle.json'); Character.ANIM = new AnimSet(JSON.parse(new TextDecoder().decode(await r.arrayBuffer()))); } catch (e) { console.warn('animation clips', e); }
     this.sfx.load(SFX_LIST); this.dynres = new DynRes();
     // the player's guns and body
     this.guns = { rifle: new Gun('rifle', this.hero.primary), pistol: new Gun('pistol', this.sideGunId()) }; this.gunId = this.hasSlot('rifle') ? 'rifle' : 'pistol';
@@ -1397,7 +1400,7 @@ export class Game {
     }
     const P = S.partner, c = this.sparChar;
     if (c) {
-      c.place(P.pos, P.yaw); c.walk(dt, RING.h);
+      c.place(P.pos, P.yaw); c.animate(dt, RING.h, { parts: 'body', aim: false });
       // guard up; the punching hand drives at your head through the wind-up and strike; staggered: arms drop a little
       const f = forward(P.yaw), r = right(P.yaw), sh = add(P.pos, [0, 1.45, 0]), SW = SPAR.windup + SPAR.strike;
       for (const [s, sg] of [['L', -1], ['R', 1]]) {
@@ -1422,20 +1425,20 @@ export class Game {
     m.enemies.forEach((e, i) => {
       const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos), far = d > 70; if (c) c.lod(d);
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { setActive(ec.gun, false); return; } c.place(e.pos, e.yaw); }
-      if (e.state === 'dead') { if (c) { c.legs(0, false); c.die(e.deadT); } setActive(ec.gun, false); return; }
+      if (e.state === 'dead') { if (c) c.dieAnim(e.deadT, e.dk || 0); setActive(ec.gun, false); return; }
       setActive(ec.gun, true);
       const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert', grip = add(addScaled(addScaled(e.pos, f, alert ? 0.3 : 0.22), r, 0.14), [0, alert ? 1.33 : 1.08, 0]);
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
       if (alert && Math.abs(aim[0] * f[0] + aim[2] * f[2]) < 0.4) aim = f;
       ec.gun.setPositionWorld(grip); ec.gun.setRotationWorld(qlook(aim));
-      if (c) { c.walk(dt, e.pos[1]); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
+      if (c) { c.animate(dt, e.pos[1], { parts: 'body', aim: alert }); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
     });
     // hostages
     m.hostages.forEach((h, i) => {
       const c = this.hostageChars[i]; if (!c) return; c.lod(dist(head, h.pos)); c.setVisible(!h.safe); if (h.safe) return;
       c.place(h.dead ? h.pos : h.freed ? h.pos : add(h.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), 0]), h.yaw);
-      if (h.dead) { c.legs(0, false); c.die(h.deadT = (h.deadT || 0) + dt); }
-      else if (h.freed) { c.walk(dt, h.pos[1]); c.armsDown(); }
+      if (h.dead) c.dieAnim(h.deadT = (h.deadT || 0) + dt, 0);
+      else if (h.freed) { c.animate(dt, h.pos[1], { parts: 'body', aim: false }); c.armsDown(); }
       else { c.kneel(); c.handsOnHead(); }
     });
     // charges blink until disarmed
@@ -1455,7 +1458,7 @@ export class Game {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
     const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.walk(dt, feet[1] + this.hopY() + (this.p.air || 0), { stride: 0.5, still: (this.p.air || 0) > 0.05 });   // your own legs step, smaller (You Can't Hide)
+    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.animate(dt, feet[1] + this.hopY() + (this.p.air || 0), { parts: 'legs', stride: 0.5, still: (this.p.air || 0) > 0.05, air: (this.p.air || 0) > 0.05, aim: !!this.gunId });   // your own legs: the clips (or You Can't Hide's gait)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.offBlade ? { i: 0.9, g: 0.95, t: 0.85, grip: true } : this.dual && this.dual.out ? { i: 0.3 + 0.5 * OH.trigger, g: 0.95, t: 0.85, grip: true } : this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
@@ -1503,9 +1506,10 @@ export class Game {
       r.s = r.s ? lerp(r.s, head, Math.min(1, dt * 12)) : head.slice();
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
-      if (down) { c.legs(0, false); c.die(1); setActive(r.show.gun, false); continue; }
+      r.downT = down ? (r.downT || 0) + dt : 0;
+      if (down) { c.dieAnim(r.downT, 0); setActive(r.show.gun, false); continue; }
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); continue; }   // a cloaked Predator: unseen by his friends too
-      const armed = P.w === 'rifle' || P.w === 'pistol'; c.walk(dt, P.b[1]); setActive(r.show.gun, armed);
+      const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'body', aim: armed }); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
       this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? this.sideSpec(HEROES[P.hk] || HEROES.jcvd) : this.longSpec(HEROES[P.hk] || HEROES.jcvd), { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');

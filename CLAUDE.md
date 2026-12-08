@@ -35,6 +35,13 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
   stretch up to 30%, recomputed each frame (never carry pose state between frames: it drifted badly before).
 - Check visually with `tools/hand_pose.mjs` + `tools/hand_render.py` (skins the hero in a pose and renders it).
 
+## Body animation (clips)
+- Walking, running, sprinting, crouching, idle and deaths come from Mixamo's Pro Rifle Pack, baked by `tools/anim_bake.py` into
+  `static/assets/anim/rifle.json` and played by `js/game/anim.js` + `Character.animate / dieAnim` (chars.js), retargeted by role so
+  every rig takes them (terrorists, hostages, the sparring dummy, teammates, your own legs). Feet are planted on the floor after the
+  clip; arms are still placed by the hand solve wherever a hand holds something. Without the clip file the old gait (`walk`) runs.
+- Deaths are picked by where the killing shot came from (`deathKind`, mission.js `hitEnemy`), with headshot versions.
+
 ## Hand settings (hand editor)
 - `js/game/hands.js`: per-hero hand settings keyed by rig. `BAKED` is committed; the game also loads `/api/hands` (the
   Worker's `Store` Durable Object, written by the in-game editor's EXPORT with the `HANDS_PIN` secret) and the headset's SAVE.

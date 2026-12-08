@@ -115,6 +115,8 @@ python3 tools/auto_rig.py blade mcu_blade_coat_no_sunglasses.glb static/assets/m
 # Mixamo instead (its own finger joints and weights): tools/mixamo_export.py static/assets/models/hero_<id>.glb <id>.zip, upload to Mixamo's auto-rigger
 # (Standard Skeleton 65), download Collada With Skin T-pose, then (bump MODEL_REV for the rig in js/game/hands.js):
 python3 tools/dae_import.py <id>.dae textures/<id>.png /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/hero_<id>.glb 60000 1024 && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/lo/hero_<id>.glb 10000 512   # John Mcellans, Ramon, Ethan Prey, the Predator, Neo, Castor Trays; Jean-Claude Dam is Mixamo's own ninja (Ch24) the same way
+# body animation clips (Mixamo Pro Rifle Pack, Collada; each clip zipped or not, plus its character .dae for the rest pose):
+python3 tools/anim_bake.py <clips folder> <clips folder>/Rocketbox.dae static/assets/anim/rifle.json
 python3 tools/prop_import.py blades_daywalker_sword.glb static/assets/models/sword.glb imports/sword_import.json   # (the SMG: prop_import to /tmp/s.glb, then LOCK=1 python3 tools/slim_static.py /tmp/s.glb static/assets/models/smg.glb 1.0 64)   # West Pipes' sword (imports/smg_import.json for the SMG)
 python3 tools/blend_shoulders.py static/assets/models/hero_<id>.glb && python3 tools/fix_hand_weights.py static/assets/models/hero_<id>.glb   # then: no gaps at the shoulders, no arm weight in the fingers
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below

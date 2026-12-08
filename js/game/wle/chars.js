@@ -121,6 +121,7 @@ export class Character {
     this.hasFingers = ['L', 'R'].every(s2 => ['index', 'middle', 'pinky'].every(f => this.fingers[s2][f]));
     if (this.ok && this.hasFingers && this.fingers.L.thumb && this.fingers.R.thumb) this.captureYCH();
     if (this.ok) this.captureLegs();
+    if (this.ok) this.captureAnim();
   }
   // ---------- You Can't Hide's arm and hand solve (breachline public/js/actors.js, poseSkin), ported line for line ----------
   // Everything is measured once in the rest pose, in the model's frame (the holder: +Z forward, -X its right), then each frame:
@@ -352,6 +353,86 @@ export class Character {
     }
   }
   kickLeg() { if (this.gait) this.gait.kick = KICK_T; }
+  // ---------- clips (js/game/anim.js, the Mixamo Pro Rifle Pack): by role, so every rig takes them ----------
+  // In the rest pose, in the model frame: each AIM role's direction to its next role bone and its pole (the model's forward, square
+  // to that direction: the same rule the baker used), every role's rest rotation, the hips' rest position and height.
+  captureAnim() {
+    const H = this.holder, iR = conj(H.getRotationWorld([0, 0, 0, 1])), hp = H.getPositionWorld([0, 0, 0]), P = o => o.getPositionWorld([0, 0, 0]), toM = v => qrot(iR, v), b = this.b;
+    const next = { hips: 'spine', spine: 'neck', neck: 'head', upL: 'foreL', foreL: 'handL', upR: 'foreR', foreR: 'handR', thighL: 'shinL', shinL: 'footL', thighR: 'shinR', shinR: 'footR' };
+    const A = this.A = { d0: {}, p0: {}, q0: {}, hips0: toM(sub(P(b.hips), hp)) };
+    A.hipH = Math.max(0.3, A.hips0[1]);
+    for (const [role, o] of Object.entries(b)) if (o) A.q0[role] = qmul(iR, o.getRotationWorld([0, 0, 0, 1]));
+    for (const [role, n] of Object.entries(next)) {
+      if (!b[role] || !b[n]) continue;
+      const d = norm(toM(sub(P(b[n]), P(b[role])))), F = [0, 0, 1], dz = dot(F, d);
+      A.d0[role] = d; A.p0[role] = Math.abs(dz) < 0.95 ? norm(sub(F, scale(d, dz))) : norm(sub([0, 1, 0], scale(d, d[1])));
+    }
+    this.animSt = { u: 0, idle: Math.random() * 2, cw: 0 };
+  }
+  // put pose F (anim.js frame, model frame) on the rig. o.parts: 'all' | 'body' (not the arms: the hands are placed after) |
+  // 'legs' (your own body: only thighs, shins, feet); o.hipY: false keeps the hips at their rest height (when the game already
+  // lowers the body for a crouch); o.hipXZ: the hips' sideways drift (deaths)
+  applyAnim(F, o = {}) {
+    const S = Character.ANIM, A = this.A; if (!S || !A || !F) return false;
+    const H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]), hp = H.getPositionWorld([0, 0, 0]), parts = o.parts || 'all', b = this.b;
+    if (parts !== 'legs' && b.hips) {
+      const off = [o.hipXZ ? F[0] * A.hipH : F[0] * A.hipH * 0.5, o.hipY === false ? 0 : F[1] * A.hipH, o.hipXZ ? F[2] * A.hipH : F[2] * A.hipH * 0.5];
+      b.hips.setPositionWorld(add(hp, qrot(R, add(A.hips0, off))));
+    }
+    const use = role => parts === 'all' || (parts === 'body' ? !/^(up|fore|hand)/.test(role) : /^(thigh|shin|foot)/.test(role));
+    const ORDER = ['hips', 'spine', 'neck', 'head', 'upL', 'foreL', 'handL', 'upR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+    for (const role of ORDER) {
+      const bone = b[role]; if (!bone || !use(role) || !A.q0[role]) continue;
+      const ai = S.aim.indexOf(role), di = S.delta.indexOf(role);
+      if (ai >= 0 && A.d0[role]) { const k = S.oAim + ai * 6; bone.setRotationWorld(qnorm(qmul(R, qmul(alignFrame(A.d0[role], A.p0[role], [F[k], F[k + 1], F[k + 2]], [F[k + 3], F[k + 4], F[k + 5]]), A.q0[role])))); }
+      else if (di >= 0) { const k = S.oDelta + di * 4; bone.setRotationWorld(qnorm(qmul(R, qmul([F[k], F[k + 1], F[k + 2], F[k + 3]], A.q0[role])))); }
+    }
+    return true;
+  }
+  // feet on the floor: each ankle at the clip's height above groundY, where the clip put it sideways, knee the way the clip bent it
+  plantFeet(F, groundY) {
+    const S = Character.ANIM, A = this.A; if (!S || !A || !this.L2 || !this.L2.L) return;
+    const H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]);
+    [['L', 0], ['R', 1]].forEach(([s, k]) => {
+      const L = this.L2[s], th = this.b['thigh' + s], sh = this.b['shin' + s], ft = this.b['foot' + s]; if (!L || !th || !sh || !ft) return;
+      const hip = th.getPositionWorld([0, 0, 0]), kn = sh.getPositionWorld([0, 0, 0]), fw = ft.getPositionWorld([0, 0, 0]);
+      fw[1] = groundY + L.foot0[1] + (F[S.oAnkle + k] - S.ankle0[k]) * A.hipH;
+      const along = norm(sub(fw, hip)); let knee = sub(kn, add(hip, scale(along, dot(sub(kn, hip), along))));
+      if (Math.hypot(knee[0], knee[1], knee[2]) < 1e-4) knee = qrot(R, [0, 0, 1]); knee = norm(knee);
+      const q = ft.getRotationWorld([0, 0, 0, 1]); this.legTo(s, fw, knee); ft.setRotationWorld(q);
+    });
+  }
+  // two-bone leg solve: ankle to fw, knee toward `knee` (as walk does)
+  legTo(s, fw, knee) {
+    const L = this.L2[s], R = this.holder.getRotationWorld([0, 0, 0, 1]), th = this.b['thigh' + s], shn = this.b['shin' + s], hip = th.getPositionWorld([0, 0, 0]), [L1, L2] = L.len;
+    const d0 = sub(fw, hip), ln = Math.max(0.02, Math.hypot(d0[0], d0[1], d0[2])), d = scale(d0, 1 / ln), dd = Math.min(ln, L1 + L2 - 0.002);
+    const along = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd), hh = Math.sqrt(Math.max(0, L1 * L1 - along * along)), tb = norm(sub(knee, scale(d, dot(knee, d))));
+    const kp = add(addScaled(hip, d, along), scale(tb, hh)), kn0 = qrot(R, [0, 0, 1]);
+    th.setRotationWorld(qnorm(qmul(alignFrame(qrot(R, L.d0), kn0, sub(kp, hip), tb), qmul(R, L.rq[0]))));
+    shn.setRotationWorld(qnorm(qmul(alignFrame(qrot(R, L.s0), kn0, sub(fw, shn.getPositionWorld([0, 0, 0])), tb), qmul(R, L.rq[1]))));
+  }
+  // Walk, run, sprint, crouch, stand from the clips, by how the body really moves (as walk() measures it); falls back to walk()
+  // (the You Can't Hide gait) when the clips aren't loaded or for a karate kick. o: { parts, aim (rifle up), crouch (0..1: else
+  // from how far the game lowered him), hipY, air (in the air: no feet on the floor) }
+  animate(dt, groundY, o = {}) {
+    const S = Character.ANIM; if (!S || !this.A || !this.gait || this.gait.kick > 0) return this.walk(dt, groundY, o);
+    const Gt = this.gait, H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]), hp = H.getPositionWorld([0, 0, 0]);
+    if (Gt.last && dt > 0) { const vx = (hp[0] - Gt.last[0]) / Math.max(dt, 1e-3), vz = (hp[2] - Gt.last[2]) / Math.max(dt, 1e-3), k = Math.min(1, dt * 8); if (Math.hypot(vx, vz) < 12) { Gt.vx += (vx - Gt.vx) * k; Gt.vz += (vz - Gt.vz) * k; } }
+    Gt.last = hp.slice();
+    const lv = qrot(conj(R), [Gt.vx, 0, Gt.vz]), v = [lv[0] / this.A.hipH, lv[2] / this.A.hipH], still = Math.hypot(v[0], v[1]) < 0.15 / this.A.hipH;
+    const drop = groundY - hp[1], crouch = o.crouch ?? Math.max(0, Math.min(1, (drop - 0.15) / 0.35));
+    const F = this.lastF = S.locomotion(this.animSt, dt, still ? [0, 0] : v, crouch, o.aim !== false);
+    this.applyAnim(F, { parts: o.parts, hipY: o.hipY ?? !(drop > 0.05) });
+    if (!o.air) this.plantFeet(F, groundY);
+    this.deadT0 = null;
+  }
+  // a death clip (anim.js death kinds), t seconds in, faded in from the last pose over 0.2 s; falls back to die()
+  dieAnim(t, kind = 0) {
+    const S = Character.ANIM; if (!S || !this.A) { this.legs(); return this.die(t); }
+    let F = S.death(kind, t); if (!F) return this.die(t);
+    if (this.lastF && t < 0.2) F = S.mix([[this.lastF, 1 - t / 0.2], [F, t / 0.2]]);
+    this.root.setRotationWorld(qyaw(this.yaw ?? 0)); this.applyAnim(F, { parts: 'all', hipXZ: true });
+  }
   // legs at rest (stateless): for poses that don't walk (dead, the dojo display)
   legs() { if (!this.L2) return; for (const s of ['L', 'R']) { const L = this.L2[s]; if (!L) continue; this.b['thigh' + s].setRotationLocal(L.rl[0]); this.b['shin' + s].setRotationLocal(L.rl[1]); this.b['foot' + s].setRotationLocal(L.rl[2]); } }
   kneel() {
