@@ -14,7 +14,7 @@ const LZ = [33, 0, -80];                                        // the tower pla
 
 export const CITY = {
   id: 'city', title: 'MISSION 03: DOWNTOWN', time: 1500,
-  terrain: 'assets/city.glb', height: 'assets/city_height.bin', gf: 'assets/city_gf.glb', carsBaked: true, groundFloors: P.gf,
+  terrain: 'assets/city.glb', height: 'assets/city_height.bin', bld: 'assets/city_bld.glb', buildings: P.buildings,
   sky: [0.62, 0.74, 0.88, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.4] },
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)
   night: { sky: [0.03, 0.045, 0.09, 1], fog: 0.012, sun: { dir: [0.3, -0.85, -0.4], color: [0.55, 0.62, 0.85], intensity: 0.22, set: true } },

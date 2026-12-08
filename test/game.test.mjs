@@ -194,11 +194,11 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(pools().length && pools().every(o => !o.active), 'the pools of light are off by day');
   // levels of detail: full cars and the 3D ground floors only near you
   const near = (l, r) => Math.hypot(l.x - C.p.feet[0], l.z - C.p.feet[2]) < r;
-  const cars = C.lods.filter(l => l.o.name.startsWith('car-')), gfs = C.lods.filter(l => l.o.name === 'gf');
-  assert(cars.length > 100 && gfs.length > 100, 'cars and ground floors are level-of-detail items: ' + cars.length + ', ' + gfs.length);
+  const cars = C.lods.filter(l => l.o.name.startsWith('car-')), gfs = C.lods.filter(l => l.o.name.startsWith('bld-'));
+  assert(cars.length > 100 && gfs.length > 10, 'cars and building chunks are level-of-detail items: ' + cars.length + ', ' + gfs.length);
   assert(cars.filter(l => l.o.active).length < 15 && cars.every(l => !l.o.active || near(l, 27)), 'only the cars near you are full models: ' + cars.filter(l => l.o.active).length);
-  assert(!C.lods.some(l => l.o.name.startsWith('carlo-')), 'the city\'s far cars are baked into its map');
-  assert(gfs.some(l => l.o.active) && gfs.every(l => !l.o.active || near(l, 45)), 'the ground floors near you are 3D');
+  const los = C.lods.filter(l => l.o.name.startsWith('carlo-')); assert(los.length === cars.length && cars.every((l, i) => l.o.active !== los[i].o.active), 'each car is either its full model or its far copy, never both');
+  assert(gfs.every(l => l.o.active) && C.lods.filter(l => /^ct-bldg-/.test(l.o.name)).every(l => !l.o.active), 'every building is the 3D model (for now), no picture boxes');
   // terrorists: the light model and the far rifle beyond NPC_NEAR, the full ones near
   for (let k = 0; k < 3; k++) C.tick(1 / 72);
   const ecs = C.mission.enemies.map((e, i) => [e, C.enemyChars[i]]).filter(([e, ec]) => ec && ec.gunFar && e.state !== 'off');

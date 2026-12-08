@@ -27,6 +27,7 @@ import { JUNGLE, buildJungle } from './levels/jungle.js';
 import { CITY, buildCity } from './levels/city.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
 const CAR_NEAR = 22;   // metres: full cars within this of you
+const BLD_NEAR = Infinity;   // metres: the city's 3D buildings within this of you (for now every one: to see the kit's own models), picture boxes beyond
 const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' }, city: { L: CITY, build: buildCity, trees: false, name: 'DOWNTOWN' } };
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
@@ -179,7 +180,7 @@ export class Game {
     try {
       if (!this.hfs[level]) { const r = await fetch(D.height); this.hfs[level] = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
-      if (D.gf && !this.prefabs['gf_' + level]) this.prefabs['gf_' + level] = await this.engine.loadGLTF(D.gf);
+      if (D.bld && !this.prefabs['bld_' + level]) this.prefabs['bld_' + level] = await this.engine.loadGLTF(D.bld);
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
@@ -194,11 +195,22 @@ export class Game {
       const o = one(this.prefabs.cars, c, 'car-' + c.kind); this.carGloss(o); this.lods.push({ o, x: c.pos[0], z: c.pos[2], near: true });
       if (!D.carsBaked && this.prefabs.cars_lo) this.lods.push({ o: one(this.prefabs.cars_lo, c, 'carlo-' + c.kind), x: c.pos[0], z: c.pos[2], near: false });
     }
-    // the city's 3D ground floors (static/assets/city_gf.glb: one per building kind), a copy at each building, shown near you
-    if (D.groundFloors && this.prefabs['gf_' + level]) for (const [kind, x, y, z, yaw] of D.groundFloors) {
-      const o = this.gfx.node(this.levelRoot, 'gf'), inst = this.engine.scene.instantiate(this.prefabs['gf_' + level]).root; inst.parent = o;
-      const keep = '-gf-' + kind; const prune = n => { for (const ch of n.children.slice()) { if ((ch.name || '').endsWith(keep)) continue; if (ch.children.length && ch.children.some(k => (k.name || '').endsWith(keep))) prune(ch); else ch.destroy(); } }; prune(inst);
-      o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw)); this.lods.push({ o, x, z, near: true, r: 40 });
+    // the city's buildings: each a full 3D copy of its kit building (static/assets/city_bld.glb, one per kind), grouped by the map's
+    // 66 m chunks; a chunk within BLD_NEAR shows its 3D buildings, further off its picture boxes (the map's 'ct-bldg-<chunk>' nodes)
+    if (D.buildings && this.prefabs['bld_' + level]) {
+      const pics = {}; const walkP = o => { const m = /^ct-bldg-(\w+)$/.exec(o.name || ''); if (m) (pics[m[1]] = pics[m[1]] || []).push(o); o.children.forEach(walkP); }; walkP(this.mapRoot);
+      const groups = {};
+      for (const [kind, x, y, z, yaw, ch] of D.buildings) {
+        const G = groups[ch] = groups[ch] || { o: this.gfx.node(this.levelRoot, 'bld-' + ch), xs: [], zs: [] };
+        const o = this.gfx.node(G.o, 'bld'), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o;
+        const keep = '-bld-' + kind; const prune = n => { for (const k of n.children.slice()) { if ((k.name || '').endsWith(keep)) continue; if (k.children.some(q => (q.name || '').endsWith(keep))) prune(k); else k.destroy(); } }; prune(inst);
+        o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw)); G.xs.push(x); G.zs.push(z);
+      }
+      for (const [ch, G] of Object.entries(groups)) {
+        const x = G.xs.reduce((a, b) => a + b) / G.xs.length, z = G.zs.reduce((a, b) => a + b) / G.zs.length;
+        this.lods.push({ o: G.o, x, z, near: true, r: BLD_NEAR });
+        for (const p of pics[ch] || []) this.lods.push({ o: p, x, z, near: false, r: BLD_NEAR });
+      }
     }
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
@@ -276,7 +288,7 @@ export class Game {
   // (Quest can't afford one per lamp). By day the pools are hidden.
   cityLights(night, D) {
     const root = this.mapRoot; if (!root) return;
-    const nodes = []; const walk = o => { nodes.push(o); o.children.forEach(walk); }; walk(root); for (const l of this.lods || []) if (l.o.name === 'gf') walk(l.o);   // and the 3D ground floors
+    const nodes = []; const walk = o => { nodes.push(o); o.children.forEach(walk); }; walk(root); for (const l of this.lods || []) if ((l.o.name || '').startsWith('bld-')) walk(l.o);   // and the 3D buildings
     const matOf = pre => { const o = nodes.find(n => (n.name || '').startsWith(pre)); const m = o && o.getComponents('mesh')[0]; return m && m.material; };
     const nightB = matOf('ct-bldg_night'), nightF = matOf('ct-facade_night'), lampOn = matOf('ct-lamp_on');
     const tex = m => { try { return m && (m.diffuseTexture || m.albedoTexture); } catch (e) { return null; } };
@@ -302,7 +314,7 @@ export class Game {
     if (!this.lods || !this.lods.length || !this.p) return; this.lodT -= dt; if (this.lodT > 0) return; this.lodT = 0.3;
     const f = this.p.feet || this.p.body || [0, 0, 0];
     for (const l of this.lods) {
-      const r = l.r || CAR_NEAR, d2 = (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = d2 < (l.on === l.near ? (r + 4) * (r + 4) : r * r);   // 4 m of slack: no flicker at the edge
+      const r = l.r || CAR_NEAR, d2 = (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = l.inside = d2 < (l.inside ? (r + 4) * (r + 4) : r * r);   // 4 m of slack once inside: no flicker at the edge (a near / far pair stays in step)
       const on = l.near ? inside : !inside; if (on !== l.on) { l.on = on; setActive(l.o, on); }
     }
   }

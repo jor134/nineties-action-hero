@@ -175,9 +175,10 @@ SEQ = [['L', 'M', 'S'], ['S', 'L', 'M'], ['M', 'S', 'L']]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from city_bake import bake
 DAY, NIGHT, RECTS = bake(piece, MATMAP, TEXD, [v[0] for v in BLD.values()])
-HGF = 4.2          # the ground floor's top: real geometry below it near you, the picture above (and a recessed picture band from afar)
-GFDONE = set()
-GF = []            # [x, z] of each building's 3D ground floor (nodes 'ct-<material>-gf<i>', shown near you only: levels/city.js)
+HGF = 4.2          # where the picture box splits (a band below, the rest above)
+BDONE = set()
+BLDS = []          # [kind, x, y, z, yaw, chunk]: each building's full 3D model (static/assets/city_bld.glb, one per kind), shown in the
+                   # chunks near you instead of that chunk's picture boxes (nodes 'ct-bldg-<chunk>'): levels/city.js
 def building(name, pos, yaw, chunk=None):
     (x0, y0, z0), (x1, y1, z1) = RECTS[name]['box']; R_ = RECTS[name]
     c, s_ = math.cos(yaw), math.sin(yaw); Rm = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]]); pos = np.asarray(pos, float); ch = chunk or chunk_of(pos[0], pos[2])
@@ -191,23 +192,20 @@ def building(name, pos, yaw, chunk=None):
         A, Bp = a + n, b + n
         quad('bldg', T(A), T(Bp), T(y(Bp, HGF)), T(y(A, HGF)), (u0, v1), (u1, v1), (u1, vm), (u0, vm), chunk=ch)
         if inset: quad('bldg', T(y(A, HGF)), T(y(Bp, HGF)), T(y(b, HGF)), T(y(a, HGF)), (u0, vm), (u1, vm), (u1, vm), (u0, vm), chunk=ch)   # the soffit
-    face('front', [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0.5); face('back', [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0.0)
+    face('front', [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0.0); face('back', [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0.0)
     # the sides: the kit's are mostly bare brick; on a corner they face the street, so they get the front's picture (a little stretched)
-    face('front', [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 0.5); face('front', [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.5)
+    face('front', [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 0.0); face('front', [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], 0.0)
     u0, v0, u1, v1 = R_['top']; quad('bldg', T([x0, y1, z1]), T([x1, y1, z1]), T([x1, y1, z0]), T([x0, y1, z0]), (u0, v1), (u1, v1), (u1, v0), (u0, v0), chunk=ch)
-    # the 3D ground floor: the kit's own front, up to HGF and 2.5 m deep, kept once per kind in static/assets/city_gf.glb; the game
-    # puts a copy at each building near you: [kind, x, y, z, yaw]
-    GF.append([name, round(float(pos[0]), 3), round(float(pos[1]), 3), round(float(pos[2]), 3), round(float(yaw), 4)])
-    if 'gf-' + name in GFDONE: return
-    GFDONE.add('gf-' + name); g = 'gf-' + name
+    # the full 3D building (kept once per kind in static/assets/city_bld.glb; the game puts a copy at each building)
+    BLDS.append([name, round(float(pos[0]), 3), round(float(pos[1]), 3), round(float(pos[2]), 3), round(float(yaw), 4), ch])
+    if name in BDONE: return
+    BDONE.add(name)
     for kmat, (P, N, U) in piece(name).items():
         m = MATMAP.get(kmat, 'concrete')
         if m is None: continue
-        keep = (P[:, :, 1].max(1) <= HGF + 0.01) & (P[:, :, 2].min(1) > z1 - 2.5)
-        if not keep.any(): continue
-        P_, N_, U_ = P[keep], N[keep], U[keep].copy()
+        U_ = U.copy()
         if m == 'lit': U_[..., 0] = (LIT_U.get(kmat, 0) + np.clip(U_[..., 0], 0, 1)) / 2
-        M(m, g).add(P_, N_, U_)
+        M(m, 'bld-' + name).add(P, N, U_)
 def block(x0, z0, x1, z1, i):
     """a 48 m block (sidewalk to sidewalk): three buildings on its north and south sides, one on each end; solid"""
     frontage(x0, x1, z1, +1, SEQ[i % 3]); frontage(x0, x1, z0, -1, SEQ[(i + 1) % 3][::-1])
@@ -335,10 +333,7 @@ def lo_cars():
     pd = J['bufferViews'][J['images'][0]['bufferView']]; pal = Image.open(io.BytesIO(Bb[pd.get('byteOffset', 0):pd.get('byteOffset', 0) + pd['byteLength']])).convert('RGB')
     return out, pal
 LOCAR, CARPAL = lo_cars()
-for c in CARS:
-    P, N, U = LOCAR[c['kind']]; cen = P.reshape(-1, 3).mean(0); P = (P - cen) * 0.97 + cen
-    y = c['yaw']; cs, sn = math.cos(y), math.sin(y); Rm = np.array([[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]])
-    M('carlo', chunk_of(c['pos'][0], c['pos'][2])).add(P @ Rm.T + c['pos'], N @ Rm.T, U)
+# (no longer baked: a simplified car bulges out through the full one in places, so the game swaps each car whole: game.js lods)
 for c in CARS:   # cars are cover: a box (their own model is drawn by the game)
     x, _, z = c['pos']; along_z = abs(math.sin(c['yaw'])) < 0.5
     hx, hz = (0.95, 2.2) if along_z else (2.2, 0.95); col([x - hx, -0.15, z - hz], [x + hx, 1.35, z + hz], 'car')
@@ -416,8 +411,8 @@ def write_glb(path, items, prefix):
     texel = sum((TEX['decals_alpha'] if k == 'decals' else TEX[k]).size[0] * (TEX['decals_alpha'] if k == 'decals' else TEX[k]).size[1] for k in MATI if k in TEX)
     print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
     print('  by material', {k: v for k, v in sorted(stats.items(), key=lambda kv: -kv[1])})
-write_glb('static/assets/city.glb', {k: v for k, v in MESH.items() if not str(k[1]).startswith('gf-')}, 'ct')
-write_glb('static/assets/city_gf.glb', {k: v for k, v in MESH.items() if str(k[1]).startswith('gf-')}, 'ct')
+write_glb('static/assets/city.glb', {k: v for k, v in MESH.items() if not str(k[1]).startswith('bld-')}, 'ct')
+write_glb('static/assets/city_bld.glb', {k: v for k, v in MESH.items() if str(k[1]).startswith('bld-')}, 'ct')
 hf = np.round(HGT / 0.01).astype(np.int16)
 open(os.path.join(ROOT, 'static/assets/city_height.bin'), 'wb').write(b'HFLD' + struct.pack('<ffff', MX[0], MZ[0], CELL, 0.01) + struct.pack('<ii', len(gx), len(gz)) + hf.tobytes())
 r3 = lambda v: round(float(v), 3)
@@ -428,7 +423,7 @@ def jsv(v):
     if isinstance(v, (int, np.integer)): return str(int(v))
     if isinstance(v, (float, np.floating)): s = repr(r3(v)); return s[:-2] if s.endswith('.0') else s
     return json.dumps(v)
-PTS['gf'] = GF
+PTS['buildings'] = BLDS
 with open(os.path.join(ROOT, 'js/game/levels/city_layout.js'), 'w') as f:
     f.write('// Generated by tools/city_make.py: do not edit. Colliders [x0, y0, z0, x1, y1, z1, tag, walk, solid, shoot] and named points\n// of the city (metres; x east, z south; sidewalks at y 0, roads at -0.15).\n')
     f.write('export const COLLIDERS = [\n' + ',\n'.join('  ' + jsv(c) for c in COL) + '];\n')
