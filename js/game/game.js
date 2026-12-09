@@ -32,6 +32,7 @@ const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
+const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
 import { add, sub, scale, addScaled, norm, cross, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng, segSeg } from './math.js';
@@ -173,7 +174,7 @@ export class Game {
     this.drill = new Drill(this.targets.slice(0, DOJO.targets.length));
     for (const t of this.targets.slice(0, DOJO.targets.length)) { t.up = true; t.rise = 1; }   // free practice until a drill starts
     this.spawn(DOJO.start, DOJO.startYaw);
-    this.tuneMaterials([0, 0, 0, 0]);
+    this.ambient = AMBIENT; this.tuneMaterials([0, 0, 0, 0]);
     this.say('WELCOME TO THE DOJO');
   }
   async enterMission(seed = 1, level = 'dam', night = false) {
@@ -184,11 +185,13 @@ export class Game {
       if (!this.hfs[level]) { const r = await fetch(D.height); this.hfs[level] = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
       if (D.bld && !this.prefabs['bld_' + level]) this.prefabs['bld_' + level] = await this.engine.loadGLTF(D.bld);
+      for (const pr of D.props || []) if (!this.prefabs['prop_' + pr.model]) this.prefabs['prop_' + pr.model] = await this.engine.loadGLTF(pr.file);   // a level's own models (the tower's lifts)
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; }
+    for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); this.engine.scene.instantiate(pf).root.parent = o; }
     // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
     // CAR_NEAR of you; further off a 600-triangle copy in one draw (models/cars_lo.glb, tools/cars_lo.py), which the city has
     // baked into its map already (D.carsBaked). this.lods: what lodTick shows near you ({ o, x, z, near: true }) or far ({ near: false })
@@ -232,8 +235,8 @@ export class Game {
         o.setPositionWorld([c.pos[0], c.pos[1] - 0.16, c.pos[2]]); const b = this.engine.scene.instantiate(this.prefabs.bomb).root; b.parent = o;
         const led = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledR), ok = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledG); setActive(ok, false);
         const wires = c.wires ? WIRE_X.map((x, w) => {
-          const m = this.mat['wire' + w], top = this.gfx.draw(o, new Geo().box([x - 0.007, 0.168, 0.04], [x + 0.007, 0.182, 0.138], 1).box([x - 0.007, 0.125, 0.124], [x + 0.007, 0.182, 0.138], 1), m);
-          const mid = this.gfx.draw(o, new Geo().box([x - 0.007, 0.07, 0.124], [x + 0.007, 0.125, 0.138], 1), m), bot = this.gfx.draw(o, new Geo().box([x - 0.007, 0.02, 0.124], [x + 0.007, 0.07, 0.138], 1).box([x - 0.007, 0.02, 0.06], [x + 0.007, 0.034, 0.138], 1), m);
+          const m = this.mat['wire' + w], top = this.gfx.draw(o, new Geo().box([x - 0.01, 0.168, 0.04], [x + 0.01, 0.186, 0.142], 1).box([x - 0.01, 0.125, 0.124], [x + 0.01, 0.186, 0.142], 1), m);
+          const mid = this.gfx.draw(o, new Geo().box([x - 0.01, 0.07, 0.124], [x + 0.01, 0.125, 0.142], 1), m), bot = this.gfx.draw(o, new Geo().box([x - 0.01, 0.02, 0.124], [x + 0.01, 0.07, 0.142], 1).box([x - 0.01, 0.02, 0.06], [x + 0.01, 0.034, 0.142], 1), m);
           return { top, mid, bot };
         }) : null;
         return { o, led, ok, wires, bomb: true };
@@ -246,7 +249,7 @@ export class Game {
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
     this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
-    this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
+    this.ambient = SK.ambient || AMBIENT; this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
     if (level === 'city') this.cityLights(this.night, D);
     if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
@@ -305,7 +308,16 @@ export class Game {
     const unlitB = nightB && tex(nightB) ? this.gfx.screen(tex(nightB)) : null, unlitF = nightF && tex(nightF) ? this.gfx.screen(tex(nightF)) : null;
     for (const o of nodes) {
       const n = o.name || '';
-      if (n.startsWith('ct-pool-')) { setActive(o, night); for (const m of o.getComponents('mesh')) if (m.material) { Gfx.set(m.material, 'emissiveColor', [1, 0.82, 0.55, 1]); Gfx.set(m.material, 'diffuseColor', [1, 1, 1, 0.9]); } }
+      if (n.startsWith('ct-glassg')) {   // glass (the tower lobby's): see-through, day and night
+        if (!this.glassMat) { this.glassMat = this.gfx.newMat(['Phong Ghost']); if (this.glassMat) { Gfx.set(this.glassMat, 'diffuseColor', [0.5, 0.65, 0.75, 0.16]); Gfx.set(this.glassMat, 'ambientColor', [0.4, 0.5, 0.6, 0.16]); Gfx.set(this.glassMat, 'specularColor', [0.6, 0.6, 0.6, 0.16]); } }
+        for (const m of o.getComponents('mesh')) if (this.glassMat) m.material = this.glassMat; else setActive(o, false);
+        continue;
+      }
+      if (n.startsWith('ct-pool-')) {   // the pools of light: three stacked discs each (tools/city_make.py lamp), one faint see-through colour (no texture: its picture went missing with the atlas full and the discs drew solid white)
+        setActive(o, night);
+        if (!this.poolMat) { this.poolMat = this.gfx.newMat(['Phong Ghost']); if (this.poolMat) { Gfx.set(this.poolMat, 'diffuseColor', [1, 0.8, 0.5, 0.09]); Gfx.set(this.poolMat, 'ambientColor', [1, 0.8, 0.5, 0.09]); Gfx.set(this.poolMat, 'specularColor', [0, 0, 0, 0.09]); } }
+        for (const m of o.getComponents('mesh')) if (this.poolMat) m.material = this.poolMat; else setActive(o, false);
+      }
       if (n.startsWith('ct-glow')) for (const m of o.getComponents('mesh')) if (m.material) {   // neon signs, the club's screens and dance floor: lit day and night
         this.glowUnlit = this.glowUnlit || new Map(); if (!this.glowUnlit.has(m.material)) { const t = tex(m.material); this.glowUnlit.set(m.material, t ? this.gfx.screen(t) : null); } const u = this.glowUnlit.get(m.material); if (u) m.material = u; }
       if (!night) continue;
@@ -352,7 +364,10 @@ export class Game {
   }
   tuneMaterials(fog) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
-      try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if (a && a[0] + a[1] + a[2] < 0.01) mt.setAmbientColor([0.3, 0.31, 0.34, 1]); } } catch (e) { /* pipeline without these */ } } walk(c); } };
+      // ambient: imported materials come with none; we give them the level's (dim at night) and keep track of them, so a later day
+      // or night visit sets them again
+      try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if ((a && a[0] + a[1] + a[2] < 0.01) || this.ambTuned.has(k)) { this.ambTuned.add(k); mt.setAmbientColor(this.ambient || AMBIENT); } } } catch (e) { /* pipeline without these */ } } walk(c); } };
+    this.ambTuned = this.ambTuned || new Set();
     walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]);
   }
   sunLight(L) {   // a level's sun colour and strength (the jungle at dusk); null: the scene's own
@@ -593,17 +608,23 @@ export class Game {
   // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
   async loadHeroes() {
     for (const H of Object.values(HEROES)) {
-      if (!H.rig || !RIGS[H.rig] || (this.prefabs[H.rig] && this.prefabs['lo_' + H.rig] !== undefined)) continue;
+      if (!H.rig || !RIGS[H.rig] || this.prefabs['lo_' + H.rig] !== undefined) continue;
       // the pedestals show a light copy (10k triangles, 512 px: tools/hero_pack.py on the hero itself, in models/lo/); nine full
       // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
       try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + H.rig] = null; /* no light copy: the full one */ }
       this.addDisplays();
-      if (this.prefabs[H.rig]) continue;   // the starting hero is already loaded
-      try { this.prefabs[H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file); } catch (e) { console.error('hero model failed', H.rig, e); continue; }
-      this.addDisplays();
+      // the full heroes load only when someone plays them (wantHero): every hero's 1024 px texture at once filled the shared
+      // texture atlas, and the city's buildings came up without theirs
     }
     // the terrorists rigged like the heroes (tools/auto_rig.py), for Ethan Prey's disguise: his own arms and what his friends see
     for (const k of ['hero_thug', 'hero_gunman']) if (!this.prefabs[k]) { try { this.prefabs[k] = await this.engine.loadGLTF(RIGS[k].file); } catch (e) { console.error('disguise model failed', k, e); } }
+  }
+  // a hero's full model, loaded the first time someone plays him (you, Castor's borrowed face, a friend); until then the stand-in
+  wantHero(rig) {
+    if (!rig || !RIGS[rig] || this.prefabs[rig] || (this.heroLoading = this.heroLoading || new Set()).has(rig)) return;
+    this.heroLoading.add(rig);
+    this.engine.loadGLTF(RIGS[rig].file).then(pf => { this.prefabs[rig] = pf; this.needTune = true; if (this.hero.rig === rig || (this.bodyRig && this.bodyRig !== rig && this.hero.rig === rig)) this.makeBody(); if (this.mode === 'dojo') this.addDisplays(); })
+      .catch(e => { console.error('hero model failed', rig, e); });
   }
   get hero() { return HEROES[this.heroId] || HEROES.jcvd; }
   get startHp() { const H = this.morphFrom ? HEROES[this.morphFrom] : this.hero; return H.startHp || this.maxHp; }   // West Pipes starts at 100 and heals up to 200
@@ -612,6 +633,7 @@ export class Game {
   makeBody() {
     if (this.body) { this.body.root.destroy(); this.body = null; }
     const dgr = this.abil && this.abil.dg && 'hero_' + this.abil.dg, rig = (dgr && this.prefabs[dgr] && dgr) || this.hero.rig || 'hero', pf = this.prefabs[rig] || this.prefabs.hero; if (!pf) return;   // Ethan Prey in disguise: a terrorist's body
+    if (!this.prefabs[rig]) this.wantHero(rig);
     this.bodyRig = rig; this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
   }
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
@@ -1628,6 +1650,7 @@ export class Game {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
+      if (HEROES[P.hk]) this.wantHero(HEROES[P.hk].rig);
       const rk = P.dg && this.prefabs['hero_' + P.dg] ? 'hero_' + P.dg : (HEROES[P.hk] && this.prefabs[HEROES[P.hk].rig]) ? HEROES[P.hk].rig : 'hero';   // P.dg: Ethan Prey disguised as that terrorist
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rk, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };

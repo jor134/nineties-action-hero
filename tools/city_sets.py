@@ -79,11 +79,14 @@ def kit_glb(path):
         out[n['name']] = parts
     return out
 CK = kit_glb(CLUBKIT) if CLUBKIT else {}
-def kit(name, pos, yaw=0.0, s=1.0, chunk='club'):
+def kit(name, pos, yaw=0.0, s=1.0, chunk='club', mirror=False):
+    """a kit piece (facing +z as the model has it, except: bar and shelf face +x, the bench -x); mirror: flipped along its own z
+    (You Can't Hide builds each booth from two benches, the second mirrored: together a half-round seat)"""
     if name not in CK: return
     c, sn = math.cos(yaw), math.sin(yaw); R = np.array([[c, 0, sn], [0, 1, 0], [-sn, 0, c]]); pos = np.asarray(pos, float)
     for (mname, colr), P, Nn, U in CK[name]:
         if colr is not None: COLOR[mname] = colr
+        if mirror: P = P * [1, 1, -1]; Nn = Nn * [1, 1, -1]; P, Nn, U = P[:, [0, 2, 1]], Nn[:, [0, 2, 1]], U[:, [0, 2, 1]]
         M(mname, chunk).add((P * s) @ R.T + pos, Nn @ R.T, U)
 
 # ================================================================= CLUB: the Halcyon
@@ -126,9 +129,11 @@ for k in range(14): kit('barstool', [-44.0 + 1.45 * k, 0.02, 50.4], 0.0, 1.0)
 for k in range(22): kit('shelf', [-44.6 + 0.92 * k, 0.02, 55.8], R90, 1.0)
 col([-45.1, 0, 55.4], [-24.2, 2.2, 56.1], 'shelf', walk=False)
 # booths along the south wall, a table before each
-for x in (-46.0, -41.0, -36.0, -31.0, -26.0, -21.5):
-    kit('bench', [x, 0.02, 11.0], 0.0, 1.0); col([x - 1.0, 0, 10.0], [x + 1.0, 1.08, 11.9], 'booth', walk=False)
-    kit('table', [x, 0.02, 13.0], R90, 1.0); col([x - 0.63, 0, 12.6], [x + 0.63, 0.5, 13.4], 'table', walk=False)
+# booths along the south wall facing the floor: each two benches side by side, the first mirrored (a half-round seat), a table before it
+for x in (-45.0, -39.5, -34.0, -28.5, -23.0):
+    kit('bench', [x - 0.915, 0.02, 11.0], R90, 1.0, mirror=True); kit('bench', [x + 0.915, 0.02, 11.0], R90, 1.0)
+    col([x - 1.85, 0, 10.0], [x + 1.85, 1.08, 12.0], 'booth', walk=False)
+    kit('table', [x, 0.02, 12.9], R90, 1.0); col([x - 0.63, 0, 12.5], [x + 0.63, 0.5, 13.3], 'table', walk=False)
 # high tables round the floor (the kit's table, raised: cover)
 for (x, z) in [(-30.0, 24.0), (-27.0, 31.0), (-30.0, 40.0), (-24.0, 44.0), (-24.0, 20.0)]:
     box('trimdark', [x - 0.08, 0, z - 0.08], [x + 0.08, 1.0, z + 0.08], 1, chunk=ch); kit('table', [x, 0.6, z], 0.0, 0.8); col([x - 0.35, 0, z - 0.5], [x + 0.35, 1.0, z + 0.5], 'table', walk=False)
@@ -193,7 +198,7 @@ for (z0, z1, gap) in [(75.9, 83.35, None), (83.65, 91.35, (86.0, 87.4)), (91.65,
 ilamp(45.5, 4.0, 88.0, 1.0, 0.3, chunk=ch)
 # the armoury: racks and a table (the bomb on it)
 for z in (101.5, 121.0): wall('metalcon', 46.0, z - 0.3, 55.5, z + 0.3, 0, 2.2, 1, ch, tag='rack', walk=False)
-wall('trimdark', 50.0, 109.0, 53.0, 113.0, 0, 0.8, 1, ch, tag='table', walk=False)
+wall('trimdark', 50.0, 109.0, 53.0, 113.0, 0, 0.8, 1, ch, tag='table', walk=False)   # (the bomb at its near edge: levels/city.js)
 for z in (106.0, 116.0): ilamp(51.0, 4.0, z, 1.4, 0.3, chunk=ch, light=(z == 106.0))
 SETS['station'] = {'door': [9.5, 0, 98.0], 'bomb': [51.5, 0.8, 111.0], 'label': [33.0, 0, 99.0]}
 

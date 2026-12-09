@@ -234,9 +234,11 @@ def row_z(z0, z1, xf, face, gap=None):
     for k in range(n):
         if gap and z0 + 48 * k >= gap[0] - 1 and z0 + 48 * (k + 1) <= gap[1] + 1: continue   # the marina's open waterfront
         frontage_z(z0 + 48 * k, z0 + 48 * (k + 1), xf, face, SEQ[(k + 1) % 3])
-row_z(Z0 - 2, Z1 + 2, X0, -1, gap=(-47.0, 49.0)); row_z(Z0 - 2, Z1 + 2, X1, +1)          # west and east
-row_x(X0 - 1, X1 + 1, Z0, -1)                                          # north (behind the tower)
-row_x(X0 - 1, -HALF, Z1, +1); row_x(HALF, X1 + 1, Z1, +1)             # south, open on the middle avenue
+# the edge rows face in, onto the outer avenues and streets, standing outside them (they were turned the wrong way: standing on
+# the outer avenues and streets, cars parked inside them, walk-through)
+row_z(Z0 - 2, Z1 + 2, X0, +1, gap=(-47.0, 49.0)); row_z(Z0 - 2, Z1 + 2, X1, -1)          # west and east
+row_x(X0 - 1, X1 + 1, Z0, +1)                                          # north (behind the tower)
+row_x(X0 - 1, -HALF, Z1, -1); row_x(HALF, X1 + 1, Z1, -1)             # south, open on the middle avenue
 for (a, b, c_, d) in [(X0 - 22, Z0 - 22, X0, Z1 + 22), (X1, Z0 - 22, X1 + 22, Z1 + 22), (X0, Z0 - 22, X1, Z0), (X0, Z1, -HALF, Z1 + 50), (HALF, Z1, X1, Z1 + 50)]: box('concrete', [a, -0.3, b], [c_, 0, d], 3, skip=('bottom',))
 col([X0 - 40, -1, Z0 - 40], [X0, 30, -47.0], 'building'); col([X0 - 40, -1, 49.0], [X0, 30, Z1 + 40], 'building');   # (open between: the marina)
 col([X1, -1, Z0 - 40], [X1 + 40, 30, Z1 + 40], 'building')
@@ -299,6 +301,8 @@ for side, (x0, z0, x1, z1) in {'s': (-h2, h2, h2, h2), 'n': (-h2, -h2, h2, -h2),
 for (x0, z0, x1, z1) in [(-h2, h2 - 0.1, -3, h2), (3, h2 - 0.1, h2, h2), (-h2, -h2, h2, -h2 + 0.1), (-h2, -h2, -h2 + 0.1, h2), (h2 - 0.1, -h2, h2, h2)]:
     tbox('metalcon', x0, 0, z0, x1, 6, z1, draw=False, tag='glass', shoot=False)
 tbox('metalcon', -3, 2.9, h2 - 0.1, 3, 6, h2, 1, tag='doorhead')
+for (x0, z0, x1, z1) in [(-h2, h2 - 0.06, -3, h2 - 0.04), (3, h2 - 0.06, h2, h2 - 0.04), (-h2, -h2 + 0.04, h2, -h2 + 0.06), (-h2 + 0.04, -h2, -h2 + 0.06, h2), (h2 - 0.06, -h2, h2 - 0.04, h2)]:
+    tbox('glassg', x0, 0.0, z0, x1, 5.85, z1, 4, c=False)   # the lobby's glass (the game draws 'glassg' see-through)
 # ---- the core: lift cars both floors, the stair on the top floor
 def core(y0, y1, top):
     # walls: west (with the stair door on the top floor), east, north; the south face with two lift doors
@@ -306,18 +310,19 @@ def core(y0, y1, top):
         tbox('concrete', -5.2, y0, -7.2, -5.0, y1, -6.8, 2); tbox('concrete', -5.2, y0, -3.6, -5.0, y1, 1.2, 2)
     else: tbox('concrete', -5.2, y0, -7.2, -5.0, y1, 1.2, 2)
     tbox('concrete', 5.0, y0, -7.2, 5.2, y1, 1.2, 2); tbox('concrete', -5.2, y0, -7.2, 5.2, y1, -7.0, 2)
-    for (x0, x1) in [(-5.2, -3.3), (-1.7, 1.7), (3.3, 5.2)]: tbox('concrete', x0, y0, 1.0, x1, y1, 1.2, 2)
-    tbox('concrete', -5.2, y0 + 2.6, 1.0, 5.2, y1, 1.2, 2, tag='doorhead')
+    for (x0, x1) in [(-5.2, -3.5), (-1.5, 1.5), (3.5, 5.2)]: tbox('concrete', x0, y0, 1.0, x1, y1, 1.2, 2)
+    tbox('concrete', -5.2, y0 + 2.62, 1.0, 5.2, y1, 1.2, 2, tag='doorhead')
     tbox('metalcon', -0.2, y0, -3.6, 0.2, y1, 1.0, 1)                                      # between the cars
-    tbox('metalcon', -5.0, y0, -3.8, 5.0, y1, -3.6, 1)                                     # the cars' back wall, brushed steel
-    for (d0, d1) in [(-3.3, -1.7), (1.7, 3.3)]:   # steel door frames, so the lifts read from across the lobby
-        tbox('metalcon', d0 - 0.15, y0, 1.2, d0, y0 + 2.75, 1.3, 1, c=False); tbox('metalcon', d1, y0, 1.2, d1 + 0.15, y0 + 2.75, 1.3, 1, c=False); tbox('metalcon', d0 - 0.15, y0 + 2.6, 1.2, d1 + 0.15, y0 + 2.75, 1.3, 1, c=False)
-        tbox('lamp', (d0 + d1) / 2 - 0.25, y0 + 2.85, 1.2, (d0 + d1) / 2 + 0.25, y0 + 3.0, 1.25, 1, c=False)   # the floor light over the door
+    tbox('metalcon', -5.0, y0, -3.8, 5.0, y1, -3.6, 1)                                     # behind the cars
+    # the cars themselves are You Can't Hide's lift model (models/lift.glb, tools/lift_import.py), placed by the game at each door
+    # (levels/city.js props): its doorway on the core's face, the car behind; here only its walls to stop you
+    for cx in (-2.5, 2.5):
+        tbox('metalcon', cx - 1.34, y0, -1.6, cx - 1.2, y0 + 2.6, 1.0, draw=False, tag='liftcar'); tbox('metalcon', cx + 1.2, y0, -1.6, cx + 1.34, y0 + 2.6, 1.0, draw=False, tag='liftcar')
+        tbox('metalcon', cx - 1.34, y0, -1.7, cx + 1.34, y0 + 2.6, -1.55, draw=False, tag='liftcar')
     if not top: col([tx - 5.0, y0, tz - 7.0], [tx + 5.0, y1, tz - 3.6], 'core')   # the lobby: solid behind the cars
-    for x0 in (-4.6, 0.4):   # inside the cars: brushed steel walls, a lamp
-        tbox('metalcon', x0, y0 + 2.6, -3.4, x0 + 4.2, y0 + 2.7, 0.6, 1, c=False); tbox('lamp', x0 + 1.6, y0 + 2.55, -1.8, x0 + 2.6, y0 + 2.6, -0.8, 1, c=False)
 core(0.0, 6.0, False); core(TOP, CEIL, True)
-PTS['lifts'] = [{'down': [round(R_(x, -1.4)[0], 2), 0.0, round(R_(x, -1.4)[1], 2)], 'up': [round(R_(x, -1.4)[0], 2), TOP, round(R_(x, -1.4)[1], 2)], 'half': [2.0, 1.9]} for x in (-2.5, 2.5)]
+PTS['lifts'] = [{'down': [round(R_(x, -0.3)[0], 2), 0.0, round(R_(x, -0.3)[1], 2)], 'up': [round(R_(x, -0.3)[0], 2), TOP, round(R_(x, -0.3)[1], 2)], 'half': [1.15, 1.25]} for x in (-2.5, 2.5)]
+PTS['liftDoors'] = [[round(R_(x, 1.2)[0], 2), y, round(R_(x, 1.2)[1], 2)] for x in (-2.5, 2.5) for y in (0.0, TOP)]
 # the stair: 18 steps from the core's west door up to the roof hut
 STEPS = 18
 for k in range(STEPS):
@@ -382,11 +387,13 @@ def lamp(x, z, ax, az):
     cyl('pole', [x, 0, z], [x, h, z], 0.09, 8, ch); cyl('pole', [x, h - 0.1, z], [x + ax * 2.2, h + 0.2, z + az * 2.2], 0.06, 6, ch)
     hx, hz = x + ax * 2.3, z + az * 2.3; box('lamp', [hx - 0.32, h - 0.05, hz - 0.18], [hx + 0.32, h + 0.18, hz + 0.18], 1, chunk=ch)
     # the pool of light (night only): a soft disc on the road
-    r = 6.5; seg = 16; P, U = [], []
-    for k in range(seg):
-        a0, a1 = 2 * math.pi * k / seg, 2 * math.pi * (k + 1) / seg
-        P.append([[hx, 0.02 - 0.15, hz], [hx + r * math.cos(a1), 0.02 - 0.15, hz + r * math.sin(a1)], [hx + r * math.cos(a0), 0.02 - 0.15, hz + r * math.sin(a0)]])
-        U.append([(0.5, 0.5), (0.5 + 0.5 * math.cos(a1), 0.5 + 0.5 * math.sin(a1)), (0.5 + 0.5 * math.cos(a0), 0.5 + 0.5 * math.sin(a0))])
+    seg = 16; P, U = [], []   # three stacked discs (no texture: the game draws them in one faint see-through colour; stacked, brighter in the middle)
+    for r, dy in ((6.0, 0.0), (4.0, 0.01), (2.2, 0.02)):
+        for k in range(seg):
+            a0, a1 = 2 * math.pi * k / seg, 2 * math.pi * (k + 1) / seg; y = 0.02 - 0.15 + dy
+            P.append([[hx, y, hz], [hx + r * math.cos(a1), y, hz + r * math.sin(a1)], [hx + r * math.cos(a0), y, hz + r * math.sin(a0)]])
+            U.append([(0.5, 0.5), (0.5, 0.5), (0.5, 0.5)])
+    seg = len(P)
     M('pool', ch).add(np.array(P), np.tile([0, 1, 0], (seg, 3, 1)), np.array(U))
     col([x - 0.12, 0, z - 0.12], [x + 0.12, h, z + 0.12], 'pole', walk=False)
     LAMPS.append([round(hx, 2), round(h, 2), round(hz, 2)])
@@ -473,8 +480,9 @@ hp = Image.new('RGB', (256, 256), (58, 60, 64)); dh = ImageDraw.Draw(hp); dh.ell
 dh.rectangle([84, 60, 104, 196], fill=(240, 240, 240)); dh.rectangle([152, 60, 172, 196], fill=(240, 240, 240)); dh.rectangle([104, 118, 152, 138], fill=(240, 240, 240)); TEX['helipad'] = hp
 TEX['facade'] = TEXP['facade']; TEX['facade_night'] = TEXP['facade_night']; TEX['bldg'] = DAY; TEX['bldg_night'] = NIGHT
 pool = Image.new('RGBA', (128, 128)); pa = np.zeros((128, 128, 4), np.uint8); yy, xx = np.mgrid[0:128, 0:128]; rr = np.hypot(xx - 63.5, yy - 63.5) / 64
-pa[..., 0], pa[..., 1], pa[..., 2] = 255, 214, 150; pa[..., 3] = (np.clip(1 - rr, 0, 1) ** 1.6 * 150).astype(np.uint8); TEX['pool'] = Image.fromarray(pa, 'RGBA')
+pass   # (the pools have no picture: see lamp())
 COLOR = {'pole': [0.16, 0.17, 0.18, 1], 'lamp': [0.55, 0.55, 0.52, 1], 'lamp_on': [1, 0.88, 0.6, 1]}
+COLOR['pool'] = [1, 0.8, 0.5, 1]; COLOR['glassg'] = [0.55, 0.68, 0.75, 1]   # the pools of light, glass: the game swaps in see-through materials
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_sets.py')).read())   # stage 3: the club, the police station, the marina
 
 # ---------------------------------------------------------------- height field: sidewalks at 0, roads 0.15 m down

@@ -123,6 +123,7 @@ VOX=40 python3 tools/prop_lo.py static/assets/models/rifle_lo.glb static/assets/
 python3 tools/hero_pack.py static/assets/models/gunman.glb static/assets/models/lo/gunman.glb 3000 512 seam   # the light gunman
 python3 tools/city_make.py "<kit>/Exports/glTF (Godot)" "<kit>/Textures" <breachline>/assets-src/club-kit.glb && node tools/map_preview.mjs   # (stage 3 set pieces: tools/city_sets.py)
 python3 tools/bomb_import.py bomb.glb static/assets/models/bomb.glb   # the bomb (heedongq, CC BY 4.0)
+python3 tools/lift_import.py <breachline>/public/models/lift/elevator.glb static/assets/models/lift.glb   # the tower's lifts (ART_LOLL, CC BY 4.0)
 # the city's hostages, You Can't Hide's public/models/civ/<model>.glb (quest-store branch): rigged and packed
 for m in civ_m1 ...; do python3 tools/auto_rig.py civ <model>.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/$m.glb 9000 512 seam && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/lo/$m.glb 2500 256 seam; done
 python3 tools/obf_audio.py in.mp3 static/assets/sfx/<name>.blx   # Pixabay clips (hostage voices, club music)

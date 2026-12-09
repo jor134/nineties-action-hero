@@ -23,9 +23,9 @@ export const CITY = {
   terrain: 'assets/city.glb', height: 'assets/city_height.bin', bld: 'assets/city_bld.glb', buildings: P.buildings,
   sky: [0.62, 0.74, 0.88, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.4] },
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)
-  night: { sky: [0.03, 0.045, 0.09, 1], fog: 0.012, sun: { dir: [0.3, -0.85, -0.4], color: [0.55, 0.62, 0.85], intensity: 0.22, set: true } },
+  night: { sky: [0.015, 0.022, 0.05, 1], fog: 0.014, ambient: [0.05, 0.055, 0.08, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.07, set: true } },
   start: P.start, startYaw: N, lz: LZ, road: [[0, 0, 156], [0, 0, -66], [33, 0, -66], PLAZA],
-  hostageCount: 1, sight: 45, music: { name: 'club_music', pos: ST.club.dj, gain: 1.1, ref: 7 }, lifts: P.lifts, intLamps: P.intLamps,
+  hostageCount: 1, sight: 45, props: P.liftDoors.map(pos => ({ model: 'lift', file: 'assets/models/lift.glb', pos, yaw: 0 })), music: { name: 'club_music', pos: ST.club.dj, gain: 1.1, ref: 7 }, lifts: P.lifts, intLamps: P.intLamps,
   chargeWord: 'BOMBS', brief: 'CLUB, POLICE HQ, MARINA: CUT THE BOMBS, FREE THE HOSTAGES - THEN THE TOWER - CHOPPER ON THE ROOF', bombMsg: 'THE BOMB WENT OFF',
   hvtNag: 'THEIR LEADER IS AT THE TOP OF THE TOWER - TAKE THE LIFT',
   winMsg: 'THE CITY IS SAFE', winLossMsg: 'SAFE - HOSTAGE LOST',
@@ -78,8 +78,8 @@ export const CITY = {
     { pos: [-85, -10], yaw: E, model: 'gunman' }, { pos: [-90, 20], yaw: E, model: 'thug' }, { pos: [-120, -30], yaw: E, model: 'thug', patrol: [[-120, -30], [-99, -30]] },
     { pos: [-113, 0], yaw: E, model: 'gunman' }, { pos: [-120.5, 4.8, Y.deck], yaw: E, model: 'gunman', bomber: 3, accuracy: 0.45 }, { pos: [-88, -38], yaw: E, model: 'thug' },
   ],
-  // their bombs (wires toward where you come in from) and hostages, with the way out to the street
-  setBombs: [{ pos: [-50.2, 0.6, 36.5], yaw: W, zone: 'club' }, { pos: [51.5, 0.8, 111], yaw: E, zone: 'station' }, { pos: [-118.5, Y.deck, 4.8], yaw: W, zone: 'marina' }],
+  // their bombs and hostages, with the way out to the street
+  setBombs: [{ pos: [-49.55, 0.6, 36.5], yaw: W, zone: 'club' }, { pos: [50.4, 0.8, 111], yaw: E, zone: 'station' }, { pos: [-118.5, Y.deck, 4.8], yaw: W, zone: 'marina' }],   // at the stage's edge, the table's near edge; the wires face (sin yaw, 0, cos yaw): toward you as you come in
   setHostages: [
     ...[[-41.5, 31], [-39, 34.5], [-41.5, 38]].map(([x, z], i) => ({ pos: [x, 0, z], yaw: E, zone: 'club', model: CIV[(i + 1) % 5], path: xyz([[-41.5 + (z - 34.5) * 0, 33], [-28, 33], [-19, 33], [-12, 33], [-8, 33]]).slice(1), end: [-7.5, 0, 38] })),
     ...[['cop_m', 30, 96], ['cop_f', 30, 100]].map(([model, x, z]) => ({ pos: [x, 0, z], yaw: W, zone: 'station', model, path: xyz([[x, 97.5], [21.5, 97.5], [21.5, 104.5], [13, 104.5], [12.5, 98], [8, 98]]), end: [7.5, 0, 92] })),

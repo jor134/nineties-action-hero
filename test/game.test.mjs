@@ -247,6 +247,12 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   for (let k = 0; k < 40; k++) C.tick(1 / 72);
   assert(C.night && C.cityLamps && C.cityLamps.lights.length === 4, 'by night: four real street lights'); assert(pools().every(o => o.active), 'the pools of light are on');
   const f = C.p.feet, d = C.cityLamps.lights.map(o => { const p = o.getPositionWorld([0, 0, 0]); return Math.hypot(p[0] - f[0], p[2] - f[2]); }); assert(Math.min(...d) < 40, 'a street light near you');
+  // night is dark: the city's materials take the night's dim ambient; the pools are one see-through colour (no picture to go missing)
+  assert(C.ambient[0] < 0.1, 'the night ambient: ' + C.ambient);
+  assert(C.poolMat && pools().every(o => o.getComponents('mesh').every(m => m.material === C.poolMat)), 'the pools share the see-through material');
+  const all = []; const walkN = o => { all.push(o); o.children.forEach(walkN); }; walkN(C.levelRoot);
+  assert(all.filter(o => (o.name || '') === 'prop-lift').length === 4, 'four lift cars (You Can\'t Hide\'s model), two per floor');
+  assert(C.glassMat && all.some(o => (o.name || '').startsWith('ct-glassg') && o.getComponents('mesh').every(m => m.material === C.glassMat)), 'the tower lobby\'s glass is see-through');
 }
 // quick play: an open room's code from the server, else a new room
 {
