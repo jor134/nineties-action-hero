@@ -91,10 +91,11 @@ export class Mission {
     if (e.state === 'off') return;
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     e.cool = Math.max(0, e.cool - dt);
+    if (e.blind && (this.noise.some(n => dist(n.pos, e.pos) < Math.max(e.hearing, 30)) || e.hp < e.maxHp)) e.blind = false;   // a shot (or being hit) wakes them
     // who can I see?
     let best = null, bd = 1e9;
     const eye = e.eye(), fwd = forward(e.yaw);
-    for (const p of players) {
+    for (const p of (e.blind ? [] : players)) {
       const d = dist(eye, p.head); if (d > 60) continue;
       const dir = norm(sub(p.head, eye)), facing = dir[0] * fwd[0] + dir[2] * fwd[2];
       const inView = (facing > (e.state === 'alert' ? -0.2 : 0.4) && (e.state === 'alert' || d < (this.def.sight || 40))) || d < 2.5;
@@ -160,6 +161,10 @@ export class Mission {
   unmask(p, e) { if (p.unmasked) return; p.unmasked = true; p.disguise = 0; this.events.push({ t: 'unmask', id: p.id, e: e.id }); }   // Ethan Prey seen through (once per look)
   // a player keeps working on an objective this frame: kind 'disarm' | 'free'
   work(kind, id, by, dt) {
+    if (kind === 'sneak') {   // John Mcellans came in through the vent: the guards up there (above def.sneakY) don't know he's there until a shot is fired
+      for (const e of this.enemies) if (e.state !== 'dead' && e.state !== 'alert' && e.pos[1] > (this.def.sneakY ?? 1e9)) e.blind = true;
+      return 1;
+    }
     if (kind === 'cut') {   // id = charge * 3 + wire: a short hold snips it. The right one disarms; a wrong one halves the clock, a second sets it off
       const c = this.charges[Math.floor(id / 3)], w = id % 3; if (!c || !c.armed || !c.wires || c.cut[w]) return null; c.by = by;
       c.cprog[w] += dt / 0.6; if (c.cprog[w] < 1) return c.cprog[w];

@@ -207,6 +207,21 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     // the lobby is open: from the plaza you walk in through the front doors to the lifts
     let q = [33, 0, -80]; for (let k = 0; k < 1000; k++) { const to = [L.down[0] - q[0], L.down[2] - q[2]], d = Math.hypot(...to); if (d < 0.3) break; q = W.move(q, to[0] / d * 0.05, to[1] / d * 0.05, 0.25, 1.7); }
     assert(Math.hypot(q[0] - L.down[0], q[2] - L.down[2]) < 0.5, 'walk in off the plaza to the lift: ' + q.map(v => v.toFixed(1)));
+    // John Mcellans' vent: only he fits, crouched (0.75 m tall: the ducts are 0.9 m); a standing hero is stopped at the intake
+    { const V = D.vent || {}, walk = (q, to, H, n = 3000) => { for (let k = 0; k < n; k++) { const dx = to[0] - q[0], dz = to[2] - q[2], d = Math.hypot(dx, dz); if (d < 0.15) break; q = W.move(q, dx / d * 0.05, dz / d * 0.05, 0.25, H); } return q; };
+      const Vp = (await import('../js/game/levels/city_layout.js')).P.vent, out = [Vp.intake[0] - 1.5, 0, Vp.intake[2]];
+      let q = walk(out.slice(), Vp.ladder, 1.7); assert(q[0] < Vp.intake[0] + 0.3, 'standing, you don\'t fit in the vent: ' + q.map(v => v.toFixed(1)));
+      q = walk(out.slice(), Vp.ladder, 0.75); assert(Math.hypot(q[0] - Vp.ladder[0], q[2] - Vp.ladder[2]) < 0.3, 'crouched, John Mcellans crawls through to the ladder: ' + q.map(v => v.toFixed(1)));
+      C.setHero('mcclane'); C.setCrouch(true); C.lift = null; C.p.feet = Vp.ladder.slice(); C.p.body = Vp.ladder.slice(); C.placeRig(true);
+      for (let k = 0; k < 72 * 2; k++) C.liftTick(1 / 72); assert(Math.abs(C.p.feet[1] - Vp.roofDown[1]) < 0.01, 'up the ladder onto the lift\'s roof: ' + C.p.feet[1]);
+      for (let k = 0; k < 72 * 4; k++) C.liftTick(1 / 72); assert(Math.abs(C.p.feet[1] - Vp.roofUp[1]) < 0.01, 'riding the roof up the shaft: ' + C.p.feet[1]);
+      q = walk(C.p.feet.slice(), [Vp.roofUp[0] - 2.2, Vp.roofUp[1], Vp.roofUp[2] - 0.6], 0.75); q = walk(q, [Vp.roofUp[0] - 5, 0, Vp.roofUp[2] - 0.6], 0.75); q = walk(q, Vp.hatch, 0.75);
+      assert(Math.hypot(q[0] - Vp.hatch[0], q[2] - Vp.hatch[2]) < 0.3 && Math.abs(q[1] - Vp.hatch[1]) < 0.05, 'through the plenum to the grille: ' + q.map(v => v.toFixed(2)));
+      C.p.feet = q.slice(); C.p.body = q.slice(); C.lift = null; for (let k = 0; k < 72 * 2; k++) C.liftTick(1 / 72);
+      const top = C.mission.enemies.filter(e => e.pos[1] > 117 && e.state !== 'dead');
+      assert(Math.abs(C.p.feet[1] - Vp.office[1]) < 0.01 && top.length && top.every(e => e.blind), 'dropped into the boss\'s office; the guards up there don\'t know: ' + C.p.feet[1] + ' ' + top.map(e => e.state + e.blind));
+      C.mission.noise.push({ pos: C.p.feet.slice(), src: 'me', t: 1 }); for (const e of top) C.mission.think(e, 0.02, []); assert(top.every(e => !e.blind), 'a shot wakes them');
+      C.setCrouch(false); C.setHero('jcvd'); }
     C.p.feet = saved[0]; C.p.body = saved[1]; C.placeRig(true); }
   // stage 3: the club, the police HQ and the marina. Every hostage there walks out to the street; the water can't be walked on
   { const M = C.mission, W = C.world;

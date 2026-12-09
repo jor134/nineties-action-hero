@@ -298,17 +298,23 @@ for side, (x0, z0, x1, z1) in {'s': (-h2, h2, h2, h2), 'n': (-h2, -h2, h2, -h2),
         tbox('metalcon', x - 0.08, 0, z - 0.08, x + 0.08, 6, z + 0.08, 1, c=False)
     for y in (2.9, 5.85): tbox('metalcon', min(x0, x1) - 0.06, y, min(z0, z1) - 0.06, max(x0, x1) + 0.06, y + 0.15, max(z0, z1) + 0.06, 1, c=False)
 # the lobby's walls (glass: stops you, not bullets... it would shatter; here it lets shots through) with the front doors (south, x -3..3)
-for (x0, z0, x1, z1) in [(-h2, h2 - 0.1, -3, h2), (3, h2 - 0.1, h2, h2), (-h2, -h2, h2, -h2 + 0.1), (-h2, -h2, -h2 + 0.1, h2), (h2 - 0.1, -h2, h2, h2)]:
+VZ0, VZ1, VH = -5.8, -4.8, 0.9      # John Mcellans' vent (only he, crouched, fits: 1 m wide, 0.9 m high; see the vent section below)
+for (x0, z0, x1, z1) in [(-h2, h2 - 0.1, -3, h2), (3, h2 - 0.1, h2, h2), (-h2, -h2, h2, -h2 + 0.1), (-h2, -h2, -h2 + 0.1, VZ0), (-h2, VZ1, -h2 + 0.1, h2), (h2 - 0.1, -h2, h2, h2)]:
     tbox('metalcon', x0, 0, z0, x1, 6, z1, draw=False, tag='glass', shoot=False)
+tbox('metalcon', -h2, VH + 0.05, VZ0, -h2 + 0.1, 6, VZ1, draw=False, tag='glass', shoot=False)
 tbox('metalcon', -3, 2.9, h2 - 0.1, 3, 6, h2, 1, tag='doorhead')
-for (x0, z0, x1, z1) in [(-h2, h2 - 0.06, -3, h2 - 0.04), (3, h2 - 0.06, h2, h2 - 0.04), (-h2, -h2 + 0.04, h2, -h2 + 0.06), (-h2 + 0.04, -h2, -h2 + 0.06, h2), (h2 - 0.06, -h2, h2 - 0.04, h2)]:
-    tbox('glassg', x0, 0.0, z0, x1, 5.85, z1, 4, c=False)   # the lobby's glass (the game draws 'glassg' see-through)
+for (x0, z0, x1, z1) in [(-h2, h2 - 0.06, -3, h2 - 0.04), (3, h2 - 0.06, h2, h2 - 0.04), (-h2, -h2 + 0.04, h2, -h2 + 0.06), (-h2 + 0.04, -h2, -h2 + 0.06, VZ0 - 0.05), (-h2 + 0.04, VZ1 + 0.05, -h2 + 0.06, h2), (h2 - 0.06, -h2, h2 - 0.04, h2)]:
+    tbox('glassg', x0, 0.0, z0, x1, 5.85, z1, 4, c=False)
+tbox('glassg', -h2 + 0.04, VH + 0.1, VZ0 - 0.05, -h2 + 0.06, 5.85, VZ1 + 0.05, 4, c=False)   # the lobby's glass (the game draws 'glassg' see-through)
+PLEN = TOP + 2.5      # the top floor's drop ceiling over the boss's office and the corridor beside it: the vent's plenum above it
 # ---- the core: lift cars both floors, the stair on the top floor
 def core(y0, y1, top):
     # walls: west (with the stair door on the top floor), east, north; the south face with two lift doors
-    if top:
-        tbox('concrete', -5.2, y0, -7.2, -5.0, y1, -6.8, 2); tbox('concrete', -5.2, y0, -3.6, -5.0, y1, 1.2, 2)
-    else: tbox('concrete', -5.2, y0, -7.2, -5.0, y1, 1.2, 2)
+    if top:   # the stair door (z -6.8..-3.6); the vent's way out of the lift shaft into the plenum over the boss's office (z -1.4..-0.4, up high)
+        tbox('concrete', -5.2, y0, -7.2, -5.0, y1, -6.8, 2); tbox('concrete', -5.2, y0, -3.6, -5.0, y1, -1.4, 2); tbox('concrete', -5.2, y0, -0.4, -5.0, y1, 1.2, 2)
+        tbox('concrete', -5.2, y0, -1.4, -5.0, PLEN, -0.4, 2)
+    else:     # the vent comes in low (z -5.8..-4.8, under 0.95)
+        tbox('concrete', -5.2, y0, -7.2, -5.0, y1, VZ0, 2); tbox('concrete', -5.2, y0, VZ1, -5.0, y1, 1.2, 2); tbox('concrete', -5.2, VH + 0.05, VZ0, -5.0, y1, VZ1, 2)
     tbox('concrete', 5.0, y0, -7.2, 5.2, y1, 1.2, 2); tbox('concrete', -5.2, y0, -7.2, 5.2, y1, -7.0, 2)
     for (x0, x1) in [(-5.2, -3.5), (-1.5, 1.5), (3.5, 5.2)]: tbox('concrete', x0, y0, 1.0, x1, y1, 1.2, 2)
     tbox('concrete', -5.2, y0 + 2.62, 1.0, 5.2, y1, 1.2, 2, tag='doorhead')
@@ -319,7 +325,10 @@ def core(y0, y1, top):
     for cx in (-2.5, 2.5):
         tbox('metalcon', cx - 1.34, y0, -1.6, cx - 1.2, y0 + 2.6, 1.0, draw=False, tag='liftcar'); tbox('metalcon', cx + 1.2, y0, -1.6, cx + 1.34, y0 + 2.6, 1.0, draw=False, tag='liftcar')
         tbox('metalcon', cx - 1.34, y0, -1.7, cx + 1.34, y0 + 2.6, -1.55, draw=False, tag='liftcar')
-    if not top: col([tx - 5.0, y0, tz - 7.0], [tx + 5.0, y1, tz - 3.6], 'core')   # the lobby: solid behind the cars
+    if not top:   # the lobby: solid behind the cars, but for the vent's last stretch to the shaft (it ends at x -2)
+        col([tx - 5.0, y0, tz - 7.0], [tx + 5.0, y1, tz + VZ0], 'core'); col([tx - 5.0, y0, tz + VZ1], [tx + 5.0, y1, tz - 3.6], 'core')
+        col([tx - 2.0, y0, tz + VZ0], [tx + 5.0, y1, tz + VZ1], 'core'); col([tx - 5.0, VH + 0.05, tz + VZ0], [tx - 2.0, y1, tz + VZ1], 'core')
+    for cx in (-2.5, 2.5): tbox('metalcon', cx - 1.34, y0 + 2.6, -1.6, cx + 1.34, y0 + 2.65, 1.0, draw=False, tag='liftroof')   # the cars' roofs (John Mcellans rides one)
 core(0.0, 6.0, False); core(TOP, CEIL, True)
 PTS['lifts'] = [{'down': [round(R_(x, -0.3)[0], 2), 0.0, round(R_(x, -0.3)[1], 2)], 'up': [round(R_(x, -0.3)[0], 2), TOP, round(R_(x, -0.3)[1], 2)], 'half': [1.15, 1.25]} for x in (-2.5, 2.5)]
 PTS['liftDoors'] = [[round(R_(x, 1.2)[0], 2), y, round(R_(x, 1.2)[1], 2)] for x in (-2.5, 2.5) for y in (0.0, TOP)]
@@ -341,12 +350,12 @@ for side, (x0, z0, x1, z1) in {'s': (-h2, h2, h2, h2), 'n': (-h2, -h2, h2, -h2),
         u = k / n; x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * u; tbox('metalcon', x - 0.07, TOP, z - 0.07, x + 0.07, CEIL, z + 0.07, 1, c=False)
     tbox('metalcon', min(x0, x1) - 0.05, TOP, min(z0, z1) - 0.05, max(x0, x1) + 0.05, TOP + 0.9, max(z0, z1) + 0.05, 1, c=False, tag='sill')
 # the boss's corner office (north-west) and the conference room (north-east): walls with doors on their south side
-def room(x0, z0, x1, z1, door, mat, glass):
+def room(x0, z0, x1, z1, door, mat, glass, top=CEIL):
     kw = dict(tag='glass' if glass else 'wall', shoot=not glass)
-    tbox(mat, x0, TOP, z1 - 0.12, door[0], CEIL, z1, 2, **kw); tbox(mat, door[1], TOP, z1 - 0.12, x1, CEIL, z1, 2, **kw); tbox(mat, door[0], TOP + 2.4, z1 - 0.12, door[1], CEIL, z1, 2, tag='doorhead')
+    tbox(mat, x0, TOP, z1 - 0.12, door[0], top, z1, 2, **kw); tbox(mat, door[1], TOP, z1 - 0.12, x1, top, z1, 2, **kw); tbox(mat, door[0], TOP + 2.4, z1 - 0.12, door[1], top, z1, 2, tag='doorhead')
     side = x1 if x0 < 0 else x0
-    tbox(mat, side - 0.06, TOP, z0, side + 0.06, CEIL, z1, 2, **kw)
-room(-h2, -h2, -7.0, -2.0, (-10.5, -9.0), 'brick', False)       # the boss's office
+    tbox(mat, side - 0.06, TOP, z0, side + 0.06, top, z1, 2, **kw)
+room(-h2, -h2, -7.0, -2.0, (-10.5, -9.0), 'brick', False, PLEN)       # the boss's office (under the drop ceiling)
 room(6.0, -h2, h2, -2.0, (7.5, 9.0), 'metalcon', True)          # the conference room (glass: frames only)
 tbox('trimdark', -11.5, TOP, -11.0, -8.0, TOP + 0.78, -9.6, 1, tag='desk')                       # his desk
 tbox('trimdark', 7.8, TOP, -10.5, 11.6, TOP + 0.76, -6.5, 1, tag='table')                         # the conference table
@@ -359,8 +368,33 @@ INT_LAMPS = []
 for x in (-8.0, 0.0, 8.0):
     for z in (-9.0, 3.0, 9.0):
         if abs(x) < 6 and -8 < z < 2: continue
-        tbox('lamp', x - 0.8, CEIL - 0.06, z - 0.3, x + 0.8, CEIL, z + 0.3, 1, c=False); INT_LAMPS.append([round(R_(x, z)[0], 2), round(CEIL - 0.2, 2), round(R_(x, z)[1], 2)])
+        cy = PLEN if (x < -5.2 and z < 0) else CEIL
+        tbox('lamp', x - 0.8, cy - 0.06, z - 0.3, x + 0.8, cy, z + 0.3, 1, c=False); INT_LAMPS.append([round(R_(x, z)[0], 2), round(cy - 0.2, 2), round(R_(x, z)[1], 2)])
         tbox('lamp', x - 0.8, 5.94, z - 0.3, x + 0.8, 6.0, z + 0.3, 1, c=False); INT_LAMPS.append([round(R_(x, z)[0], 2), 5.8, round(R_(x, z)[1], 2)])
+# ---- John Mcellans' vent (Die Hard): only he fits, crouched (1 m wide, 0.9 m high; standing heroes are 1.7 m). An intake on the plaza by
+# the tower's west face; a duct across the back of the lobby into the core; at its end a service ladder up onto lift A's roof (the
+# game's link); ride the roof up the shaft to the top floor; out through the shaft wall into the plenum over the boss's office and the
+# corridor; a grille in the plenum's floor drops you into the office behind his desk (the guards up there don't know you're there
+# until a shot is fired: levels/city.js, mission.js). The ducts are drawn as thin slabs so they read from inside and out.
+def duct(x0, x1, z0, z1, y0, h=VH, ends=()):
+    for (a, b) in [((x0, y0 - 0.05, z0), (x1, y0, z1)), ((x0, y0 + h, z0), (x1, y0 + h + 0.05, z1))]: tbox('metalcon', a[0], a[1], a[2], b[0], b[1], b[2], 1, tag='duct')
+    tbox('metalcon', x0, y0, z0 - 0.05, x1, y0 + h, z0, 1, tag='duct'); tbox('metalcon', x0, y0, z1, x1, y0 + h, z1 + 0.05, 1, tag='duct')
+    for x in ends: tbox('metalcon', x - 0.05, y0, z0, x, y0 + h, z1, 1, tag='duct')
+duct(-h2 - 2.6, -5.2, VZ0, VZ1, 0.0, ends=(-1.95,))
+tbox('metalcon', -5.0, 0.0, VZ0, -2.0, 0.01, VZ1, 1, c=False); duct(-5.0, -2.0, VZ0, VZ1, 0.0, ends=(-1.95,))   # the stretch inside the core
+for z in (VZ0 - 0.08, VZ1 + 0.02): tbox('trimdark', -h2 - 2.68, 0.0, z, -h2 - 2.6, VH + 0.08, z + 0.06, 1, c=False)   # the intake's frame on the plaza
+for k in range(5): tbox('trimdark', -h2 - 2.66, 0.12 + k * 0.17, VZ0, -h2 - 2.62, 0.16 + k * 0.17, VZ1, 1, c=False)     # its grille (slats: you push past)
+for k in range(4): tbox('metalcon', -2.15, 0.2 + k * 0.6, VZ0 + 0.3, -2.05, 0.25 + k * 0.6, VZ1 - 0.3, 1, c=False)      # the ladder's rungs
+# the top: a floor from the car's roof to the wall gap, the plenum (floor at PLEN + 0.12, the roof slab above), its grille over the office
+tbox('metalcon', -5.2, PLEN + 0.1, -1.4, -3.84, PLEN + 0.15, -0.4, 1, tag='plenum')
+tbox('concrete', -h2, PLEN, -h2, -5.2, PLEN + 0.15, -0.1, 3, tag='plenum')               # its floor: the office's and corridor's ceiling underneath
+tbox('concrete', -h2, PLEN, -0.1, -5.2, CEIL, 0.0, 2)                                    # its edge over the open plan
+HATCH = (-12.0, -12.0)
+for k in range(5): tbox('trimdark', HATCH[0] - 0.5, PLEN + 0.15, HATCH[1] - 0.5 + k * 0.24, HATCH[0] + 0.5, PLEN + 0.17, HATCH[1] - 0.44 + k * 0.24, 1, c=False)
+for k in range(5): tbox('trimdark', HATCH[0] - 0.5, PLEN - 0.02, HATCH[1] - 0.5 + k * 0.24, HATCH[0] + 0.5, PLEN, HATCH[1] - 0.44 + k * 0.24, 1, c=False)   # (seen from the office)
+A_ = lambda x, y, z: [round(R_(x, z)[0], 2), round(y, 2), round(R_(x, z)[1], 2)]
+PTS['vent'] = {'intake': A_(-h2 - 2.6, 0, (VZ0 + VZ1) / 2), 'ladder': A_(-2.6, 0, (VZ0 + VZ1) / 2), 'roofDown': A_(-2.5, 2.65, -0.3), 'roofUp': A_(-2.5, TOP + 2.65, -0.3),
+               'hatch': A_(HATCH[0], PLEN + 0.15, HATCH[1]), 'office': A_(HATCH[0], TOP, HATCH[1]), 'plen': round(PLEN, 2)}
 # ---- the roof: the stair hut (door east), the helipad (south half)
 tbox('concrete', -1.2, ROOF, -7.0, 5.8, ROOF + 3.0, -6.8, 2); tbox('concrete', -1.2, ROOF, -3.8, 5.8, ROOF + 3.0, -3.6, 2)
 tbox('concrete', -1.2, ROOF, -6.8, -1.0, ROOF + 3.0, -3.8, 2); tbox('concrete', -1.2, ROOF + 3.0, -7.0, 5.8, ROOF + 3.2, -3.6, 2)

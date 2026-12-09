@@ -342,18 +342,30 @@ export class Game {
       const on = l.near ? inside : !inside; if (on !== l.on) { l.on = on; setActive(l.o, on); }
     }
   }
-  // the tower's lifts (city): stand in a car for 1.5 s, the doors close and you step out at the other end (a cut: no ride to be sick on)
+  // the tower's lifts (city): stand in a car for 1.5 s, the doors close and you step out at the other end (a cut: no ride to be sick on).
+  // The level's links work the same way: John Mcellans' vent (a ladder up onto a lift's roof, riding the roof up the shaft, a grille
+  // dropping him into the boss's office): crawl: only a hero who crawls (John Mcellans), crouched; sneak: tells the host to leave the
+  // guards up there unaware of him until a shot is fired.
   liftTick(dt) {
-    const p = this.p; if (!p || !p.alive || this.paused) return; const f = p.feet; let ride = null;
-    for (const l of this.levelDef.lifts) for (const [a, b] of [[l.down, l.up], [l.up, l.down]]) if (Math.abs(f[0] - a[0]) < l.half[0] && Math.abs(f[2] - a[2]) < l.half[1] && Math.abs(f[1] - a[1]) < 1.5) ride = [a, b];
+    const p = this.p; if (!p || !p.alive || this.paused) return; const f = p.feet, D = this.levelDef; let ride = null;
+    const inside = (a, half, h = 1.5) => Math.abs(f[0] - a[0]) < half[0] && Math.abs(f[2] - a[2]) < half[1] && Math.abs(f[1] - a[1]) < h;
+    for (const l of D.lifts || []) for (const [a, b] of [[l.down, l.up], [l.up, l.down]]) if (inside(a, l.half)) ride = { a, b, t: 1.5, msg: b[1] > a[1] ? 'GOING UP - TOP FLOOR' : 'GOING DOWN - LOBBY', snd: 'ui_1' };
+    const crawler = !!(this.hero.crawl && this.crouched && !this.morphFrom);
+    for (const l of D.links || []) {
+      if (l.crawl && !crawler) continue;
+      if (inside(l.a, l.half, l.h || 0.6)) ride = { a: l.a, b: l.b, t: l.t || 1, msg: l.msg, snd: 'clink_1', sneak: l.sneak };
+      else if (l.both && inside(l.b, l.half, l.h || 0.6)) ride = { a: l.b, b: l.a, t: l.t || 1, msg: l.back || l.msg, snd: 'clink_1' };
+    }
     const L = this.lift || (this.lift = { t: 0, armed: true });
     if (!ride) { L.t = 0; L.armed = true; return; }
-    if (!L.armed) return;   // just arrived: step out first
-    if (L.t === 0) { this.sfx.play('ui_1', this.headWorld(), 0.5); this.say(ride[1][1] > ride[0][1] ? 'GOING UP - TOP FLOOR' : 'GOING DOWN - LOBBY'); }
-    if ((L.t += dt) < 1.5) return;
-    const d = [0, 1, 2].map(k => ride[1][k] - ride[0][k]);
-    p.feet = p.feet.map((v, k) => v + d[k]); p.body = p.body.map((v, k) => v + d[k]); this.placeRig(true);
-    L.armed = false; L.t = 0; this.sfx.play('unlock', this.headWorld(), 0.6);
+    if (!L.armed && ride.b === L.came) return;   // just arrived: step out before going back (onward from here is fine: the ladder to the roof ride)
+    if (L.ride !== ride.a) { L.ride = ride.a; L.t = 0; }
+    if (L.t === 0) { this.sfx.play(ride.snd, this.headWorld(), 0.5); if (ride.msg) this.say(ride.msg); }
+    if ((L.t += dt) < ride.t) return;
+    const d = [0, 1, 2].map(k => ride.b[k] - ride.a[k]);
+    p.feet = p.feet.map((v, k) => v + d[k]); p.body = p.body.map((v, k) => v + d[k]); p.air = 0; p.vy = 0; this.placeRig(true);
+    L.armed = false; L.t = 0; L.came = ride.a; L.ride = null; this.sfx.play('unlock', this.headWorld(), 0.6);
+    if (ride.sneak) { if (this.net.isHost) { if (this.mission) this.mission.work('sneak', 0, this.net.id || 'me', 0.1); } else this.net.send({ t: 'work', k: 'sneak', id: 0, dt: 0.1 }); }
   }
   // the four real street lights: on the lamps nearest you (every half second)
   cityLampsTick(dt) {
@@ -1469,7 +1481,7 @@ export class Game {
     this.pointer();
     if (this.cityLamps) this.cityLampsTick(dt);
     if (this.lods && this.mode === 'mission') this.lodTick(dt);
-    if (this.levelDef && this.levelDef.lifts && this.mode === 'mission') this.liftTick(dt);
+    if (this.levelDef && (this.levelDef.lifts || this.levelDef.links) && this.mode === 'mission') this.liftTick(dt);
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }

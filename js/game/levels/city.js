@@ -25,7 +25,12 @@ export const CITY = {
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)
   night: { sky: [0.015, 0.022, 0.05, 1], fog: 0.014, ambient: [0.05, 0.055, 0.08, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.07, set: true } },
   start: P.start, startYaw: N, lz: LZ, road: [[0, 0, 156], [0, 0, -66], [33, 0, -66], PLAZA],
-  hostageCount: 1, sight: 45, props: P.liftDoors.map(pos => ({ model: 'lift', file: 'assets/models/lift.glb', pos, yaw: 0 })), music: { name: 'club_music', pos: ST.club.dj, gain: 1.1, ref: 7 }, lifts: P.lifts, intLamps: P.intLamps,
+  hostageCount: 1, sight: 45, props: P.liftDoors.map(pos => ({ model: 'lift', file: 'assets/models/lift.glb', pos, yaw: 0 })), music: { name: 'club_music', pos: ST.club.dj, gain: 1.1, ref: 7 }, lifts: P.lifts, intLamps: P.intLamps, sneakY: P.top - 1,
+  // John Mcellans' vent (tools/city_make.py): only he fits, crouched. The intake on the plaza by the tower's west face, the duct into the
+  // core, up the ladder onto lift A's roof, ride it up the shaft, crawl through the plenum and drop into the boss's office unseen
+  links: [{ a: P.vent.ladder, b: P.vent.roofDown, half: [0.55, 0.5], t: 1.0, crawl: true, msg: 'UP THE SERVICE LADDER - ONTO THE LIFT ROOF' },
+    { a: P.vent.roofDown, b: P.vent.roofUp, half: [1.1, 1.2], t: 3.0, crawl: true, both: true, msg: 'RIDING THE LIFT ROOF UP THE SHAFT', back: 'RIDING THE LIFT ROOF DOWN' },
+    { a: P.vent.hatch, b: P.vent.office, half: [0.55, 0.55], t: 0.8, crawl: true, sneak: true, msg: 'DROPPING IN - THEY HAVEN\'T SEEN YOU' }],
   chargeWord: 'BOMBS', brief: 'CLUB, POLICE HQ, MARINA: CUT THE BOMBS, FREE THE HOSTAGES - THEN THE TOWER - CHOPPER ON THE ROOF', bombMsg: 'THE BOMB WENT OFF',
   hvtNag: 'THEIR LEADER IS AT THE TOP OF THE TOWER - TAKE THE LIFT',
   winMsg: 'THE CITY IS SAFE', winLossMsg: 'SAFE - HOSTAGE LOST',
@@ -104,7 +109,7 @@ export function buildCity(world, seed = 1) {
   const place = p => p.length === 3 ? [p[0], p[2], p[1]] : [p[0], gnd(p[0], p[1]), p[1]];
   const ways = { nodes: Object.fromEntries(Object.entries(L.ways.nodes).map(([k, v]) => [k, v.length === 3 ? [v[0], v[2]] : v])), links: L.ways.links };
   const def = {
-    time: L.time, lz: [LZ[0], LZ[1] + 0.03, LZ[2]], sight: L.sight, hvtNag: L.hvtNag, winMsg: L.winMsg, winLossMsg: L.winLossMsg, chargeWord: L.chargeWord,
+    time: L.time, lz: [LZ[0], LZ[1] + 0.03, LZ[2]], sight: L.sight, hvtNag: L.hvtNag, sneakY: L.sneakY, winMsg: L.winMsg, winLossMsg: L.winLossMsg, chargeWord: L.chargeWord,
     enemies: [...L.enemies, ...guards, ...bomber, ...L.sets].map(e => ({ ...e, pos: place(e.pos), patrol: e.patrol && e.patrol.map(place) })),
     charges: [...bombs.map(c => ({ pos: [c.pos[0], gnd(c.pos[0], c.pos[2]) + 0.16, c.pos[2]], yaw: c.yaw, zone: c.zone })), ...L.setBombs.map(c => ({ pos: [c.pos[0], c.pos[1] + 0.16, c.pos[2]], yaw: c.yaw, zone: c.zone }))]
       .map(c => ({ ...c, wires: true, right: Math.floor(r() * 3) })),
