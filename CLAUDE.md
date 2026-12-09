@@ -59,6 +59,11 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
 - Before pushing: `npm test` (logic on the real dam data, full game on a mock engine, VR input paths) must print ok 3 times.
 - The hero's display name is the `HERO` constant in `game.js` (rename before a store release).
 
+## Hero cards
+- Whenever a hero is added or changed (model, abilities, numbers), make his card and send it to Jordan:
+  `python3 tools/hero_card.py <hero id> /tmp/card_<id>.png` (front, back and head renders + name, tagline, health, guns and
+  every move from `heroMoves`, the dojo moves board's text).
+
 ## Uploaded models (mesh editor, rig room)
 - `/upload.html` (any device) uploads a .glb to the R2 bucket `nah-models` (binding MODELS) through `/api/models` (HANDS_PIN).
 - In the dojo: DEV: MESH EDITOR (rig bay, end of the Action Heroes wing) sets the triangle count live (`js/game/mesh-simplify.js`
