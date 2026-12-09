@@ -23,13 +23,10 @@ import { Abilities, HEROES , heroMoves } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
 import { DynRes } from './dynres.js';
-import { DAM, buildDam } from './levels/dam.js';
-import { JUNGLE, buildJungle } from './levels/jungle.js';
-import { CITY, buildCity } from './levels/city.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
 const CAR_NEAR = 35;   // metres: full cars within this of you
 const BLD_NEAR = 30;   // metres from a building's centre: its full 3D model within, its picture box beyond
-const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' }, jungle: { L: JUNGLE, build: buildJungle, trees: false, name: 'THE JUNGLE BASE' }, city: { L: CITY, build: buildCity, trees: false, name: 'DOWNTOWN' } };
+import { LEVELS } from './levels/index.js';   // every mission's map: add a new one there (docs/MAKING_MAPS.md)
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
@@ -259,7 +256,7 @@ export class Game {
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
     this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
     this.ambient = SK.ambient || AMBIENT; this.sunToward = !this.night && SK.sun && SK.sun.dir ? norm(SK.sun.dir.map(v => -v)) : null; this.sunT = 0; this.charging = false; this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
-    if (level === 'city') this.cityLights(this.night, D);
+    if (LV.lamps) this.cityLights(this.night, D);   // a map whose street lamps and windows light up at night
     if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
@@ -484,7 +481,7 @@ export class Game {
     M.sub = online ? (host ? 'YOU ARE HOST: EVERYONE IN THE ROOM GOES WITH YOU' : 'THE HOST PICKS THE MISSION') : 'SOLO';
     M.setItems([
       { id: 'drill', label: 'TRAINING DRILL', note: this.opts.best !== null ? 'BEST ' + this.opts.best : 'HERE IN THE DOJO' },
-      ...Object.values(LEVELS).map(LV => ({ id: 'mis:' + LV.L.id, label: LV.L.title, note: Math.round(LV.L.time / 60) + ' MIN  -  MAP' })),
+      ...Object.values(LEVELS).filter(LV => !LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: LV.L.title, note: Math.round(LV.L.time / 60) + ' MIN  -  MAP' })),   // maps still being built (dev: true) only under DEV
       { id: 'main', label: '< BACK' },
     ]); M.draw();
   }
@@ -526,6 +523,7 @@ export class Game {
       { id: 'meshedit', label: 'MESH EDITOR', note: 'IN THE RIG BAY' },
       { id: 'rig', label: 'RIG A MODEL', note: 'IN THE RIG BAY' },
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
+      ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'main', label: '< BACK' },
     ]); M.draw();
   }

@@ -3,13 +3,11 @@
 // usage: node tools/map_preview.mjs [--check]
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { Heightfield, World } from '../js/game/world.js';
-import { DAM, buildDam } from '../js/game/levels/dam.js';
-import { JUNGLE, buildJungle } from '../js/game/levels/jungle.js';
-import { CITY, buildCity } from '../js/game/levels/city.js';
+import { LEVELS } from '../js/game/levels/index.js';
 import { previewOf } from '../js/game/mapplan.js';
 const ROOT = new URL('../', import.meta.url), check = process.argv.includes('--check'); let stale = 0;
 mkdirSync(new URL('static/assets/maps/', ROOT), { recursive: true });
-for (const [L, build] of [[DAM, buildDam], [JUNGLE, buildJungle], [CITY, buildCity]]) {
+for (const { L, build } of Object.values(LEVELS)) {
   const hf = new Heightfield(new Uint8Array(readFileSync(new URL('static/' + L.height, ROOT))));
   const w = new World({ hf }); build(w, 1);
   const out = JSON.stringify(previewOf(L, w)), f = new URL(`static/assets/maps/${L.id}.json`, ROOT);

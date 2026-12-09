@@ -1,0 +1,15 @@
+// Every mission's map. To add one: write js/game/levels/<id>.js (its data and build function: see docs/MAKING_MAPS.md), import it
+// here and add one line below. The mission menu, the map previews (tools/map_preview.mjs), co-op and npm test's map checks
+// (test/maps.test.mjs) all read this list, so nothing else needs touching.
+//   L: the level's data   build: (world, seed) -> its colliders, objectives and this run's picks   name: shown while it loads
+//   dev: true while the map is being built: it shows only under DEV (MAP IN PROGRESS), not in MISSIONS. Take it out when it's ready.
+//   trees: plant the dam's trees (dam only)   lamps: its street lamps and windows light up at night (game.js cityLights)
+import { DAM, buildDam } from './dam.js';
+import { JUNGLE, buildJungle } from './jungle.js';
+import { CITY, buildCity } from './city.js';
+
+export const LEVELS = {
+  dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },
+  jungle: { L: JUNGLE, build: buildJungle, name: 'THE JUNGLE BASE' },
+  city: { L: CITY, build: buildCity, lamps: true, name: 'DOWNTOWN' },
+};

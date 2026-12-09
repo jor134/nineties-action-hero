@@ -2,6 +2,8 @@
 
 Co-op VR shooter for Quest (1-3 players), Wonderland Engine 1.6, hosted on a Cloudflare Worker.
 Two people work on this repo: Jordan (jor134) and his friend. Read README.md for controls and setup.
+**Making a new map/mission?** Follow `docs/MAKING_MAPS.md`: it says how to work with someone who doesn't code (staged questions,
+pictures at every step) and what a map needs. Maps are registered in `js/game/levels/index.js`; `test/maps.test.mjs` checks them all.
 
 ## How the project is built
 - The scene (`NinetiesActionHero.wlp`) is almost empty on purpose: Player rig, Sun, and one object with the
@@ -56,7 +58,7 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
 - Settings changed in the editor (Project Settings, scene) only reach the live game once the `.wlp` is saved and pushed.
 - If the editor version changes, update the image tag in the workflow to match.
 - Split work by file where possible (e.g. one person on `levels/dam.js`, the other on `mission.js`).
-- Before pushing: `npm test` (logic on the real dam data, full game on a mock engine, VR input paths) must print ok 3 times.
+- Before pushing: `npm test` (logic on the real dam data, full game on a mock engine, VR input paths) must print ok 5 times.
 - The hero's display name is the `HERO` constant in `game.js` (rename before a store release).
 
 ## Hero cards

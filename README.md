@@ -18,6 +18,10 @@ served by a **Cloudflare Worker**, installable as a web app.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 
+
+**Adding a map:** non-coders start at `docs/FRIEND_START.md`; Claude follows `docs/MAKING_MAPS.md`. Maps are registered in
+`js/game/levels/index.js` (`dev: true` keeps one under DEV > MAP IN PROGRESS until it's ready).
+
 ## Controls
 
 | VR (draw a gun with either hand) | Desktop test (click the view to capture the mouse) |

@@ -10,10 +10,12 @@ name: Package and deploy
 on:
   push:
     branches: [main]
+  pull_request:          # a map or change proposed on a branch: the tests run, nothing is packaged or deployed
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
   cancel-in-progress: true
 
 jobs:
@@ -30,6 +32,7 @@ jobs:
 
   package:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # keep in step with the editor version the project is saved with (Help > About in the editor)
     container: wonderlandengine/editor:1.6.1
