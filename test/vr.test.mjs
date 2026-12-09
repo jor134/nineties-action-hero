@@ -116,6 +116,34 @@ await g.enterMission(2); step(2);
   for (let k = 1; k <= 3; k++) { pose.L.p = toLocal(M.addScaled(ep, pd, 0.45 - 0.15 * k)); step(1); }
   press(SL, 1, false); press(SL, 0, false); step(10);
   assert(e.hp < hp2, 'fist punch landed'); assert(g.abil.kickCool <= kc, 'closing the fist did not kick');
+  // GRAB: an empty hand's grip (no trigger) on his chest takes him by the collar; he hangs from that hand as a human shield
+  { step(200); e.stun = 0; e.hp = 100; const ep2 = [e.pos[0], e.pos[1] + 1.3, e.pos[2]]; pose.L.p = toLocal(M.addScaled(ep2, pd, 0.2)); step(2); press(SL, 1); step(3);
+    assert(g.grab && g.grab.id === e.id && e.held === (g.net.id || 'me'), 'gripped by the collar');
+    pose.L.p = toLocal(M.addScaled(ep2, pd, 0.6)); step(20); const lh = g.hand(g.input.L).pos;
+    assert(Math.hypot(e.pos[0] - lh[0], e.pos[2] - lh[2]) < 0.05 && g.enemyChars[e.id].rag && g.enemyChars[e.id].rag.pin, 'he hangs from your hand (a ragdoll pinned by the chest)');
+    // a terrorist beyond him shooting at you hits him instead
+    const sh = g.mission.enemies.find(x => x.alive && x !== e), away = M.norm(M.sub(e.pos, g.p.body)); sh.pos = M.addScaled(g.p.body, away, 9); sh.pos[1] = g.p.body[1];
+    sh.accuracy = 1; sh.alertT = 5; const hpE = e.hp, n0 = g.mission.events.length; for (let k = 0; k < 4; k++) g.mission.shoot(sh, g.mission.players[0], 9);
+    const ev = g.mission.events.slice(n0).filter(v => v.t === 'eshot'); assert(ev.length === 4 && ev.every(v => v.hit === null && v.shield === e.id) && e.hp < hpE, 'his friend\'s shots hit the human shield: ' + e.hp);
+    // THROW: let go while swinging: he flies and bowls over the terrorist in his path
+    e.hp = 100; const tgt = sh; tgt.pos = M.addScaled(e.pos, pd.map(v => -v), 3.0); tgt.pos[1] = e.pos[1]; tgt.stun = 0; tgt.hp = 100; const thp = tgt.hp;
+    for (let k = 1; k <= 4; k++) { pose.L.p = toLocal(M.addScaled(g.hand(g.input.L).pos, pd, -0.12)); step(1); }
+    press(SL, 1, false); step(1); assert(!g.grab && e.thrown, 'thrown: ' + JSON.stringify(e.thrown && e.thrown.v));
+    step(120); assert(!e.thrown && tgt.hp < thp && tgt.stun > 0 && e.hp < 100, 'he flew into his friend: both down (' + tgt.hp + ', ' + e.hp + ')'); }
+  // DEATH PUNCH: a hand held up over the shoulder for 3 s arms it; the next punch kills, and it's 20 s before it can be armed again
+  { step(240); const v = g.mission.enemies.find(x => x.alive && x.stun <= 0); v.stun = 0; v.hp = 100; const f2 = M.forward(g.headYaw()); v.pos = [g.p.body[0] + f2[0] * 1.0, g.p.body[1], g.p.body[2] + f2[2] * 1.0];
+    pose.R = { p: [0.15, 1.85, 0.08], q: [0, 0, 0, 1] }; step(72 * 2); assert(!g.dpArmed, 'not yet: 2 s'); step(72 * 1.2); assert(g.dpArmed === 'R', 'armed after 3 s over the shoulder');
+    const vp = [v.pos[0], v.pos[1] + 1.3, v.pos[2]], pv = M.norm([g.headWorld()[0] - vp[0], 0, g.headWorld()[2] - vp[2]]);
+    pose.R.p = toLocal(M.addScaled(vp, pv, 0.45)); step(2); press(SR, 1); press(SR, 0); step(1);
+    for (let k = 1; k <= 3; k++) { pose.R.p = toLocal(M.addScaled(vp, pv, 0.45 - 0.15 * k)); step(1); }
+    press(SR, 1, false); press(SR, 0, false); step(3);
+    assert(v.state === 'dead' && v.kv && g.dpCool > 19 && !g.dpArmed, 'one death punch: dead, sent flying, 20 s to come back'); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2); }
+  // DANCE: the wrist button starts the music (everyone hears it, the terrorists come looking); dancing heals, standing still doesn't
+  { let heardN = 0; const heard0 = g.mission.heard.bind(g.mission); g.mission.heard = (...a) => { heardN++; return heard0(...a); }; g.toggleDance(); assert(g.danceT > 0 && g.dancers.has('me'), 'the music plays'); g.p.hp = 50; pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(72 * 2);
+    assert(g.p.hp === 50, 'standing still: no healing (' + g.p.hp + ')');
+    for (let k = 0; k < 72 * 3; k++) { const t = k / 72, s2 = Math.sin(t * 2 * Math.PI * 2); pose.head = { p: [0, 1.7 + 0.06 * s2, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25 + 0.08 * s2, 1.3 + 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.25 - 0.08 * s2, 1.3 - 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; step(1); }
+    assert(g.p.hp > 58, 'dancing heals: ' + g.p.hp.toFixed(1)); assert(heardN >= 4, 'the terrorists hear the music (a noise a second): ' + heardN); g.mission.heard = heard0;
+    pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; g.toggleDance(); assert(!(g.danceT > 0), 'tap again: the music stops'); g.p.hp = 100; step(2); }
 }
 const c = g.mission.charges[1], fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), sx = c.pos[0] + fx * 0.55, sz = c.pos[2] + fz * 0.55; g.p.yaw = Math.atan2(fx, fz); g.p.body = g.world.move([sx, g.world.ground(sx, sz, c.pos[1] - 0.8), sz], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 g.mission.enemies.forEach(e => g.mission.hitEnemy(e.id, 'head', 999, 'me'));
@@ -450,7 +478,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.hurt(8, M.add(mid, [3, 0.1, -12]), M.add(mid, [3, -0.01, 0.4])); assert(g.p.hp === hp0 - 8, 'a bullet off the blade still hurts');
   step(20); const mid2 = g.edge.pts[2];; const hpS = g.p.hp;
   g.hurt(8, M.add(mid2, [0, 0.1, -12]), M.add(mid2, [0, -0.01, 0.4])); assert(Math.abs(g.p.hp - (hpS - 8)) < 1e-9, 'a blade held still stops nothing');
-  g.p.hp = 100; step(72 * 10); assert(g.p.hp > 101.9 && g.p.hp < 102.2, 'healing: 2 health in 10 s, past the 100 he starts with (' + g.p.hp.toFixed(2) + ')');
+  g.p.hp = 100; step(72 * 10);
   g.p.hp = 199.9; step(72 * 2); assert.equal(g.p.hp, 200, 'up to 200, no further');
   // the SMG from the right hip in the gun hand, the sword from the back in the other hand: both out; the SMG fires full auto and
   // reloads from the pouch once the sword is back

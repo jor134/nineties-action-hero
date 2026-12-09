@@ -33,6 +33,9 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Left stick click while moving: sprint burst (JCVD; meter on the wrist, refills when you stop) | Shift |
 | Trigger of the hand without the gun (grip open): karate kick (close range, knocks back and stuns) | F |
 | Empty hand, grip + trigger (a fist), swing it into a terrorist: punch. 3 punches drop one; 2 punches then a kick is a finishing combo. Try it on the dojo dummies | G |
+| Jean-Claude Dam: empty hand's grip (no trigger) on a terrorist's chest: grab him as a human shield (his friends' shots hit him). Swing and let go to throw him into the others | H |
+| Jean-Claude Dam: hold a hand up over your shoulder for 3 s to arm the DEATH PUNCH; the next punch kills outright (20 s cooldown) | J |
+| Jean-Claude Dam: tap the left wrist button to play music and DANCE (move head and hands): heals you, but every terrorist hears it and comes looking. Tap again to stop | N (hold M to dance) |
 | Every hero: when you pick him (grip his pedestal) a board in front of you lists his moves and how to do them; it's also on the terminal and the pause menu as YOUR HERO'S MOVES | |
 | DEV: HAND EDITOR (terminal): put the controllers down; your hero's hands copy your tracked fingers. Snap your open hand / fist / gun grip as his, nudge each joint's bend, a finger's twist, a joint's pivot, and the hand on the controller; poke the buttons with a fingertip. SAVE keeps it on the headset, EXPORT sends it to everyone (PIN = the Worker secret HANDS_PIN) | |
 | DEV: RIG A MODEL (terminal): a model sent in for a new hero stands in the ring with its 65 joints (orange dots, cyan bones). Pinch a dot (hand tracking) or touch it with a controller and hold the grip, drag it into place; MIRROR copies to the other side, X1-X3 enlarges the model for the fingers. EXPORT TO BUILD sends the joints for the hero to be built | |

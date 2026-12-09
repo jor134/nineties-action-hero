@@ -7,6 +7,7 @@ const EYE = 1.6, TURN = 3.2, WALK = 1.5, RUN = 3.2;
 export const PHASE = { PLAY: 'play', EXTRACT: 'extract', WON: 'won', LOST: 'lost' };
 
 export const WIRES = ['RED', 'BLUE', 'YELLOW'];
+export const THROW = { hit: 60, stun: 2.5, land: 35, wall: 25 };   // a thrown terrorist: damage to those he hits, their daze (s), his own landing (and into a wall)
 export class Enemy {
   constructor(id, d) {
     this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = d.hp || 100; this.maxHp = this.hp; this.hvt = !!d.hvt; this.state = 'idle'; this.model = d.model || 'thug';   // hvt: a target the mission needs dead (the businessman)
@@ -89,6 +90,8 @@ export class Mission {
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
     if (e.state === 'off') return;
+    if (e.held) { this.heldTick(e, players); return; }   // in Jean-Claude Dam's grip: a human shield
+    if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     e.cool = Math.max(0, e.cool - dt);
     if (e.blind && (this.noise.some(n => dist(n.pos, e.pos) < Math.max(e.hearing, 30)) || e.hp < e.maxHp)) e.blind = false;   // a shot (or being hit) wakes them
@@ -142,17 +145,49 @@ export class Mission {
     // hit chance: worse with distance and on the first shots after spotting you
     const settle = clamp(e.alertT / 2.5, 0.35, 1), chance = e.accuracy * settle * clamp(1.15 - d / 45, 0.15, 1);
     const hit = this.r() < chance; const o = e.eye(); o[1] -= 0.25;
+    // a human shield: the one Jean-Claude Dam holds takes the shots that come at him from in front of the body (from beyond his friend)
+    const sh = p.hold !== undefined && p.hold !== null ? this.enemies[p.hold] : null;
+    if (sh && sh.alive && sh.held === p.id) {
+      const tp = [p.feet[0] - e.pos[0], 0, p.feet[2] - e.pos[2]], ts = [sh.pos[0] - e.pos[0], 0, sh.pos[2] - e.pos[2]], lp = Math.hypot(tp[0], tp[2]) || 1, ls = Math.hypot(ts[0], ts[2]) || 1;
+      if (ls < lp && (tp[0] * ts[0] + tp[2] * ts[2]) / (lp * ls) > 0.9) {
+        this.events.push({ t: 'eshot', e: e.id, o, to: [sh.pos[0], sh.pos[1] + 1.3, sh.pos[2]], hit: null, dmg: 0, shield: sh.id });
+        if (hit) this.hitEnemy(sh.id, 'body', 18, 'friendly');
+        return;
+      }
+    }
     const aim = p.head.slice(); aim[1] -= 0.35; if (!hit) { aim[0] += (this.r() - 0.5) * 1.6; aim[1] += (this.r() - 0.3) * 1.2; aim[2] += (this.r() - 0.5) * 1.6; }
     this.events.push({ t: 'eshot', e: e.id, o, to: aim, hit: hit ? p.id : null, dmg: hit ? 6 + Math.floor(this.r() * 5) : 0 });
   }
+  // held: he hangs from the holder's hand (players[].hand: where it is); the holder gone or down drops him
+  heldTick(e, players) {
+    const p = players.find(q => q.id === e.held && q.alive);
+    if (!p || !p.hand) { e.held = null; e.stun = 0.8; this.events.push({ t: 'thrown', e: e.id, v: [0, 0, 0], by: null }); return; }
+    const g = this.world.ground(p.hand[0], p.hand[2], p.hand[1]); e.pos = [p.hand[0], Math.max(g, p.hand[1] - 1.35), p.hand[2]]; e.moving = false;
+  }
+  // thrown: he flies on (gravity), knocking down every terrorist he meets; a wall stops him; he lands hurt and dazed
+  thrownTick(e, dt) {
+    const T = e.thrown; T.t += dt; T.v[1] -= 9.8 * dt; T.y += T.v[1] * dt;
+    const np = this.world.move(e.pos, T.v[0] * dt, T.v[2] * dt, 0.3, 1.0), wall = Math.hypot(np[0] - e.pos[0] - T.v[0] * dt, np[2] - e.pos[2] - T.v[2] * dt) > 0.05;
+    e.pos = np; const sp = Math.hypot(T.v[0], T.v[2]);
+    for (const o of this.enemies) {
+      if (!o.alive || T.hit.has(o.id) || o.held) continue;
+      if (Math.hypot(o.pos[0] - e.pos[0], o.pos[2] - e.pos[2]) < 0.85 && T.y < 1.9) {
+        T.hit.add(o.id); const kv = [T.v[0] * 0.6, 1.2, T.v[2] * 0.6];
+        this.hitEnemy(o.id, 'body', THROW.hit, T.by, THROW.stun, [T.v[0] / sp * 0.8, 0, T.v[2] / sp * 0.8], kv);
+        this.events.push({ t: 'say', msg: 'BOWLED OVER' }); T.v[0] *= 0.5; T.v[2] *= 0.5;
+      }
+    }
+    if (wall) { T.v[0] = 0; T.v[2] = 0; }
+    if ((T.y <= 0 && T.t > 0.1) || T.t > 3) { const by = T.by; e.thrown = null; e.stun = THROW.stun; this.hitEnemy(e.id, 'body', THROW.land + (wall ? THROW.wall : 0), by, THROW.stun); }
+  }
   // a player's shot hit enemy id in part ('head' | 'body' | 'limb')
   // (stun: seconds it can't move or shoot; push: [x,0,z] metres it is knocked back, from a kick)
-  hitEnemy(id, part, dmg, by, stun = 0, push = null) {
+  hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
-    if (e.hp <= 0) { const P = (this.players || []).find(p => p.id === by); e.dk = deathKind(e.pos, e.yaw, P && P.head, part === 'head'); e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); if (e.bomber !== null && this.charges[e.bomber] && !this.charges[e.bomber].clue) { const c = this.charges[e.bomber]; c.clue = true; if (c.armed) this.events.push({ t: 'say', msg: `BOMBER DOWN - HIS NOTE: CUT THE ${WIRES[c.right]} WIRE` }); } if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
+    if (e.hp <= 0) { const P = (this.players || []).find(p => p.id === by); e.dk = deathKind(e.pos, e.yaw, P && P.head, part === 'head'); e.state = 'dead'; e.deadT = 0; e.held = null; e.thrown = null; this.kills++; e.kv = kv; this.events.push(kv ? { t: 'kill', e: id, by, kv: kv.map(v => Math.round(v * 100) / 100) } : { t: 'kill', e: id, by }); if (e.bomber !== null && this.charges[e.bomber] && !this.charges[e.bomber].clue) { const c = this.charges[e.bomber]; c.clue = true; if (c.armed) this.events.push({ t: 'say', msg: `BOMBER DOWN - HIS NOTE: CUT THE ${WIRES[c.right]} WIRE` }); } if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
     return true;
   }
   hitHostage(id, by) { const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true; this.events.push({ t: 'say', msg: 'HOSTAGE DOWN!' }); }
@@ -161,6 +196,16 @@ export class Mission {
   unmask(p, e) { if (p.unmasked) return; p.unmasked = true; p.disguise = 0; this.events.push({ t: 'unmask', id: p.id, e: e.id }); }   // Ethan Prey seen through (once per look)
   // a player keeps working on an objective this frame: kind 'disarm' | 'free'
   work(kind, id, by, dt) {
+    if (kind === 'grab') {   // Jean-Claude Dam takes a terrorist by the collar (id: which); he holds him until he lets go (throw)
+      const e = this.enemies[id]; if (!e || !e.alive || e.held || e.thrown || e.state === 'off') return null;
+      e.held = by; e.moving = false; e.state = 'alert'; this.events.push({ t: 'grab', e: id, by }); return 1;
+    }
+    if (kind === 'throw') {  // ...and lets go: dt carries the hand's velocity [x, y, z] (m/s); slow: dropped at his feet
+      const e = this.enemies[id]; if (!e || e.held !== by) return null; e.held = null; const v = Array.isArray(dt) ? dt.map(x => clamp(x, -14, 14)) : [0, 0, 0];
+      if (!e.alive) { this.events.push({ t: 'thrown', e: id, v, by }); return 1; }
+      if (Math.hypot(v[0], v[2]) < 2.5) { e.stun = Math.max(e.stun || 0, 0.8); this.events.push({ t: 'thrown', e: id, v: [0, 0, 0], by }); return 1; }
+      e.thrown = { v, y: 1.0, by, hit: new Set([id]), t: 0 }; this.events.push({ t: 'thrown', e: id, v, by }); return 1;
+    }
     if (kind === 'sneak') {   // John Mcellans came in through the vent: the guards up there (above def.sneakY) don't know he's there until a shot is fired
       for (const e of this.enemies) if (e.state !== 'dead' && e.state !== 'alert' && e.pos[1] > (this.def.sneakY ?? 1e9)) e.blind = true;
       return 1;
@@ -193,14 +238,14 @@ export class Mission {
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0]),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0]),
       ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse), c.cut[0] + 2 * c.cut[1] + 4 * c.cut[2], c.wrong, c.clue ? 1 : 0]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; e.dk = a[7] || 0; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
     s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; const k = a[4] || 0; c.cut = [k & 1, (k >> 1) & 1, (k >> 2) & 1]; c.wrong = a[5] || 0; c.clue = !!a[6]; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }

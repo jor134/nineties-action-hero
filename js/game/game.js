@@ -34,6 +34,7 @@ import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
@@ -634,10 +635,11 @@ export class Game {
     N.on('s', m => { if (this.mission && !N.isHost && m.f === N.host) this.mission.applySnapshot(m.s); });
     N.on('ev', m => { if (!N.isHost) for (const e of m.list) this.onEvent(e, true); });
     N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
-    N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null); });
+    N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null); });
+    N.on('dance', m => this.remoteDance(m.f, !!m.on));
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p, !!m.s, m.f); });
-    N.on('work', m => { if (N.isHost && this.mission) this.mission.work(m.k, m.id, m.f, Math.min(0.2, m.dt)); });
+    N.on('work', m => { if (N.isHost && this.mission) this.mission.work(m.k, m.id, m.f, Array.isArray(m.dt) ? m.dt : Math.min(0.2, m.dt)); });
     N.on('dmg', m => this.hurt(m.amt));
     N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = this.maxHp / 2; if (this.hero.power) this.power = Math.max(this.power || 0, 60); this.say('BACK ON YOUR FEET'); } });
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, m.q ? 0.2 : 0.9); });
@@ -728,6 +730,7 @@ export class Game {
   setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
     if (!HEROES[id] || id === this.heroId) return false;
     if (!morph) { this.morphFrom = null; this.morphT = 0; this.morphCool = 0; }
+    if (this.danceT > 0) { this.danceT = 0; this.danceSend(false); } if (this.grab) this.letGo([0, 0, 0]); this.dpArmed = null; this.dpHold = 0;   // Jean-Claude Dam's music, hold and armed fist end with him
     const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.startHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
     if (morph) return true;
     this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && ['main', 'lobby', 'settings'].includes(this.menu.page)) this.menuRefresh(); this.showMoves(); return true;
@@ -896,9 +899,13 @@ export class Game {
       const vel = qrot(qyaw(this.p.yaw), scale(sub(h.pos, last), 1 / dt));
       const W = this.hand(h), fist = add(W.pos, qrot(W.quat, [0, 0, -0.06]));
       const k = this.abil.punch(side, fist, vel, this.strikeTargets());
+      if (k && this.dpArmed === side) this.deathPunch(k, vel);
       if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
     }
-    if (this.hero.dart || this.hero.cloak || this.hero.disguise) this.predator(dt);
+    if (this.hero.dart || this.hero.cloak || this.hero.disguise || this.hero.dance) this.predator(dt);
+    if (this.hero.grab) this.grabTick(dt);
+    if (this.hero.deathPunch) this.deathPunchTick(dt);
+    this.danceTick(dt);
     this.faceOff(dt); this.bulletTime();
     // West Pipes' sword: the edge swung through terrorists (desktop: G or a click slashes straight ahead)
     if (this.swordTick(dt)) return;
@@ -914,6 +921,7 @@ export class Game {
     if (!I.xr && I.keyPressed('KeyG') && this.p.alive) {
       const f = forward(this.headYaw()), hw = this.headWorld(), fist = [hw[0] + f[0] * 0.55, hw[1] - 0.35, hw[2] + f[2] * 0.55];
       const k = this.abil.punch('R', fist, scale(f, 4), this.strikeTargets());
+      if (k && this.dpArmed) this.deathPunch(k, scale(f, 4));
       if (k) this.landStrike(k, 'impact_1');
     }
   }
@@ -995,7 +1003,7 @@ export class Game {
       const A = this.hand(I.L), btn = add(addScaled(A.pos, qrot(A.quat, [0, 0, -1]), -0.05), qrot(A.quat, [0, 0.045, 0]));
       if (!this.cloakBtn) { const G = this.gfx, m = G.mesh(new Geo().box([-0.5, -0.25, -0.5], [0.5, 0.25, 0.5], 1).finish()); this.cloakBtn = G.node(null, 'cloak-button'); this.cloakBtnM = this.cloakBtn.addComponent('mesh', { mesh: m, material: G.glow([1, 0.1, 0.05, 1]) }); this.cloakBtnMats = { ready: G.glow([1, 0.1, 0.05, 1]), on: G.glow([0.2, 0.95, 1, 1]), wait: G.glow([0.25, 0.05, 0.03, 1]) }; }
       setActive(this.cloakBtn, true); this.cloakBtn.setPositionWorld(btn); this.cloakBtn.setRotationWorld(A.quat); this.cloakBtn.setScalingLocal([0.028, 0.028, 0.028]);
-      this.cloakBtnM.material = this.hero.disguise ? (this.abil.disguised ? this.cloakBtnMats.on : this.abil.dgCool > 0 ? this.cloakBtnMats.wait : this.cloakBtnMats.ready) : this.abil.cloaked ? this.cloakBtnMats.on : this.abil.cloakCharge >= 0.999 ? this.cloakBtnMats.ready : this.cloakBtnMats.wait;
+      this.cloakBtnM.material = this.hero.dance ? (this.danceT > 0 ? this.cloakBtnMats.on : (this.danceCool || 0) > 0 ? this.cloakBtnMats.wait : this.cloakBtnMats.ready) : this.hero.disguise ? (this.abil.disguised ? this.cloakBtnMats.on : this.abil.dgCool > 0 ? this.cloakBtnMats.wait : this.cloakBtnMats.ready) : this.abil.cloaked ? this.cloakBtnMats.on : this.abil.cloakCharge >= 0.999 ? this.cloakBtnMats.ready : this.cloakBtnMats.wait;
       const tr = I.R.tracked, tip = tr ? this.toWorld(tr.tips[1]) : null, nearL = tip ? dist(tip, btn) < 0.035 : dist(this.hand(I.R).pos, btn) < 0.08;
       if (nearL && !this.wL && this.tapCool <= 0) tap = true; this.wL = nearL;
       // heat vision: the orange stud on the right wrist, touched with the left hand: 10 s of thermal (again: off early)
@@ -1005,10 +1013,11 @@ export class Game {
       this.heatBtnM.material = this.abil.thermalT > 0 ? this.heatBtnMats.on : this.heatBtnMats.ready;
       const tl = I.L.tracked, tipL = tl ? this.toWorld(tl.tips[1]) : null, nearR = tipL ? dist(tipL, btnR) < 0.035 : dist(this.hand(I.L).pos, btnR) < 0.08;
       if (nearR && !this.wR && this.tapCool <= 0 && this.hero.thermal) heat = true; this.wR = nearR;
-    } else { tap = I.keyPressed('KeyC'); heat = I.keyPressed('KeyT'); }
+    } else { tap = I.keyPressed('KeyC') || (this.hero.dance && I.keyPressed('KeyN')); heat = I.keyPressed('KeyT'); }
     if (heat) { this.tapCool = 0.6; const on = !(this.abil.thermalT > 0); this.abil.thermalT = on ? this.hero.thermal.time : 0; this.thermalT = 0; this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.5); this.say(on ? 'HEAT VISION' : 'NORMAL VISION'); }
     if (this.abil.thermalT <= 0 && this.thermalOn) this.thermalT = 0;   // ran out: back to normal now
     if (tap && this.hero.disguise) { this.tapCool = 0.6; this.toggleDisguise(); }
+    if (tap && this.hero.dance) { this.tapCool = 0.6; this.toggleDance(); }
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
     this.cloakLook(this.abil.cloaked);
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
@@ -1129,6 +1138,110 @@ export class Game {
     this.say(P.you >= SPAR.pvpWin ? 'YOU WIN THE BOUT' : 'YOUR FRIEND WINS THE BOUT'); P.you = 0; P.them = 0;
   }
   // a punch or kick that landed: on a dummy only the thud; on a terrorist damage, stun and knock back (the host runs the mission)
+  // ---------- Jean-Claude Dam ----------
+  // GRAB: the grip of an empty hand (not a fist: no trigger) on a terrorist's chest takes him by the collar; he hangs from that hand
+  // as a human shield (his friends' bullets hit him). Let go: a throw at the hand's speed (above 2.5 m/s) knocks down every terrorist
+  // he hits; slower, he drops. Desktop: H grabs the nearest in front, H again throws him ahead.
+  grabTick(dt) {
+    const I = this.input, m = this.mission, G = this.grab; this.grabLast = this.grabLast || {};
+    if (this.mode !== 'mission' || !m || !this.p.alive) { if (G) this.letGo([0, 0, 0]); return; }
+    if (G) {
+      const e = m.enemies[G.id]; G.t += dt;
+      if (!e || (G.t > 1 && e.held !== (this.net.id || 'me') && !(this.net.isHost || !this.net.online ? false : true))) { this.grab = null; return; }
+      const hp = I.xr ? this.hand(I[G.side]).pos : addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.55);
+      if (G.last && dt > 0) { const v = scale(sub(hp, G.last), 1 / dt); G.v = G.v ? G.v.map((x, k) => x + (v[k] - x) * Math.min(1, dt * 18)) : v; }
+      G.last = hp.slice(); G.pos = hp;
+      const rel = I.xr ? I[G.side].squeeze < 0.35 : I.keyPressed('KeyH');
+      if (rel) this.letGo(I.xr ? scale(G.v || [0, 0, 0], 1.35) : add(scale(forward(this.headYaw()), 9), [0, 2.5, 0]));
+      return;
+    }
+    const near = hp => { let best = null, bd = I.xr ? 0.55 : 1.6; for (const e of m.enemies) { if (!e.alive || e.held || e.thrown || e.state === 'off') continue; const d = dist(hp, [e.pos[0], e.pos[1] + 1.3, e.pos[2]]); if (d < bd) { bd = d; best = e; } } return best; };
+    if (I.xr) for (const side of ['L', 'R']) {
+      const h = I[side], was = this.grabLast[side] || 0; this.grabLast[side] = h.squeeze;
+      const busy = h === this.gunHand ? !!this.gunId : !!(this.heldMag || this.support || this.rackG || (this.dual && this.dual.out) || this.offBlade);
+      if (busy || was >= 0.5 || h.squeeze < 0.5 || h.trigger > 0.4) continue;
+      const e = near(this.hand(h).pos); if (e) { this.takeHold(e, side); I.haptic(h, 0.8, 60); break; }
+    } else if (I.keyPressed('KeyH')) { const e = near(addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.6)); if (e) this.takeHold(e, 'R'); }
+  }
+  takeHold(e, side) {
+    this.grab = { id: e.id, side, t: 0, last: null, v: null }; this.sfx.play('impact_1', add(e.pos, [0, 1.3, 0]), 0.7); this.say('GOT HIM - A HUMAN SHIELD');
+    if (this.net.isHost || !this.net.online) this.mission.work('grab', e.id, this.net.id || 'me', 0); else this.net.send({ t: 'work', k: 'grab', id: e.id, dt: 0 });
+  }
+  letGo(v) {
+    const G = this.grab; if (!G) return; this.grab = null; const vv = v.map(x => Math.round(x * 100) / 100);
+    if (this.net.isHost || !this.net.online) this.mission.work('throw', G.id, this.net.id || 'me', vv); else this.net.send({ t: 'work', k: 'throw', id: G.id, dt: vv });
+    if (Math.hypot(v[0], v[2]) >= 2.5) this.say('THROWN');
+  }
+  // the held or thrown terrorist on screen: a ragdoll hanging by the chest from the holder's hand, flying on when let go, getting up
+  // again once he's back on his feet (alive and no longer dazed)
+  heldRag(e, ec, c, dt) {
+    const me = this.net.id || 'me', held = e.held, flying = e.thrown || e.thrownC, down = (e.stun > 0) || e.down;
+    if (held && e.alive) {
+      let hp = null;
+      if (held === me && this.grab && this.grab.pos) hp = this.grab.pos;
+      else { const r = this.remotes.get(held); if (r && r.pose && r.pose.gs) hp = (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3); }
+      if (!hp) hp = [e.pos[0], e.pos[1] + 1.35, e.pos[2]];
+      if (!ec.rag && c && c.ragOk && c.ragOk()) { ec.rag = new Rag(c.ragPoints(), this.world, { fs: c.ragFs() }); (this.rags || (this.rags = new Set())).add(ec.rag); ec.ragTried = true; }
+      if (ec.rag) { ec.rag.setPin(hp); ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
+      return false;
+    }
+    if (ec.rag && e.alive) {
+      if (flying || down) { ec.rag.setPin(null); ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
+      this.rags.delete(ec.rag); ec.rag = null; ec.ragTried = false;   // on his feet again: back to the animation
+    }
+    return false;
+  }
+  // DEATH PUNCH: hold a hand up over your shoulder for 3 s and it's armed (desktop J): that hand's next punch kills outright and sends
+  // the body flying. Then 20 s before it can be armed again.
+  deathPunchTick(dt) {
+    const I = this.input, D = this.hero.deathPunch; this.dpCool = Math.max(0, (this.dpCool || 0) - dt);
+    if (!this.p.alive || this.dpArmed || this.dpCool > 0) { this.dpHold = 0; return; }
+    if (!I.xr) { if (I.keyPressed('KeyJ')) this.armDeathPunch('R'); return; }
+    const hw = this.headWorld(), y = this.headYaw(), f = forward(y), rt = right(y); let side = null;
+    for (const s2 of ['L', 'R']) { const h = this.hand(I[s2]).pos, d = sub(h, hw); if (d[1] > -0.12 && dot3(d, f) < 0.08 && Math.abs(dot3(d, rt)) < 0.45 && Math.hypot(d[0], d[2]) < 0.5) side = s2; }
+    if (!side || (this.dpSide && side !== this.dpSide)) { this.dpHold = 0; this.dpSide = side; return; }
+    this.dpSide = side; this.dpHold = (this.dpHold || 0) + dt; if (Math.floor(this.dpHold * 3) !== Math.floor((this.dpHold - dt) * 3)) I.haptic(I[side], 0.2 + this.dpHold * 0.2, 30);
+    if (this.dpHold >= D.charge) this.armDeathPunch(side);
+  }
+  armDeathPunch(side) { this.dpArmed = side; this.dpHold = 0; this.sfx.play('power_1', this.headWorld(), 0.6); this.say('DEATH PUNCH READY'); if (this.input.xr) this.input.haptic(this.input[side], 1, 120); }
+  deathPunch(k, vel) {
+    const D = this.hero.deathPunch, h = Math.hypot(vel[0], vel[2]) || 1;
+    k.dmg = 1000; k.kv = [vel[0] / h * D.fling, D.lift, vel[2] / h * D.fling]; k.stun = 0; this.dpArmed = null; this.dpCool = D.cool; this.say('DEATH PUNCH');
+  }
+  // DANCE: touch the button on your left wrist (desktop M): the music plays for everyone (and the terrorists near you hear it and come
+  // looking). While it plays, dancing - head and both hands moving - heals you; stand still and nothing. Again: the music stops.
+  // Desktop: N for the music, hold M to dance.
+  toggleDance() {
+    const D = this.hero.dance;
+    if (this.danceT > 0) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('MUSIC OFF'); return; }
+    if ((this.danceCool || 0) > 0) { this.say('MUSIC IN ' + Math.ceil(this.danceCool) + ' S'); return; }
+    this.danceT = D.time; this.danceE = 0; this.danceNoise = 0; this.danceSend(true); this.say('DANCE TO HEAL');
+  }
+  danceSend(on) { if (this.net.online) this.net.send({ t: 'dance', on }); this.remoteDance('me', on); }
+  remoteDance(id, on) {
+    this.dancers = this.dancers || new Map(); const old = this.dancers.get(id); if (old && old.h) old.h.stop(); this.dancers.delete(id);
+    if (!on || !this.sfx) return;
+    const at = id === 'me' ? this.headWorld() : (() => { const r = this.remotes.get(id); return r && r.pose ? r.pose.b.slice(0, 3) : this.headWorld(); })();
+    const d = { h: null, t: 0 }; this.dancers.set(id, d);
+    // the music may still be loading: only start it if this same dance is still on when it arrives
+    this.sfx.load(['club_music']).then(() => { if (this.dancers.get(id) !== d || d.h) return; d.h = this.sfx.loop('club_music', at, 1.0, 5); }).catch(() => {});
+  }
+  danceTick(dt) {
+    const D = this.hero.dance, I = this.input; this.danceCool = Math.max(0, (this.danceCool || 0) - dt);
+    for (const [id, d] of this.dancers || []) { const r = id === 'me' ? null : this.remotes.get(id); const at = id === 'me' ? this.headWorld() : r && r.pose ? r.pose.b.slice(0, 3) : null; if (d.h && at && d.h.at) d.h.at(at);
+      // the host lets the terrorists hear every dancer's music (a shot's worth of noise every second)
+      if (at && this.mission && this.mode === 'mission' && (this.net.isHost || !this.net.online) && (d.t = (d.t || 0) - dt) <= 0) { d.t = 1; this.mission.heard(at, false, id === 'me' ? (this.net.id || 'me') : id); } }
+    if (!D || !(this.danceT > 0)) return;
+    if (!this.p.alive || this.mode === 'dojo' && false) { this.toggleDance(); return; }
+    this.danceT -= dt; if (this.danceT <= 0) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('THE MUSIC STOPS'); return; }
+    // how much he dances: head bobbing and both hands moving (in the play space: walking with the stick doesn't count)
+    const pts = I.xr ? [this.input.head ? this.input.head.pos : null, I.L.pos, I.R.pos] : null, last = this.danceLast; this.danceLast = pts && pts.map(p => p && p.slice());
+    let e = 0;
+    if (pts && last && dt > 0) { const sp = pts.map((p, i) => p && last[i] ? Math.hypot(p[0] - last[i][0], p[1] - last[i][1], p[2] - last[i][2]) / dt : 0); e = Math.min(1, sp[0] / D.head) * 0.4 + Math.min(1, Math.min(sp[1], sp[2]) / D.hands) * 0.6; }
+    else if (!I.xr) e = I.key('KeyM') ? 1 : 0;   // desktop: hold M to dance
+    this.danceE = this.danceE + (e - this.danceE) * Math.min(1, dt * 3);
+    if (this.danceE > 0.55 && this.p.hp < this.maxHp) { this.p.hp = Math.min(this.maxHp, this.p.hp + D.heal * dt); if (Math.floor(this.p.hp / 10) !== Math.floor((this.p.hp - D.heal * dt) / 10)) this.say('HEALING  HP ' + Math.round(this.p.hp)); }
+  }
   landStrike(k, sound) {
     const t = k.target, at = [t.pos[0], t.pos[1] + 1.2, t.pos[2]];
     this.sfx.play(sound, at, 1);
@@ -1136,8 +1249,8 @@ export class Game {
     if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); this.pvp.you++; this.pvpCheck(); return; }
     if (this.mode !== 'mission' || !this.mission) return;
     const me = this.net.id || 'me';
-    if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push);
-    else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push });
+    if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null);
+    else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push, kv: k.kv || undefined });
   }
   hurt(amt, o = null, at = null) {
     if (!this.p.alive || this.mode !== 'mission') return;
@@ -1535,6 +1648,8 @@ export class Game {
     }
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
+    else if (e.t === 'thrown') { const ec = this.enemyChars && this.enemyChars[e.e]; if (ec && ec.rag) { ec.rag.setPin(null); ec.rag.launch(e.v); } if (m && m.enemies[e.e] && !this.net.isHost) m.enemies[e.e].held = null; }
+    else if (e.t === 'grab') { if (m && m.enemies[e.e]) m.enemies[e.e].held = e.by; }
     else if (e.t === 'snip') this.sfx.play('snip_1', m && m.charges[e.id] ? m.charges[e.id].pos : null, 1);
     else if (e.t === 'freed') { this.sfx.play('unlock', m && m.hostages[e.id].pos); if (this.hero.unkillable && e.by === (this.net.id || 'me') && this.p.alive && this.p.hp < this.maxHp) { this.p.hp = this.maxHp; this.say('BACK ON YOUR FEET'); } }
     else if (e.t === 'boom' && m) {   // planted C4 went off: the blast, a big flash, the target gone (tickMission hides it), close by hurts
@@ -1648,8 +1763,8 @@ export class Game {
   tickMission(dt) {
     const m = this.mission, N = this.net;
     if (N.isHost) {
-      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
-      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
+      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive, hold: this.grab ? this.grab.id : null, hand: this.grab ? this.grab.pos : null, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
+      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, hold: r.pose.gi ?? null, hand: r.pose.gs ? (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3) : null, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
       const evs = m.update(dt, players).slice();
       for (const e of evs) this.onEvent(e);
       if (N.online && evs.length) N.send({ t: 'ev', list: evs.filter(e => e.t !== 'shout').map(e => e.o ? { ...e, o: e.o.map(r3), to: e.to.map(r3) } : e) });
@@ -1661,6 +1776,7 @@ export class Game {
       if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
       if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
+      if ((e.held || ec.rag) && c && this.heldRag(e, ec, c, dt)) { this.showGun(ec, false); return; }
       this.showGun(ec, true);
       const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert', grip = add(addScaled(addScaled(e.pos, f, alert ? 0.3 : 0.22), r, 0.14), [0, alert ? 1.33 : 1.08, 0]);
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
@@ -1769,7 +1885,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
+      N.send({ gi: this.grab ? this.grab.id : undefined, gs: this.grab ? this.grab.side : undefined, t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }

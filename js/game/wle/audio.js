@@ -36,7 +36,7 @@ export class Sfx {
     const p = this.ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1.4;
     if (p.positionX) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2]; } else p.setPosition(...pos);
     g.connect(p); p.connect(this.out); s.start();
-    return { stop() { try { s.stop(); } catch (e) { /* stopped */ } } };
+    return { stop() { try { s.stop(); } catch (e) { /* stopped */ } }, at(q) { if (p.positionX) { p.positionX.value = q[0]; p.positionY.value = q[1]; p.positionZ.value = q[2]; } else p.setPosition(...q); } };
   }
   async load(names) {
     this.unlock(); if (!this.ctx) return;
