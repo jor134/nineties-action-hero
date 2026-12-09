@@ -14,7 +14,7 @@ import { AnimSet } from './anim.js';
 import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
-import { Mission, Drill, PHASE } from './mission.js';
+import { Mission, Drill, PHASE, WIRES } from './mission.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
 import { Net, newCode, CODE_CHARS } from './net.js';
@@ -32,6 +32,8 @@ const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
+const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
+const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
 import { add, sub, scale, addScaled, norm, cross, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng, segSeg } from './math.js';
 
 export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"' };   // one place to rename the hero before a store release
@@ -70,9 +72,9 @@ export class Game {
       yellow: G.textured(this.tex.metal, 'paint-yellow', [1, 0.78, 0.12, 1], { shine: 0.5, gloss: 40 }), blue: G.textured(this.tex.metal, 'paint-blue', [0.22, 0.38, 0.78, 1], { shine: 0.45, gloss: 36 }),   // dam storage and machinery
       green: G.textured(this.tex.metal, 'paint-green', [0.32, 0.52, 0.36, 1], { shine: 0.4, gloss: 30 }), orange: G.textured(this.tex.metal, 'paint-orange', [1, 0.42, 0.08, 1], { shine: 0.4, gloss: 30 }),
       target: G.textured(this.tex.target, 'target'), tracer: G.glow([1, 0.85, 0.4, 1]), flash: G.glow([1, 0.75, 0.3, 1]), laser: G.glow([0.2, 1, 0.4, 1]), dot: G.glow([1, 0.12, 0.06, 1]), lens: G.glow([1, 0.97, 0.85, 1]),
-      lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
+      lamp: G.glow([1, 0.96, 0.86, 1]), ledR: G.glow([1, 0.05, 0.05, 1]), ledG: G.glow([0.1, 1, 0.3, 1]), charge: G.textured(this.tex.plastic, 'charge', [1, 1, 1, 1], { shine: 0.35, gloss: 40 }), wire0: G.glow([0.95, 0.08, 0.06, 1]), wire1: G.glow([0.1, 0.3, 1, 1]), wire2: G.glow([1, 0.85, 0.05, 1]), mag: G.color([0.1, 0.1, 0.1, 1]), puff: G.color([0.6, 0.58, 0.55, 1]),
     };
-    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_gunman: 'assets/models/lo/gunman.glb', rifleFar: 'assets/models/rifle_far.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', cars_lo: 'assets/models/cars_lo.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
+    const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_gunman: 'assets/models/lo/gunman.glb', rifleFar: 'assets/models/rifle_far.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', bomb: 'assets/models/bomb.glb', ...Object.fromEntries(CIVS.flatMap(k => [[k, RIGS[k].file], ['lo_' + k, 'assets/models/lo/' + k + '.glb']])), rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', cars_lo: 'assets/models/cars_lo.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     // walk / run / crouch / death clips for every character (Mixamo Pro Rifle Pack, tools/anim_bake.py); without them: the old gait
@@ -130,6 +132,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    if (this.music) { this.music.stop(); this.music = null; }
     this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
@@ -221,9 +224,20 @@ export class Game {
       let gunFar = null; if (gm && this.prefabs.rifleFar) { const inst = this.engine.scene.instantiate(this.prefabs.rifleFar).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = gm; inst.setTransformLocal(t); gunFar = inst; setActive(gunFar, false); }
       return { c, gun, gunHi, gunFar, gunNear: true };
     });
-    this.hostageChars = this.mission.hostages.map(() => { const k = this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? this.lodChar(k) : null; });
+    this.hostageChars = this.mission.hostages.map((h, i) => { const md = (this.mission.def.hostages[i] || {}).model, k = md && this.prefabs[md] ? md : this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? this.lodChar(k) : null; });
+    this.hostageVo = this.mission.hostages.map(() => ({ cry: 4 + this.r() * 8, pled: false, dead: false, freed: false }));
     this.charges = this.mission.charges.map(c => {
       const o = this.gfx.node(this.levelRoot, 'charge'); o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
+      if (!c.plant && this.prefabs.bomb) {   // the bomb (heedongq, CC BY 4.0): lying on the ground; the city's carry three wires to cut across its front
+        o.setPositionWorld([c.pos[0], c.pos[1] - 0.16, c.pos[2]]); const b = this.engine.scene.instantiate(this.prefabs.bomb).root; b.parent = o;
+        const led = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledR), ok = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledG); setActive(ok, false);
+        const wires = c.wires ? WIRE_X.map((x, w) => {
+          const m = this.mat['wire' + w], top = this.gfx.draw(o, new Geo().box([x - 0.007, 0.168, 0.04], [x + 0.007, 0.182, 0.138], 1).box([x - 0.007, 0.125, 0.124], [x + 0.007, 0.182, 0.138], 1), m);
+          const mid = this.gfx.draw(o, new Geo().box([x - 0.007, 0.07, 0.124], [x + 0.007, 0.125, 0.138], 1), m), bot = this.gfx.draw(o, new Geo().box([x - 0.007, 0.02, 0.124], [x + 0.007, 0.07, 0.138], 1).box([x - 0.007, 0.02, 0.06], [x + 0.007, 0.034, 0.138], 1), m);
+          return { top, mid, bot };
+        }) : null;
+        return { o, led, ok, wires, bomb: true };
+      }
       this.gfx.draw(o, new Geo().box([-0.22, -0.16, -0.08], [0.22, 0.16, 0.08], 1).box([-0.2, -0.12, 0.08], [-0.08, 0.12, 0.14], 1).box([0.08, -0.12, 0.08], [0.2, 0.12, 0.14], 1), this.mat.charge);
       const led = this.gfx.draw(o, new Geo().box([-0.03, 0.1, 0.08], [0.03, 0.14, 0.13], 1), this.mat.ledR); const ok = this.gfx.draw(o, new Geo().box([-0.03, 0.1, 0.08], [0.03, 0.14, 0.13], 1), this.mat.ledG); setActive(ok, false);
       return { o, led, ok };
@@ -234,6 +248,7 @@ export class Game {
     this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
     this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
     if (level === 'city') this.cityLights(this.night, D);
+    if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
   }
@@ -291,6 +306,8 @@ export class Game {
     for (const o of nodes) {
       const n = o.name || '';
       if (n.startsWith('ct-pool-')) { setActive(o, night); for (const m of o.getComponents('mesh')) if (m.material) { Gfx.set(m.material, 'emissiveColor', [1, 0.82, 0.55, 1]); Gfx.set(m.material, 'diffuseColor', [1, 1, 1, 0.9]); } }
+      if (n.startsWith('ct-glow')) for (const m of o.getComponents('mesh')) if (m.material) {   // neon signs, the club's screens and dance floor: lit day and night
+        this.glowUnlit = this.glowUnlit || new Map(); if (!this.glowUnlit.has(m.material)) { const t = tex(m.material); this.glowUnlit.set(m.material, t ? this.gfx.screen(t) : null); } const u = this.glowUnlit.get(m.material); if (u) m.material = u; }
       if (!night) continue;
       for (const m of o.getComponents('mesh')) {
         if (n.startsWith('ct-bldg-') && unlitB) m.material = unlitB;
@@ -1356,14 +1373,25 @@ export class Game {
     const check = (kind, id, pos, prog, txt) => {
       spots.push(pos);
       const near = hands.some(H => dist(this.input.xr ? H.pos : head, pos) < reach);
-      if (dist(head, pos) < 3) shown = shown || { pos, prog, txt: near ? 'HOLD GRIP' : txt };
+      if (dist(head, pos) < 3) shown = shown || { pos, prog, txt: near ? (kind === 'cut' ? txt + ' HOLD GRIP' : 'HOLD GRIP') : txt };
       if (near && hands.some(H => (this.input.xr ? dist(H.pos, pos) < reach : true) && holding(H.h))) {
         if (this.net.isHost) this.mission.work(kind, id, this.net.id || 'me', dt);
         else { const k = kind + id; this.workAcc[k] = (this.workAcc[k] || 0) + dt; if (this.workAcc[k] > 0.1) { this.net.send({ t: 'work', k: kind, id, dt: this.workAcc[k] }); this.workAcc[k] = 0; } }
         if (this.r() < dt * 6) this.sfx.play(kind === 'disarm' ? (this.mission.def.charges[id] && this.mission.def.charges[id].plant ? 'click' : 'snip_1') : 'unlock', pos, 0.4);
       }
     };
-    this.mission.charges.forEach((c, i) => { if (c.armed) check('disarm', i, c.pos, c.prog, this.mission.def.charges[i].label || 'CHARGE - DISARM'); });
+    this.mission.charges.forEach((c, i) => {
+      if (!c.armed) return;
+      if (!c.wires) { check('disarm', i, c.pos, c.prog, this.mission.def.charges[i].label || 'CHARGE - DISARM'); return; }
+      // the wires: only the one nearest your hand (or, without VR, the one nearest where you look) can be cut
+      const yq = qyaw(c.yaw), wp = WIRE_X.map(x => add([c.pos[0], c.pos[1] - 0.16, c.pos[2]], qrot(yq, [x, 0.1, 0.13])));
+      const aimAt = this.input.xr ? null : addScaled(head, qrot(this.headQuat(), [0, 0, -1]), Math.max(0.3, dist(head, c.pos)));
+      let best = -1, bd = Infinity; for (let w = 0; w < 3; w++) { if (c.cut[w]) continue; const d = this.input.xr ? Math.min(...hands.map(H => dist(H.pos, wp[w]))) : dist(aimAt, wp[w]); if (d < bd) { bd = d; best = w; } }
+      const clue = c.clue ? ` - THE NOTE SAYS ${WIRES[c.right]}` : ' - WHICH ONE?';
+      if (best < 0) return;
+      if (this.input.xr ? bd < 0.12 : dist(head, c.pos) < 1.8) check('cut', i * 3 + best, wp[best], c.cprog[best], `${WIRES[best]} WIRE${c.clue ? (best === c.right ? ' (THE NOTE)' : ' (NOT THE NOTE)') : '?'}`);
+      else if (dist(head, c.pos) < 3) { spots.push(c.pos); shown = shown || { pos: add(c.pos, [0, 0.1, 0]), prog: 0, txt: 'BOMB: 3 WIRES' + clue }; }
+    });
     this.mission.hostages.forEach((h, i) => { if (!h.freed && !h.dead) check('free', i, add(h.pos, [0, 0.9, 0]), h.prog, 'HOSTAGE - FREE'); });
     // revive a downed teammate
     for (const r of this.remotes.values()) {
@@ -1397,6 +1425,7 @@ export class Game {
     }
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
+    else if (e.t === 'snip') this.sfx.play('snip_1', m && m.charges[e.id] ? m.charges[e.id].pos : null, 1);
     else if (e.t === 'freed') { this.sfx.play('unlock', m && m.hostages[e.id].pos); if (this.hero.unkillable && e.by === (this.net.id || 'me') && this.p.alive && this.p.hp < this.maxHp) { this.p.hp = this.maxHp; this.say('BACK ON YOUR FEET'); } }
     else if (e.t === 'boom' && m) {   // planted C4 went off: the blast, a big flash, the target gone (tickMission hides it), close by hurts
       this.sfx.play('boom_1', e.pos, 1); this.sfx.play('boom_2', e.pos, 1);
@@ -1527,6 +1556,7 @@ export class Game {
     // hostages
     m.hostages.forEach((h, i) => {
       const c = this.hostageChars[i]; if (!c) return; c.lod(dist(head, h.pos)); c.setVisible(!h.safe); if (h.safe) return;
+      this.hostageVoice(i, h, c, dt, head);
       c.place(h.dead ? h.pos : h.freed ? h.pos : add(h.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), 0]), h.yaw);
       if (h.dead) c.dieAnim(h.deadT = (h.deadT || 0) + dt, 0);
       else if (h.freed) { c.animate(dt, h.pos[1], { parts: 'legs', aim: false }); c.armsDown(); }
@@ -1538,12 +1568,22 @@ export class Game {
       if (c.plant) { if (c.boomed && !v.gone) { v.gone = true; const nd = m.def.charges[i].node, t = nd && this.mapRoot && this.mapRoot.findByNameRecursive ? this.mapRoot.findByNameRecursive(nd)[0] : null; if (t) setActive(t, false); }
         setActive(v.o, !c.armed && !c.boomed); if (!c.armed && !c.boomed) { setActive(v.ok, false); setActive(v.led, performance.now() % (c.fuse < 4 ? 200 : 600) < (c.fuse < 4 ? 100 : 300)); } return; }
       setActive(v.ok, !c.armed); setActive(v.led, c.armed && (performance.now() % 1000 < 500));
+      if (v.wires) v.wires.forEach((W, w) => setActive(W.mid, !c.cut[w]));
     });
     // extraction chopper
     if (this.heli) {
       const show = m.phase === PHASE.EXTRACT || m.phase === PHASE.WON; setActive(this.heli, show);
       if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6)); }
     }
+  }
+  // the hostages' voices (You Can't Hide's): a plea when you come near, sobbing while they wait, the cuffs coming off and a relieved
+  // sigh when freed, a cry when hit. Recorded clips (a man's or a woman's), the words through text-to-speech.
+  hostageVoice(i, h, c, dt, head) {
+    const V = this.hostageVo && this.hostageVo[i]; if (!V) return; const fem = !!(c.hi && c.hi.rig && c.hi.rig.female) || !!(c.rig && c.rig.female), g = fem ? 'f' : 'm', mouth = add(h.pos, [0, h.freed ? 1.55 : 1.0, 0]), d = dist(head, mouth);
+    if (h.dead) { if (!V.dead) { V.dead = true; this.sfx.play('vo_c_die_' + g + '_1', mouth, 1.4); } return; }
+    if (h.freed) { if (!V.freed) { V.freed = true; this.sfx.play(['cuff_1', 'cuff_2'], mouth, 0.9); this.sfx.play('vo_c_sigh_' + g + '_1', mouth, 1.2); if (d < 12) this.sfx.say(['Thank you!', 'Oh thank God.', 'Thank you, thank you!'][i % 3], fem ? 1.4 : 0.9); } return; }
+    if (!V.pled && d < 9) { V.pled = true; V.cry = 7 + this.r() * 5; this.sfx.play('vo_c_help_' + g + '_1', mouth, 1.3); this.sfx.say(['Please help us!', "Please, don't let them hurt us!", 'Over here! Help!'][i % 3], fem ? 1.4 : 0.9); return; }
+    if (d < 16 && (V.cry -= dt) <= 0) { V.cry = 8 + this.r() * 7; this.sfx.play('vo_c_cry_' + g + '_' + (1 + ((this.r() * (fem ? 4 : 3)) | 0)), mouth, 1.0); }
   }
   poseBody(dt = 1 / 72) {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');

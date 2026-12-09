@@ -189,11 +189,11 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
   assert.equal(C.levelId, 'city'); assert(!C.night && !C.cityLamps, 'by day: no street lights');
   for (let k = 0; k < 10; k++) C.tick(1 / 72);
-  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 3 && C.mission.hostages.length === 4, 'terrorists, three bombs, four hostages (two on the street, two up the tower)');
+  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 4 && C.mission.hostages.length === 10, 'terrorists, four bombs, ten hostages (street, club, police HQ, marina, tower)');
   // the tower: the boss on the top floor, the helipad LZ on the roof, the street hostages make for the plaza
   { const M = C.mission, D = C.levelDef, boss = M.enemies.find(e => e.hvt);
     assert(boss && boss.pos[1] > 117 && M.def.lz[1] > 122, 'the boss is on the top floor and the chopper lands on the roof');
-    assert(M.hostages.filter(h => h.end).length === 2 && M.hostages.filter(h => h.pos[1] > 117).length === 2, 'two street hostages go to the plaza, two are held up the tower');
+    assert(M.hostages.filter(h => h.end).length === 8 && M.hostages.filter(h => h.pos[1] > 117).length === 2, 'eight hostages walk out to the street, two are held up the tower');
     // a freed tower hostage walks round the core, up the stair and out onto the helipad
     const h = M.hostages.find(q => q.pos[1] > 117), W = C.world, path = h.path.concat([M.def.lz]); let pos = h.pos.slice(), wp = 0;
     for (let k = 0; k < 72 * 60 && wp < path.length; k++) { const to = [path[wp][0] - pos[0], 0, path[wp][2] - pos[2]], d = Math.hypot(to[0], to[2]); if (d < 0.5) { wp++; continue; } const st = Math.min(d, 4 / 72); pos = W.move(pos, to[0] / d * st, to[2] / d * st, 0.25, 1.7); }
@@ -208,6 +208,18 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     let q = [33, 0, -80]; for (let k = 0; k < 1000; k++) { const to = [L.down[0] - q[0], L.down[2] - q[2]], d = Math.hypot(...to); if (d < 0.3) break; q = W.move(q, to[0] / d * 0.05, to[1] / d * 0.05, 0.25, 1.7); }
     assert(Math.hypot(q[0] - L.down[0], q[2] - L.down[2]) < 0.5, 'walk in off the plaza to the lift: ' + q.map(v => v.toFixed(1)));
     C.p.feet = saved[0]; C.p.body = saved[1]; C.placeRig(true); }
+  // stage 3: the club, the police HQ and the marina. Every hostage there walks out to the street; the water can't be walked on
+  { const M = C.mission, W = C.world;
+    for (const h of M.hostages.filter(q => q.end && q.pos[1] < 3)) {
+      const path = h.path.concat([h.end]); let pos = h.pos.slice(), wp = 0;
+      for (let k = 0; k < 72 * 120 && wp < path.length; k++) { const to = [path[wp][0] - pos[0], 0, path[wp][2] - pos[2]], d = Math.hypot(to[0], to[2]); if (d < 0.5) { wp++; continue; } const st = Math.min(d, 4 / 72); pos = W.move(pos, to[0] / d * st, to[2] / d * st, 0.25, 1.7); }
+      assert(wp === path.length, 'a hostage walks out from ' + h.pos.map(v => v.toFixed(1)) + ': stuck at ' + pos.map(v => v.toFixed(1)) + ' wp ' + wp + '/' + path.length);
+    }
+    let q = [-90, 0, 10]; for (let k = 0; k < 200; k++) q = W.move(q, -0.1, 0, 0.25, 1.7); assert(q[0] > -97.5, 'the quay edge: no walking on water ' + q[0]);
+    q = [-98, 0, 0]; for (let k = 0; k < 300; k++) q = W.move(q, -0.1, 0, 0.25, 1.7); assert(q[0] < -120 && Math.abs(q[1]) < 0.01, 'out along a pier: ' + q.map(v => v.toFixed(1)));
+    const kinds = C.hostageChars.map(c => c && c.kind); assert(kinds.includes('cop_m') && kinds.includes('civ_f1') && kinds.filter(k => k && k.startsWith('civ')).length >= 6, 'You Can\'t Hide\'s civilians and police are the hostages: ' + kinds);
+    assert(M.charges.every(c => c.wires) && M.enemies.filter(e => e.bomber !== null).length === 4 && C.charges.every(v => v.bomb && v.wires.length === 3), 'four bombs with three wires each, four bombers');
+  }
 
   const pools = () => { const out = []; const w = o => { if ((o.name || '').startsWith('ct-pool-')) out.push(o); o.children.forEach(w); }; w(C.mapRoot); return out; };
   assert(pools().length && pools().every(o => !o.active), 'the pools of light are off by day');
@@ -217,7 +229,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(cars.length > 100 && gfs.length > 10, 'cars and buildings are level-of-detail items: ' + cars.length + ', ' + gfs.length);
   assert(cars.filter(l => l.o.active).length < 30 && cars.every(l => !l.o.active || near(l, 40)), 'only the cars near you are full models: ' + cars.filter(l => l.o.active).length);
   const los = C.lods.filter(l => l.o.name.startsWith('carlo-')); assert(los.length === cars.length && cars.every((l, i) => l.o.active !== los[i].o.active), 'each car is either its full model or its far copy, never both');
-  const pbs = C.lods.filter(l => /^ct-bldg-pb/.test(l.o.name)); assert(gfs.length > 100 && pbs.length === gfs.length && gfs.every((l, i) => l.o.active !== pbs[i].o.active) && gfs.some(l => l.o.active) && gfs.every(l => !l.o.active || near(l, 35)), 'buildings within 30 m are 3D, the rest their picture box: ' + gfs.filter(l => l.o.active).length);
+  const pbs = C.lods.filter(l => /^ct-bldg-pb/.test(l.o.name)); assert(gfs.length > 70 && pbs.length === gfs.length && gfs.every((l, i) => l.o.active !== pbs[i].o.active) && gfs.some(l => l.o.active) && gfs.every(l => !l.o.active || near(l, 35)), 'buildings within 30 m are 3D, the rest their picture box: ' + gfs.filter(l => l.o.active).length + ' ' + gfs.length + ' ' + pbs.length + ' ' + gfs.filter((l, i) => l.o.active === pbs[i].o.active).map(l => l.o.name + '|' + pbs[gfs.indexOf(l)].o.name).slice(0, 4) + ' far ' + gfs.filter(l => l.o.active && !near(l, 35)).map(l => l.o.name).slice(0, 3));
   // terrorists: the light model and the far rifle beyond NPC_NEAR, the full ones near
   for (let k = 0; k < 3; k++) C.tick(1 / 72);
   const ecs = C.mission.enemies.map((e, i) => [e, C.enemyChars[i]]).filter(([e, ec]) => ec && ec.gunFar && e.state !== 'off');

@@ -6,11 +6,13 @@ import { deathKind } from './anim.js';
 const EYE = 1.6, TURN = 3.2, WALK = 1.5, RUN = 3.2;
 export const PHASE = { PLAY: 'play', EXTRACT: 'extract', WON: 'won', LOST: 'lost' };
 
+export const WIRES = ['RED', 'BLUE', 'YELLOW'];
 export class Enemy {
   constructor(id, d) {
     this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = d.hp || 100; this.maxHp = this.hp; this.hvt = !!d.hvt; this.state = 'idle'; this.model = d.model || 'thug';   // hvt: a target the mission needs dead (the businessman)
     this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
     this.alertT = 0; this.deadT = 0; if (d.reserve) this.state = 'off'; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
+    this.bomber = d.bomber ?? null;   // the city: carries the note that says which wire cuts his bomb (charge index)
   }
   get alive() { return this.state !== 'dead' && this.state !== 'off'; }   // 'off': a backup terrorist not called in yet
   eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
@@ -21,7 +23,8 @@ export class Mission {
   constructor(def, world, seed = 7) {
     this.def = def; this.world = world; this.r = rng(seed); this.time = def.time; this.phase = PHASE.PLAY; this.reason = '';
     this.enemies = def.enemies.map((e, i) => new Enemy(i, e));
-    this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null, plant: !!c.plant, fuse: 0, boomed: false }));   // plant: C4 to place (it goes off 12 s later), not a bomb to disarm
+    this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null, plant: !!c.plant, fuse: 0, boomed: false,
+      wires: !!c.wires, right: c.right || 0, cut: [0, 0, 0], cprog: [0, 0, 0], wrong: 0, clue: false }));   // wires: cut the right one of three (the city), right: which   // plant: C4 to place (it goes off 12 s later), not a bomb to disarm
     this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, end: h.end || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
     this.events = []; this.noise = []; this.kills = 0; this.radioDown = false; this.callT = 0; this.called = false; this.shotsHit = 0; this.extractT = 0;
   }
@@ -148,7 +151,7 @@ export class Mission {
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
-    if (e.hp <= 0) { const P = (this.players || []).find(p => p.id === by); e.dk = deathKind(e.pos, e.yaw, P && P.head, part === 'head'); e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
+    if (e.hp <= 0) { const P = (this.players || []).find(p => p.id === by); e.dk = deathKind(e.pos, e.yaw, P && P.head, part === 'head'); e.state = 'dead'; e.deadT = 0; this.kills++; this.events.push({ t: 'kill', e: id, by }); if (e.bomber !== null && this.charges[e.bomber] && !this.charges[e.bomber].clue) { const c = this.charges[e.bomber]; c.clue = true; if (c.armed) this.events.push({ t: 'say', msg: `BOMBER DOWN - HIS NOTE: CUT THE ${WIRES[c.right]} WIRE` }); } if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
     return true;
   }
   hitHostage(id, by) { const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true; this.events.push({ t: 'say', msg: 'HOSTAGE DOWN!' }); }
@@ -157,6 +160,15 @@ export class Mission {
   unmask(p, e) { if (p.unmasked) return; p.unmasked = true; p.disguise = 0; this.events.push({ t: 'unmask', id: p.id, e: e.id }); }   // Ethan Prey seen through (once per look)
   // a player keeps working on an objective this frame: kind 'disarm' | 'free'
   work(kind, id, by, dt) {
+    if (kind === 'cut') {   // id = charge * 3 + wire: a short hold snips it. The right one disarms; a wrong one halves the clock, a second sets it off
+      const c = this.charges[Math.floor(id / 3)], w = id % 3; if (!c || !c.armed || !c.wires || c.cut[w]) return null; c.by = by;
+      c.cprog[w] += dt / 0.6; if (c.cprog[w] < 1) return c.cprog[w];
+      c.cut[w] = 1; this.events.push({ t: 'snip', id: c.id, w });
+      if (w === c.right) { c.armed = false; c.prog = 1; this.events.push({ t: 'disarmed', id: c.id, by }); this.events.push({ t: 'say', msg: `${WIRES[w]} WIRE - BOMB DISARMED` }); }
+      else if (++c.wrong >= 2) { c.boomed = true; this.events.push({ t: 'boom', pos: c.pos.slice(), big: true }); this.end(false, this.def.bombMsg || 'THE BOMB WENT OFF'); }
+      else { this.time = Math.max(10, this.time / 2); this.events.push({ t: 'say', msg: `WRONG WIRE - THE CLOCK JUMPS - ${Math.floor(this.time / 60)}:${String(Math.floor(this.time % 60)).padStart(2, '0')} LEFT` }); }
+      return 1;
+    }
     if (kind === 'disarm') {
       const c = this.charges[id]; if (!c || !c.armed) return null; c.by = by; c.idle = 0; c.prog += dt / 3.0;
       if (c.prog >= 1) {
@@ -177,14 +189,14 @@ export class Mission {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
       en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0]),
-      ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse)]),
+      ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse), c.cut[0] + 2 * c.cut[1] + 4 * c.cut[2], c.wrong, c.clue ? 1 : 0]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
     s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; e.dk = a[7] || 0; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
-    s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; } }); this.radioDown = !!s.rd;
+    s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; const k = a[4] || 0; c.cut = [k & 1, (k >> 1) & 1, (k >> 2) & 1]; c.wrong = a[5] || 0; c.clue = !!a[6]; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }
   tickClient(dt) { for (const e of this.enemies) { if (e.state === 'dead') e.deadT += dt; if (e.moving) e.walkPhase += dt * 7; } }

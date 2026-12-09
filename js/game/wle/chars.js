@@ -15,6 +15,12 @@ export const RIGS = {
   boss: { file: 'assets/models/boss.glb', k: 1.78 / 1.6365, roles: MIXAMO },
   hostage: { file: 'assets/models/hostage.glb', k: 1.098, roles: MIXAMO },   // "Praying Soldier" (Next Stop Willoughby, CC BY 4.0), tools/hero_pack.py
   neo: { file: 'assets/models/neo.glb', k: 1.0, roles: MIXAMO },
+  // You Can't Hide's civilians and police (Michael Constantine, CC BY 4.0): the city's hostages, rigged by tools/auto_rig.py (1.80 m; k sets
+  // their height)
+  civ_m1: { file: 'assets/models/civ_m1.glb', k: 0.98, roles: MIXAMO, female: false }, civ_m2: { file: 'assets/models/civ_m2.glb', k: 1.0, roles: MIXAMO, female: false },
+  civ_m3: { file: 'assets/models/civ_m3.glb', k: 0.97, roles: MIXAMO, female: false }, civ_f1: { file: 'assets/models/civ_f1.glb', k: 0.93, roles: MIXAMO, female: true },
+  civ_f2: { file: 'assets/models/civ_f2.glb', k: 0.92, roles: MIXAMO, female: true }, cop_m: { file: 'assets/models/cop_m.glb', k: 1.0, roles: MIXAMO, female: false },
+  cop_f: { file: 'assets/models/cop_f.glb', k: 0.94, roles: MIXAMO, female: true },
   hero_jcdam: { file: 'assets/models/hero_jcdam.glb', k: 1.0, roles: MIXAMO },   // Mixamo's ninja (Ch24), rigged by Mixamo
   hero_rambo: { file: 'assets/models/hero_rambo.glb', k: 1.0, roles: MIXAMO },
   hero_mcclane: { file: 'assets/models/hero_mcclane.glb', k: 1.0, roles: MIXAMO },

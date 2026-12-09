@@ -12,3 +12,19 @@ All recorded sounds here are CC0 (public domain) or under the Pixabay Content Li
 | Race-car engine (`engine_f1`) | **grandprix** by freesound_community, from Pixabay (the file was named freesound_community-grandprix-61253) | Pixabay Content License |
 
 Cut, converted to mono MP3 and level-matched by `tools/build_sfx.py`; the engine is cut into a seamless 16 s loop by `tools/engine_loop.py`. Rain, thunder, smoke hiss, ear ringing and the night-vision whine are synthesised in `public/js/audio.js`.
+
+## The city (from You Can't Hide)
+
+| Sounds | Source | Licence |
+|---|---|---|
+| Hostage sobbing, man (`vo_c_cry_m_*`) | **crying male** by freesound_community, from Pixabay (crying-male-103153) | Pixabay Content License |
+| Hostage sobbing, woman (`vo_c_cry_f_*`) | **woman sobbing** by Dragon Studio, from Pixabay (woman-sobbing-372482) | Pixabay Content License |
+| Relieved sigh (`vo_c_sigh_*`) | **male sigh** by freesound_community, from Pixabay (male-sigh-6763) | Pixabay Content License |
+| Cry when hit (`vo_c_die_*`) | **male death sound** by vinodadora, from Pixabay (male-death-sound-128357) | Pixabay Content License |
+| "Help! Help!" (`vo_c_help_*`) | **help help** by u_q2b5lx2vqb, from Pixabay (help-help-322552) | Pixabay Content License |
+| The Halcyon's music (`club_music`) | **dance** by atlasaudio, from Pixabay (dance-518070) | Pixabay Content License |
+| Cuffs coming off (`cuff_*`) | **RPG Audio** by Kenney | CC0 |
+
+The Pixabay clips ship as obfuscated `.blx` packs (`tools/obf_audio.py`, You Can't Hide's format): the licence asks that they can't be
+taken out of the game as plain files. Each voice take is one voice; the other (a woman's or a man's) is the same take pitch-shifted
+(You Can't Hide's `tools/build_hostage_vo.py`). Spoken words ("Please help us!", "Thank you!") are the browser's text-to-speech.

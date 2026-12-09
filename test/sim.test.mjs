@@ -208,4 +208,21 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
   for (let t = 0; t < 6; t += 0.1) m.update(0.1, [pl]); assert(e0.state !== 'alert', 'cloaked 6 m in front of him: not spotted');
   pl.cloak = 0; for (let t = 0; t < 6; t += 0.1) m.update(0.1, [pl]); assert.equal(e0.state, 'alert', 'uncloaked: spotted');
 }
+
+
+// the city's bombs: kill the bomber for the note; the right wire disarms, a wrong one halves the clock, a second sets it off
+{
+  const { buildCity } = await import('../js/game/levels/city.js'); const { World } = await import('../js/game/world.js');
+  const W = new World({ floorY: 0 }), L = buildCity(W, 5), M = new Mission(L.def, W, 5);
+  const c = M.charges[1], b = M.enemies.find(e => e.bomber === 1); assert(c.wires && b, 'a wired bomb and its bomber');
+  M.hitEnemy(b.id, 'head', 500, 'me'); assert(c.clue && M.events.some(e => e.t === 'say' && /HIS NOTE: CUT THE (RED|BLUE|YELLOW) WIRE/.test(e.msg)), 'the bomber\'s note');
+  const wrong = [0, 1, 2].find(w => w !== c.right), t0 = M.time;
+  for (let k = 0; k < 10; k++) M.work('cut', 1 * 3 + wrong, 'me', 0.1);
+  assert(c.armed && c.cut[wrong] && Math.abs(M.time - t0 / 2) < 1e-6, 'a wrong wire halves the clock');
+  for (let k = 0; k < 10; k++) M.work('cut', 1 * 3 + c.right, 'me', 0.1); assert(!c.armed, 'the right wire disarms it');
+  const d = M.charges[2], w1 = [0, 1, 2].filter(w => w !== d.right);
+  for (const w of w1) for (let k = 0; k < 10; k++) M.work('cut', 2 * 3 + w, 'me', 0.1);
+  assert(M.phase === PHASE.LOST && M.reason === 'THE BOMB WENT OFF', 'two wrong wires: it goes off');
+  const s = M.snapshot(), M2 = new Mission(L.def, W, 5); M2.applySnapshot(s); assert(M2.charges[1].clue && !M2.charges[1].armed && M2.charges[2].wrong === 2, 'wire state reaches the clients');
+}
 console.log('ok');

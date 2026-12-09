@@ -18,6 +18,8 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 KIT, TEXD = sys.argv[1], sys.argv[2]
+CLUBKIT = sys.argv[3] if len(sys.argv) > 3 else os.environ.get('CLUBKIT')   # You Can't Hide's assets-src/club-kit.glb (stage 3's night club)
+HF_EDITS = []
 QEM = os.environ.get('QEM', '/tmp/qem')
 rng = np.random.default_rng(20261208)
 
@@ -220,20 +222,24 @@ for xa, xb in zip(AV[:-1], AV[1:]):
 for i, (x0, z0, x1, z1) in enumerate(inner):
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
     if abs(cx - TOWER[0]) < 1 and abs(cz - TOWER[1]) < 1: continue   # the tower plaza
+    if (abs(cx + 33) < 1 and abs(cz - 33) < 1) or (abs(cx - 33) < 1 and abs(cz - 99) < 1): continue   # the club and the police station (tools/city_sets.py)
     block(x0, z0, x1, z1, i)
 # the city's edges: rows of buildings facing in (with a gap for the middle avenue to the south)
 def row_x(x0, x1, zf, face):
     n = int((x1 - x0) // 48); used = 0
     for k in range(n): frontage(x0 + 48 * k, x0 + 48 * (k + 1), zf, face, SEQ[k % 3]); used += 48
     return x0 + used
-def row_z(z0, z1, xf, face):
+def row_z(z0, z1, xf, face, gap=None):
     n = int((z1 - z0) // 48)
-    for k in range(n): frontage_z(z0 + 48 * k, z0 + 48 * (k + 1), xf, face, SEQ[(k + 1) % 3])
-row_z(Z0 - 2, Z1 + 2, X0, -1); row_z(Z0 - 2, Z1 + 2, X1, +1)          # west and east
+    for k in range(n):
+        if gap and z0 + 48 * k >= gap[0] - 1 and z0 + 48 * (k + 1) <= gap[1] + 1: continue   # the marina's open waterfront
+        frontage_z(z0 + 48 * k, z0 + 48 * (k + 1), xf, face, SEQ[(k + 1) % 3])
+row_z(Z0 - 2, Z1 + 2, X0, -1, gap=(-47.0, 49.0)); row_z(Z0 - 2, Z1 + 2, X1, +1)          # west and east
 row_x(X0 - 1, X1 + 1, Z0, -1)                                          # north (behind the tower)
 row_x(X0 - 1, -HALF, Z1, +1); row_x(HALF, X1 + 1, Z1, +1)             # south, open on the middle avenue
 for (a, b, c_, d) in [(X0 - 22, Z0 - 22, X0, Z1 + 22), (X1, Z0 - 22, X1 + 22, Z1 + 22), (X0, Z0 - 22, X1, Z0), (X0, Z1, -HALF, Z1 + 50), (HALF, Z1, X1, Z1 + 50)]: box('concrete', [a, -0.3, b], [c_, 0, d], 3, skip=('bottom',))
-col([X0 - 40, -1, Z0 - 40], [X0, 30, Z1 + 40], 'building'); col([X1, -1, Z0 - 40], [X1 + 40, 30, Z1 + 40], 'building')
+col([X0 - 40, -1, Z0 - 40], [X0, 30, -47.0], 'building'); col([X0 - 40, -1, 49.0], [X0, 30, Z1 + 40], 'building');   # (open between: the marina)
+col([X1, -1, Z0 - 40], [X1 + 40, 30, Z1 + 40], 'building')
 col([X0, -1, Z0 - 40], [X1, 30, Z0], 'building'); col([X0, -1, Z1], [-HALF, 30, Z1 + 40], 'building'); col([HALF, -1, Z1], [X1, 30, Z1 + 40], 'building')
 # the south end: the avenue's last stretch, between buildings, closed by a police barricade behind you
 frontage_z(Z1, Z1 + 48, -HALF, +1, ['L', 'M', 'S']); frontage_z(Z1, Z1 + 48, HALF, -1, ['S', 'M', 'L'])
@@ -412,6 +418,7 @@ for z in ST:
             for k in range(6):
                 if rng.random() < 0.5: continue
                 x = xa + 14 + 7.0 * k; cz = z + side * 4.8
+                if z == ST[3] and side < 0 and 18 < x < 50: continue   # the tower plaza's kerb stays clear (the walk to the police line)
                 CARS.append({'kind': KINDS[int(rng.integers(len(KINDS)))], 'pos': [round(x, 2), -0.15, round(cz, 2)], 'yaw': math.pi / 2 if side > 0 else -math.pi / 2})
 # the far cars (tools/cars_lo.py) baked into the map, a hair smaller than the full ones so a near car's own model hides its far copy
 def lo_cars():
@@ -465,12 +472,14 @@ TEX['facade'] = TEXP['facade']; TEX['facade_night'] = TEXP['facade_night']; TEX[
 pool = Image.new('RGBA', (128, 128)); pa = np.zeros((128, 128, 4), np.uint8); yy, xx = np.mgrid[0:128, 0:128]; rr = np.hypot(xx - 63.5, yy - 63.5) / 64
 pa[..., 0], pa[..., 1], pa[..., 2] = 255, 214, 150; pa[..., 3] = (np.clip(1 - rr, 0, 1) ** 1.6 * 150).astype(np.uint8); TEX['pool'] = Image.fromarray(pa, 'RGBA')
 COLOR = {'pole': [0.16, 0.17, 0.18, 1], 'lamp': [0.55, 0.55, 0.52, 1], 'lamp_on': [1, 0.88, 0.6, 1]}
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_sets.py')).read())   # stage 3: the club, the police station, the marina
 
 # ---------------------------------------------------------------- height field: sidewalks at 0, roads 0.15 m down
-CELL = 0.5; MX = (X0 - 4, X1 + 4); MZ = (Z0 - 4, SOUTH_END + 4)
+CELL = 0.5; MX = (X0 - 60, X1 + 4); MZ = (Z0 - 4, SOUTH_END + 4)
 gx = np.arange(MX[0], MX[1] + CELL, CELL); gz = np.arange(MZ[0], MZ[1] + CELL, CELL); GX, GZ = np.meshgrid(gx + CELL / 2, gz + CELL / 2)
 HGT = np.zeros(GX.shape)
 for (x0, z0, x1, z1) in ROADS: HGT[(GX >= x0) & (GX < x1) & (GZ >= z0) & (GZ < z1)] = -0.15
+for f in HF_EDITS: f(GX, GZ, HGT)
 
 # ---------------------------------------------------------------- write the glb
 def write_glb(path, items, prefix):
@@ -518,7 +527,7 @@ def write_glb(path, items, prefix):
     print('  by material', {k: v for k, v in sorted(stats.items(), key=lambda kv: -kv[1])})
 write_glb('static/assets/city.glb', {k: v for k, v in MESH.items() if not str(k[1]).startswith('bld-')}, 'ct')
 write_glb('static/assets/city_bld.glb', {k: v for k, v in MESH.items() if str(k[1]).startswith('bld-')}, 'ct')
-hf = np.round(HGT / 0.01).astype(np.int16)
+hf = np.where(np.isnan(HGT), -32768, np.round(np.nan_to_num(HGT) / 0.01)).astype(np.int16)   # NaN: no ground (the water)
 open(os.path.join(ROOT, 'static/assets/city_height.bin'), 'wb').write(b'HFLD' + struct.pack('<ffff', MX[0], MZ[0], CELL, 0.01) + struct.pack('<ii', len(gx), len(gz)) + hf.tobytes())
 r3 = lambda v: round(float(v), 3)
 def jsv(v):

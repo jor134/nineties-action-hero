@@ -121,7 +121,11 @@ python3 tools/anim_bake.py <clips folder> <clips folder>/Rocketbox.dae static/as
 python3 tools/cars_lo.py 600   # the far cars (all levels; the city bakes them into its map)
 VOX=40 python3 tools/prop_lo.py static/assets/models/rifle_lo.glb static/assets/models/rifle_far.glb   # the terrorists' far rifle (voxels)
 python3 tools/hero_pack.py static/assets/models/gunman.glb static/assets/models/lo/gunman.glb 3000 512 seam   # the light gunman
-python3 tools/city_make.py "<kit>/Exports/glTF (Godot)" "<kit>/Textures" && node tools/map_preview.mjs
+python3 tools/city_make.py "<kit>/Exports/glTF (Godot)" "<kit>/Textures" <breachline>/assets-src/club-kit.glb && node tools/map_preview.mjs   # (stage 3 set pieces: tools/city_sets.py)
+python3 tools/bomb_import.py bomb.glb static/assets/models/bomb.glb   # the bomb (heedongq, CC BY 4.0)
+# the city's hostages, You Can't Hide's public/models/civ/<model>.glb (quest-store branch): rigged and packed
+for m in civ_m1 ...; do python3 tools/auto_rig.py civ <model>.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/$m.glb 9000 512 seam && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/lo/$m.glb 2500 256 seam; done
+python3 tools/obf_audio.py in.mp3 static/assets/sfx/<name>.blx   # Pixabay clips (hostage voices, club music)
 python3 tools/prop_import.py blades_daywalker_sword.glb static/assets/models/sword.glb imports/sword_import.json   # (the SMG: prop_import to /tmp/s.glb, then LOCK=1 python3 tools/slim_static.py /tmp/s.glb static/assets/models/smg.glb 1.0 64)   # West Pipes' sword (imports/smg_import.json for the SMG)
 python3 tools/blend_shoulders.py static/assets/models/hero_<id>.glb && python3 tools/fix_hand_weights.py static/assets/models/hero_<id>.glb   # then: no gaps at the shoulders, no arm weight in the fingers
 python3 tools/double_side.py m4.glb /tmp/r.glb && python3 tools/double_side.py pistol.glb /tmp/p.glb   # full-detail guns, then clear_sight.py below
