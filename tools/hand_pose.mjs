@@ -51,7 +51,11 @@ if (process.env.NPC) {
   const clip = process.env.CLIP || 'idle', T = +(process.env.T || 0.4), dir = (+(process.env.DIR || 0)) * Math.PI / 180, sp = { idle: 0, walk: 1.3, run: 4.2, sprint: 6, crouch: 1.0 }[clip] ?? 0;
   const hipH = c.A.hipH, v = sp * hipH, f = M.forward(0), r = M.right(0), vel = [f[0] * Math.cos(dir) - r[0] * Math.sin(dir), 0, f[2] * Math.cos(dir) - r[2] * Math.sin(dir)];
   let p = [0, 0, -3.1]; const dt = 1 / 60;
-  if (clip === 'kneel') { for (let i = 0; i < 30; i++) { c.place([0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), -3.1], 0); c.kneel(); c.handsOnHead(); } }
+  if (clip === 'rag') {   // RAG: a ragdoll death on a flat floor (DIR: the push, m/s along +x), shown T seconds in (default 3)
+    const { Rag } = await import('../js/game/ragdoll.js'), { World } = await import('../js/game/world.js'), w = new World({ floorY: 0 });
+    c.place([0, 0, -3.1], 0); c.animate(1 / 72, 0, {}); const r = new Rag(c.ragPoints(), w, { fs: c.ragFs() }); r.hit(1, [Number(process.env.DIR || 2.5), 0, 0], Math.abs(Number(process.env.DIR || 2.5)));
+    const T = Number(process.env.T || 3); for (let k = 0; k < T * 72; k++) r.tick(1 / 72); c.applyRag(i => r.get(i)); console.log('rag asleep', r.asleep, 'hips', r.get(0).map(v => v.toFixed(2)).join(','));
+  } else   if (clip === 'kneel') { for (let i = 0; i < 30; i++) { c.place([0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), -3.1], 0); c.kneel(); c.handsOnHead(); } }
   else if (clip === 'death') { for (let t = 0; t < 0.5; t += dt) { c.place(p, 0); c.animate(dt, 0, { parts: 'all' }); } for (let t = 0; t <= T; t += dt) { c.place(p, 0); c.dieAnim(t, +(process.env.DK || 0)); } }
   else { const n = Math.round((1 + T) / dt); for (let i = 0; i < n; i++) { p = M.addScaled(p, vel, v * dt); c.place(i === n - 1 ? [0, 0, -3.1] : M.addScaled([0, 0, -3.1], vel, -v * (n - 1 - i) * dt), 0); c.animate(dt, 0, { parts: 'all', crouch: clip === 'crouch' ? 1 : 0, aim: true }); } }
   g.body = c; g.gunId = null;

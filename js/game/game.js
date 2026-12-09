@@ -15,6 +15,7 @@ import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE,
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
 import { Mission, Drill, PHASE, WIRES } from './mission.js';
+import { Rag, ragsBusy, CHEST as RAG_CHEST, HEAD as RAG_HEAD } from './ragdoll.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
 import { Net, newCode, CODE_CHARS } from './net.js';
@@ -138,6 +139,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    this.rags = new Set();
     if (this.music) { this.music.stop(); this.music = null; }
     this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
@@ -233,6 +235,7 @@ export class Game {
       return { c, gun, gunHi, gunFar, gunNear: true };
     });
     this.hostageChars = this.mission.hostages.map((h, i) => { const md = (this.mission.def.hostages[i] || {}).model, k = md && this.prefabs[md] ? md : this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? this.lodChar(k) : null; });
+    this.hostageRag = [];
     this.hostageVo = this.mission.hostages.map(() => ({ cry: 4 + this.r() * 8, pled: false, dead: false, freed: false }));
     this.charges = this.mission.charges.map(c => {
       const o = this.gfx.node(this.levelRoot, 'charge'); o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
@@ -386,6 +389,23 @@ export class Game {
   inSun() {
     if (this.sunT > 0) return !!this.sunLit; this.sunT = 0.5;
     const h = this.headWorld(), d = this.sunToward; this.sunLit = !!(this.world && this.world.los(h, [h[0] + d[0] * 80, h[1] + d[1] * 80, h[2] + d[2] * 80])); return this.sunLit;
+  }
+  // A death goes limp (ragdoll.js, after You Can't Hide's): the death clip plays for 0.2 s, then the body falls on as a ragdoll with
+  // the clip's speed, pushed the way the shot went (kind: anim.js deathKind; kv: a push of its own, m/s: the death punch, a throw).
+  // Only within 30 m and at most RAG_MAX moving at once; otherwise the clip plays out. o keeps the state (the terrorist's, hostage's
+  // or friend's record); y: where he stands (the model is kept over his hips, so it isn't culled away from them).
+  ragDeath(o, c, t, kind, yaw, dt, d, kv = null, y = 0) {
+    if (!c) return;
+    if (o.rag) { o.rag.tick(dt); const hp = o.rag.get(0); c.place([hp[0], y, hp[2]], yaw); c.applyRag(i => o.rag.get(i)); return; }
+    c.dieAnim(t, kind);
+    if (o.ragTried || !c.ragOk || !c.ragOk() || !this.world) return;
+    const now = c.ragPoints();
+    if (t < 0.2 || d > 30 || ragsBusy(this.rags || [])) { o.ragPrev = now; o.ragPrevT = t; if (t > 0.6) o.ragTried = true; return; }
+    o.ragTried = true;
+    const r = o.rag = new Rag(now, this.world, { prev: o.ragPrev, dtPrev: Math.max(1 / 120, t - (o.ragPrevT ?? t - 1 / 72)), fs: c.ragFs() });
+    if (kv) r.hit(RAG_CHEST, kv, Math.hypot(kv[0], kv[1], kv[2]));
+    else { const f = forward(yaw), rt = right(yaw), side = kind % 4, dir = side === 0 ? scale(f, -1) : side === 1 ? f : side === 2 ? scale(rt, -1) : rt; r.hit(RAG_CHEST, dir, 2.2); if (kind >= 4) r.hit(RAG_HEAD, dir, 3); }
+    (this.rags || (this.rags = new Set())).add(r);
   }
   // the four real street lights: on the lamps nearest you (every half second)
   cityLampsTick(dt) {
@@ -1640,7 +1660,7 @@ export class Game {
       const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos), far = d > 70; if (c) c.lod(d);
       if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
-      if (e.state === 'dead') { if (c) c.dieAnim(e.deadT, e.dk || 0); this.showGun(ec, false); return; }
+      if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
       this.showGun(ec, true);
       const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert', grip = add(addScaled(addScaled(e.pos, f, alert ? 0.3 : 0.22), r, 0.14), [0, alert ? 1.33 : 1.08, 0]);
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
@@ -1653,7 +1673,7 @@ export class Game {
       const c = this.hostageChars[i]; if (!c) return; c.lod(dist(head, h.pos)); c.setVisible(!h.safe); if (h.safe) return;
       this.hostageVoice(i, h, c, dt, head);
       c.place(h.dead ? h.pos : h.freed ? h.pos : add(h.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), 0]), h.yaw);
-      if (h.dead) c.dieAnim(h.deadT = (h.deadT || 0) + dt, 0);
+      if (h.dead) { h.deadT = (h.deadT || 0) + dt; this.ragDeath(this.hostageRag[i] || (this.hostageRag[i] = {}), c, h.deadT, 0, h.yaw, dt, dist(head, h.pos), null, h.pos[1]); }
       else if (h.freed) { c.animate(dt, h.pos[1], { parts: 'legs', aim: false }); c.armsDown(); }
       else { c.kneel(); c.handsOnHead(); }
     });
@@ -1734,7 +1754,8 @@ export class Game {
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       r.downT = down ? (r.downT || 0) + dt : 0;
-      if (down) { c.dieAnim(r.downT, 0); setActive(r.show.gun, false); continue; }
+      if (down) { this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); setActive(r.show.gun, false); continue; }
+      if (r.rag || r.ragTried) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; }   // revived: back to the animation
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); continue; }   // a cloaked Predator: unseen by his friends too
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed }); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)

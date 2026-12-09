@@ -2,6 +2,7 @@
 // Each bone is turned so it points where we want (world space), parent first: legs for walking / kneeling,
 // two-bone IK so the hands hold the rifle or reach the player's controllers.
 import { setActive } from './gfx.js';
+import { ROLE as RAG_ROLE, HIPS as R_HIPS, CHEST as R_CHEST, HEAD as R_HEAD, UPL as R_UPL, UPR as R_UPR, THL as R_THL, THR as R_THR } from '../ragdoll.js';
 import { HANDSET, DEFAULT_OPEN, DEFAULT_FIST } from '../hands.js';
 import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, qconj as conj, ikElbow, forward, right, dist } from '../math.js';
 
@@ -93,6 +94,7 @@ function aim(bone, child, dir) {
 }
 
 // rotation taking direction a0 to a1 and, about it, side vector b0 to b1 (b vectors need not be exactly perpendicular)
+function slerpQ(a, b, t) { let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; const s = d < 0 ? -1 : 1; d *= s; if (d > 0.9995) return qnorm(a.map((v, i) => v + (b[i] * s - v) * t)); const th = Math.acos(d), w0 = Math.sin((1 - t) * th) / Math.sin(th), w1 = Math.sin(t * th) / Math.sin(th) * s; return a.map((v, i) => v * w0 + b[i] * w1); }
 function alignFrame(a0, b0, a1, b1) {
   a0 = norm(a0); a1 = norm(a1);
   const q1 = qfromTo(a0, a1), p = qrot(q1, b0);
@@ -374,6 +376,30 @@ export class Character {
       A.d0[role] = d; A.p0[role] = Math.abs(dz) < 0.95 ? norm(sub(F, scale(d, dz))) : norm(sub([0, 1, 0], scale(d, d[1])));
     }
     this.animSt = { u: 0, idle: Math.random() * 2, cw: 0 };
+    // the ragdoll's 15 points at rest, in the model frame (ragdoll.js), and which way the knees bend
+    A.rp = RAG_ROLE.map(r => b[r] ? toM(sub(P(b[r]), hp)) : null);
+    if (A.rp.every(Boolean)) { const a = sub(A.rp[R_THL], A.rp[R_THR]), u = sub(A.rp[R_CHEST], A.rp[R_HIPS]); A.ragFs = cross(a, u)[2] >= 0 ? 1 : -1; }
+  }
+  // ---------- ragdolls (js/game/ragdoll.js, after You Can't Hide's q219) ----------
+  ragOk() { return !!(this.A && this.A.rp && this.A.rp.every(Boolean)); }
+  ragFs() { return this.A && this.A.ragFs || 1; }
+  ragPoints() { return RAG_ROLE.map(r => this.b[r].getPositionWorld([0, 0, 0])); }
+  // pose the rig from the ragdoll's points (get(i) -> world [x,y,z]): hips and chest turned to the body's up and across, the neck,
+  // arms and legs swung onto their points keeping their parent's twist, hands, head and feet with their parent bone
+  applyRag(get) {
+    const A = this.A, b = this.b; if (!this.ragOk()) return false;
+    const H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]), Rv = v => qrot(R, v), rp = A.rp, L = i => get(i);
+    const rest = (i, j) => Rv(sub(rp[j], rp[i])), cur = (i, j) => sub(L(j), L(i));
+    const Dh = alignFrame(rest(R_HIPS, R_CHEST), rest(R_THR, R_THL), cur(R_HIPS, R_CHEST), cur(R_THR, R_THL));
+    const hpR = rp[R_HIPS];
+    const Dc = alignFrame(Rv(sub(scale(add(rp[R_UPL], rp[R_UPR]), 0.5), hpR)), rest(R_UPR, R_UPL), sub(scale(add(L(R_UPL), L(R_UPR)), 0.5), L(R_HIPS)), cur(R_UPR, R_UPL));
+    const put = (role, D) => { const o = b[role]; if (o && A.q0[role]) o.setRotationWorld(qnorm(qmul(D, qmul(R, A.q0[role])))); };
+    const swing = (D, i, j) => { const a = norm(qrot(D, rest(i, j))), c = norm(cur(i, j)); return qnorm(qmul(qfromTo(a, c), D)); };
+    b.hips.setPositionWorld(L(R_HIPS)); put('hips', Dh); put('spine', qnorm(slerpQ(Dh, Dc, 0.6)));
+    const Dn = swing(Dc, R_CHEST, R_HEAD); put('neck', Dn); put('head', Dn);
+    for (const [u, f, h] of [[3, 4, 5], [6, 7, 8]]) { const Du = swing(Dc, u, f); put(RAG_ROLE[u], Du); const Df = swing(Du, f, h); put(RAG_ROLE[f], Df); put(RAG_ROLE[h], Df); }
+    for (const [t, s2, f] of [[9, 10, 11], [12, 13, 14]]) { const Dt = swing(Dh, t, s2); put(RAG_ROLE[t], Dt); const Ds = swing(Dt, s2, f); put(RAG_ROLE[s2], Ds); put(RAG_ROLE[f], Ds); }
+    return true;
   }
   // put pose F (anim.js frame, model frame) on the rig. o.parts: 'all' | 'body' (not the arms: the hands are placed after) |
   // 'legs' (your own body: only thighs, shins, feet); o.hipY: false keeps the hips at their rest height (when the game already

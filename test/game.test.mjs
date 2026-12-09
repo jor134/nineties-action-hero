@@ -231,6 +231,13 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
       C.mission.noise.push({ pos: C.p.feet.slice(), src: 'me', t: 1 }); for (const e of top) C.mission.think(e, 0.02, []); assert(top.every(e => !e.blind), 'a shot wakes them');
       C.setCrouch(false); C.setHero('jcvd'); }
     C.p.feet = saved[0]; C.p.body = saved[1]; C.placeRig(true); }
+  // ragdolls (ragdoll.js): a terrorist shot dead near you plays 0.2 s of his death clip, then falls limp, pushed by the shot, and settles on the floor
+  { const M = C.mission, i = M.enemies.findIndex(e => e.alive && e.pos[1] < 3), e = M.enemies[i], ec = C.enemyChars[i];
+    const keep = [C.p.feet.slice(), C.p.body.slice()]; C.p.feet = [e.pos[0] + 4, e.pos[1], e.pos[2]]; C.p.body = C.p.feet.slice(); C.placeRig(true);
+    M.hitEnemy(i, 'head', 500, C.net.id || 'me'); step(C, 30); assert(ec.rag, 'his body went limp (a ragdoll)');
+    step(C, 72 * 6); const hp = ec.rag.get(0); assert(ec.rag.asleep && hp[1] < e.pos[1] + 0.45 && hp[1] > e.pos[1] - 0.2, 'it settled on the floor: hips at ' + hp.map(v => v.toFixed(2)) + ' (feet ' + e.pos[1].toFixed(2) + ')');
+    const hd = ec.c.c.b.head.getPositionWorld([0, 0, 0]); assert(hd[1] < e.pos[1] + 0.6, 'his head is down too: ' + hd[1].toFixed(2));
+    C.p.feet = keep[0]; C.p.body = keep[1]; C.placeRig(true); step(C, 40); }
   // stage 3: the club, the police HQ and the marina. Every hostage there walks out to the street; the water can't be walked on
   { const M = C.mission, W = C.world;
     for (const h of M.hostages.filter(q => q.end && q.pos[1] < 3)) {
@@ -263,7 +270,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   for (let k = 0; k < 3; k++) C.tick(1 / 72);
   const ecs = C.mission.enemies.map((e, i) => [e, C.enemyChars[i]]).filter(([e, ec]) => ec && ec.gunFar && e.state !== 'off');
   const dd = e => Math.hypot(e.pos[0] - C.headWorld()[0], e.pos[2] - C.headWorld()[2]);
-  { const bad = ecs.filter(([e, ec]) => !(dd(e) < 14 || (dd(e) > 68 && !ec.gun.active) || (!ec.gunHi.active && ec.gunFar.active))).map(([e, ec]) => [dd(e).toFixed(0), ec.gunHi.active, ec.gunFar.active, ec.gunNear, e.state, ec.gun.active]); assert(ecs.length > 20 && !bad.length, 'far terrorists carry the light rifle ' + ecs.length + JSON.stringify(bad.slice(0, 4))); }
+  { const bad = ecs.filter(([e, ec]) => e.state !== 'dead' && !(dd(e) < 14 || (dd(e) > 68 && !ec.gun.active) || (!ec.gunHi.active && ec.gunFar.active))).map(([e, ec]) => [dd(e).toFixed(0), ec.gunHi.active, ec.gunFar.active, ec.gunNear, e.state, ec.gun.active]); assert(ecs.length > 20 && !bad.length, 'far terrorists carry the light rifle ' + ecs.length + JSON.stringify(bad.slice(0, 4))); }
   assert(C.prefabs.lo_gunman && C.mission.enemies.some((e, i) => e.model === 'gunman' && dd(e) > 20 && C.enemyChars[i].c.c !== C.enemyChars[i].c.hi), 'far gunmen are the light model');
   C.enterDojo(); C.pick({ id: 'mis:city' }); C.pick({ id: 'tod:city' }); assert(C.menu.items.some(it => it.label === 'TIME: NIGHT'), 'TIME switches to NIGHT');
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
