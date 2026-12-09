@@ -22,7 +22,7 @@ export class Mission {
     this.def = def; this.world = world; this.r = rng(seed); this.time = def.time; this.phase = PHASE.PLAY; this.reason = '';
     this.enemies = def.enemies.map((e, i) => new Enemy(i, e));
     this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null, plant: !!c.plant, fuse: 0, boomed: false }));   // plant: C4 to place (it goes off 12 s later), not a bomb to disarm
-    this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
+    this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, end: h.end || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
     this.events = []; this.noise = []; this.kills = 0; this.radioDown = false; this.callT = 0; this.called = false; this.shotsHit = 0; this.extractT = 0;
   }
   // players: [{ id, head:[x,y,z], feet:[x,y,z], alive, cloak? (metres he can be seen from while cloaked), disguise? (Ethan Prey
@@ -52,7 +52,7 @@ export class Mission {
     // released hostages walk out along the exit path to the landing zone
     for (const h of this.hostages) {
       if (!h.freed || h.safe || h.dead) continue;
-      const path = h.path || this.def.exitPath || [], goal = h.wp < path.length ? path[h.wp] : this.def.lz;
+      const path = h.path || this.def.exitPath || [], goal = h.wp < path.length ? path[h.wp] : (h.end || this.def.lz);
       const to = sub(goal, h.pos); to[1] = 0; const d = Math.hypot(to[0], to[2]);
       if (h.wp < path.length && d < 0.5) { h.wp++; continue; }
       if (h.wp >= path.length && d < 1.5) { h.safe = true; continue; }
@@ -67,7 +67,7 @@ export class Mission {
     if (this.phase === PHASE.PLAY && objectives) { this.phase = PHASE.EXTRACT; this.events.push({ t: 'say', msg: 'CHOPPER INBOUND - GET TO THE LZ' }); }
     if (this.phase === PHASE.EXTRACT) {
       this.extractT += dt;
-      const atLz = living.length && living.every(p => distXZ(p.feet, this.def.lz) < 6);
+      const atLz = living.length && living.every(p => distXZ(p.feet, this.def.lz) < 6 && Math.abs(p.feet[1] - this.def.lz[1]) < 3);
       if (atLz && this.extractT > 8) return this.end(true, this.hostages.some(h => h.dead) ? (this.def.winLossMsg || 'DAM SAVED - HOSTAGE LOST') : (this.def.winMsg || 'DAM SAVED'));
     }
     return this.events;

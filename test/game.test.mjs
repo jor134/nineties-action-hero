@@ -189,7 +189,26 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
   assert.equal(C.levelId, 'city'); assert(!C.night && !C.cityLamps, 'by day: no street lights');
   for (let k = 0; k < 10; k++) C.tick(1 / 72);
-  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 3 && C.mission.hostages.length === 3, 'terrorists, three bombs, three hostages');
+  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 3 && C.mission.hostages.length === 4, 'terrorists, three bombs, four hostages (two on the street, two up the tower)');
+  // the tower: the boss on the top floor, the helipad LZ on the roof, the street hostages make for the plaza
+  { const M = C.mission, D = C.levelDef, boss = M.enemies.find(e => e.hvt);
+    assert(boss && boss.pos[1] > 117 && M.def.lz[1] > 122, 'the boss is on the top floor and the chopper lands on the roof');
+    assert(M.hostages.filter(h => h.end).length === 2 && M.hostages.filter(h => h.pos[1] > 117).length === 2, 'two street hostages go to the plaza, two are held up the tower');
+    // a freed tower hostage walks round the core, up the stair and out onto the helipad
+    const h = M.hostages.find(q => q.pos[1] > 117), W = C.world, path = h.path.concat([M.def.lz]); let pos = h.pos.slice(), wp = 0;
+    for (let k = 0; k < 72 * 60 && wp < path.length; k++) { const to = [path[wp][0] - pos[0], 0, path[wp][2] - pos[2]], d = Math.hypot(to[0], to[2]); if (d < 0.5) { wp++; continue; } const st = Math.min(d, 4 / 72); pos = W.move(pos, to[0] / d * st, to[2] / d * st, 0.25, 1.7); }
+    assert(wp === path.length && Math.abs(pos[1] - M.def.lz[1]) < 0.2, 'a tower hostage reaches the helipad: ' + pos.map(v => v.toFixed(1)) + ' wp ' + wp);
+    // the lift: stand in the car, after a moment you're on the top floor; step out, step back in, down to the lobby
+    const L = D.lifts[0], saved = [C.p.feet.slice(), C.p.body.slice()];
+    C.p.feet = L.down.slice(); C.p.body = L.down.slice(); C.placeRig(true); C.lift = null; for (let k = 0; k < 72 * 2; k++) C.liftTick(1 / 72);
+    assert(Math.abs(C.p.feet[1] - L.up[1]) < 0.01, 'the lift takes you to the top floor: ' + C.p.feet[1]);
+    for (let k = 0; k < 72 * 2; k++) C.liftTick(1 / 72); assert(C.p.feet[1] > 117, 'and you stay there until you step out and back in');
+    C.lift.armed = true; C.lift.t = 0; for (let k = 0; k < 72 * 2; k++) C.liftTick(1 / 72); assert(C.p.feet[1] < 1, 'and back down to the lobby');
+    // the lobby is open: from the plaza you walk in through the front doors to the lifts
+    let q = [33, 0, -80]; for (let k = 0; k < 1000; k++) { const to = [L.down[0] - q[0], L.down[2] - q[2]], d = Math.hypot(...to); if (d < 0.3) break; q = W.move(q, to[0] / d * 0.05, to[1] / d * 0.05, 0.25, 1.7); }
+    assert(Math.hypot(q[0] - L.down[0], q[2] - L.down[2]) < 0.5, 'walk in off the plaza to the lift: ' + q.map(v => v.toFixed(1)));
+    C.p.feet = saved[0]; C.p.body = saved[1]; C.placeRig(true); }
+
   const pools = () => { const out = []; const w = o => { if ((o.name || '').startsWith('ct-pool-')) out.push(o); o.children.forEach(w); }; w(C.mapRoot); return out; };
   assert(pools().length && pools().every(o => !o.active), 'the pools of light are off by day');
   // levels of detail: full cars and the 3D ground floors only near you

@@ -241,8 +241,18 @@ col([-HALF - 20, -1, Z1], [-HALF, 30, SOUTH_END + 4], 'building'); col([HALF, -1
 col([-HALF, -1, SOUTH_END], [HALF, 2.5, SOUTH_END + 1], 'barricade')
 PTS['start'] = [[-1.5, 0, SOUTH_END - 6], [1.5, 0, SOUTH_END - 6.5], [0, 0, SOUTH_END - 8]]
 
-# ---- the tower: a glass box on a plaza (stage 1: outside only, solid)
-tx, tz, tw = TOWER; th = 132.0; h2 = tw / 2
+# ---- the tower (Die Hard): a glass box on the plaza. Inside: the pillared marble lobby (the Matrix lobby shootout), two lifts in the
+# core up to the top floor (the boss's offices: open plan, the conference room where hostages are held, his corner office), a stair
+# from there to the roof and the helipad where the rescue helicopter lands. Everything between the lobby and the top floor is solid.
+#   relative to the tower's centre (tx, tz): core x -5..5, z -7..1 (north is -z); lifts A x -4.6..-0.4 and B x 0.4..4.6, z -3.4..0.6,
+#   doors on the core's south face; the stair (top floor only) z -6.6..-3.8 rising +x from the core's west side to the roof hut
+tx, tz, tw = TOWER; h2 = tw / 2
+TOP, CEIL, ROOF = 118.0, 122.0, 122.6; th = ROOF
+R_ = lambda x, z: (tx + x, tz + z)
+def tbox(mat, x0, y0, z0, x1, y1, z1, t=2, skip=(), c=True, tag='wall', walk=True, solid=True, shoot=True, draw=True):
+    a, b = R_(x0, z0), R_(x1, z1)
+    if draw: box(mat, [a[0], y0, a[1]], [b[0], y1, b[1]], t, skip=skip, chunk='tower')
+    if c: col([a[0], y0, a[1]], [b[0], y1, b[1]], tag, walk=walk, solid=solid, shoot=shoot)
 TEXP = {}
 def facade_tex(night):
     """the tower's curtain wall: 2 m x 3 m panes; by night some floors' panes lit"""
@@ -258,21 +268,105 @@ def facade_tex(night):
         d.rectangle([0, 0, 2, H], fill=(140, 144, 150) if not night else (35, 36, 40))
     return im
 TEXP['facade'] = facade_tex(False); TEXP['facade_night'] = facade_tex(True)
-# facade: u 1 per 16 m (8 panes), v 1 per 24 m (8 floors)
-for (a, b, n) in [((tx - h2, tz + h2), (tx + h2, tz + h2), 'pz'), ((tx + h2, tz + h2), (tx + h2, tz - h2), 'px'), ((tx + h2, tz - h2), (tx - h2, tz - h2), 'nz'), ((tx - h2, tz - h2), (tx - h2, tz + h2), 'nx')]:
-    L = tw
-    for mat in ('facade',):
-        quad(mat, [a[0], 6, a[1]], [b[0], 6, b[1]], [b[0], th, b[1]], [a[0], th, a[1]], (0, 0), (L / 16, 0), (L / 16, (th - 6) / 24), (0, (th - 6) / 24), chunk='tower')
-box('metalcon', [tx - h2 - 0.3, th, tz - h2 - 0.3], [tx + h2 + 0.3, th + 1.2, tz + h2 + 0.3], 4, chunk='tower')
-box('concrete', [tx - h2 + 0.2, 0, tz - h2 + 0.2], [tx + h2 - 0.2, 6, tz + h2 - 0.2], 4, chunk='tower')   # the lobby (stage 2: its glass and inside)
-for sx in (-1, 1):
-    for sz in (-1, 1): box('metalcon', [tx + sx * h2 - 0.5, 0, tz + sz * h2 - 0.5], [tx + sx * h2 + 0.5, 6, tz + sz * h2 + 0.5], 2, chunk='tower')
-col([tx - h2, -1, tz - h2], [tx + h2, th + 1.2, tz + h2], 'building')
+# the curtain wall from outside (one-sided: from inside the top floor you look out through it)
+for (a, b) in [((-h2, h2), (h2, h2)), ((h2, h2), (h2, -h2)), ((h2, -h2), (-h2, -h2)), ((-h2, -h2), (-h2, h2))]:
+    A, B = R_(*a), R_(*b)
+    quad('facade', [A[0], 6.4, A[1]], [B[0], 6.4, B[1]], [B[0], th, B[1]], [A[0], th, A[1]], (0, 0), (tw / 16, 0), (tw / 16, (th - 6.4) / 24), (0, (th - 6.4) / 24), chunk='tower')
+# parapet and the solid middle
+for (x0, z0, x1, z1) in [(-h2 - 0.3, -h2 - 0.3, h2 + 0.3, -h2), (-h2 - 0.3, h2, h2 + 0.3, h2 + 0.3), (-h2 - 0.3, -h2, -h2, h2), (h2, -h2, h2 + 0.3, h2)]: tbox('metalcon', x0, ROOF, z0, x1, ROOF + 1.2, z1, 2)
+tbox('metalcon', -h2, 6.0, -h2, h2, 6.4, h2, 4, tag='ceiling')                               # the lobby's ceiling
+col([tx - h2, 6.4, tz - h2], [tx + h2, TOP - 0.4, tz + h2], 'building')                       # floors we don't play
+# ---- the lobby (0..6): marble, a pillar grid, reception, the lift doors; mullions round the open front
+tbox('marble', -h2, -0.2, -h2, h2, 0.02, h2, 4, skip=('bottom',), c=False)   # 2 cm proud of the plaza (no z-fighting)
+for x in (-9.5, -3.5, 3.5, 9.5):
+    for z in (4.5, 9.5): tbox('marble', x - 0.55, 0, z - 0.55, x + 0.55, 6, z + 0.55, 2, tag='pillar')
+for x in (-9.5, 9.5):
+    for z in (-3.5, -9.5): tbox('marble', x - 0.55, 0, z - 0.55, x + 0.55, 6, z + 0.55, 2, tag='pillar')
+tbox('trimdark', -11.5, 0, -1.2, -6.5, 1.1, 0.4, 1, tag='desk'); tbox('marble', -11.6, 1.1, -1.3, -6.4, 1.2, 0.5, 1, c=False)   # reception
+for side, (x0, z0, x1, z1) in {'s': (-h2, h2, h2, h2), 'n': (-h2, -h2, h2, -h2), 'w': (-h2, -h2, -h2, h2), 'e': (h2, -h2, h2, h2)}.items():
+    L = abs(x1 - x0) + abs(z1 - z0); n = int(L // 2)
+    for k in range(n + 1):
+        u = k / n; x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * u
+        tbox('metalcon', x - 0.08, 0, z - 0.08, x + 0.08, 6, z + 0.08, 1, c=False)
+    for y in (2.9, 5.85): tbox('metalcon', min(x0, x1) - 0.06, y, min(z0, z1) - 0.06, max(x0, x1) + 0.06, y + 0.15, max(z0, z1) + 0.06, 1, c=False)
+# the lobby's walls (glass: stops you, not bullets... it would shatter; here it lets shots through) with the front doors (south, x -3..3)
+for (x0, z0, x1, z1) in [(-h2, h2 - 0.1, -3, h2), (3, h2 - 0.1, h2, h2), (-h2, -h2, h2, -h2 + 0.1), (-h2, -h2, -h2 + 0.1, h2), (h2 - 0.1, -h2, h2, h2)]:
+    tbox('metalcon', x0, 0, z0, x1, 6, z1, draw=False, tag='glass', shoot=False)
+tbox('metalcon', -3, 2.9, h2 - 0.1, 3, 6, h2, 1, tag='doorhead')
+# ---- the core: lift cars both floors, the stair on the top floor
+def core(y0, y1, top):
+    # walls: west (with the stair door on the top floor), east, north; the south face with two lift doors
+    if top:
+        tbox('concrete', -5.2, y0, -7.2, -5.0, y1, -6.8, 2); tbox('concrete', -5.2, y0, -3.6, -5.0, y1, 1.2, 2)
+    else: tbox('concrete', -5.2, y0, -7.2, -5.0, y1, 1.2, 2)
+    tbox('concrete', 5.0, y0, -7.2, 5.2, y1, 1.2, 2); tbox('concrete', -5.2, y0, -7.2, 5.2, y1, -7.0, 2)
+    for (x0, x1) in [(-5.2, -3.3), (-1.7, 1.7), (3.3, 5.2)]: tbox('concrete', x0, y0, 1.0, x1, y1, 1.2, 2)
+    tbox('concrete', -5.2, y0 + 2.6, 1.0, 5.2, y1, 1.2, 2, tag='doorhead')
+    tbox('metalcon', -0.2, y0, -3.6, 0.2, y1, 1.0, 1)                                      # between the cars
+    tbox('metalcon', -5.0, y0, -3.8, 5.0, y1, -3.6, 1)                                     # the cars' back wall, brushed steel
+    for (d0, d1) in [(-3.3, -1.7), (1.7, 3.3)]:   # steel door frames, so the lifts read from across the lobby
+        tbox('metalcon', d0 - 0.15, y0, 1.2, d0, y0 + 2.75, 1.3, 1, c=False); tbox('metalcon', d1, y0, 1.2, d1 + 0.15, y0 + 2.75, 1.3, 1, c=False); tbox('metalcon', d0 - 0.15, y0 + 2.6, 1.2, d1 + 0.15, y0 + 2.75, 1.3, 1, c=False)
+        tbox('lamp', (d0 + d1) / 2 - 0.25, y0 + 2.85, 1.2, (d0 + d1) / 2 + 0.25, y0 + 3.0, 1.25, 1, c=False)   # the floor light over the door
+    if not top: col([tx - 5.0, y0, tz - 7.0], [tx + 5.0, y1, tz - 3.6], 'core')   # the lobby: solid behind the cars
+    for x0 in (-4.6, 0.4):   # inside the cars: brushed steel walls, a lamp
+        tbox('metalcon', x0, y0 + 2.6, -3.4, x0 + 4.2, y0 + 2.7, 0.6, 1, c=False); tbox('lamp', x0 + 1.6, y0 + 2.55, -1.8, x0 + 2.6, y0 + 2.6, -0.8, 1, c=False)
+core(0.0, 6.0, False); core(TOP, CEIL, True)
+PTS['lifts'] = [{'down': [round(R_(x, -1.4)[0], 2), 0.0, round(R_(x, -1.4)[1], 2)], 'up': [round(R_(x, -1.4)[0], 2), TOP, round(R_(x, -1.4)[1], 2)], 'half': [2.0, 1.9]} for x in (-2.5, 2.5)]
+# the stair: 18 steps from the core's west door up to the roof hut
+STEPS = 18
+for k in range(STEPS):
+    sw = (4.6 + 4.8) / STEPS; x0 = -4.8 + k * sw; y = TOP + (ROOF - TOP) * (k + 1) / STEPS
+    tbox('concrete', x0, TOP, -6.8, x0 + sw, y, -3.8, 1, tag='stair')
+# ---- the top floor (118..122)
+tbox('marble', -h2, TOP - 0.4, -h2, h2, TOP, h2, 4, skip=('bottom',), tag='floor')
+# its ceiling = the roof slab (122..122.6), open over the stair's upper half
+for (x0, z0, x1, z1) in [(-h2, -h2, h2, -6.8), (-h2, -3.8, h2, h2), (-h2, -6.8, -1.0, -3.8), (4.6, -6.8, h2, -3.8)]:
+    tbox('concrete', x0, CEIL, z0, x1, ROOF, z1, 4, tag='roof')
+for (x0, z0, x1, z1) in [(-h2, -h2, h2, -h2 + 0.1), (-h2, h2 - 0.1, h2, h2), (-h2, -h2, -h2 + 0.1, h2), (h2 - 0.1, -h2, h2, h2)]:
+    tbox('metalcon', x0, TOP, z0, x1, CEIL, z1, draw=False, tag='glass', shoot=False)   # the curtain wall from inside: you see out
+for side, (x0, z0, x1, z1) in {'s': (-h2, h2, h2, h2), 'n': (-h2, -h2, h2, -h2), 'w': (-h2, -h2, -h2, h2), 'e': (h2, -h2, h2, h2)}.items():
+    n = int((abs(x1 - x0) + abs(z1 - z0)) // 2)
+    for k in range(n + 1):
+        u = k / n; x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * u; tbox('metalcon', x - 0.07, TOP, z - 0.07, x + 0.07, CEIL, z + 0.07, 1, c=False)
+    tbox('metalcon', min(x0, x1) - 0.05, TOP, min(z0, z1) - 0.05, max(x0, x1) + 0.05, TOP + 0.9, max(z0, z1) + 0.05, 1, c=False, tag='sill')
+# the boss's corner office (north-west) and the conference room (north-east): walls with doors on their south side
+def room(x0, z0, x1, z1, door, mat, glass):
+    kw = dict(tag='glass' if glass else 'wall', shoot=not glass)
+    tbox(mat, x0, TOP, z1 - 0.12, door[0], CEIL, z1, 2, **kw); tbox(mat, door[1], TOP, z1 - 0.12, x1, CEIL, z1, 2, **kw); tbox(mat, door[0], TOP + 2.4, z1 - 0.12, door[1], CEIL, z1, 2, tag='doorhead')
+    side = x1 if x0 < 0 else x0
+    tbox(mat, side - 0.06, TOP, z0, side + 0.06, CEIL, z1, 2, **kw)
+room(-h2, -h2, -7.0, -2.0, (-10.5, -9.0), 'brick', False)       # the boss's office
+room(6.0, -h2, h2, -2.0, (7.5, 9.0), 'metalcon', True)          # the conference room (glass: frames only)
+tbox('trimdark', -11.5, TOP, -11.0, -8.0, TOP + 0.78, -9.6, 1, tag='desk')                       # his desk
+tbox('trimdark', 7.8, TOP, -10.5, 11.6, TOP + 0.76, -6.5, 1, tag='table')                         # the conference table
+# the open-plan floor: rows of desks (cover), south half
+for z in (4.0, 8.0):
+    for x in (-10.0, -6.0, 6.0, 10.0): tbox('trimdark', x - 1.4, TOP, z - 0.45, x + 1.4, TOP + 0.76, z + 0.45, 1, tag='desk')
+for x in (-11.0, 11.0): tbox('trim', x - 0.6, TOP, 0.0, x + 0.6, TOP + 1.5, 1.2, 1, tag='cabinet')
+# ceiling lights (and the real lights that follow you at night: levels/city.js)
+INT_LAMPS = []
+for x in (-8.0, 0.0, 8.0):
+    for z in (-9.0, 3.0, 9.0):
+        if abs(x) < 6 and -8 < z < 2: continue
+        tbox('lamp', x - 0.8, CEIL - 0.06, z - 0.3, x + 0.8, CEIL, z + 0.3, 1, c=False); INT_LAMPS.append([round(R_(x, z)[0], 2), round(CEIL - 0.2, 2), round(R_(x, z)[1], 2)])
+        tbox('lamp', x - 0.8, 5.94, z - 0.3, x + 0.8, 6.0, z + 0.3, 1, c=False); INT_LAMPS.append([round(R_(x, z)[0], 2), 5.8, round(R_(x, z)[1], 2)])
+# ---- the roof: the stair hut (door east), the helipad (south half)
+tbox('concrete', -1.2, ROOF, -7.0, 5.8, ROOF + 3.0, -6.8, 2); tbox('concrete', -1.2, ROOF, -3.8, 5.8, ROOF + 3.0, -3.6, 2)
+tbox('concrete', -1.2, ROOF, -6.8, -1.0, ROOF + 3.0, -3.8, 2); tbox('concrete', -1.2, ROOF + 3.0, -7.0, 5.8, ROOF + 3.2, -3.6, 2)
+tbox('concrete', 5.6, ROOF + 2.4, -6.8, 5.8, ROOF + 3.0, -3.8, 2, tag='doorhead')
+pad = R_(0, 6.0); HPAD = [round(pad[0], 2), ROOF, round(pad[1], 2)]
+TEXP['helipad'] = None
+seg_ = 24; P_, U_ = [], []
+for k in range(seg_):
+    a0, a1 = 2 * math.pi * k / seg_, 2 * math.pi * (k + 1) / seg_
+    P_.append([[pad[0], ROOF + 0.02, pad[1]], [pad[0] + 6 * math.cos(a1), ROOF + 0.02, pad[1] + 6 * math.sin(a1)], [pad[0] + 6 * math.cos(a0), ROOF + 0.02, pad[1] + 6 * math.sin(a0)]])
+    U_.append([(0.5, 0.5), (0.5 + 0.5 * math.cos(a1), 0.5 - 0.5 * math.sin(a1)), (0.5 + 0.5 * math.cos(a0), 0.5 - 0.5 * math.sin(a0))])
+M('helipad', 'tower').add(np.array(P_), np.tile([0, 1, 0], (seg_, 3, 1)), np.array(U_))
+PTS['tower'] = [tx, 0, tz]; PTS['roof'] = [tx, ROOF, tz]; PTS['helipad'] = HPAD; PTS['top'] = TOP; PTS['intLamps'] = INT_LAMPS
 # the plaza: paving round the tower
 box('concrete', [TOWER[0] - 24, -0.2, TOWER[1] - 24], [TOWER[0] + 24, 0, TOWER[1] + 24], 6, skip=('bottom',), chunk='tower')
 # the night materials, on a tiny hidden stand-in (levels/city.js swaps them onto the day nodes at night)
 for k, mat in enumerate(('bldg_night', 'facade_night', 'lamp_on')): quad(mat, [k, -50, 0], [k + 0.1, -50, 0], [k + 0.1, -49.9, 0], [k, -49.9, 0], (0, 0), (0.01, 0), (0.01, 0.01), (0, 0.01), chunk='night')
-PTS['tower'] = [tx, 0, tz]; PTS['roof'] = [tx, th + 1.2, tz]
 
 # ---- street lights: a pole on the sidewalk's outer edge every 24 m along every street, the arm over the road
 LAMPS = []
@@ -365,6 +459,8 @@ asp = np.asarray(TEX['asphalt'].resize((1024, 1024)), np.float32); a = np.asarra
 TEX['decals'] = dec.convert('RGB')   # painted lines (drawn blended over the road, levels/city.js: their own alpha)
 TEX['decals_alpha'] = dec
 TEX['carlo'] = CARPAL
+hp = Image.new('RGB', (256, 256), (58, 60, 64)); dh = ImageDraw.Draw(hp); dh.ellipse([8, 8, 248, 248], outline=(235, 205, 60), width=10)
+dh.rectangle([84, 60, 104, 196], fill=(240, 240, 240)); dh.rectangle([152, 60, 172, 196], fill=(240, 240, 240)); dh.rectangle([104, 118, 152, 138], fill=(240, 240, 240)); TEX['helipad'] = hp
 TEX['facade'] = TEXP['facade']; TEX['facade_night'] = TEXP['facade_night']; TEX['bldg'] = DAY; TEX['bldg_night'] = NIGHT
 pool = Image.new('RGBA', (128, 128)); pa = np.zeros((128, 128, 4), np.uint8); yy, xx = np.mgrid[0:128, 0:128]; rr = np.hypot(xx - 63.5, yy - 63.5) / 64
 pa[..., 0], pa[..., 1], pa[..., 2] = 255, 214, 150; pa[..., 3] = (np.clip(1 - rr, 0, 1) ** 1.6 * 150).astype(np.uint8); TEX['pool'] = Image.fromarray(pa, 'RGBA')

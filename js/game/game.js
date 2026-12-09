@@ -301,7 +301,7 @@ export class Game {
     }
     this.cityLamps = null;
     if (night && D.lamps) {
-      this.cityLamps = { pos: D.lamps, lights: [0, 1, 2, 3].map(() => { const o = this.gfx.node(this.levelRoot, 'streetlight'); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 2.2; l.color = [1, 0.82, 0.55]; } return o; }), t: 0 };
+      this.cityLamps = { pos: D.lamps.concat(D.intLamps || []), lights: [0, 1, 2, 3].map(() => { const o = this.gfx.node(this.levelRoot, 'streetlight'); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 2.2; l.color = [1, 0.82, 0.55]; } return o; }), t: 0 };
     }
   }
   // levels of detail (cars, the city's ground floors): every 0.3 s, near ones within their radius (cars CAR_NEAR), far ones beyond
@@ -313,11 +313,24 @@ export class Game {
       const on = l.near ? inside : !inside; if (on !== l.on) { l.on = on; setActive(l.o, on); }
     }
   }
+  // the tower's lifts (city): stand in a car for 1.5 s, the doors close and you step out at the other end (a cut: no ride to be sick on)
+  liftTick(dt) {
+    const p = this.p; if (!p || !p.alive || this.paused) return; const f = p.feet; let ride = null;
+    for (const l of this.levelDef.lifts) for (const [a, b] of [[l.down, l.up], [l.up, l.down]]) if (Math.abs(f[0] - a[0]) < l.half[0] && Math.abs(f[2] - a[2]) < l.half[1] && Math.abs(f[1] - a[1]) < 1.5) ride = [a, b];
+    const L = this.lift || (this.lift = { t: 0, armed: true });
+    if (!ride) { L.t = 0; L.armed = true; return; }
+    if (!L.armed) return;   // just arrived: step out first
+    if (L.t === 0) { this.sfx.play('ui_1', this.headWorld(), 0.5); this.say(ride[1][1] > ride[0][1] ? 'GOING UP - TOP FLOOR' : 'GOING DOWN - LOBBY'); }
+    if ((L.t += dt) < 1.5) return;
+    const d = [0, 1, 2].map(k => ride[1][k] - ride[0][k]);
+    p.feet = p.feet.map((v, k) => v + d[k]); p.body = p.body.map((v, k) => v + d[k]); this.placeRig(true);
+    L.armed = false; L.t = 0; this.sfx.play('unlock', this.headWorld(), 0.6);
+  }
   // the four real street lights: on the lamps nearest you (every half second)
   cityLampsTick(dt) {
     const C = this.cityLamps; if (!C || !this.p) return; C.t -= dt; if (C.t > 0) return; C.t = 0.5;
     const f = this.p.feet || this.p.body || [0, 0, 0];
-    const near = C.pos.map(p => [p, (p[0] - f[0]) ** 2 + (p[2] - f[2]) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, C.lights.length);
+    const near = C.pos.map(p => [p, (p[0] - f[0]) ** 2 + (p[2] - f[2]) ** 2 + 9 * (p[1] - 3 - f[1]) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, C.lights.length);
     near.forEach(([p], i) => C.lights[i].setPositionWorld([p[0], p[1] - 0.6, p[2]]));
   }
   tuneMaterials(fog) {
@@ -1405,6 +1418,7 @@ export class Game {
     this.pointer();
     if (this.cityLamps) this.cityLampsTick(dt);
     if (this.lods && this.mode === 'mission') this.lodTick(dt);
+    if (this.levelDef && this.levelDef.lifts && this.mode === 'mission') this.liftTick(dt);
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }

@@ -1,3 +1,4 @@
+import os
 # Dev tool: render a static glb (all nodes, textured base colour, flat shading) from a camera, z-buffered, to a PNG.
 # Used to check generated maps and props (tools/jungle_make.py) without the editor.
 # usage: python3 tools/glb_render.py model.glb "eye_x,eye_y,eye_z,target_x,target_y,target_z,out.png[,fov_deg[,w,h]]" ...
@@ -48,7 +49,20 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
     if top is None:
         f = target - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f); fl = (W / 2) / np.tan(np.radians(fov) / 2)
     L = np.array([0.4, 0.8, 0.3]); L /= np.linalg.norm(L)
+    def split(P, U, S):   # SUBDIV=<m>: cut big triangles near the eye into small ones (this renderer drops any triangle reaching behind the eye)
+        for _ in range(8):
+            e = np.max(np.linalg.norm(P - np.roll(P, 1, axis=1), axis=2), axis=1); near = np.min(np.linalg.norm(P - eye, axis=2), axis=1) < 30
+            big = (e > S) & near
+            if not big.any(): break
+            Pb, Ub = P[big], U[big]; m = lambda A, i, j: (A[:, i] + A[:, j]) / 2
+            pm = [m(Pb, 0, 1), m(Pb, 1, 2), m(Pb, 2, 0)]; um = [m(Ub, 0, 1), m(Ub, 1, 2), m(Ub, 2, 0)]
+            nP = np.concatenate([np.stack(t, 1) for t in ([Pb[:, 0], pm[0], pm[2]], [pm[0], Pb[:, 1], pm[1]], [pm[2], pm[1], Pb[:, 2]], [pm[0], pm[1], pm[2]])])
+            nU = np.concatenate([np.stack(t, 1) for t in ([Ub[:, 0], um[0], um[2]], [um[0], Ub[:, 1], um[1]], [um[2], um[1], Ub[:, 2]], [um[0], um[1], um[2]])])
+            P, U = np.concatenate([P[~big], nP]), np.concatenate([U[~big], nU])
+        return P, U
+    SUB = float(os.environ.get('SUBDIV', 0))
     for P, U, tx in tris:
+        if top is None and SUB: P, U = split(P, U, SUB)
         if top is None:
             d = P - eye; Z = d @ f; X = d @ r; Y = d @ u
             ok = (Z > 0.1).all(1)
@@ -57,10 +71,11 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
             cx, cz, hs = top; s = (min(W, H) / 2) / hs
             sx = W / 2 + (P[..., 0] - cx) * s; sy = H / 2 + (P[..., 2] - cz) * s; Z = 1000 - P[..., 1]; ok = np.ones(len(P), bool)
         nrm = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); nl = np.linalg.norm(nrm, axis=1) + 1e-12; sh = 0.55 + 0.45 * np.abs(nrm @ L) / nl
+        if eye is not None and os.environ.get('CULL'): ok = ok & (np.einsum('ij,ij->i', nrm, P[:, 0] - np.asarray(eye, float)) < 0)   # the engine's back-face culling
         for k in np.nonzero(ok)[0]:
             X_, Y_, Zk = sx[k], sy[k], Z[k]
             x0, x1 = int(max(0, np.floor(X_.min()))), int(min(W - 1, np.ceil(X_.max()))); y0, y1 = int(max(0, np.floor(Y_.min()))), int(min(H - 1, np.ceil(Y_.max())))
-            if x0 > x1 or y0 > y1 or (x1 - x0) * (y1 - y0) > 400000: continue
+            if x0 > x1 or y0 > y1 or (x1 - x0) * (y1 - y0) > int(os.environ.get('MAXPX', 400000)): continue
             gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
             dd = (Y_[1] - Y_[2]) * (X_[0] - X_[2]) + (X_[2] - X_[1]) * (Y_[0] - Y_[2])
             if abs(dd) < 1e-9: continue
