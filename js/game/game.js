@@ -32,6 +32,7 @@ const LEVELS = { dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
+const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
 const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
@@ -1772,13 +1773,16 @@ export class Game {
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo, ...this.abil.labelLines()]); }   // the ability lines (meters and cool-downs) in the dojo too
     // banner in front of the head
     if (this.msgs.length) {
-      const m = this.msgs[0]; m.t -= dt; if (m.t <= 0) this.msgs.shift();
-      const h = this.headWorld(), y = this.headYaw(), f = forward(y), pos = add(addScaled(h, f, 1.6), [0, 0.32, 0]);
-      this.bannerPos = this.bannerPos ? lerp(this.bannerPos, pos, Math.min(1, dt * 4)) : pos;
-      this.banner.show(true); this.banner.place(this.bannerPos, y); this.banner.set([m.text], { center: true });
+      // 2 m ahead, carried with your head (it trailed behind before and you walked through it); only its turn is smoothed. Up 2 s
+      // (less with more waiting), then it folds away in the last 0.3 s
+      const m = this.msgs[0]; m.t -= dt * (this.msgs.length > 1 ? 1.6 : 1); if (m.t <= 0) this.msgs.shift();
+      const h = this.headWorld(), y0 = this.headYaw(); this.bannerYaw = this.bannerYaw === undefined || !this.banner.visible ? y0 : this.bannerYaw + wrapAngle(y0 - this.bannerYaw) * Math.min(1, dt * 6);
+      const y = this.bannerYaw, pos = add(addScaled(h, forward(y), BANNER_D), [0, 0.3, 0]), k = clamp(m.t / 0.3, 0, 1);
+      this.banner.show(m.t > 0); this.banner.place(pos, y); if (this.banner.obj.setScalingLocal) this.banner.obj.setScalingLocal([1, k, 1]);
+      if (this.banner.shown !== m.text) { this.banner.set([m.text], { center: true }); this.banner.shown = m.text; }
     } else this.banner.show(false);
   }
-  say(text) { if (this.msgs.length && this.msgs[this.msgs.length - 1].text === text) return; this.msgs.push({ text, t: 2.8 }); if (this.msgs.length > 3) this.msgs.shift(); }
+  say(text) { if (this.msgs.length && this.msgs[this.msgs.length - 1].text === text) return; this.msgs.push({ text, t: BANNER_T }); if (this.msgs.length > 3) this.msgs.shift(); }
 }
 const r3 = v => Math.round(v * 1000) / 1000;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
