@@ -51,6 +51,7 @@ export class Game {
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts.ped = Object.assign({ tier: 'mid', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // the dojo's hero pedestals (DEV > PEDESTALS)
     this.heroId = HEROES[store.get('hero')] ? store.get('hero') : 'jcvd';   // which hero you play (grip one on his pedestal in the dojo)
     this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
     this.p = { feet: [0, 0, 2.5], yaw: 0, pitch: 0, hp: 100, alive: true, body: [0, 0, 2.5], stepAcc: 0, revive: 0 };
@@ -77,6 +78,9 @@ export class Game {
     };
     const files = { hero: RIGS.hero.file, neo: RIGS.neo.file, [this.hero.rig]: RIGS[this.hero.rig] ? RIGS[this.hero.rig].file : RIGS.hero.file, thug: RIGS.thug.file, gunman: RIGS.gunman.file, boss: RIGS.boss.file, hostage: RIGS.hostage.file, lo_thug: 'assets/models/lo/thug.glb', lo_gunman: 'assets/models/lo/gunman.glb', rifleFar: 'assets/models/rifle_far.glb', lo_boss: 'assets/models/lo/boss.glb', lo_hostage: 'assets/models/lo/hostage.glb', bomb: 'assets/models/bomb.glb', ...Object.fromEntries(CIVS.flatMap(k => [[k, RIGS[k].file], ['lo_' + k, 'assets/models/lo/' + k + '.glb']])), rifle: RIFLE.file, rifleLo: 'assets/models/rifle_lo.glb', rifleMag: 'assets/models/rifle_mag.glb', mg: 'assets/models/mg.glb', shotgun: SHOTGUN.file, cars: 'assets/models/cars.glb', cars_lo: 'assets/models/cars_lo.glb', trees: 'assets/models/trees.glb', pineLow: 'assets/models/pine_lowpoly.glb', pistol: PISTOL.file, deagle: DEAGLE.file, knife: KNIFE.file, sword: SWORD.file, smg: SMG.file, pistol_supp: SUPP_FILE, heli: 'assets/models/heli.glb' };
     this.prefabs = {};
+    // every model loaded, for the texture atlas readout (texels.json: tools/texel_table.py)
+    this.loadedFiles = new Set(); if (this.engine.loadGLTF && !this.engine._counted) { const lg = this.engine.loadGLTF.bind(this.engine); this.engine.loadGLTF = async (f, ...a) => { const r = await lg(f, ...a); this.loadedFiles.add(f); return r; }; this.engine._counted = true; }
+    fetch('assets/texels.json').then(r => r.json()).then(t => { this.texels = t; }).catch(() => { this.texels = null; });
     await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
     // walk / run / crouch / death clips for every character (Mixamo Pro Rifle Pack, tools/anim_bake.py); without them: the old gait
     try { const r = await fetch('assets/anim/rifle.json'); Character.ANIM = new AnimSet(JSON.parse(new TextDecoder().decode(await r.arrayBuffer()))); } catch (e) { console.warn('animation clips', e); }
@@ -484,13 +488,36 @@ export class Game {
       { id: 'handedit', label: 'HAND EDITOR', note: 'HAND TRACKING' },
       { id: 'meshedit', label: 'MESH EDITOR', note: 'IN THE RIG BAY' },
       { id: 'rig', label: 'RIG A MODEL', note: 'IN THE RIG BAY' },
+      { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
+  }
+  // DEV > PEDESTALS: how much detail the heroes on the dojo's pedestals show, with the texture atlas readout (every texture shares one
+  // 67 M texel atlas, never freed: full what you try here stays loaded into the missions until the game restarts)
+  menuPed() {
+    const M = this.menu, P = this.opts.ped, A = this.atlasUse(), names = { lo: 'LIGHT  10K TRIANGLES, 512 PX', mid: 'MID  30K TRIANGLES, 512 PX', full: 'FULL  THE PLAYED MODEL, 1024 PX' };
+    M.page = 'ped'; M.title = 'PEDESTALS'; M.sub = 'HERO DETAIL ON THE PEDESTALS - WALK UP TO THEM TO SEE IT';
+    M.info = [A === null ? 'TEXTURE ATLAS: (NO TABLE)' : `TEXTURE ATLAS ~${A.toFixed(1)} OF 67 M TEXELS USED (${Math.round(A / 67 * 100)}%)${A > 50 ? ' - TIGHT FOR DOWNTOWN' : ''}`,
+      'MID AND LIGHT COST THE SAME TEXTURE; FULL ADDS ~1 M EACH AND STAYS UNTIL THE GAME RESTARTS'];
+    M.setItems([
+      { id: 'ped:tier', label: 'NEAR DETAIL: ' + names[P.tier], note: 'TAP TO CHANGE' },
+      { id: 'ped:near', label: 'DETAILED AT ONCE: ' + P.near, note: 'TAP: 1-9' },
+      { id: 'ped:dist', label: 'DETAIL WITHIN: ' + P.dist + ' M', note: 'TAP: 3-15 M' },
+      { id: 'dev', label: '< BACK' },
+    ]); M.draw();
+  }
+  async pedChange(what) {
+    const P = this.opts.ped;
+    if (what === 'tier') P.tier = { lo: 'mid', mid: 'full', full: 'lo' }[P.tier] || 'mid';
+    if (what === 'near') P.near = P.near % 9 + 1;
+    if (what === 'dist') P.dist = { 3: 5, 5: 8, 8: 12, 12: 15, 15: 3 }[P.dist] || 5;
+    store.set('ped', P); this.menuPed();
+    if (what === 'tier') { this.menu.status = 'LOADING...'; this.menu.draw(); for (const H of Object.values(HEROES)) if (H.rig && RIGS[H.rig]) await this.pedTierLoad(H.rig); this.needTune = true; this.addDisplays(); this.menu.status = ''; this.menuPed(); }
   }
   // the page you're on, drawn again (the room changed)
   menuRefresh() {
     const pg = this.menu.page;
-    if (pg === 'lobby') this.menuLobby(); else if (pg === 'missions') this.menuMissions(); else if (pg.startsWith('mission:')) this.menuMission(pg.slice(8)); else if (pg === 'settings') this.menuSettings(); else if (pg === 'dev') this.menuDev(); else if (pg === 'main') this.menuMain();
+    if (pg === 'lobby') this.menuLobby(); else if (pg === 'missions') this.menuMissions(); else if (pg.startsWith('mission:')) this.menuMission(pg.slice(8)); else if (pg === 'settings') this.menuSettings(); else if (pg === 'dev') this.menuDev(); else if (pg === 'ped') this.menuPed(); else if (pg === 'main') this.menuMain();
   }
   // BODY FIT (as You Can't Hide): slide your own body forward/back and up/down under the headset, and the vest and belt gear with
   // the places you grab it; 2 cm a press, kept on this headset
@@ -532,6 +559,8 @@ export class Game {
     else if (id === 'missions') this.menuMissions();
     else if (id === 'settings') this.menuSettings();
     else if (id === 'dev') this.menuDev();
+    else if (id === 'ped') this.menuPed();
+    else if (id.startsWith('ped:')) this.pedChange(id.slice(4));
     else if (id.startsWith('mis:')) this.menuMission(id.slice(4));
     else if (id === 'quick') { this.menu.status = 'FINDING A ROOM...'; this.menu.draw(); this.net.quick().then(code => { if (this.net.online) return; this.net.connect(code || newCode(this.r), this.hero.name, this.heroId); this.menu.status = code ? 'JOINING ' + code + '...' : 'NO OPEN ROOM - OPENING ONE...'; this.menuLobby(); }); }
     else if (id === 'open') { if (this.net.online && this.net.isHost) { this.net.setOpen(!this.net.open); this.menuLobby(); } }
@@ -593,7 +622,7 @@ export class Game {
   addDisplays() {
     if (this.mode !== 'dojo') return;
     for (const sl of DOJO.heroSlots) {
-      const H = HEROES[sl.id] || {}, lo = this.prefabs['lo_' + H.rig], hi = this.prefabs[H.rig];
+      const H = HEROES[sl.id] || {}, lo = this.prefabs['lo_' + H.rig], T = this.opts.ped.tier, hi = T === 'lo' ? null : T === 'mid' ? (this.prefabs['mid_' + H.rig] || null) : this.prefabs[H.rig];
       let D = this.displays.find(D => D.slot === sl);
       if (!D) {
         if (!lo && !hi) continue;
@@ -603,19 +632,20 @@ export class Game {
       }
       const make = pf => { const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw); c.setVisible(false); return c; };
       if (lo && !D.lo) D.lo = make(lo);
-      if (hi && !D.hi && hi !== lo) D.hi = make(hi);
+      if (D.hi && D.hiPf !== hi) { D.hi.root.destroy(); if (D.c === D.hi) D.c = null; D.hi = null; }   // the tier changed
+      if (hi && !D.hi && hi !== lo) { D.hi = make(hi); D.hiPf = hi; }
       this.pickLod(D);
     }
     this.display = this.displays[0] ? this.displays[0].c : null;
     this.needTune = true;
   }
   pickLod(D) {
-    const c = (D.near && D.hi) || D.lo || D.hi; if (c === D.c) return;
+    const c = (D.near && D.hi) || D.lo || D.hi; if (!c || c === D.c) return;
     if (D.c) D.c.setVisible(false); c.setVisible(true); D.c = c;
   }
   tickLod() {
     const head = this.headWorld(), by = this.displays.map(D => [D, Math.hypot(D.slot.pos[0] - head[0], D.slot.pos[2] - head[2])]).sort((a, b) => a[1] - b[1]);
-    by.forEach(([D, d], i) => { D.near = i < LOD_MAX && d < (D.near ? LOD_NEAR + 0.75 : LOD_NEAR); this.pickLod(D); });   // 0.75 m of slack so it doesn't flicker on the line
+    const PD = this.opts.ped; by.forEach(([D, d], i) => { D.near = i < PD.near && d < (D.near ? PD.dist + 0.75 : PD.dist); this.pickLod(D); });   // 0.75 m of slack so it doesn't flicker on the line
   }
   // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
   async loadHeroes() {
@@ -625,12 +655,22 @@ export class Game {
       // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
       try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + H.rig] = null; /* no light copy: the full one */ }
       this.addDisplays();
+      await this.pedTierLoad(H.rig); this.addDisplays();
       // the full heroes load only when someone plays them (wantHero): every hero's 1024 px texture at once filled the shared
       // texture atlas, and the city's buildings came up without theirs
     }
     // the terrorists rigged like the heroes (tools/auto_rig.py), for Ethan Prey's disguise: his own arms and what his friends see
     for (const k of ['hero_thug', 'hero_gunman']) if (!this.prefabs[k]) { try { this.prefabs[k] = await this.engine.loadGLTF(RIGS[k].file); } catch (e) { console.error('disguise model failed', k, e); } }
   }
+  // the pedestals' near copy by DEV > PEDESTALS: LIGHT (10k triangles, 512 px), MID (30k triangles, 512 px: models/mid/, the same
+  // texture cost as the light one) or FULL (the hero you play: 1024 px, and it stays in the texture atlas until the game restarts)
+  async pedTierLoad(rig) {
+    const T = this.opts.ped.tier;
+    if (T === 'mid' && this.prefabs['mid_' + rig] === undefined) { try { this.prefabs['mid_' + rig] = await this.engine.loadGLTF(RIGS[rig].file.replace('models/', 'models/mid/')); } catch (e) { this.prefabs['mid_' + rig] = null; } }
+    if (T === 'full' && !this.prefabs[rig]) { try { this.prefabs[rig] = await this.engine.loadGLTF(RIGS[rig].file); } catch (e) { /* the light one */ } }
+  }
+  // the texture atlas: what's loaded so far against its 67 M texels (estimate: the models' own textures; panels and canvases on top)
+  atlasUse() { if (!this.texels) return null; let t = 0; for (const f of this.loadedFiles || []) t += this.texels[f.replace(/^\.?\//, '')] || 0; return t / 1e6; }
   // a hero's full model, loaded the first time someone plays him (you, Castor's borrowed face, a friend); until then the stand-in
   wantHero(rig) {
     if (!rig || !RIGS[rig] || this.prefabs[rig] || (this.heroLoading = this.heroLoading || new Set()).has(rig)) return;

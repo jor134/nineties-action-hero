@@ -42,6 +42,14 @@ const shootAt = (g, p, frames = 3) => { lookAt(g, p); g.input.mouse.locked = tru
 // ---- dojo ----
 const g = await newGame();
 assert.equal(g.mode, 'dojo'); assert(g.display && g.display.ok, 'hero rig found in hero.glb');
+// DEV > PEDESTALS: the pedestals' detail (light / mid / full), how many at once, how near; the texture atlas readout
+{ for (let k = 0; k < 100 && !Object.keys(g.prefabs).some(k => k.startsWith('mid_') && g.prefabs[k]); k++) await new Promise(r => setTimeout(r, 20));
+  g.pick({ id: 'dev' }); g.pick({ id: 'ped' }); assert(g.menu.page === 'ped' && g.menu.info[0].startsWith('TEXTURE ATLAS'), 'the pedestals page');
+  assert(g.displays.some(D => D.hi && D.hiPf === g.prefabs['mid_' + D.hi.kind]), 'near pedestals show the 30k copy by default');
+  const d0 = g.opts.ped.dist; g.pick({ id: 'ped:dist' }); assert(g.opts.ped.dist !== d0, 'distance changes'); g.pick({ id: 'ped:near' });
+  g.opts.ped.tier = 'full'; await g.pedChange('tier'); assert(g.opts.ped.tier === 'lo' && g.displays.every(D => !D.hi), 'light: no detailed copies');
+  await g.pedChange('tier'); assert(g.opts.ped.tier === 'mid' && g.displays.some(D => D.hi), 'back to mid');
+  g.opts.ped = { tier: 'mid', near: 2, dist: 5 }; g.pick({ id: 'main' }); }
 step(g, 30);
 // desktop: walk forward with W, the firing line stops you
 g.input.keys.add('KeyW'); step(g, 72 * 10); g.input.keys.delete('KeyW');   // from the south end of the hall, over the ring, through the range doorway

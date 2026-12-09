@@ -137,3 +137,10 @@ python3 tools/clear_sight.py /tmp/p.glb static/assets/models/pistol.glb 0.0085 0
 ```
 
 Credits and licences: [CREDITS.md](CREDITS.md).
+
+## Pedestal detail (DEV > PEDESTALS)
+The dojo's hero pedestals show a light copy (10k triangles, 512 px, `models/lo/`) and, near you, a detailed one: MID (30k triangles,
+512 px, `models/mid/`: the same texture cost as the light one), FULL (the played model, 1024 px: about 1 M texels each, kept in the
+shared texture atlas until the game restarts) or none. Also how many at once and how near. The page shows the texture atlas in use
+(`static/assets/texels.json`, made by `python3 tools/texel_table.py`; run it after changing models). Build the mid copies with
+`python3 tools/hero_pack.py static/assets/models/<hero>.glb static/assets/models/mid/<hero>.glb 30000 512 seam`.
