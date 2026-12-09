@@ -22,7 +22,7 @@ export const RIGS = {
   civ_m3: { file: 'assets/models/civ_m3.glb', k: 0.97, roles: MIXAMO, female: false }, civ_f1: { file: 'assets/models/civ_f1.glb', k: 0.93, roles: MIXAMO, female: true },
   civ_f2: { file: 'assets/models/civ_f2.glb', k: 0.92, roles: MIXAMO, female: true }, cop_m: { file: 'assets/models/cop_m.glb', k: 1.0, roles: MIXAMO, female: false },
   cop_f: { file: 'assets/models/cop_f.glb', k: 0.94, roles: MIXAMO, female: true },
-  hero_jcdam: { file: 'assets/models/hero_jcdam.glb', k: 1.0, roles: MIXAMO },   // Mixamo's ninja (Ch24), rigged by Mixamo
+  hero_jcdam: { file: 'assets/models/hero_jcdam.glb', k: 1.0, roles: MIXAMO },   // "Summer Beach Style Muscular Man" (Aayush.Bhattarai), hair + headband added, rigged by Mixamo (four fingers)
   hero_rambo: { file: 'assets/models/hero_rambo.glb', k: 1.0, roles: MIXAMO },
   hero_mcclane: { file: 'assets/models/hero_mcclane.glb', k: 1.0, roles: MIXAMO },
   hero_t800: { file: 'assets/models/hero_t800.glb', k: 1.0, roles: MIXAMO },
@@ -126,7 +126,8 @@ export class Character {
     for (const [side, nm] of [['L', 'left'], ['R', 'right']]) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
       const ch = [1, 2, 3, 4].map(k => byName.get(`mixamorig${nm}hand${f}${k}`)); if (ch.every(Boolean)) this.fingers[side][f] = ch;
     }
-    this.hasFingers = ['L', 'R'].every(s2 => ['index', 'middle', 'pinky'].every(f => this.fingers[s2][f]));
+    // Mixamo rigs some models with four fingers (no pinky): the ring finger is then the hand's outer edge
+    this.hasFingers = ['L', 'R'].every(s2 => this.fingers[s2].index && this.fingers[s2].middle && (this.fingers[s2].pinky || this.fingers[s2].ring));
     if (this.ok && this.hasFingers && this.fingers.L.thumb && this.fingers.R.thumb) this.captureYCH();
     if (this.ok) this.captureLegs();
     if (this.ok) this.captureAnim();
@@ -160,7 +161,7 @@ export class Character {
       });
       // the same frame as hand tracking reads yours (input.js readHand): toward the middle knuckle, out of the back of the hand from
       // the knuckle line (index to little finger). The thumb-based frame above sits ~45 degrees rolled from it.
-      const kb = F.index && F.pinky ? norm(scale(cross(fn, sub(P(F.index[0]), P(F.pinky[0]))), s === 'L' ? -1 : 1)) : b;
+      const out = F.pinky || F.ring, kb = F.index && out ? norm(scale(cross(fn, sub(P(F.index[0]), P(out[0]))), s === 'L' ? -1 : 1)) : b;
       this.Y[s] = { f0: toM(fn), b0: toM(b), b0k: toM(kb), up0: toM(norm(sub(P(fore), P(up)))), fo0: toM(norm(sub(h, P(fore)))), rq: [Qm(up), Qm(fore), Qm(hand)],
         rl: [up, fore, hand].map(o => Array.from(o.getRotationLocal([0, 0, 0, 1]))), rs: [up, hand].map(o => Array.from(o.getScalingLocal([1, 1, 1]))),
         fingers: ['index', 'middle', 'ring', 'pinky'].filter(k => F[k]).map(k => chain(F[k])), thumb: chain(F.thumb), cur: { i: 0.6, g: 0.7, t: 0.5 } };
@@ -239,7 +240,7 @@ export class Character {
   // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
   handFrame(s) {
     const F = this.fingers[s], h = this.b['hand' + s].getPositionWorld([0, 0, 0]);
-    const fwd = norm(sub(F.middle[0].getPositionWorld([0, 0, 0]), h)), across = norm(sub(F.index[0].getPositionWorld([0, 0, 0]), F.pinky[0].getPositionWorld([0, 0, 0])));
+    const fwd = norm(sub(F.middle[0].getPositionWorld([0, 0, 0]), h)), across = norm(sub(F.index[0].getPositionWorld([0, 0, 0]), (F.pinky || F.ring)[0].getPositionWorld([0, 0, 0])));
     const palm = norm(cross(across, fwd)); if (s === 'L') scale(palm, -1, palm);   // checked against the rest pose: the fingers curl toward it
     return { fwd, palm };
   }

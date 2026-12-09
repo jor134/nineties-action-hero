@@ -296,7 +296,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
     if (id !== 'jcvd') { const bp = g.movesBoard.obj.getPositionWorld([0, 0, 0]), rt = M.right(g.p.yaw), side = M.dot(M.sub(bp, D.slot.pos), rt), lat = M.dist([bp[0], 0, bp[2]], [D.slot.pos[0], 0, D.slot.pos[2]]);
       assert(g.movesBoard.visible && side > 0.8 && lat < 1.6, id + ': his moves board beside him on your right: ' + side.toFixed(2) + ' / ' + lat.toFixed(2)); }
     g.setHero(id); g.gunId = 'rifle'; step(2);
-    const b = g.body; assert(b && b.ok, id + ': body rig complete'); assert(b.Y && b.Y.L.fingers.length === 4 && b.Y.R.thumb.length === 3, id + ': fingers rigged');
+    const b = g.body; assert(b && b.ok, id + ': body rig complete'); assert(b.Y && b.Y.L.fingers.length >= 3 && b.Y.R.thumb.length === 3, id + ': fingers rigged');
     pose.R = { p: [0.16, 1.38, -0.28], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.3, -0.35], q: [0, 0, 0, 1] }; step(20);
     let worst = 0; for (const sd of ['L', 'R']) { const h = g.hand(g.input[sd]), sx = sd === 'R' ? 1 : -1;
       worst = Math.max(worst, M.dist(b.fingers[sd].middle[0].getPositionWorld([0, 0, 0]), M.add(h.pos, M.qrot(h.quat, [sx * 0.018, -0.012, -0.01])))); }
