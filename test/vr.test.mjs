@@ -350,17 +350,23 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   let n = 0; for (let k = 0; k < 200; k++) { n += G.trigger(k % 20 < 2, 1 / 72); } assert.equal(n, 2, 'two shots, then empty'); assert(G.pumpReload() && G.rounds === 2 && G.spare === 9, 'a pump reloads both shells (one of 10 reloads)');
   await g.enterMission(1); step(2);
   assert(g.power > 299.5 && g.power <= 300, 'power starts at 5 minutes'); const hp0 = g.p.hp; g.hurt(40); assert(g.p.hp === hp0, 'bullets don\'t hurt him');
+  const sun0 = g.sunToward; g.sunToward = null;   // (in the shade for these)
   step(72 * 2); assert(g.power < 298.5 && g.power > 297, 'power runs down: ' + g.power.toFixed(1));
   { const q0 = g.power; for (let k = 0; k < 72; k++) { g.p.feet = M.add(g.p.feet, [0, 0, -1.5 / 72]); step(1); } assert(q0 - g.power > 1.8 && q0 - g.power < 2.2, 'walking burns power twice as fast: ' + (q0 - g.power).toFixed(2));
     SL.gamepad.axes[3] = -1; step(2); press(SL, 3); step(1); press(SL, 3, false); step(2); const r0 = g.power; step(72); assert(g.abil.sprinting, 'running'); SL.gamepad.axes[3] = 0; step(2); assert(r0 - g.power > 3.6 && r0 - g.power < 4.4, 'running burns 4x: ' + (r0 - g.power).toFixed(2)); }
   const p0 = g.power; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(Math.abs(g.power - p0 - 10) < 0.1, 'a kill buys 10 s');
+  // standing still in the sun he charges: 20 s for every 5 s (not while moving, not under cover, not at night: sunToward null)
+  { g.sunToward = [0, 1, 0]; g.sunT = 0; g.power = 200; step(72 * 5 + 40); const lit = g.inSun(); console.log('t800 in the sun', lit, g.power.toFixed(1));
+    if (lit) assert(g.power > 215 && g.power < 222, 'charging in the sun: ' + g.power.toFixed(1)); else assert(g.power < 200, 'under cover: no charge');
+    g.power = 200; for (let k = 0; k < 72; k++) { g.p.feet = M.add(g.p.feet, [0, 0, 1.5 / 72]); step(1); } assert(g.power < 200, 'moving: no charge');
+    g.sunToward = null; g.power = 200; step(72); assert(g.power < 200, 'no sun: no charge'); g.sunToward = sun0; }
   // one shot kills within 5 m; at 13 m it barely hurts
   const m = g.mission, live = m.enemies.filter(e => e.alive && e.state !== 'off'), shootFrom = (e, d) => {
     const tgt = [e.pos[0], e.pos[1] + 1.2, e.pos[2]], from = M.add(tgt, [0, 0, d]), obj = g.gunObj.rifle;
     obj.setPositionWorld(M.add(from, [0, -SHOTGUN.muzzle[1], SHOTGUN.muzzle[2]])); obj.setRotationWorld([0, 0, 0, 1]); G.mag = 1; G.chamber = true; g.fireShotgun(obj, SHOTGUN, G); };
   const e1 = live[0]; shootFrom(e1, 4); assert(!e1.alive || e1.hp <= 0, 'one shell at 4 m kills: hp ' + e1.hp);
   const e2 = live[1], h2 = e2.hp; shootFrom(e2, 13); assert(e2.alive && e2.hp > h2 - 45, 'at 13 m the pellets barely hurt: ' + (h2 - e2.hp).toFixed(0));
-  step(2); g.power = 0.5; step(72); assert(!g.p.alive, 'out of power: he shuts down');
+  step(2); g.sunToward = null; g.power = 0.5; step(72); assert(!g.p.alive, 'out of power: he shuts down');
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
 // the Predator: no guns in hand or on the body; tapping a wrist cloaks him; both grips and a trigger fire a dart that drops a

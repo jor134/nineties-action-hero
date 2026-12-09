@@ -73,7 +73,7 @@ export function heroMoves(id) {
   if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
   if (h.hp && h.hp !== 100 && !h.startHp) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.startHp) out.push(['VAMPIRE BLOOD', `starts with ${h.startHp} health and can heal up to ${h.hp}`, '']);
-  if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, '']);
+  if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, ''], ['SOLAR CHARGE', 'stand still in the sun (by day, out from under cover): 20 s of power for every 5 s, up to full', 'KEEP STILL']);
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading, every kill feeds a round back in (up to 150) - empty: the knife; free hand on the wooden handle on top', '']);
   if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder with either hand and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
@@ -249,7 +249,7 @@ export class Abilities {
     if (H.disguise) out.push({ label: 'DISGUISE', icon: 'mask', color: '#ff4fd8', frac: this.dg ? 1 : 1 - (this.dgCool || 0) / H.disguise.cool, state: this.dg ? 'on' : this.dgCool > 0 ? 'wait' : 'ready' });
     if (H.thermal) out.push({ label: 'HEAT', icon: 'heat', color: '#ff9420', frac: this.thermalT > 0 ? this.thermalT / H.thermal.time : 1, state: this.thermalT > 0 ? 'on' : 'ready' });
     if (H.stop) out.push({ label: 'STOP', icon: 'stop', color: '#2bff9a', frac: this.stopT > 0 ? this.stopT / H.stop.time : 1 - (this.stopCool || 0) / H.stop.recharge, state: this.stopT > 0 ? 'on' : this.stopCool > 0 ? 'wait' : 'ready' });
-    if (H.power && power !== null && power !== undefined) out.push({ label: 'POWER', icon: 'power', color: '#3dff6e', frac: Math.min(1, power / H.power.time), state: power < 30 ? 'wait' : 'on' });
+    if (H.power && power !== null && power !== undefined) out.push({ label: 'POWER', icon: 'power', color: '#3dff6e', frac: Math.min(1, power / H.power.time), state: power < 30 ? 'wait' : 'on' });   // (charging in the sun: game.js)
     return out;
   }
   // the same as wrist lines: moving abilities, then the ones with cool-downs (only lines with something on them)

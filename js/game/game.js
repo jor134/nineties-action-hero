@@ -253,7 +253,7 @@ export class Game {
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
     this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
-    this.ambient = SK.ambient || AMBIENT; this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
+    this.ambient = SK.ambient || AMBIENT; this.sunToward = !this.night && SK.sun && SK.sun.dir ? norm(SK.sun.dir.map(v => -v)) : null; this.sunT = 0; this.charging = false; this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
     if (level === 'city') this.cityLights(this.night, D);
     if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
@@ -380,6 +380,11 @@ export class Game {
     p.feet = p.feet.map((v, k) => v + d[k]); p.body = p.body.map((v, k) => v + d[k]); p.air = 0; p.vy = 0; this.placeRig(true);
     L.armed = false; L.t = 0; L.came = ride.a; L.ride = null; this.sfx.play('unlock', this.headWorld(), 0.6);
     if (ride.sneak) { if (this.net.isHost) { if (this.mission) this.mission.work('sneak', 0, this.net.id || 'me', 0.1); } else this.net.send({ t: 'work', k: 'sneak', id: 0, dt: 0.1 }); }
+  }
+  // the GP-T800's solar charging: is the sun on him? (a ray from his head toward the sun, checked twice a second)
+  inSun() {
+    if (this.sunT > 0) return !!this.sunLit; this.sunT = 0.5;
+    const h = this.headWorld(), d = this.sunToward; this.sunLit = !!(this.world && this.world.los(h, [h[0] + d[0] * 80, h[1] + d[1] * 80, h[2] + d[2] * 80])); return this.sunLit;
   }
   // the four real street lights: on the lamps nearest you (every half second)
   cityLampsTick(dt) {
@@ -1545,7 +1550,12 @@ export class Game {
     if (this.hero.power && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {
       if (this.power === undefined || this.power === null) this.power = this.hero.power.time;
       const mv = this.powerAt ? distXZ(this.p.feet, this.powerAt) / Math.max(dt, 1e-4) : 0; this.powerAt = this.p.feet.slice();   // walking (stick or room-scale) burns power twice as fast, running twice that again
-      this.powerMoving = mv > 0.4 && mv < 20; const was = this.power; this.power -= dt * (this.powerMoving ? (this.abil.sprinting ? 4 : 2) : 1);
+      this.powerMoving = mv > 0.4 && mv < 20; const was = this.power;
+      // standing still in the sun (by day, nothing overhead between him and it) he charges: 20 s of power for every 5 s he keeps still, up to full
+      this.stillT = this.powerMoving ? 0 : (this.stillT || 0) + dt;
+      const sunny = this.stillT > 0.5 && this.sunToward && this.power < this.hero.power.time && (this.sunT = (this.sunT || 0) - dt) !== null && this.inSun();
+      if (sunny) { this.power = Math.min(this.hero.power.time, this.power + dt * 4); if (!this.charging) { this.charging = true; this.say('CHARGING IN THE SUN'); this.sfx.play('power_1', this.headWorld(), 0.3); } }
+      else { this.charging = false; this.power -= dt * (this.powerMoving ? (this.abil.sprinting ? 4 : 2) : 1); }
       if (was > 30 && this.power <= 30) this.say('POWER LOW - 30 S');
       if (this.power <= 0) { this.power = 0; this.p.hp = 0; this.p.alive = false; this.sfx.play('power_2', this.headWorld(), 0.8); this.say(this.net.online && this.net.peers.size ? 'POWER FAILURE - A TEAMMATE CAN REVIVE YOU' : 'POWER FAILURE'); }
     }
