@@ -59,7 +59,8 @@ export function makeEngine(root) {
     if (!pf || pf.kind !== 'prefab') throw new Error('instantiate needs a loaded prefab');
     const top = new Obj(scene, null, pf.file.split('/').pop()), j = pf.j;
     // (glTF materials get their base-colour texture, as the real loader gives them)
-    const make = (i, parent) => { const n = j.nodes[i], o = new Obj(scene, parent, n.name || ''); if (n.matrix) { const D = decompose(n.matrix); o.t = D.t; o.r = D.r; o.s = D.s; } else { if (n.translation) o.t = [...n.translation]; if (n.rotation) o.r = [...n.rotation]; if (n.scale) o.s = [...n.scale]; } if (n.mesh !== undefined) o.addComponent('mesh', { mesh: { gltf: n.mesh }, skin: n.skin, material: (() => { const m = new templates['Phong Opaque Textured'](); m.params.diffuseTexture = { gltfMesh: n.mesh }; return m; })() }); for (const c of n.children || []) make(c, o); };
+    const texs = {}, texOf = k => texs[k] || (texs[k] = { gltfMesh: k, destroyed: false, destroy() { if (this.destroyed) throw new Error('texture destroyed twice'); this.destroyed = true; globalThis.__texDestroyed = (globalThis.__texDestroyed || 0) + 1; } });
+    const make = (i, parent) => { const n = j.nodes[i], o = new Obj(scene, parent, n.name || ''); if (n.matrix) { const D = decompose(n.matrix); o.t = D.t; o.r = D.r; o.s = D.s; } else { if (n.translation) o.t = [...n.translation]; if (n.rotation) o.r = [...n.rotation]; if (n.scale) o.s = [...n.scale]; } if (n.mesh !== undefined) o.addComponent('mesh', { mesh: { gltf: n.mesh }, skin: n.skin, material: (() => { const m = new templates['Phong Opaque Textured'](); m.params.diffuseTexture = texOf(n.mesh); return m; })() }); for (const c of n.children || []) make(c, o); };
     for (const i of j.scenes[j.scene || 0].nodes) make(i, top);
     return { root: top };
   };

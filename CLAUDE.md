@@ -25,8 +25,12 @@ pictures at every step) and what a map needs. Maps are registered in `js/game/le
 - Every texture in the game shares ONE texture atlas (Project Settings, 8192 px = 67 Mtexel). Overflow it and textures go
   missing everywhere, maps included (it happened with 71.8 Mtexel). New models: colour textures only (`tools/slim_textures.py`),
   heroes packed to one 1024 px texture (`tools/hero_pack.py`). Check the total before adding a model.
-  Textures are never freed: anything rebuilt with a level (canvas panels: signs, name plates) must reuse its texture
-  (`Panel` key in `ui.js`), or every visit adds more (the dojo's signs did: textures went missing after a few trips).
+  The atlas is stored as four 4096 px layers in 64 px tiles: each image costs its size plus a border rounded up to whole tiles
+  (`tools/texel_table.py` counts that; keep 10% spare for packing). A map's textures ARE freed when you leave it for the dojo or
+  another map (`Texture.destroy()` gives the space back; `game.js dropMap`, measured on the real runtime), so the budget is
+  everything always loaded (~42 M) plus one map (room for ~18 M); `test/maps.test.mjs` checks it. Other textures are not freed:
+  anything rebuilt with a level (canvas panels: signs, name plates) must reuse its texture (`Panel` key in `ui.js`), or every
+  visit adds more (the dojo's signs did: textures went missing after a few trips).
 
 ## Gun and hands: copy You Can't Hide, don't reinterpret it
 The reference is the code in jor134/breachline (public/js/game.js placeGuns, public/js/actors.js poseSkin), not any write-up of it.

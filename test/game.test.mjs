@@ -303,5 +303,18 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   await round(); const first = made; await round(); await round();
   assert.equal(made, first, 'no new textures on the second and third visit (' + (made - first) + ' more)');
 }
+// a map's textures are freed when you leave it (the shared atlas then only holds one map): to the dojo, or to another map
+{
+  const G = g; await G.enterMission(3, 'jungle'); step(G, 2);
+  assert.equal(G.mapLevel, 'jungle'); const tex = [...G.mapTex]; assert(tex.length > 0 && G.prefabs.map_jungle, 'the jungle loaded, its textures noted');
+  await G.enterMission(4, 'jungle'); step(G, 2); assert(tex.every(t => !t.destroyed) && G.prefabs.map_jungle, 'replaying the same map keeps it loaded');
+  await G.enterMission(5, 'city'); step(G, 2);
+  assert(tex.every(t => t.destroyed) && !G.prefabs.map_jungle && G.mapLevel === 'city', 'another map: the jungle\'s textures freed, the city loaded');
+  const ct = [...G.mapTex]; G.enterDojo(); step(G, 2);
+  assert(ct.every(t => t.destroyed) && !G.prefabs.map_city && !G.prefabs.bld_city && !G.mapLevel, 'to the dojo: the city\'s freed too');
+  const used = []; for (const o of G.engine.scene.all) { if (o.destroyed) continue; for (const m of o.getComponents('mesh')) { const t = m.material && m.material.params && m.material.params.diffuseTexture; if (t && t.destroyed) used.push(o.name); } }
+  assert(!used.length, 'nothing in the scene still uses a freed texture: ' + used.slice(0, 5).join(', '));
+  await G.enterMission(6, 'city'); step(G, 2); assert(G.mapTex.size > 0 && [...G.mapTex].every(t => !t.destroyed), 'and back to the city: loaded fresh');
+}
 console.log('ok');
 process.exit(0);

@@ -150,10 +150,25 @@ export class Game {
     if (this.levelRoot) this.levelRoot.destroy();
     this.levelRoot = this.gfx.node(null, 'level'); this.chars = []; this.mission = null; this.drill = null; this.charges = []; this.heli = null; this.hostageChars = []; this.enemyChars = [];
   }
+  // A map's textures take a big share of the one texture atlas every texture shares (67 M texels). They're freed when you leave
+  // for the dojo or another map (Texture.destroy gives the space back: measured on the real runtime, 12 Downtown loads with no
+  // overflow), so the atlas only has to hold one map at a time. Replaying the same map keeps it loaded.
+  noteMapTex(root) {
+    this.mapTex = this.mapTex || new Set();
+    const walk = o => { for (const m of o.getComponents('mesh')) { const mt = m.material; if (!mt) continue; for (const k of ['diffuseTexture', 'albedoTexture', 'flatTexture', 'emissiveTexture']) { try { const t = mt[k]; if (t && typeof t.destroy === 'function') this.mapTex.add(t); } catch (e) { /* not this pipeline's */ } } } o.children.forEach(walk); };
+    walk(root);
+  }
+  dropMap() {
+    if (!this.mapLevel) return;
+    for (const t of this.mapTex || []) { try { t.destroy(); } catch (e) { /* already gone */ } }
+    for (const k of this.mapKeys || []) { const pf = this.prefabs[k]; delete this.prefabs[k]; try { if (pf && pf.destroy) pf.destroy(); } catch (e) { /* older runtime */ } }
+    for (const f of this.mapFiles || []) if (this.loadedFiles) this.loadedFiles.delete(f);   // the atlas readout: no longer loaded
+    this.mapTex = new Set(); this.mapKeys = []; this.mapFiles = []; this.mapLevel = null; this.mapRoot = null;
+  }
   drawGeo(G, matFor) { for (const [k, g] of Object.entries(G)) if (g.count) this.gfx.draw(this.levelRoot, g, matFor(k) || this.mat.concrete, k); }
   enterDojo() {
     this.rifleFound = false; this.crouched = false;
-    this.clearLevel(); this.mode = 'dojo'; this.paused = false;
+    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false;
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.levelSky = DOJO.sky.slice(); this.sunShadows(false);
@@ -186,17 +201,20 @@ export class Game {
     const LV = LEVELS[level] || LEVELS.dam, D = LV.L; level = D.id;
     this.mode = 'loading'; this.menu.title = 'LOADING...'; this.menu.setItems([]); this.menu.draw(); this.say('LOADING ' + LV.name);
     this.hfs = this.hfs || {};
+    if (this.mapLevel && this.mapLevel !== level) { this.clearLevel(); this.dropMap(); }   // another map: free the last one's textures first
     try {
       if (!this.hfs[level]) { const r = await fetch(D.height); this.hfs[level] = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
       if (D.bld && !this.prefabs['bld_' + level]) this.prefabs['bld_' + level] = await this.engine.loadGLTF(D.bld);
       for (const pr of D.props || []) if (!this.prefabs['prop_' + pr.model]) this.prefabs['prop_' + pr.model] = await this.engine.loadGLTF(pr.file);   // a level's own models (the tower's lifts)
+      this.mapFiles = [D.terrain, D.bld, ...(D.props || []).map(pr => pr.file)].filter(Boolean);
+      this.mapLevel = level; this.mapKeys = ['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)];
     } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
-    for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; }
-    for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); this.engine.scene.instantiate(pf).root.parent = o; }
+    for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); }
+    for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); const pi = this.engine.scene.instantiate(pf).root; pi.parent = o; this.noteMapTex(pi); }
     // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
     // CAR_NEAR of you; further off a 600-triangle copy in one draw (models/cars_lo.glb, tools/cars_lo.py), which the city has
     // baked into its map already (D.carsBaked). this.lods: what lodTick shows near you ({ o, x, z, near: true }) or far ({ near: false })
@@ -211,7 +229,7 @@ export class Game {
     if (D.buildings && this.prefabs['bld_' + level]) {
       const pics = {}; const walkP = o => { const m = /^ct-bldg-(pb\d+)$/.exec(o.name || ''); if (m) (pics[m[1]] = pics[m[1]] || []).push(o); o.children.forEach(walkP); }; walkP(this.mapRoot);
       for (const [kind, x, y, z, yaw, pb, cx, cz] of D.buildings) {
-        const o = this.gfx.node(this.levelRoot, 'bld-' + pb), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o;
+        const o = this.gfx.node(this.levelRoot, 'bld-' + pb), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o; this.noteMapTex(inst);
         const keep = '-bld-' + kind; const prune = n => { for (const k of n.children.slice()) { if ((k.name || '').endsWith(keep)) continue; if (k.children.some(q => (q.name || '').endsWith(keep))) prune(k); else k.destroy(); } }; prune(inst);
         o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw));
         this.lods.push({ o, x: cx, z: cz, near: true, r: BLD_NEAR });

@@ -1,6 +1,7 @@
 // Checks every map in js/game/levels/index.js, so a new map is tested the moment it is registered (docs/MAKING_MAPS.md):
 // its files exist, it builds on several seeds, everyone starts on open ground, the terrorists stand clear of walls, every hostage
-// has a way out to the landing zone, the mission runs for two minutes without an error, and the shared texture atlas still fits.
+// has a way out to the landing zone, the mission runs for two minutes without an error, and every map fits in the texture atlas
+// beside everything that's always loaded (maps are freed when you leave them, so only one is in the atlas at a time).
 // A map's own deeper checks (walking its route, reaching every objective) go in its own test (test/jungle.test.mjs is the model).
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
@@ -60,7 +61,12 @@ walk(new URL('static/assets', ROOT).pathname);
 const base = new URL('static/', ROOT).pathname;
 const missing = glbs.map(p => p.slice(base.length)).filter(f => !(f in T) && !/(^|\/)(lo|mid)\//.test(f) && !f.startsWith('assets/anim'));
 assert(!missing.length, `models not counted in the texture atlas yet: ${missing.join(', ')} - run python3 tools/texel_table.py`);
-const total = Object.values(T).reduce((a, v) => a + cost(v), 0);
-assert(total <= ATLAS * 0.97, `the shared texture atlas would overflow: ${(total / 1e6).toFixed(1)} M texels of ${(ATLAS / 1e6).toFixed(1)} M (keep 3% spare). Shrink textures (tools/slim_textures.py) or drop some`);
-console.log(`texture atlas: ${(total / 1e6).toFixed(1)} M of ${(ATLAS / 1e6).toFixed(1)} M texels`);
+// a map's textures are freed when you leave it (game.js dropMap), so the atlas holds everything else plus ONE map at a time
+// (texels.json counts the atlas's 64 px tiles and borders; 10% more is kept spare for packing, as measured on the runtime)
+const mapFiles = new Set(), perMap = {};
+for (const [k, LV] of Object.entries(LEVELS)) { const D = LV.L, fs = [D.terrain, D.bld, ...(D.props || []).map(p => p.file)].filter(Boolean); fs.forEach(f => mapFiles.add(f)); perMap[k] = fs.reduce((a, f) => a + cost(T[f] || 0), 0); }
+const always = Object.entries(T).filter(([f]) => !mapFiles.has(f)).reduce((a, [, v]) => a + cost(v), 0);
+const [worst, worstT] = Object.entries(perMap).sort((a, b) => b[1] - a[1])[0], room = ATLAS / 1.1 - always;
+for (const [k, t] of Object.entries(perMap)) assert(t <= room, `map ${k} needs ${(t / 1e6).toFixed(1)} M atlas texels but only ${(room / 1e6).toFixed(1)} M are free for a map (the rest: heroes, guns, terrorists). Shrink its textures (tools/slim_textures.py)`);
+console.log(`texture atlas: ${(always / 1e6).toFixed(1)} M always loaded + the biggest map (${worst}) ${(worstT / 1e6).toFixed(1)} M = ${((always + worstT) * 1.1 / 1e6).toFixed(1)} M with packing, of ${(ATLAS / 1e6).toFixed(1)} M. Room for a map: ${(room / 1e6).toFixed(1)} M`);
 console.log('ok');
