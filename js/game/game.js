@@ -310,6 +310,16 @@ export class Game {
     const nightB = matOf('ct-bldg_night'), nightF = matOf('ct-facade_night'), lampOn = matOf('ct-lamp_on');
     const tex = m => { try { return m && (m.diffuseTexture || m.albedoTexture); } catch (e) { return null; } };
     const unlitB = nightB && tex(nightB) ? this.gfx.screen(tex(nightB)) : null, unlitF = nightF && tex(nightF) ? this.gfx.screen(tex(nightF)) : null;
+    // at night the ground darker (the lamps lit it white-hot) and the buildings' faces a little brighter (they read as black slabs);
+    // by day both as made. Materials are shared with later visits, so both ways are set every time.
+    const GROUND = new Set(['asphalt', 'decals', 'concrete', 'marble', 'stfloor', 'clubfloor', 'planks', 'helipad']), WALLS = new Set(['brick', 'brickpale', 'metalcon', 'trim', 'trimdark', 'trimgreen', 'stwall', 'facade', 'hullwhite', 'hullblue', 'hullred', 'dark', 'clubwall']);
+    const seenM = new Set();
+    for (const o of nodes) for (const m of o.getComponents('mesh')) {
+      const mt = m.material, key = mt && (mt._index !== undefined ? mt._index : mt); if (!mt || seenM.has(key)) continue; seenM.add(key);
+      const nm = ((o.name || '').match(/^ct-([a-z_]+?)(-|$)/) || [])[1]; if (!nm) continue;
+      if (GROUND.has(nm)) Gfx.set(mt, 'diffuseColor', night ? [0.42, 0.42, 0.45, 1] : [1, 1, 1, 1]);
+      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', night ? [0.2, 0.19, 0.2, 1] : AMBIENT); }
+    }
     for (const o of nodes) {
       const n = o.name || '';
       if (n.startsWith('ct-glassg')) {   // glass (the tower lobby's): see-through, day and night
@@ -334,7 +344,7 @@ export class Game {
     }
     this.cityLamps = null;
     if (night && D.lamps) {
-      this.cityLamps = { pos: D.lamps.concat(D.intLamps || []), lights: [0, 1, 2, 3].map(() => { const o = this.gfx.node(this.levelRoot, 'streetlight'); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 2.2; l.color = [1, 0.82, 0.55]; } return o; }), t: 0 };
+      this.cityLamps = { pos: D.lamps.concat(D.intLamps || []), lights: [0, 1, 2, 3].map(() => { const o = this.gfx.node(this.levelRoot, 'streetlight'); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 1.2; l.color = [1, 0.82, 0.55]; } o._l = l; return o; }), t: 0, nStreet: D.lamps.length };   // softer than before: they blew the ground out
     }
   }
   // levels of detail (cars, the city's ground floors): every 0.3 s, near ones within their radius (cars CAR_NEAR), far ones beyond
@@ -376,7 +386,7 @@ export class Game {
     const C = this.cityLamps; if (!C || !this.p) return; C.t -= dt; if (C.t > 0) return; C.t = 0.5;
     const f = this.p.feet || this.p.body || [0, 0, 0];
     const near = C.pos.map(p => [p, (p[0] - f[0]) ** 2 + (p[2] - f[2]) ** 2 + 9 * (p[1] - 3 - f[1]) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, C.lights.length);
-    near.forEach(([p], i) => C.lights[i].setPositionWorld([p[0], p[1] - 0.6, p[2]]));
+    near.forEach(([p], i) => { C.lights[i].setPositionWorld([p[0], p[1] - 0.6, p[2]]); const l = C.lights[i]._l; if (l) try { l.intensity = C.pos.indexOf(p) >= C.nStreet ? 0.6 : 1.2; } catch (e) { /* mock */ } });   // ceiling lights hang lower: dimmer
   }
   tuneMaterials(fog) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);

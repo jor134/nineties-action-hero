@@ -433,13 +433,13 @@ def lamp(x, z, ax, az):
     LAMPS.append([round(hx, 2), round(h, 2), round(hz, 2)])
 for x in AV:
     for za, zb in zip(ST[:-1], ST[1:]):
-        for k in range(2):
-            z = za - 21 - 24 * k
-            if x != AV[0] or True: lamp(x - 8.6, z, 1, 0) if (k % 2 == 0) else lamp(x + 8.6, z, -1, 0)
+        for k in range(4):   # four a block, both sides in turn (every 12 m: the night lit evenly)
+            z = za - 15 - 12 * k
+            lamp(x - 8.6, z, 1, 0) if (k % 2 == 0) else lamp(x + 8.6, z, -1, 0)
 for z in ST:
     for xa, xb in zip(AV[:-1], AV[1:]):
-        for k in range(2):
-            x = xa + 21 + 24 * k
+        for k in range(4):
+            x = xa + 15 + 12 * k
             lamp(x, z - 8.6, 0, 1) if (k % 2 == 1) else lamp(x, z + 8.6, 0, -1)
 for z in (ST[0] + 14, ST[0] + 26): lamp(-8.6 if z < ST[0] + 20 else 8.6, z, 1 if z < ST[0] + 20 else -1, 0)
 PTS['lamps'] = LAMPS
