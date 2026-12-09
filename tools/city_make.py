@@ -174,7 +174,7 @@ SEQ = [['L', 'M', 'S'], ['S', 'L', 'M'], ['M', 'S', 'L']]
 # the buildings are picture boxes (tools/city_bake.py: the kit's buildings drawn from each side into one atlas)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from city_bake import bake
-DAY, NIGHT, RECTS = bake(piece, MATMAP, TEXD, [v[0] for v in BLD.values()])
+DAY, NIGHT, RECTS = bake(piece, MATMAP, TEXD, [v[0] for v in BLD.values()], atlas=1024, night_atlas=512)   # only seen beyond 30 m now: a 2048 atlas didn't fit in the shared texture atlas (they went blank)
 HGF = 4.2          # where the picture box splits (a band below, the rest above)
 BDONE = set()
 BLDS = []          # [kind, x, y, z, yaw, picture node, centre x, centre z]: each building's full 3D model (static/assets/city_bld.glb, one per kind), shown in the
