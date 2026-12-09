@@ -404,6 +404,8 @@ for z in (ST[0] + 14, ST[0] + 26): lamp(-8.6 if z < ST[0] + 20 else 8.6, z, 1 if
 PTS['lamps'] = LAMPS
 
 # ---- parked cars along the kerbs (the game places You Can't Hide's car pack)
+CLEAR = [(4.8, 110.0), (-4.8, 30.0), (30.0, -4.8), (-4.8, -30.0), (45.0, -61.2)]   # kerb gaps where a street hostage's way out crosses (levels/city.js hostageSlots)
+clear = lambda x, z: any(math.hypot(x - a, z - b) < 4.2 for a, b in CLEAR)
 CARS = []; KINDS = ['compact', 'coupe', 'hatch', 'minivan', 'pickup', 'sedan', 'suv', 'wagon', 'sport']
 for x in AV:
     for za, zb in zip(ST[:-1], ST[1:]):
@@ -411,6 +413,7 @@ for x in AV:
             for k in range(6):
                 if rng.random() < 0.45: continue
                 z = za - 14 - 7.0 * k; cx = x + side * 4.8
+                if clear(cx, z): continue
                 CARS.append({'kind': KINDS[int(rng.integers(len(KINDS)))], 'pos': [round(cx, 2), -0.15, round(z, 2)], 'yaw': 0.0 if side > 0 else math.pi})
 for z in ST:
     for xa, xb in zip(AV[:-1], AV[1:]):
@@ -418,7 +421,7 @@ for z in ST:
             for k in range(6):
                 if rng.random() < 0.5: continue
                 x = xa + 14 + 7.0 * k; cz = z + side * 4.8
-                if z == ST[3] and side < 0 and 18 < x < 50: continue   # the tower plaza's kerb stays clear (the walk to the police line)
+                if (z == ST[3] and side < 0 and 18 < x < 50) or clear(x, cz): continue   # the tower plaza's kerb stays clear (the walk to the police line)
                 CARS.append({'kind': KINDS[int(rng.integers(len(KINDS)))], 'pos': [round(x, 2), -0.15, round(cz, 2)], 'yaw': math.pi / 2 if side > 0 else -math.pi / 2})
 # the far cars (tools/cars_lo.py) baked into the map, a hair smaller than the full ones so a near car's own model hides its far copy
 def lo_cars():

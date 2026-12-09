@@ -215,6 +215,12 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
       for (let k = 0; k < 72 * 120 && wp < path.length; k++) { const to = [path[wp][0] - pos[0], 0, path[wp][2] - pos[2]], d = Math.hypot(to[0], to[2]); if (d < 0.5) { wp++; continue; } const st = Math.min(d, 4 / 72); pos = W.move(pos, to[0] / d * st, to[2] / d * st, 0.25, 1.7); }
       assert(wp === path.length, 'a hostage walks out from ' + h.pos.map(v => v.toFixed(1)) + ': stuck at ' + pos.map(v => v.toFixed(1)) + ' wp ' + wp + '/' + path.length);
     }
+    // every street slot (one is picked at random each run) has a clear way to the police line on the plaza
+    { const { CITY } = await import('../js/game/levels/city.js'), { wayOut } = await import('../js/game/levels/dam.js');
+      const ways = { nodes: Object.fromEntries(Object.entries(CITY.ways.nodes).map(([k, v]) => [k, v.length === 3 ? [v[0], v[2]] : v])), links: CITY.ways.links };
+      for (const h of CITY.hostageSlots) { const path = wayOut(h.node, () => 0, ways).concat([[33, 0, -78]]); let pos = h.pos.slice(), wp = 0;
+        for (let k = 0; k < 72 * 200 && wp < path.length; k++) { const to = [path[wp][0] - pos[0], 0, path[wp][2] - pos[2]], d = Math.hypot(to[0], to[2]); if (d < 0.5) { wp++; continue; } const st = Math.min(d, 4 / 72); pos = W.move(pos, to[0] / d * st, to[2] / d * st, 0.25, 1.7); }
+        assert(wp === path.length, 'street hostage ' + h.node + ' reaches the plaza: stuck at ' + pos.map(v => v.toFixed(1))); } }
     let q = [-90, 0, 10]; for (let k = 0; k < 200; k++) q = W.move(q, -0.1, 0, 0.25, 1.7); assert(q[0] > -97.5, 'the quay edge: no walking on water ' + q[0]);
     q = [-98, 0, 0]; for (let k = 0; k < 300; k++) q = W.move(q, -0.1, 0, 0.25, 1.7); assert(q[0] < -120 && Math.abs(q[1]) < 0.01, 'out along a pier: ' + q.map(v => v.toFixed(1)));
     const kinds = C.hostageChars.map(c => c && c.kind); assert(kinds.includes('cop_m') && kinds.includes('civ_f1') && kinds.filter(k => k && k.startsWith('civ')).length >= 6, 'You Can\'t Hide\'s civilians and police are the hostages: ' + kinds);
