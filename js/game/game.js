@@ -324,8 +324,8 @@ export class Game {
     for (const o of nodes) {
       const n = o.name || '';
       if (n.startsWith('ct-glassg')) {   // glass (the tower lobby's): see-through, day and night
-        if (!this.glassMat) { this.glassMat = this.gfx.newMat(['Phong Ghost']); if (this.glassMat) { Gfx.set(this.glassMat, 'diffuseColor', [0.5, 0.65, 0.75, 0.16]); Gfx.set(this.glassMat, 'ambientColor', [0.4, 0.5, 0.6, 0.16]); Gfx.set(this.glassMat, 'specularColor', [0.6, 0.6, 0.6, 0.16]); } }
-        for (const m of o.getComponents('mesh')) if (this.glassMat) m.material = this.glassMat; else setActive(o, false);
+        if (!this.glassMat) { this.glassMat = this.gfx.newMat(['Phong Ghost']); if (this.glassMat) { Gfx.set(this.glassMat, 'diffuseColor', [0.62, 0.78, 0.88, 0.34]); Gfx.set(this.glassMat, 'ambientColor', [0.55, 0.68, 0.78, 0.34]); Gfx.set(this.glassMat, 'specularColor', [0.9, 0.9, 0.9, 0.34]); Gfx.set(this.glassMat, 'shininess', 60); } }
+        for (const m of o.getComponents('mesh')) if (this.glassMat) m.material = this.glassMat;   // (no see-through material: the panes stay as made, pale blue-grey)
         continue;
       }
       if (n.startsWith('ct-pool-')) {   // the pools of light: three stacked discs each (tools/city_make.py lamp), one faint see-through colour (no texture: its picture went missing with the atlas full and the discs drew solid white)

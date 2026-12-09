@@ -349,6 +349,8 @@ for side, (x0, z0, x1, z1) in {'s': (-h2, h2, h2, h2), 'n': (-h2, -h2, h2, -h2),
     for k in range(n + 1):
         u = k / n; x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * u; tbox('metalcon', x - 0.07, TOP, z - 0.07, x + 0.07, CEIL, z + 0.07, 1, c=False)
     tbox('metalcon', min(x0, x1) - 0.05, TOP, min(z0, z1) - 0.05, max(x0, x1) + 0.05, TOP + 0.9, max(z0, z1) + 0.05, 1, c=False, tag='sill')
+for (x0, z0, x1, z1) in [(-h2, -h2 + 0.1, h2, -h2 + 0.12), (-h2, h2 - 0.12, h2, h2 - 0.1), (-h2 + 0.1, -h2, -h2 + 0.12, h2), (h2 - 0.12, -h2, h2 - 0.1, h2)]:
+    tbox('glassg', x0, TOP + 0.9, z0, x1, CEIL, z1, 4, c=False)   # the curtain wall's glass, seen from inside (the facade outside is one-sided)
 # the boss's corner office (north-west) and the conference room (north-east): walls with doors on their south side
 def room(x0, z0, x1, z1, door, mat, glass, top=CEIL):
     kw = dict(tag='glass' if glass else 'wall', shoot=not glass)
@@ -356,7 +358,10 @@ def room(x0, z0, x1, z1, door, mat, glass, top=CEIL):
     side = x1 if x0 < 0 else x0
     tbox(mat, side - 0.06, TOP, z0, side + 0.06, top, z1, 2, **kw)
 room(-h2, -h2, -7.0, -2.0, (-10.5, -9.0), 'brick', False, PLEN)       # the boss's office (under the drop ceiling)
-room(6.0, -h2, h2, -2.0, (7.5, 9.0), 'metalcon', True)          # the conference room (glass: frames only)
+room(6.0, -h2, h2, -2.0, (7.5, 9.0), 'glassg', True)            # the conference room: glass walls (see-through in the game) with steel frames
+for (x0, z0, x1, z1) in [(6.0, -2.12, 6.08, -2.0), (7.42, -2.12, 7.5, -2.0), (9.0, -2.12, 9.08, -2.0), (h2 - 0.08, -2.12, h2, -2.0), (5.94, -h2, 6.06, -h2 + 0.08), (5.94, -2.12, 6.06, -2.0)]:
+    tbox('metalcon', x0, TOP, z0, x1, CEIL, z1, 1, c=False)
+tbox('metalcon', 6.0, TOP + 2.4, -2.14, h2, TOP + 2.48, -1.98, 1, c=False)
 tbox('trimdark', -11.5, TOP, -11.0, -8.0, TOP + 0.78, -9.6, 1, tag='desk')                       # his desk
 tbox('trimdark', 7.8, TOP, -10.5, 11.6, TOP + 0.76, -6.5, 1, tag='table')                         # the conference table
 # the open-plan floor: rows of desks (cover), south half
