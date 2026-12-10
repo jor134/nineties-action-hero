@@ -15,7 +15,8 @@ export class Sparring {
     this.score = { you: 0, it: 0 }; this.over = 0; this.events = [];
   }
   inRing(p, m = 0) { const R = this.ring; return Math.abs(p[0] - R.x) <= R.half - m && Math.abs(p[2] - R.z) <= R.half - m; }
-  // player: { head:[x,y,z], body:[x,y,z] }. Returns events: { t: 'swing' } (wind-up starts), { t: 'hitYou' }, { t: 'miss' }, { t: 'round', won }
+  // player: { head:[x,y,z], body:[x,y,z], block(): the arm blocking ('L'/'R') or null }. Returns events: { t: 'swing' } (wind-up starts),
+// { t: 'hitYou' }, { t: 'blocked', side }, { t: 'miss' }, { t: 'round', won }
   update(dt, player) {
     const P = this.partner, R = this.ring; this.events = [];
     if (this.over > 0) { this.over -= dt; if (this.over <= 0) { this.score = { you: 0, it: 0 }; P.next = 2.5; } return this.events; }
@@ -32,7 +33,9 @@ export class Sparring {
       const before = P.swing; P.swing = Math.max(0, P.swing - dt);
       if (before > SPAR.strike && P.swing <= SPAR.strike) {   // the strike: lands if your head is still within reach of where it aimed
         const h = player.head, sh = [P.pos[0], P.pos[1] + 1.45, P.pos[2]], toHead = Math.hypot(h[0] - sh[0], h[2] - sh[2]), moved = Math.hypot(h[0] - P.punchAt[0], h[1] - P.punchAt[1], h[2] - P.punchAt[2]);
-        if (toHead < SPAR.reach + 0.35 && moved < 0.25) { this.score.it++; this.events.push({ t: 'hitYou' }); } else this.events.push({ t: 'miss' });
+        const blk = toHead < SPAR.reach + 0.35 && moved < 0.25 && player.block ? player.block() : null;   // your forearm across your face (Game.blockArm)
+        if (blk) this.events.push({ t: 'blocked', side: blk });
+        else if (toHead < SPAR.reach + 0.35 && moved < 0.25) { this.score.it++; this.events.push({ t: 'hitYou' }); } else this.events.push({ t: 'miss' });
         this.checkRound();
       }
       if (P.swing <= 0) { P.punchAt = null; P.next = SPAR.gapMin + this.r() * (SPAR.gapMax - SPAR.gapMin); }

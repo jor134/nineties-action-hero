@@ -19,6 +19,9 @@ export class Enemy {
   eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
 }
 
+// a terrorist's punch up close: reach (m), wind-up (s), damage, then `cool` s before the next
+export const MELEE = { reach: 1.0, wind: 0.6, dmg: 15, cool: 1.6 };
+
 export class Mission {
   // def: { time, start, enemies[], charges[], hostages[], lz }
   constructor(def, world, seed = 7) {
@@ -87,6 +90,8 @@ export class Mission {
   }
   end(won, why) { this.phase = won ? PHASE.WON : PHASE.LOST; this.reason = why; this.events.push({ t: won ? 'won' : 'lost', msg: why }); return this.events; }
 
+  // up close, terrorists punch (a rifle butt): a wind-up you can see, then the strike; the player it's aimed at decides if he blocked
+  // it (Game 'epunch': his forearms are on his headset). e.melee (a boss) overrides the numbers
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
     if (e.state === 'off') return;
@@ -123,6 +128,13 @@ export class Mission {
     } else if (!best && e.state !== 'alert') e.aware = Math.max(0, (e.aware || 0) - dt * 0.3);
     if (best) { e.target = best.id; e.lastSeen = best.head.slice(); e.alertT += dt; }
     e.moving = false;
+    const ML = e.melee || MELEE; e.meleeCool = Math.max(0, (e.meleeCool || 0) - dt);
+    if (e.punchT > 0) {   // winding up: then the strike, if he's still within reach
+      e.punchT -= dt;
+      if (e.punchT <= 0) { e.punchT = 0; const p = players.find(q => q.id === e.punchAt); if (p && p.alive && distXZ(p.feet, e.pos) < ML.reach + 0.45 && Math.abs(p.feet[1] - e.pos[1]) < 1.2) this.events.push({ t: 'epunch', e: e.id, to: p.id, dmg: ML.dmg, push: ML.push || 0 }); e.meleeCool = ML.cool; }
+      return;
+    }
+    if (e.state === 'alert' && best && best.alive && e.meleeCool <= 0 && distXZ(best.feet, e.pos) < ML.reach && Math.abs(best.feet[1] - e.pos[1]) < 1.2) { e.punchT = ML.wind; e.punchAt = best.id; e.yaw = yawOf(norm(sub(best.head, e.pos))); this.events.push({ t: 'ewind', e: e.id }); return; }
     if (e.state === 'alert' && e.lastSeen) {
       const want = yawOf(norm(sub(e.lastSeen, e.pos))); const dy = wrapAngle(want - e.yaw); e.yaw += clamp(dy, -TURN * dt, TURN * dt);
       e.react -= dt;
@@ -238,18 +250,18 @@ export class Mission {
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0]),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0]),
       ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse), c.cut[0] + 2 * c.cut[1] + 4 * c.cut[2], c.wrong, c.clue ? 1 : 0]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
     s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; const k = a[4] || 0; c.cut = [k & 1, (k >> 1) & 1, (k >> 2) & 1]; c.wrong = a[5] || 0; c.clue = !!a[6]; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }
-  tickClient(dt) { for (const e of this.enemies) { if (e.state === 'dead') e.deadT += dt; if (e.moving) e.walkPhase += dt * 7; } }
+  tickClient(dt) { for (const e of this.enemies) { if (e.punchT > 0) e.punchT = Math.max(0, e.punchT - dt); if (e.state === 'dead') e.deadT += dt; if (e.moving) e.walkPhase += dt * 7; } }
 }
 
 // Dojo shooting drill: pop-up targets in a random order, timed.

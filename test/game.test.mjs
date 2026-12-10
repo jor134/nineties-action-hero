@@ -306,14 +306,23 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   await round(); const first = made; await round(); await round();
   assert.equal(made, first, 'no new textures on the second and third visit (' + (made - first) + ' more)');
 }
-// HOW TO FIGHT over the ring: four faces, one texture, your hero's punch, kick and grab; another hero, his words
+// HOW TO FIGHT over the ring: four faces, one texture, your hero's punch, kick, block and grab; another hero, his words
 {
   const G = g; G.enterDojo(); step(G, 3);
   const B = G.ringHowto; assert(B && B.length === 4 && B.every(b => b.tex === B[0].tex), 'four faces sharing one texture');
   const rows = () => JSON.parse(B[0].key)[2].map(r => r[0]);
-  assert.deepEqual(rows(), ['PUNCH', 'KICK', 'HUMAN SHIELD'], 'punch, kick, grab: ' + rows());
-  const k0 = B[0].key; G.setHero('predator'); step(G, 3); assert(B[0].key !== k0 && JSON.parse(B[0].key)[1].startsWith('APEX') && rows().join() === 'CLAWS,KICK,HUMAN SHIELD', 'switching hero redraws it with his moves: ' + rows());
+  assert.deepEqual(rows(), ['PUNCH', 'KICK', 'BLOCK', 'HUMAN SHIELD'], 'punch, kick, block, grab: ' + rows());
+  const k0 = B[0].key; G.setHero('predator'); step(G, 3); assert(B[0].key !== k0 && JSON.parse(B[0].key)[1].startsWith('APEX') && rows().join() === 'CLAWS,KICK,BLOCK,HUMAN SHIELD', 'switching hero redraws it with his moves: ' + rows());
   G.setHero('jcvd'); step(G, 2);
+}
+// the sparring partner's punch: blocked by a forearm across the face (desktop: hold B), no point to him; the arm then cools down
+{
+  const { RING } = await import('../js/game/levels/dojo.js'), RINGX = RING.x, RINGZ = RING.z;
+  const G = g; G.enterDojo(); step(G, 3); const S = G.spar; S.reset(); G.blockCool = { L: 0, R: 0 };
+  const P = S.partner; G.p.body = [RINGX, 0.15, RINGZ + 0.6]; G.p.feet = G.p.body.slice(); G.placeRig(true);
+  const ev = [], head = [G.p.body[0], 1.85, G.p.body[2]]; P.pos = [RINGX, 0.15, RINGZ - 0.5]; P.next = 0;
+  for (let k = 0; k < 72 * 2; k++) for (const e of S.update(1 / 72, { head, body: G.p.body, block: () => 'L' })) ev.push(e.t);
+  assert(ev.includes('blocked') && S.score.it === 0, 'a blocked punch scores nothing: ' + ev.join(','));
 }
 // a map's textures are freed when you leave it (the shared atlas then only holds one map): to the dojo, or to another map
 {

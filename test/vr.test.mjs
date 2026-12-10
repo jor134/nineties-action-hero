@@ -173,6 +173,22 @@ await g.enterMission(2); step(2);
     pose.L = { p: toLocal(M.addScaled(ec, pd2, 0.2)), q: [0, 0, 0, 1] }; step(2); press(SL, 1); step(3);
     assert(g.grab && g.grab.id === e.id, 'GP-T800 grabs him too');
     press(SL, 1, false); step(3); assert(!g.grab, 'and lets go'); pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; g.setHero('jcvd'); step(3); }
+  // BLOCK: a terrorist within arm's reach winds up and punches (15); a forearm across your face takes it, and that arm then
+  // can't block for 5 s (the other one still can)
+  { const got = [], tp = g.takePunch.bind(g); g.takePunch = (dmg, from, push) => { const hp0 = g.p.hp, b = tp(dmg, from, push); got.push({ b, lost: hp0 - g.p.hp, L: g.blockCool.L, R: g.blockCool.R }); return b; };
+    const e = g.mission.enemies.find(x => x.alive && x.state !== 'dead' && !x.held); e.stun = 0; e.hp = 100; e.state = 'alert'; e.react = 0; e.blind = false; e.accuracy = 0; e.meleeCool = 0;
+    const f2 = M.forward(g.headYaw()); e.pos = [g.p.body[0] + f2[0] * 0.75, g.p.body[1], g.p.body[2] + f2[2] * 0.75];
+    const down = () => { pose.L = { p: [-0.25, 1.0, -0.1], q: [0, 0, 0, 1] }; pose.R = { p: [0.25, 1.0, -0.1], q: [0, 0, 0, 1] }; };
+    const guard = sd => { pose[sd] = { p: [sd === 'L' ? -0.05 : 0.05, 1.62, -0.25], q: [0, 0, 0, 1] }; };
+    const nextPunch = () => { const n = got.length; for (let k = 0; k < 72 * 4 && got.length === n; k++) { e.pos = [g.p.body[0] + f2[0] * 0.75, g.p.body[1], g.p.body[2] + f2[2] * 0.75]; step(1); } return got[n]; };
+    g.p.hp = 100; down(); step(2); let r = nextPunch();
+    assert(r && !r.b && r.lost === 15, 'guard down: the punch lands (' + JSON.stringify(r) + ')');
+    g.p.hp = 100; guard('L'); step(2); r = nextPunch();
+    assert(r && r.b && r.lost === 0 && r.L > 4.5, 'left forearm up: blocked, the left arm cools down (' + JSON.stringify(r) + ')');
+    r = nextPunch(); assert(r && !r.b && r.lost === 15, 'the same arm again within 5 s: no block (' + JSON.stringify(r) + ')');
+    guard('R'); step(2); r = nextPunch(); assert(r && r.b && r.R > 4.5, 'the other arm still blocks');
+    const sn = g.mission.snapshot(); assert(sn.en[e.id].length >= 12, 'the wind-up goes out in the snapshot');
+    g.takePunch = tp; down(); g.p.hp = 100; e.pos = [e.pos[0] + 30, e.pos[1], e.pos[2]]; e.state = 'idle'; step(2); }
 }
 const c = g.mission.charges[1], fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), sx = c.pos[0] + fx * 0.55, sz = c.pos[2] + fz * 0.55; g.p.yaw = Math.atan2(fx, fz); g.p.body = g.world.move([sx, g.world.ground(sx, sz, c.pos[1] - 0.8), sz], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 g.mission.enemies.forEach(e => g.mission.hitEnemy(e.id, 'head', 999, 'me'));

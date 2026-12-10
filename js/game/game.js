@@ -14,7 +14,7 @@ import { AnimSet } from './anim.js';
 import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
-import { Mission, Drill, PHASE, WIRES } from './mission.js';
+import { Mission, Drill, PHASE, WIRES, MELEE } from './mission.js';
 import { Rag, ragsBusy, CHEST as RAG_CHEST, HEAD as RAG_HEAD } from './ragdoll.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
@@ -656,7 +656,9 @@ export class Game {
     N.on('dojo', m => { if (m.f === N.host && this.mode !== 'dojo') this.enterDojo(); });
     N.on('s', m => { if (this.mission && !N.isHost && m.f === N.host) this.mission.applySnapshot(m.s); });
     N.on('ev', m => { if (!N.isHost) for (const e of m.list) this.onEvent(e, true); });
-    N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
+    N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; const sd = this.blockArm(); if (sd) { this.useBlock(sd); N.send({ t: 'spar-r', to: m.f, blocked: 1 }); return; }
+      N.send({ t: 'spar-r', to: m.f }); this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
+    N.on('spar-r', m => { if (m.to !== N.id || this.mode !== 'dojo') return; if (m.blocked) { this.say('BLOCKED'); this.sfx.play('impact_3', null, 0.6); return; } this.pvp.you++; this.pvpCheck(); });
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null); });
     N.on('dance', m => this.remoteDance(m.f, !!m.on));
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
@@ -1155,6 +1157,32 @@ export class Game {
     else if (hit.kind === 'target') { const t = this.targets[hit.id]; t.hits++; if (!t.mover) { t.up = false; t.downT = 2.5; } }
   }
   // friend sparring: first to 3 hits
+  // BLOCK: a forearm held across your face (the hand 8-50 cm in front of your eyes, from a little above them to the chin, not far to
+  // the side) when a punch lands. Returns the arm that blocks ('L'/'R', one not cooling down) or null. Desktop: hold B.
+  blockArm() {
+    const I = this.input, C = this.blockCool || { L: 0, R: 0 };
+    if (!this.p.alive || !this.hero.block) return null;
+    if (!I.xr) return I.key('KeyB') ? (C.L <= 0 ? 'L' : C.R <= 0 ? 'R' : null) : null;
+    const h = this.headWorld(), f = forward(this.headYaw()), r = right(this.headYaw());
+    for (const sd of ['L', 'R']) {
+      if (C[sd] > 0) continue;
+      const d = sub(this.hand(I[sd]).pos, h), along = d[0] * f[0] + d[2] * f[2], side = d[0] * r[0] + d[2] * r[2];
+      if (along > 0.08 && along < 0.5 && d[1] > -0.35 && d[1] < 0.12 && Math.abs(side) < 0.35) return sd;
+    }
+    return null;
+  }
+  useBlock(sd) {
+    this.blockCool = this.blockCool || { L: 0, R: 0 }; this.blockCool[sd] = this.hero.block.cool; const I = this.input, at = I.xr ? this.hand(I[sd]).pos : this.headWorld();
+    this.sfx.play('impact_3', at, 0.9); I.haptic(I[sd], 1, 70); this.say('BLOCKED  -  ' + (sd === 'L' ? 'LEFT' : 'RIGHT') + ' ARM BACK IN ' + this.hero.block.cool + ' S'); this.blocks = (this.blocks || 0) + 1;
+  }
+  // a terrorist's (or the boss's) punch reached you: blocked, or it hurts (and a boss's shoves you back)
+  takePunch(dmg, from, push = 0) {
+    const sd = this.blockArm(); if (sd) { this.useBlock(sd); return true; }
+    const I = this.input; I.haptic(I.L, 1, 90); I.haptic(I.R, 1, 90); this.sfx.play(['impact_1', 'impact_2'], this.headWorld(), 1);
+    this.hurt(dmg, from, this.headWorld());
+    if (push && from && this.world) { const d = norm([this.p.body[0] - from[0], 0, this.p.body[2] - from[2]]), b = this.world.move(this.p.body, d[0] * push, d[2] * push, 0.25, 1.7); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.body = b; this.placeRig(); }
+    return false;
+  }
   pvpCheck() {
     const P = this.pvp; if (P.you < SPAR.pvpWin && P.them < SPAR.pvpWin) return;
     this.say(P.you >= SPAR.pvpWin ? 'YOU WIN THE BOUT' : 'YOUR FRIEND WINS THE BOUT'); P.you = 0; P.them = 0;
@@ -1269,7 +1297,7 @@ export class Game {
     const t = k.target, at = [t.pos[0], t.pos[1] + 1.2, t.pos[2]];
     this.sfx.play(sound, at, 1);
     if (t.spar && this.spar) { this.spar.hit(k); if (this.spar.over > 0) this.say(this.spar.label()); return; }
-    if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); this.pvp.you++; this.pvpCheck(); return; }
+    if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); return; }   // he decides whether he blocked it ('spar-r': the point is yours)
     if (this.mode !== 'mission' || !this.mission) return;
     const me = this.net.id || 'me';
     if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null);
@@ -1659,6 +1687,8 @@ export class Game {
       if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
       void en;
     } else if (e.t === 'say') this.say(e.msg);
+    else if (e.t === 'ewind') { const en = m && m.enemies[e.e]; if (en) { en.punchT = (en.melee || MELEE).wind; this.sfx.play('ui_1', en.pos, 0.3); } }
+    else if (e.t === 'epunch') { const en = m && m.enemies[e.e], ec = this.enemyChars && this.enemyChars[e.e]; if (ec) ec.strikeT = 0.25; if (en) en.punchT = 0; if (e.to === (this.net.id || 'me') && en) this.takePunch(e.dmg, [en.pos[0], en.pos[1] + 1.4, en.pos[2]], e.push || 0); }
     else if (e.t === 'unmask') { if (e.id === (this.net.id || 'me')) this.dropDisguise('SEEN THROUGH'); }
     else if (e.t === 'kill') {
       if (this.hero.killRounds && e.by === (this.net.id || 'me') && this.p.alive) {   // John Mcellans: the dead man's rifle, then his rounds
@@ -1709,6 +1739,7 @@ export class Game {
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
     if (this.mapBoard && this.mapBoard.visible && this.mode === 'dojo') { if (!this.menu.page.startsWith('mission:')) this.mapBoard.show(false); }
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
+    this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt);
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused && !this.handEditor.active && !this.rigger.active && !this.meshEditor.active) { this.tryKick(dt); this.tryPunch(dt); }
     this.handEditor.tick(dt); this.rigger.tick(dt); this.meshEditor.tick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
@@ -1772,7 +1803,8 @@ export class Game {
   // the sparring partner: squares up, throws telegraphed punches, staggers when you land one
   tickSpar(dt) {
     const S = this.spar; if (!S) return;
-    for (const e of S.update(dt, { head: this.headWorld(), body: this.p.body })) {
+    for (const e of S.update(dt, { head: this.headWorld(), body: this.p.body, block: () => this.blockArm() })) {
+      if (e.t === 'blocked') this.useBlock(e.side);
       if (e.t === 'swing') this.sfx.play('ui_1', S.partner.pos, 0.25);
       else if (e.t === 'hitYou') { this.sfx.play('impact_3', this.headWorld(), 0.9); this.input.haptic(this.input.L, 1, 90); this.input.haptic(this.input.R, 1, 90); }
       else if (e.t === 'round') this.say(S.label());
@@ -1788,7 +1820,7 @@ export class Game {
         c.reach(s, T, add(add(sh, scale(r, sg * 0.6)), [0, -0.6, 0]));
       }
     }
-    if (this.ringHowto) { const keep = ['PUNCH', 'CLAWS', 'KICK', 'HUMAN SHIELD'], rows = heroMoves(this.heroId).filter(r => keep.includes(r[0])).sort((p, q) => keep.indexOf(p[0]) - keep.indexOf(q[0]));
+    if (this.ringHowto) { const keep = ['PUNCH', 'CLAWS', 'KICK', 'BLOCK', 'HUMAN SHIELD'], rows = heroMoves(this.heroId).filter(r => keep.includes(r[0])).sort((p, q) => keep.indexOf(p[0]) - keep.indexOf(q[0]));
       this.ringHowto[0].set('HOW TO FIGHT', this.hero.name + '  -  EMPTY HAND: NO GUN IN IT', rows); for (const b of this.ringHowto) { b.dirty = b.dirty || this.ringHowto[0].dirty; b.flush(); } }
     if (this.ringBoard) { const P2 = this.pvp, txt = this.remotes.size && (P2.you || P2.them) ? [S.label(), `BOUT  YOU ${P2.you} - ${P2.them} FRIEND`] : [S.label(), 'STEP INTO THE RING']; this.ringBoard.set(txt, { center: true }); this.ringBoard.flush(); }
   }
@@ -1810,9 +1842,12 @@ export class Game {
       if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
       if ((e.held || ec.rag) && c && this.heldRag(e, ec, c, dt)) { this.showGun(ec, false); return; }
       this.showGun(ec, true);
-      const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert', grip = add(addScaled(addScaled(e.pos, f, alert ? 0.3 : 0.22), r, 0.14), [0, alert ? 1.33 : 1.08, 0]);
+      const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert'; ec.strikeT = Math.max(0, (ec.strikeT || 0) - dt);
+      const pk = e.punchT > 0 ? clamp(1 - e.punchT / (e.melee || MELEE).wind, 0, 1) : 0, st = ec.strikeT / 0.25;   // wind-up 0..1, strike 1..0
+      const grip = add(addScaled(addScaled(e.pos, f, (alert ? 0.3 : 0.22) - 0.2 * pk + 0.45 * st), r, 0.14), [0, (alert ? 1.33 : 1.08) + 0.12 * pk, 0]);
       let aim = alert && e.lastSeen ? norm(sub(e.lastSeen, add(grip, [0, 0.1, 0]))) : norm(add(f, [0, alert ? 0 : -0.55, 0]));
       if (alert && Math.abs(aim[0] * f[0] + aim[2] * f[2]) < 0.4) aim = f;
+      if (pk > 0 || st > 0) aim = norm(add(f, [0, 0.9 * Math.max(pk, st), 0]));   // butt forward: the muzzle tips up
       ec.gun.setPositionWorld(grip); ec.gun.setRotationWorld(qlook(aim));
       if (c) { c.animate(dt, e.pos[1], { parts: 'legs', aim: alert }); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore)); }
     });

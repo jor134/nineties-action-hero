@@ -68,6 +68,9 @@ export const HEROES = {
 for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (h[k] === undefined) h[k] = HEROES.jcvd[k];
 // every hero can grab a terrorist: a human shield, and let go while swinging to throw him (game.js grabTick, mission.js THROW)
 for (const h of Object.values(HEROES)) if (h.grab === undefined) h.grab = true;
+// and block: a forearm across your face as a punch lands takes nothing; that arm then can't block for `cool` s (game.js blockArm)
+export const BLOCK = { cool: 5 };
+for (const h of Object.values(HEROES)) if (h.block === undefined) h.block = BLOCK;
 
 // What a hero can do and how, for the moves board in the dojo and the pause menu: [name, how (VR), desktop key]. Built from his
 // numbers, so a new hero or a changed ability shows up without touching the text.
@@ -88,6 +91,7 @@ export function heroMoves(id) {
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
   if (h.unkillable) out.push(['WON\'T STAY DOWN', `bullets can't kill you, but every hit slows you, down to 1 m every 2 s after 100 damage. Freeing a hostage puts you back on your feet`, '']);
   if (h.dpGuns) out.push(['EARN YOUR GUNS', `no guns at first: your first death-punch kill gives you a rifle and a pistol (a magazine each), and every death-punch kill after that ${h.dpGuns.rounds} rifle rounds`, '']);
+  if (h.block) out.push(['BLOCK', `hold a forearm across your face as a punch comes in: it does nothing to you, but that arm can't block again for ${h.block.cool} s (the other one still can)`, 'B']);
   if (h.killRounds) out.push(['SCAVENGER', `you start with the pistol; your first kill gives you a rifle, and every kill gives it ${h.killRounds} rounds`, '']);
   if (h.crawl) out.push(['CRAWL', 'press Y (B for left-handed) to crouch: you fit through the small vents and crawl holes into the buildings. Press again to stand up', 'X']);
   if (h.disguise) out.push(['DISGUISE', `touch the button on your left wrist: you become one of the terrorists on the map, to them and to your friends. It holds until a terrorist gets within ${h.disguise.see} m of you, you kill one, or one sees you shoot; then ${h.disguise.cool} s until you can again. Touch it again to drop it`, 'C']);
