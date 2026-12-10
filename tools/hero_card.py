@@ -11,7 +11,7 @@ run = lambda cmd, env=None: subprocess.run(cmd, cwd=ROOT, env={**os.environ, **(
 info = json.loads(run(['node', '--input-type=module', '-e', f"""
 import {{ HEROES, heroMoves }} from './js/game/heroes.js';
 const h = HEROES[{json.dumps(hid)}]; if (!h) {{ console.error('no hero ' + {json.dumps(hid)}); process.exit(1); }}
-console.log(JSON.stringify({{ name: h.name, tag: h.tag, rig: h.rig, hp: h.hp || 100, startHp: h.startHp, primary: h.primary || (h.noGuns ? 'none' : 'rifle'), sidearm: h.sidearm || (h.noGuns ? 'none' : 'pistol'), moves: heroMoves({json.dumps(hid)}) }}));"""]))
+console.log(JSON.stringify({{ name: h.name, tag: h.tag, rig: h.rig, hp: h.hp || 100, startHp: h.startHp, primary: h.primary || (h.noGuns ? 'none' : 'rifle'), sidearm: h.sidearm || (h.noGuns ? 'none' : 'pistol'), dpGuns: !!h.dpGuns, killRounds: h.killRounds || 0, moves: heroMoves({json.dumps(hid)}) }}));"""]))
 
 # ---- renders: standing (idle), facing -z at (0, 0, -3.1) ----
 run(['node', '--import', './test/stub-loader.mjs', 'tools/hand_pose.mjs'], {'NPC': info['rig'], 'CLIP': 'idle', 'T': '0.6'})
@@ -41,6 +41,7 @@ C.paste(head, (880, 0))
 d.text((20, 708), 'FRONT', font=fK, fill=DIM); d.text((460, 708), 'BACK', font=fK, fill=DIM); d.text((890, 438), 'HEAD', font=fK, fill=DIM)
 hp = f"{info['startHp']} -> {info['hp']} HEALTH" if info.get('startHp') else f"{info['hp']} HEALTH"
 guns = ' + '.join(g.upper() for g in (info['primary'], info['sidearm']) if g and g != 'none') or 'NO GUNS'
+if info.get('dpGuns'): guns += ' (EARNED IN THE FIGHT)'
 d.text((890, 480), hp, font=fM, fill=FG); d.text((890, 512), guns, font=fB, fill=DIM)
 d.text((TX, 28), info['name'], font=fT, fill=FG); d.text((TX, 88), info['tag'], font=fG, fill=ACC)
 d.line([TX, 130, TX + tw, 130], fill=(60, 64, 72), width=2); d.text((TX, 146), 'ABILITIES', font=fK, fill=DIM); d.text((TX + tw - 120, 146), 'DESKTOP KEY', font=fK, fill=DIM)

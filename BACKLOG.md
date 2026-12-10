@@ -4,6 +4,8 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Jean-Claude Dam earns his guns:** no guns until a death-punch kill (then a magazine each), 10 rifle rounds per death-punch
+  kill after. Check it in the headset: is he too weak before the first death punch (20 s cool-down, 3 s to arm)? *(9 Dec)*
 - **Texture freeing:** play the Dam, then Downtown, then the Jungle, then the Dam again in one session: every map's textures
   should be intact (before 9 Dec, a session playing every mission could overflow the atlas). *(9 Dec)*
 - **Jean-Claude Dam's new moves, in the headset** *(9 Dec)*:
