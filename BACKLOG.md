@@ -3,7 +3,18 @@
 Things Jordan asked for or was offered that didn't go ahead yet, and checks only he can do. When he says "what's next", go through
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
+## In progress
+- **Hand-to-hand bosses and blocking** (asked 9 Dec), in 3 stages: (1) blocking for every hero (forearm across the face, no damage,
+  that arm can't block for 5 s) + punches to block from terrorists up close, the sparring partner and friends in the ring;
+  (2) boss fights hand-to-hand: guns vanish in his arena (Downtown roof, the Dam office), no guns for him, 600 HP + 300 per extra
+  player; (3) Downtown: boss on the roof, parapet ~0.5 m, push him over, catch him: pull him up (captured) or let go (falls),
+  both win; hold ~8 s and you go over too (lost).
+
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Neo's flight:** your body should rise with you, legs together hanging back, and land back into walking; a friend should
+  see you up there. *(9 Dec)*
+- **See-through glass, hand editor ghost hands, night light pools:** the see-through pipelines were never in a build until
+  9 Dec; all three should now be see-through. *(9 Dec)*
 - **Grab in the dojo:** the HOW TO FIGHT sign over the ring teaches the grab, but grabbing only works on terrorists in a mission,
   not on the sparring dummy. Offered: make the sparring dummy grabbable (shield / throw practice). *(9 Dec)*
 - **Every hero can grab** (human shield, throw) and the HOW TO FIGHT sign hangs over the ring: check its height and size from
