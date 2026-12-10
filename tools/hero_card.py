@@ -2,7 +2,7 @@
 # every move he has (the same text as the dojo's moves board: heroes.js heroMoves, built from his numbers, so it never goes stale).
 # Make one whenever a hero is added or changed.
 # usage: python3 tools/hero_card.py <hero id, e.g. jcvd> [out.png]     (needs node; renders through tools/hand_pose.mjs + hand_render.py)
-import sys, json, os, subprocess, textwrap
+import re, sys, json, os, subprocess, textwrap
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); hid = sys.argv[1]; out = sys.argv[2] if len(sys.argv) > 2 else f'/tmp/card_{hid}.png'
@@ -31,8 +31,17 @@ F = '/usr/share/fonts/truetype/dejavu/'; font = lambda n, s: ImageFont.truetype(
 fT, fG, fM, fB, fK = font('DejaVuSans-Bold.ttf', 46), font('DejaVuSans-Oblique.ttf', 24), font('DejaVuSans-Bold.ttf', 21), font('DejaVuSans.ttf', 18), font('DejaVuSansMono-Bold.ttf', 15)
 BG, FG, ACC, DIM = (16, 18, 22), (236, 236, 236), (230, 70, 50), (150, 156, 166)
 TX = 1345; tw = 740
+# every hero punches, kicks, blocks and sprints: one line for all of it, not four (the dojo's ring sign still explains each)
+BASIC = {'PUNCH': 'punch', 'CLAWS': 'claws', 'KICK': 'kick', 'BLOCK': 'block', 'SPRINT': 'sprint', 'RUN': 'run'}
+moves = [m for m in info['moves'] if m[0] not in BASIC]
+basic = sorted((m for m in info['moves'] if m[0] in BASIC), key=lambda m: list(BASIC).index(m[0]))   # punch, kick, block, sprint
+if basic:
+    def word(m):
+        w = BASIC[m[0]]; t = re.search(r'(\d+(?:\.\d+)?) s burst', m[1])
+        return f"{w} ({t.group(1)} s)" if t else w
+    moves.insert(0, (', '.join(BASIC[m[0]] for m in basic).upper(), ', '.join(word(m) for m in basic).capitalize() + ' - like every hero (the dojo ring sign shows how)', ' / '.join(m[2] for m in basic if m[2])))
 lines = []
-for nm, how, key in info['moves']:
+for nm, how, key in moves:
     body = textwrap.wrap(how, 78) or ['']; lines.append((nm, body, key))
 H = max(740, 230 + sum(34 + 23 * len(b) + 12 for _, b, _ in lines) + 40)
 C = Image.new('RGB', (TX + tw + 40, H), BG); d = ImageDraw.Draw(C)

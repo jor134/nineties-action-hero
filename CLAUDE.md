@@ -72,6 +72,7 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
 ## Hero cards
 - Whenever a hero is added or changed (model, abilities, numbers), make his card and send it to Jordan:
   `python3 tools/hero_card.py <hero id> /tmp/card_<id>.png` (front, back and head renders + name, tagline, health, guns and
+  The moves every hero shares (punch/claws, kick, block, sprint/run) go on ONE line of the card, not a heading each - Jordan's rule (10 Dec).
   every move from `heroMoves`, the dojo moves board's text).
 
 ## Uploaded models (mesh editor, rig room)
