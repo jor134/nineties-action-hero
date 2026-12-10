@@ -39,7 +39,7 @@ if basic:
     def word(m):
         w = BASIC[m[0]]; t = re.search(r'(\d+(?:\.\d+)?) s burst', m[1])
         return f"{w} ({t.group(1)} s)" if t else w
-    moves.insert(0, (', '.join(BASIC[m[0]] for m in basic).upper(), ', '.join(word(m) for m in basic).capitalize() + ' - like every hero (the dojo ring sign shows how)', ' / '.join(m[2] for m in basic if m[2])))
+    moves.insert(0, ('THE BASICS', ', '.join(word(m) for m in basic).capitalize() + ' - like every hero (the dojo ring sign shows how)', ' / '.join(m[2] for m in basic if m[2])))
 lines = []
 for nm, how, key in moves:
     body = textwrap.wrap(how, 78) or ['']; lines.append((nm, body, key))
