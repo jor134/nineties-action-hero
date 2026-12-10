@@ -306,6 +306,15 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   await round(); const first = made; await round(); await round();
   assert.equal(made, first, 'no new textures on the second and third visit (' + (made - first) + ' more)');
 }
+// HOW TO FIGHT over the ring: four faces, one texture, your hero's punch, kick and grab; another hero, his words
+{
+  const G = g; G.enterDojo(); step(G, 3);
+  const B = G.ringHowto; assert(B && B.length === 4 && B.every(b => b.tex === B[0].tex), 'four faces sharing one texture');
+  const rows = () => JSON.parse(B[0].key)[2].map(r => r[0]);
+  assert.deepEqual(rows(), ['PUNCH', 'KICK', 'HUMAN SHIELD'], 'punch, kick, grab: ' + rows());
+  const k0 = B[0].key; G.setHero('predator'); step(G, 3); assert(B[0].key !== k0 && JSON.parse(B[0].key)[1].startsWith('APEX') && rows().join() === 'CLAWS,KICK,HUMAN SHIELD', 'switching hero redraws it with his moves: ' + rows());
+  G.setHero('jcvd'); step(G, 2);
+}
 // a map's textures are freed when you leave it (the shared atlas then only holds one map): to the dojo, or to another map
 {
   const G = g; await G.enterMission(3, 'jungle'); step(G, 2);

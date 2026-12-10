@@ -164,6 +164,15 @@ await g.enterMission(2); step(2);
     const total = () => R.rounds + (R.loose || 0) + R.reserve * R.def.magSize, t0 = total();
     const v2 = dpKill(); assert(v2.state === 'dead' && total() === t0 + 10, 'every death-punch kill after: 10 rifle rounds (' + (total() - t0) + ')');
     delete H0.jcvd.dpGuns; g.dpGunsFound = false; step(2); }
+  // every hero can grab: the robot (shotgun in his right hand) takes a terrorist by the collar with his empty left hand
+  { const { heroMoves: HM } = await import('../js/game/heroes.js');
+    for (const id of Object.keys(H0)) assert(H0[id].grab && HM(id).some(r => r[0] === 'HUMAN SHIELD'), id + ' can grab (and his moves say how)');
+    g.setHero('t800'); step(30); const e = g.mission.enemies.find(x => x.alive && x.state !== 'dead' && !x.held); e.stun = 0; e.hp = 100;
+    const f2 = M.forward(g.headYaw()); e.pos = [g.p.body[0] + f2[0] * 0.8, g.p.body[1], g.p.body[2] + f2[2] * 0.8];
+    const ec = [e.pos[0], e.pos[1] + 1.3, e.pos[2]], pd2 = M.norm([g.headWorld()[0] - ec[0], 0, g.headWorld()[2] - ec[2]]);
+    pose.L = { p: toLocal(M.addScaled(ec, pd2, 0.2)), q: [0, 0, 0, 1] }; step(2); press(SL, 1); step(3);
+    assert(g.grab && g.grab.id === e.id, 'GP-T800 grabs him too');
+    press(SL, 1, false); step(3); assert(!g.grab, 'and lets go'); pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; g.setHero('jcvd'); step(3); }
 }
 const c = g.mission.charges[1], fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), sx = c.pos[0] + fx * 0.55, sz = c.pos[2] + fz * 0.55; g.p.yaw = Math.atan2(fx, fz); g.p.body = g.world.move([sx, g.world.ground(sx, sz, c.pos[1] - 0.8), sz], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 g.mission.enemies.forEach(e => g.mission.hitEnemy(e.id, 'head', 999, 'me'));

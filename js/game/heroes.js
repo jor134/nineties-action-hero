@@ -15,7 +15,6 @@ export const HEROES = {
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
     dpGuns: { rounds: 10 },                                              // no guns until a death-punch kill (a magazine each); `rounds` rifle rounds per one after
-    grab: true,                                                          // grip a terrorist: a human shield; let go to throw him (mission.js THROW)
     deathPunch: { charge: 3, cool: 20, fling: 7, lift: 2.5 },            // hand over the shoulder `charge` s arms it; the next punch kills; `cool` s
     dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7 },      // the wrist button: `time` s of music; dancing heals `heal`/s (head m/s, hands m/s count as dancing)
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
@@ -67,6 +66,8 @@ export const HEROES = {
 
 // a hero without abilities of his own yet gets the martial-arts hero's
 for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (h[k] === undefined) h[k] = HEROES.jcvd[k];
+// every hero can grab a terrorist: a human shield, and let go while swinging to throw him (game.js grabTick, mission.js THROW)
+for (const h of Object.values(HEROES)) if (h.grab === undefined) h.grab = true;
 
 // What a hero can do and how, for the moves board in the dojo and the pause menu: [name, how (VR), desktop key]. Built from his
 // numbers, so a new hero or a changed ability shows up without touching the text.

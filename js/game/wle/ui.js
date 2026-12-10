@@ -101,15 +101,17 @@ export class TextPanel extends Panel {
 
 // the moves board: a hero's name, then each ability in white with how to do it, wrapped to the panel's width
 export class MovesBoard extends Panel {
-  constructor(gfx, parent, w = 1.5, h = 1.2) { super(gfx, parent, w, h, 1024, 'moves-board'); this.key = null; }
+  // key: share one texture (Panel); big: a sign read from a few metres (bigger type, first size that fits)
+  constructor(gfx, parent, w = 1.5, h = 1.2, key = null, big = false) { super(gfx, parent, w, h, 1024, 'moves-board', key); this.key = null; this.sizes = big ? [44, 40, 36, 32, 28, 24] : [24, 22, 20, 18, 16]; this.big = big; }
   set(title, sub, rows) {
     const key = JSON.stringify([title, sub, rows]); if (key === this.key) return; this.key = key;
     const g = this.g, W = this.cw, H = this.ch; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(0,12,4,0.92)'; g.fillRect(0, 0, W, H);
     g.strokeStyle = GREEN; g.lineWidth = 4; g.strokeRect(3, 3, W - 6, H - 6);
-    g.shadowColor = GREEN; g.shadowBlur = 12; this.text(title, W / 2, 46, 40, '#d8ffe0', 'center'); g.shadowBlur = 0;
-    this.text(sub, W / 2, 86, 22, DIM, 'center');
+    const tS = this.big ? 64 : 40, sS = this.big ? 30 : 22, top = this.big ? 190 : 128;
+    g.shadowColor = GREEN; g.shadowBlur = 12; this.text(title, W / 2, this.big ? 66 : 46, tS, '#d8ffe0', 'center'); g.shadowBlur = 0;
+    this.text(sub, W / 2, this.big ? 124 : 86, sS, this.big ? GREEN : DIM, 'center');
     // wrap at the panel's width; shrink everything a step if it doesn't fit
-    for (const fs of [24, 22, 20, 18, 16]) {
+    for (const fs of this.sizes) {
       const lh = fs * 1.25, lines = [];
       g.font = `bold ${fs}px monospace`; const maxW = W - 70;
       for (const [name, how, key] of rows) {
@@ -119,9 +121,9 @@ export class MovesBoard extends Panel {
         if (cur) lines.push({ t: cur });
       }
       const total = lines.length * lh + rows.length * fs * 0.5;
-      if (total > H - 130 && fs > 16) continue;
-      let y = 128;
-      for (const L of lines) { if (L.head && y > 128) y += fs * 0.5; this.text(L.t, L.head ? 30 : 50, y, L.head ? fs + 2 : fs, L.head ? '#ffffff' : GREEN); y += lh; }
+      if (total > H - top - 10 && fs > this.sizes[this.sizes.length - 1]) continue;
+      let y = top;
+      for (const L of lines) { if (L.head && y > top) y += fs * 0.5; this.text(L.t, L.head ? 30 : 50, y, L.head ? fs + 2 : fs, L.head ? '#ffffff' : GREEN); y += lh; }
       break;
     }
     this.dirty = true;
