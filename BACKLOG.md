@@ -4,6 +4,9 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Multiplayer fixes, in a two-headset game** *(10 Dec)*: Jungle → back out → Downtown loads (and the Dam keeps its textures);
+  a revived teammate stands back up (not squished); the red ring and 6 m light pillar over a downed teammate shows from across the map
+  (too bright / too big?); Castor's second pistol (and West Pipes' SMG) shows in his left hand for the others.
 - **Blocking and hand-to-hand bosses** *(9 Dec)*: in the headset check that
   - a forearm across your face blocks (terrorists up close wind up with the rifle drawn back; the sparring partner; friends in
     the ring), and the 5 s per arm feels right;

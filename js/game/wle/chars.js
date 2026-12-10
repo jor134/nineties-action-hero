@@ -405,6 +405,15 @@ export class Character {
   // put pose F (anim.js frame, model frame) on the rig. o.parts: 'all' | 'body' (not the arms: the hands are placed after) |
   // 'legs' (your own body: only thighs, shins, feet); o.hipY: false keeps the hips at their rest height (when the game already
   // lowers the body for a crouch); o.hipXZ: the hips' sideways drift (deaths)
+  // every bone back to its rest pose (parents first), hips back over the feet: after a ragdoll or a death pose (a revived teammate:
+  // the leg animation doesn't touch the spine, neck and head, so they stayed folded on the ground)
+  resetPose() {
+    const A = this.A, b = this.b; if (!A) return;
+    const H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]), hp = H.getPositionWorld([0, 0, 0]);
+    if (b.hips) b.hips.setPositionWorld(add(hp, qrot(R, A.hips0)));
+    const order = ['hips', 'spine', 'neck', 'head', 'upL', 'foreL', 'handL', 'upR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+    for (const role of [...order, ...Object.keys(b).filter(r => !order.includes(r))]) if (b[role] && A.q0[role]) b[role].setRotationWorld(qmul(R, A.q0[role]));
+  }
   applyAnim(F, o = {}) {
     const S = Character.ANIM, A = this.A; if (!S || !A || !F) return false;
     const H = this.holder, R = H.getRotationWorld([0, 0, 0, 1]), hp = H.getPositionWorld([0, 0, 0]), parts = o.parts || 'all', b = this.b;

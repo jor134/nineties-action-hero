@@ -158,6 +158,22 @@ export class Game {
     const walk = o => { for (const m of o.getComponents('mesh')) { const mt = m.material; if (!mt) continue; for (const k of ['diffuseTexture', 'albedoTexture', 'flatTexture', 'emissiveTexture']) { try { const t = mt[k]; if (t && typeof t.destroy === 'function') this.mapTex.add(t); } catch (e) { /* not this pipeline's */ } } } o.children.forEach(walk); };
     walk(root);
   }
+  // a downed teammate's beacon: a ring on the ground round his body and a 6 m pillar of light over it, unlit and fog-free so it shows
+  // across the map; pulses gently. Where his body is (the ragdoll's hips once he's fallen), not where his head is in his room
+  downBeacon(r, down, feetY, dt) {
+    if (r.beacon && r.beaconRoot !== this.levelRoot) r.beacon = null;   // the level was rebuilt
+    if (!down) { if (r.beacon) setActive(r.beacon, false); return; }
+    if (!r.beacon) {
+      if (!this.beaconMat) { this.beaconMat = this.gfx.glow([1.0, 0.28, 0.12, 1]); if (this.beaconMat && this.fog) Gfx.set(this.beaconMat, 'fogColor', [0, 0, 0, 0]); }
+      const g = new Geo(), N = 16; for (let k = 0; k < N; k++) { const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2, R0 = 1.1, cx = Math.cos((a0 + a1) / 2) * R0, cz = Math.sin((a0 + a1) / 2) * R0, L = R0 * (a1 - a0) / 2 + 0.03;
+        const t = [-Math.sin((a0 + a1) / 2), Math.cos((a0 + a1) / 2)]; g.box([cx - Math.abs(t[0]) * L - 0.05, 0.02, cz - Math.abs(t[1]) * L - 0.05], [cx + Math.abs(t[0]) * L + 0.05, 0.06, cz + Math.abs(t[1]) * L + 0.05], 1); }
+      g.box([-0.07, 0, -0.07], [0.07, 6, 0.07], 1);
+      r.beacon = this.gfx.node(this.levelRoot, 'down-beacon'); r.beaconRoot = this.levelRoot; this.gfx.draw(r.beacon, g, this.beaconMat, 'down-beacon-mesh');
+    }
+    setActive(r.beacon, true); r.beaconT = (r.beaconT || 0) + dt;
+    const hp = r.rag ? r.rag.get(0) : r.pose.b, gy = this.world ? this.world.ground(hp[0], hp[2], hp[1] + 1) : feetY;
+    r.beacon.setPositionWorld([hp[0], Number.isFinite(gy) ? gy : feetY, hp[2]]); const s = 1 + 0.12 * Math.sin(r.beaconT * 4); r.beacon.setScalingLocal([s, 1, s]);
+  }
   // free loaded prefabs that were never placed: their textures (found on a throwaway copy) and the prefabs themselves
   dropPrefabs(keys) {
     for (const k of keys) {
@@ -453,7 +469,7 @@ export class Game {
       // or night visit sets them again
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if ((a && a[0] + a[1] + a[2] < 0.01) || this.ambTuned.has(k)) { this.ambTuned.add(k); mt.setAmbientColor(this.ambient || AMBIENT); } } } catch (e) { /* pipeline without these */ } } walk(c); } };
     this.ambTuned = this.ambTuned || new Set();
-    walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]);
+    walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); if (this.beaconMat) Gfx.set(this.beaconMat, 'fogColor', [0, 0, 0, 0]);   // the down beacon: seen across the map
   }
   sunLight(L) {   // a level's sun colour and strength (the jungle at dusk); null: the scene's own
     const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;
@@ -815,7 +831,7 @@ export class Game {
   rigImported(id) { this.meshEditor.close(); this.rigger.open(id); }   // SAVE + RIG IT: straight to the rig room on that model
   // the hand editor's SAVE: this hero's hand kept on this headset (null: forget it, the server has it now)
   saveHandsLocal(rig, data) { const L = store.get('handsLocal', {}); if (data) L[rig] = data; else delete L[rig]; store.set('handsLocal', L); if (data) HANDSET[rig] = data; }
-  dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show = null; } }
+  dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show.dual && r.show.dual.destroy(); r.show = null; } }
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
 
   // ---------- player ----------
@@ -1715,9 +1731,9 @@ export class Game {
     this.mission.hostages.forEach((h, i) => { if (!h.freed && !h.dead) check('free', i, add(h.pos, [0, 0.9, 0]), h.prog, 'HOSTAGE - FREE'); });
     // revive a downed teammate
     for (const r of this.remotes.values()) {
-      if (!r.pose || r.pose.alive !== false) continue; const hp = r.pose.h.slice(0, 3);
-      if (dist(head, hp) < 3) shown = shown || { pos: hp, prog: (r.revive || 0) / 2, txt: 'TEAMMATE DOWN' };
-      if (hands.some(H => dist(this.input.xr ? H.pos : head, hp) < (this.input.xr ? 0.5 : 1.8) && holding(H.h))) { r.revive = (r.revive || 0) + dt; if (r.revive > 2) { r.revive = 0; this.net.send({ t: 'revive', to: r.id }); this.say('TEAMMATE REVIVED'); } }
+      if (!r.pose || r.pose.alive !== false) continue; const bp = r.rag ? r.rag.get(0) : r.pose.b, hp = [bp[0], (r.beacon ? r.beacon.getPositionWorld([0, 0, 0])[1] : bp[1]) + 0.35, bp[2]];   // his body on the ground, not his head in his room
+      if (dist(head, hp) < 4) shown = shown || { pos: hp, prog: (r.revive || 0) / 2, txt: 'TEAMMATE DOWN - HOLD GRIP TO REVIVE' };
+      if (hands.some(H => dist(this.input.xr ? H.pos : head, hp) < (this.input.xr ? 0.7 : 2.2) && holding(H.h))) { r.revive = (r.revive || 0) + dt; if (r.revive > 2) { r.revive = 0; this.net.send({ t: 'revive', to: r.id }); this.say('TEAMMATE REVIVED'); } }
     }
     if (shown) { this.label.show(true); this.label.place(add(shown.pos, [0, 0.35, 0]), yawOf(norm(sub([head[0], 0, head[2]], [shown.pos[0], 0, shown.pos[2]]))) + Math.PI); this.label.set([shown.txt], { bar: shown.prog, center: true }); }
     else this.label.show(false);
@@ -2002,12 +2018,18 @@ export class Game {
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       r.downT = down ? (r.downT || 0) + dt : 0;
-      if (down) { this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); setActive(r.show.gun, false); continue; }
-      if (r.rag || r.ragTried) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; }   // revived: back to the animation
-      c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); continue; }   // a cloaked Predator: unseen by his friends too
+      this.downBeacon(r, down, feetY, dt);
+      if (down) { r.wasDown = true; this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }
+      if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
+      c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
+      if (P.d) {   // his other hand's gun, where his game has it
+        const smg = P.d[7] === 1 && this.prefabs.smg; if (r.show.dual && r.show.dualSmg !== !!smg) { r.show.dual.destroy(); r.show.dual = null; }
+        if (!r.show.dual) { r.show.dual = smg ? gunModel(this.gfx, this.prefabs.smg, SMG, this.levelRoot) : this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot); r.show.dualSmg = !!smg; this.needTune = true; }
+        setActive(r.show.dual, true); r.show.dual.setPositionWorld(P.d.slice(0, 3)); r.show.dual.setRotationWorld(P.d.slice(3, 7));
+      } else if (r.show.dual) setActive(r.show.dual, false);
       this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? this.sideSpec(HEROES[P.hk] || HEROES.jcvd) : this.longSpec(HEROES[P.hk] || HEROES.jcvd), { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');
     }
   }
@@ -2017,7 +2039,8 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ gi: this.grab ? this.grab.id : undefined, gs: this.grab ? this.grab.side : undefined, t: 'p', b: [r3(this.p.body[0]), r3(this.p.body[1] + (this.p.air || 0)), r3(this.p.body[2]), r3(this.p.yaw)], fl: this.abil.flying && (this.p.air || 0) > 0.05 ? 1 : undefined, h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
+      N.send({ gi: this.grab ? this.grab.id : undefined, gs: this.grab ? this.grab.side : undefined, t: 'p', b: [r3(this.p.body[0]), r3(this.p.body[1] + (this.p.air || 0)), r3(this.p.body[2]), r3(this.p.yaw)], fl: this.abil.flying && (this.p.air || 0) > 0.05 ? 1 : undefined, h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), d: this.dual && this.dual.out ? [...this.dual.obj.getPositionWorld([0, 0, 0]), ...this.dual.obj.getRotationWorld([0, 0, 0, 1])].map(r3).concat([this.hero.dual === 'smg' ? 1 : 0]) : undefined,   // the other hand's own gun (Castor's second pistol, West Pipes' SMG)
+        w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }

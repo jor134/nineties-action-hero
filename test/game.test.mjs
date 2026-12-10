@@ -187,6 +187,23 @@ const c0 = A.mission.charges[0], fx0 = Math.sin(c0.yaw), fz0 = Math.cos(c0.yaw),
 console.log('client hp before disarm', B.p.hp.toFixed(0), B.p.alive);
 B.input.keys.add('KeyF'); for (let k = 0; k < 72 * 4; k++) { B.p.hp = 100; B.p.alive = true; A.tick(1 / 72); B.tick(1 / 72); } B.input.keys.delete('KeyF');
 assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disarmed charge 0 (host prog ' + A.mission.charges[0].prog.toFixed(2) + ')');
+// the client as Castor with his second pistol out: the host sees a gun in each of his hands
+{
+  B.setHero('noir'); for (let k = 0; k < 10; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+  assert(B.dual, 'Castor has his second pistol'); const dg = B.dualGun; B.dualGun = () => {};   // his hand drawing it is VR-only (vr.test); here: drawn, in his left hand
+  B.dual.out = true; B.dual.obj.setPositionWorld([B.p.body[0] - 0.3, B.p.body[1] + 1.1, B.p.body[2] - 0.3]); for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+  const rB = [...A.remotes.values()][0]; assert(rB.show.dual && rB.show.dual.active, 'the host sees his left-hand gun');
+  const dp = rB.show.dual.getPositionWorld([0, 0, 0]), mp = B.dual.obj.getPositionWorld([0, 0, 0]); assert(Math.hypot(dp[0] - mp[0], dp[1] - mp[1], dp[2] - mp[2]) < 0.05, 'where his hand has it');
+  B.dual.out = false; for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); } assert(!rB.show.dual.active, 'and holstered, gone'); B.dualGun = dg;
+  // he goes down: a beacon on the ground at his body for everyone; revived, it goes and his model stands back up
+  B.p.hp = 0; B.p.alive = false; for (let k = 0; k < 72; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }
+  assert(rB.beacon && rB.beacon.active, 'a beacon over the downed teammate'); const bp = rB.beacon.getPositionWorld([0, 0, 0]);
+  assert(Math.abs(bp[0] - rB.pose.b[0]) < 1.5 && Math.abs(bp[2] - rB.pose.b[2]) < 1.5 && Math.abs(bp[1] - A.world.ground(bp[0], bp[2], bp[1] + 1)) < 0.05, 'on the ground at his body');
+  let reset = 0; const c = rB.show.c, rp = c.resetPose; c.resetPose = function () { reset++; return rp && rp.apply(this, arguments); };
+  B.p.hp = 100; B.p.alive = true; for (let k = 0; k < 30; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+  assert(!rB.beacon.active, 'the beacon goes when he is up'); assert(reset >= 1, 'his model is reset to standing after the ragdoll');
+  B.setHero('jcvd');
+}
 // host leaves: client is promoted
 A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); assert(B.net.isHost, 'client becomes host');
 // the jungle base loads from the menu: the map, its jeep and the blow-up-able parts, terrorists, hostages, C4 hidden until planted

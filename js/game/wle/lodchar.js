@@ -18,6 +18,6 @@ export class LodChar {
   }
   setVisible(v) { this.want = v; this.c.setVisible(v); }
   place(p, y) { this.c.place(p, y); } walk(dt, g, o) { this.c.walk(dt, g, o); } legs(...a) { this.c.legs(...a); } kneel() { this.c.kneel(); }
-  handsOnHead() { this.c.handsOnHead(); } armsDown() { this.c.armsDown(); } holdGun(g, f) { this.c.holdGun(g, f); } fistsUp(w, s, sd) { this.c.fistsUp(w, s, sd); } die(t) { this.c.die(t); }
+  handsOnHead() { this.c.handsOnHead(); } armsDown() { this.c.armsDown(); } holdGun(g, f) { this.c.holdGun(g, f); } fistsUp(w, s, sd) { this.c.fistsUp(w, s, sd); } resetPose() { this.c.resetPose(); } die(t) { this.c.die(t); }
   animate(dt, g, o) { this.c.animate(dt, g, o); } dieAnim(t, k) { this.c.dieAnim(t, k); } ragOk() { return this.c.ragOk(); } ragFs() { return this.c.ragFs(); } ragPoints() { return this.c.ragPoints(); } applyRag(g) { return this.c.applyRag(g); } reach(s, T, P) { this.c.reach(s, T, P); }
 }
