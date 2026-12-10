@@ -5,6 +5,10 @@ Two people work on this repo: Jordan (jor134) and his friend. Read README.md for
 **Making a new map/mission?** Follow `docs/MAKING_MAPS.md`: it says how to work with someone who doesn't code (staged questions,
 pictures at every step) and what a map needs. Maps are registered in `js/game/levels/index.js`; `test/maps.test.mjs` checks them all.
 
+**Backlog:** `BACKLOG.md` lists what Jordan asked for or was offered but didn't go ahead with, and checks only he can do.
+Add to it whenever something is deferred, skipped or left for him; remove items once done or dropped. When he says
+"what's next", go through it with him.
+
 ## How the project is built
 - The scene (`NinetiesActionHero.wlp`) is almost empty on purpose: Player rig, Sun, and one object with the
   `nah-game` component. Everything else (levels, characters, guns, UI, co-op) is built in code by `js/game/game.js`.
