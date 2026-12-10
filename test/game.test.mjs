@@ -211,7 +211,35 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 4 && C.mission.hostages.length === 10, 'terrorists, four bombs, ten hostages (street, club, police HQ, marina, tower)');
   // the tower: the boss on the top floor, the helipad LZ on the roof, the street hostages make for the plaza
   { const M = C.mission, D = C.levelDef, boss = M.enemies.find(e => e.hvt);
-    assert(boss && boss.pos[1] > 117 && M.def.lz[1] > 122, 'the boss is on the top floor and the chopper lands on the roof');
+    assert(boss && boss.pos[1] > 122 && boss.boss && boss.boss.edges && M.def.lz[1] > 122, 'the boss is on the roof (hand to hand, the edges a drop) and the chopper lands there');
+    { // the rooftop finale: knock him against the knee-high parapet and over he goes; nobody catches him: he falls. Caught: pull him
+      // up and he's captured; hold on too long and you go over with him (the mission is lost)
+      const { Mission: MS, LEDGE } = await import('../js/game/mission.js');
+      const run = () => { const m = new MS(M.def, C.world, 5), B = m.enemies.find(e => e.boss), A = B.boss.arena, pl = { id: 'a', feet: [A.x0 + 1.2, A.y0 + 1, B.pos[2]], head: [A.x0 + 1.2, A.y0 + 2.6, B.pos[2]], alive: true };
+        pl.feet[1] = B.pos[1]; pl.head[1] = B.pos[1] + 1.6; m.update(0.1, [pl]); B.pos = [A.x0 + 0.5, B.pos[1], B.pos[2]]; return { m, B, A, pl }; };
+      let { m, B, pl } = run(); assert(m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true) && B.ledge && B.alive, 'kicked against the parapet: over it, hanging on');
+      let evs = []; for (let t = 0; t < LEDGE.catch + 0.5; t += 0.1) evs = evs.concat(m.update(0.1, [pl])); assert(!B.alive && B.fell && evs.some(e => e.t === 'kill' && e.fell), 'nobody caught him: he fell');
+      ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); assert.equal(m.work('ledge-grab', B.id, 'a', 0), 1, 'caught him');
+      for (let t = 0; t < 2; t += 0.1) m.update(0.1, [pl]); assert(B.ledge && B.alive, 'held: still hanging on');
+      assert.equal(m.work('ledge-up', B.id, 'a', 0), 1); assert(B.captured && !B.alive && B.pos[0] > B.boss.arena.x0, 'pulled up: captured, back on the roof');
+      ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); m.work('ledge-grab', B.id, 'a', 0);
+      evs = []; for (let t = 0; t < LEDGE.hold + 0.5; t += 0.1) evs = evs.concat(m.update(0.1, [pl])); assert(m.phase === PHASE.LOST && evs.some(e => e.t === 'ledgeOver'), 'held on too long: you went over with him, mission lost');
+      ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); m.work('ledge-grab', B.id, 'a', 0); m.work('ledge-drop', B.id, 'a', 0); assert(!B.alive && B.fell, 'let go: he falls');
+      const sn = m.snapshot(); assert(sn.en[B.id].length >= 14, 'the ledge state goes out in the snapshot');
+    }
+    { // the same through the game, on a desktop: knock him over, catch him (H), pull him up (hold S): captured and drawn on his knees
+      const m = C.mission, B = m.enemies.find(e => e.boss), A = B.boss.arena, keepB = C.p.body.slice(), keepF = C.p.feet.slice();
+      C.p.body = [A.x0 + 1.3, B.pos[1], -100]; C.p.feet = C.p.body.slice(); C.placeRig(true); B.pos = [A.x0 + 0.5, B.pos[1], -100]; C.gunId = null;
+      for (let k = 0; k < 3; k++) C.tick(1 / 72);
+      assert(C.inBossArena() && C.unarmed(), 'on the roof: no guns');
+      m.hitEnemy(B.id, 'body', 55, C.net.id || 'me', 1.6, [-1.2, 0, 0], null, true); for (let k = 0; k < 3; k++) C.tick(1 / 72);
+      assert(B.ledge, 'over the edge');
+      C.input.pressedKeys.add('KeyH'); C.input.keys.add('KeyH'); C.tick(1 / 72); assert(C.ledgeHold && B.ledge.by, 'caught him (H)');
+      C.input.keys.add('KeyS'); for (let k = 0; k < 72 * 3.5 && !B.captured; k++) C.tick(1 / 72);
+      C.input.keys.delete('KeyS'); C.input.keys.delete('KeyH');
+      assert(B.captured && !C.ledgeHold, 'pulled him up: captured'); for (let k = 0; k < 3; k++) C.tick(1 / 72);
+      C.p.body = keepB; C.p.feet = keepF; C.placeRig(true); C.tick(1 / 72);
+    }
     assert(M.hostages.filter(h => h.end).length === 8 && M.hostages.filter(h => h.pos[1] > 117).length === 2, 'eight hostages walk out to the street, two are held up the tower');
     // a freed tower hostage walks round the core, up the stair and out onto the helipad
     const h = M.hostages.find(q => q.pos[1] > 117), W = C.world, path = h.path.concat([M.def.lz]); let pos = h.pos.slice(), wp = 0;
@@ -237,7 +265,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
       q = walk(C.p.feet.slice(), [Vp.roofUp[0] - 2.2, Vp.roofUp[1], Vp.roofUp[2] - 0.6], 0.75); q = walk(q, [Vp.roofUp[0] - 5, 0, Vp.roofUp[2] - 0.6], 0.75); q = walk(q, Vp.hatch, 0.75);
       assert(Math.hypot(q[0] - Vp.hatch[0], q[2] - Vp.hatch[2]) < 0.3 && Math.abs(q[1] - Vp.hatch[1]) < 0.05, 'through the plenum to the grille: ' + q.map(v => v.toFixed(2)));
       C.p.feet = q.slice(); C.p.body = q.slice(); C.lift = null; for (let k = 0; k < 72 * 2; k++) C.liftTick(1 / 72);
-      const top = C.mission.enemies.filter(e => e.pos[1] > 117 && e.state !== 'dead');
+      const top = C.mission.enemies.filter(e => e.pos[1] > 117 && e.pos[1] < 121 && e.state !== 'dead');   // the top floor (the boss is on the roof)
       assert(Math.abs(C.p.feet[1] - Vp.office[1]) < 0.01 && top.length && top.every(e => e.blind), 'dropped into the boss\'s office; the guards up there don\'t know: ' + C.p.feet[1] + ' ' + top.map(e => e.state + e.blind));
       C.mission.noise.push({ pos: C.p.feet.slice(), src: 'me', t: 1 }); for (const e of top) C.mission.think(e, 0.02, []); assert(top.every(e => !e.blind), 'a shot wakes them');
       C.setCrouch(false); C.setHero('jcvd'); }

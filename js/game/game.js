@@ -14,7 +14,7 @@ import { AnimSet } from './anim.js';
 import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
-import { Mission, Drill, PHASE, WIRES, MELEE } from './mission.js';
+import { Mission, Drill, PHASE, WIRES, MELEE, LEDGE } from './mission.js';
 import { Rag, ragsBusy, CHEST as RAG_CHEST, HEAD as RAG_HEAD } from './ragdoll.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
@@ -928,6 +928,7 @@ export class Game {
     }
     if (this.hero.dart || this.hero.cloak || this.hero.disguise || this.hero.dance) this.predator(dt);
     if (this.hero.grab) this.grabTick(dt);
+    this.ledgeTick(dt);
     if (this.hero.deathPunch) this.deathPunchTick(dt);
     this.danceTick(dt);
     this.faceOff(dt); this.bulletTime();
@@ -1157,6 +1158,32 @@ export class Game {
     else if (hit.kind === 'target') { const t = this.targets[hit.id]; t.hits++; if (!t.mover) { t.up = false; t.downT = 2.5; } }
   }
   // friend sparring: first to 3 hits
+  sendWork(kind, id, dt = 0) { if (this.net.isHost || !this.net.online) return this.mission.work(kind, id, this.net.id || 'me', dt); this.net.send({ t: 'work', k: kind, id, dt }); return null; }
+  // the boss hanging off the roof: grip near his hands to catch him (desktop: H near the edge). Holding him, his weight drags you
+  // toward the edge; pull (hand up and back toward you, about a metre of pulling; desktop: hold S) and he's back on the roof,
+  // captured; open your hand (desktop: let go of H) and he falls. Hold on past LEDGE.hold s and you both go (mission.js ledgeTick)
+  ledgeTick(dt) {
+    const m = this.mission, I = this.input; if (this.mode !== 'mission' || !m || !this.p.alive) { this.ledgeHold = null; return; }
+    const B = m.enemies.find(e => e.ledge && e.alive), H = this.ledgeHold;
+    if (!H) {
+      if (!B || B.ledge.by) return;
+      const S = m.ledgeSpot(B, B.ledge.side); let side = null;
+      if (I.xr) { for (const sd of ['L', 'R']) { const h = I[sd]; if (h === this.gunHand && this.gunId) continue; if (h.squeeze > 0.6 && dist(this.hand(h).pos, S.top) < 0.5) side = sd; } }
+      else if (I.keyPressed('KeyH') && distXZ(this.p.body, S.top) < 1.8) side = 'R';
+      if (side) { this.ledgeHold = { id: B.id, side, t: 0, pull: 0, last: null, n: S.n, said: 0 }; this.sendWork('ledge-grab', B.id); this.say('GOT HIM - PULL HIM UP (HAND UP AND BACK) OR LET GO'); I.haptic(I[side], 1, 120); }
+      return;
+    }
+    if (!B || B.id !== H.id) return;   // the host decides what happened (events)
+    H.t += dt; const h = I[H.side], hp = I.xr ? this.hand(h).pos : null;
+    const keep = I.xr ? h.squeeze > 0.35 : I.key('KeyH');
+    if (!keep) { this.ledgeHold = null; this.sendWork('ledge-drop', H.id); this.say('YOU LET HIM GO'); return; }
+    if (I.xr) { if (H.last && dt > 0) { const v = scale(sub(hp, H.last), 1 / dt); H.pull += (Math.max(0, -(v[0] * H.n[0] + v[2] * H.n[2])) + Math.max(0, v[1])) * dt * 0.7; } H.last = hp.slice(); I.haptic(h, 0.35, 20); }
+    else if (I.key('KeyS')) H.pull += 0.35 * dt;
+    // his weight drags you toward the edge (the parapet stops your feet; it's the pull you feel)
+    const b = this.world.move(this.p.body, H.n[0] * 0.18 * dt, H.n[2] * 0.18 * dt, 0.25, 1.7); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.body = b;
+    if ((H.said -= dt) <= 0) { H.said = 1; this.say('PULL HIM UP OR LET GO  ' + Math.max(0, Math.ceil(LEDGE.hold - H.t)) + ' S'); }
+    if (H.pull >= 1) { this.ledgeHold = null; this.sendWork('ledge-up', H.id); }
+  }
   // BLOCK: a forearm held across your face (the hand 8-50 cm in front of your eyes, from a little above them to the chin, not far to
   // the side) when a punch lands. Returns the arm that blocks ('L'/'R', one not cooling down) or null. Desktop: hold B.
   blockArm() {
@@ -1693,6 +1720,11 @@ export class Game {
       if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
       void en;
     } else if (e.t === 'say') this.say(e.msg);
+    else if (e.t === 'kill' && e.fell) { if (this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; this.say('HE FELL'); }
+    else if (e.t === 'ledge') { this.say('HE\'S OVER THE EDGE - GRAB HIM!'); this.sfx.play('impact_2', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 1); }
+    else if (e.t === 'ledgeGrab') { if (e.by !== (this.net.id || 'me') && this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; }   // someone else got him first
+    else if (e.t === 'captured') { this.ledgeHold = null; this.say('PULLED UP - CAPTURED'); this.sfx.play(['cuff_1', 'cuff_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 1); }
+    else if (e.t === 'ledgeOver') { this.ledgeHold = null; if (e.by === (this.net.id || 'me')) { this.p.hp = 0; this.p.alive = false; this.say('HE PULLED YOU OVER THE EDGE'); } }
     else if (e.t === 'boss') { this.say('HAND TO HAND: NO GUNS  -  ' + e.hp + ' HEALTH'); this.sfx.play('power_1', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.8); }
     else if (e.t === 'immune') { if (e.by === (this.net.id || 'me') && !(this.immuneSaid > 0)) { this.immuneSaid = 3; this.say('GUNS DO NOTHING TO HIM: FISTS AND FEET'); } }
     else if (e.t === 'ewind') { const en = m && m.enemies[e.e]; if (en) { en.punchT = (en.melee || MELEE).wind; this.sfx.play('ui_1', en.pos, 0.3); } }
@@ -1847,8 +1879,16 @@ export class Game {
       const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos), far = d > 70; if (c) c.lod(d);
       if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
+      if (e.captured && c) { this.showGun(ec, false); c.kneel(); c.handsOnHead(); return; }   // pulled back up off the ledge: on his knees
       if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
       if ((e.held || ec.rag) && c && this.heldRag(e, ec, c, dt)) { this.showGun(ec, false); return; }
+      if (e.boss && c && e.ledge) {   // over the edge: hanging by his hands from the parapet (one in your hand once you've caught him)
+        this.showGun(ec, false); const S = m.ledgeSpot(e, e.ledge.side), rr = [-S.n[2], 0, S.n[0]], pole = add(e.pos, scale(S.n, 0.6));
+        c.animate(dt, e.pos[1], { parts: 'legs', aim: false, air: true });
+        const me = this.net.id || 'me', H = this.ledgeHold, rp = e.ledge.by && e.ledge.by !== me ? this.remotes.get(e.ledge.by) : null;
+        const held = H && H.id === e.id ? this.hand(this.input[H.side]).pos : rp && rp.pose ? rp.pose.r.slice(0, 3) : null;
+        c.reach('L', held || addScaled(S.top, rr, 0.25), pole); c.reach('R', addScaled(S.top, rr, -0.25), pole); return;
+      }
       if (e.boss && c) {   // a hand-to-hand boss: no rifle, fists up, the punching fist drawn back then driven in
         this.showGun(ec, false); ec.strikeT = Math.max(0, (ec.strikeT || 0) - dt);
         const pk = e.punchT > 0 ? clamp(1 - e.punchT / (e.melee || MELEE).wind, 0, 1) : 0, st = ec.strikeT / 0.25;

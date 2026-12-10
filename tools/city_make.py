@@ -280,8 +280,9 @@ TEXP['facade'] = facade_tex(False); TEXP['facade_night'] = facade_tex(True)
 for (a, b) in [((-h2, h2), (h2, h2)), ((h2, h2), (h2, -h2)), ((h2, -h2), (-h2, -h2)), ((-h2, -h2), (-h2, h2))]:
     A, B = R_(*a), R_(*b)
     quad('facade', [A[0], 6.4, A[1]], [B[0], 6.4, B[1]], [B[0], th, B[1]], [A[0], th, A[1]], (0, 0), (tw / 16, 0), (tw / 16, (th - 6.4) / 24), (0, (th - 6.4) / 24), chunk='tower')
-# parapet and the solid middle
-for (x0, z0, x1, z1) in [(-h2 - 0.3, -h2 - 0.3, h2 + 0.3, -h2), (-h2 - 0.3, h2, h2 + 0.3, h2 + 0.3), (-h2 - 0.3, -h2, -h2, h2), (h2, -h2, h2 + 0.3, h2)]: tbox('metalcon', x0, ROOF, z0, x1, ROOF + 1.2, z1, 2)
+PARAPET = 0.5
+# parapet (knee-high, 0.5 m: the boss fight ends with him going over it) and the solid middle
+for (x0, z0, x1, z1) in [(-h2 - 0.3, -h2 - 0.3, h2 + 0.3, -h2), (-h2 - 0.3, h2, h2 + 0.3, h2 + 0.3), (-h2 - 0.3, -h2, -h2, h2), (h2, -h2, h2 + 0.3, h2)]: tbox('metalcon', x0, ROOF, z0, x1, ROOF + PARAPET, z1, 2)
 tbox('metalcon', -h2, 6.0, -h2, h2, 6.4, h2, 4, tag='ceiling')                               # the lobby's ceiling
 col([tx - h2, 6.4, tz - h2], [tx + h2, TOP - 0.4, tz + h2], 'building')                       # floors we don't play
 # ---- the lobby (0..6): marble, a pillar grid, reception, the lift doors; mullions round the open front

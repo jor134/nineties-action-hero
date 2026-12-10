@@ -3,14 +3,15 @@
 Things Jordan asked for or was offered that didn't go ahead yet, and checks only he can do. When he says "what's next", go through
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
-## In progress
-- **Hand-to-hand bosses and blocking** (asked 9 Dec), in 3 stages: (1) blocking for every hero (forearm across the face, no damage,
-  that arm can't block for 5 s) + punches to block from terrorists up close, the sparring partner and friends in the ring;
-  (2) boss fights hand-to-hand: guns vanish in his arena (Downtown roof, the Dam office), no guns for him, 600 HP + 300 per extra
-  player; (3) Downtown: boss on the roof, parapet ~0.5 m, push him over, catch him: pull him up (captured) or let go (falls),
-  both win; hold ~8 s and you go over too (lost).
-
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Blocking and hand-to-hand bosses** *(9 Dec)*: in the headset check that
+  - a forearm across your face blocks (terrorists up close wind up with the rifle drawn back; the sparring partner; friends in
+    the ring), and the 5 s per arm feels right;
+  - the Dam's businessman (his office, his 2 guards now outside the door) and Downtown's boss (now on the roof, not the corner
+    office) take only fists and feet, 600 HP + 300 per extra player; is 20 a punch too much or too little?
+  - Downtown's roof: knee-high parapet, knock him into it and he goes over; grab his hands (grip) within 3 s, pull up and back
+    (about a metre of pulling) to capture him, or let go; 8 s and you go over. Desktop: H to grab, hold S to pull.
+  - the vent route still drops into the corner office, which is now empty (the boss is on the roof): keep it, or change it?
 - **Neo's flight:** your body should rise with you, legs together hanging back, and land back into walking; a friend should
   see you up there. *(9 Dec)*
 - **See-through glass, hand editor ghost hands, night light pools:** the see-through pipelines were never in a build until

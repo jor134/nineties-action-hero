@@ -16,7 +16,7 @@ export class Enemy {
     this.bomber = d.bomber ?? null;   // the city: carries the note that says which wire cuts his bomb (charge index)
     // a hand-to-hand boss: boss { arena: { x0, x1, z0, z1, y0, y1 }, hp, perPlayer }: no guns, fights only players in his arena,
     // only fists and feet hurt him; melee: his punch (MELEE's fields)
-    this.boss = d.boss || null; this.melee = d.melee || null; this.home = this.pos.slice(); this.fightOn = false;
+    this.boss = d.boss || null; this.melee = d.melee || null; this.home = this.pos.slice(); this.fightOn = false; this.ledge = null; this.captured = false;
   }
   get alive() { return this.state !== 'dead' && this.state !== 'off'; }   // 'off': a backup terrorist not called in yet
   eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
@@ -24,6 +24,9 @@ export class Enemy {
 
 // a terrorist's punch up close: reach (m), wind-up (s), damage, then `cool` s before the next
 export const MELEE = { reach: 1.0, wind: 0.6, dmg: 15, cool: 1.6 };
+// a rooftop boss over the edge: hangs `catch` s for someone to grab him; a holder has `hold` s to pull him up before going over too.
+// hang: his hands' height below the parapet top; out: how far outside the edge he hangs
+export const LEDGE = { near: 0.65, catch: 3, hold: 8, reach: 1.3, hang: 0.15, out: 0.5 };
 
 export class Mission {
   // def: { time, start, enemies[], charges[], hostages[], lz }
@@ -109,6 +112,7 @@ export class Mission {
   // a hand-to-hand boss: waits until someone steps into his arena, then (his health set by how many of you there are) closes in
   // and punches; he never leaves the arena and goes back to his spot when it's empty
   bossTick(e, dt, players) {
+    if (e.ledge) { this.ledgeTick(e, dt, players); return; }
     const A = e.boss.arena, inA = p => p.alive && p.feet[0] > A.x0 && p.feet[0] < A.x1 && p.feet[2] > A.z0 && p.feet[2] < A.z1 && p.feet[1] > A.y0 && p.feet[1] < A.y1;
     const here = players.filter(inA); e.moving = false;
     if (!here.length) { e.punchT = 0; if (distXZ(e.pos, e.home) > 0.5) this.walk(e, e.home, dt, WALK); return; }
@@ -117,6 +121,36 @@ export class Mission {
     e.target = best.id; e.lastSeen = best.head.slice();
     if (this.meleeTick(e, dt, best, players)) return;
     const ML = e.melee || MELEE; if (bd > ML.reach * 0.8) this.walk(e, best.feet, dt, RUN * 0.7); else e.yaw = yawOf(norm(sub(best.head, e.pos)));
+  }
+  // the roof's edge (boss.edges: his arena's sides are drops with a knee-high parapet): which side he's against, if within `near`
+  edgeOf(e) {
+    const A = e.boss.arena, d = [e.pos[0] - A.x0, A.x1 - e.pos[0], e.pos[2] - A.z0, A.z1 - e.pos[2]], i = d.indexOf(Math.min(...d));
+    return { side: i, d: d[i], n: [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]][i] };
+  }
+  // the edge point straight out from him, at the parapet's top (where his hands are), and where his body hangs
+  ledgeSpot(e, side) {
+    const A = e.boss.arena, n = [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]][side], top = A.top;
+    const x = side === 0 ? A.x0 : side === 1 ? A.x1 : clamp(e.pos[0], A.x0 + 0.5, A.x1 - 0.5), z = side === 2 ? A.z0 : side === 3 ? A.z1 : clamp(e.pos[2], A.z0 + 0.5, A.z1 - 0.5);
+    return { n, top: [x + n[0] * 0.15, top, z + n[2] * 0.15], body: [x + n[0] * LEDGE.out, top - LEDGE.hang - 1.75, z + n[2] * LEDGE.out] };
+  }
+  // knocked against the parapet by a hit that drives him outward: over it he goes, hanging by his hands
+  overEdge(e, push) {
+    if (!e.boss || !e.boss.edges || e.ledge || !push) return false;
+    const E = this.edgeOf(e); if (E.d > LEDGE.near || push[0] * E.n[0] + push[2] * E.n[2] <= 0.01) return false;
+    const S = this.ledgeSpot(e, E.side); e.ledge = { side: E.side, t: 0, by: null, held: 0 }; e.pos = S.body; e.yaw = yawOf([-S.n[0], 0, -S.n[2]]); e.punchT = 0; e.stun = 0; e.moving = false;
+    this.events.push({ t: 'ledge', e: e.id }); return true;
+  }
+  ledgeTick(e, dt, players) {
+    const L = e.ledge; L.t += dt; e.moving = false;
+    if (!L.by) { if (L.t > LEDGE.catch) this.bossFalls(e, null); return; }   // nobody caught him
+    const H = players.find(p => p.id === L.by); if (!H || !H.alive) { this.bossFalls(e, L.by); return; }
+    L.held += dt;
+    if (L.held > LEDGE.hold) { const by = L.by; this.bossFalls(e, by); this.events.push({ t: 'ledgeOver', e: e.id, by }); this.end(false, 'YOU WENT OVER THE EDGE WITH HIM'); }   // held on too long: his weight takes you over
+  }
+  bossFalls(e, by) {
+    const L = e.ledge, n = L ? [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]][L.side] : [0, 0, 1]; e.ledge = null;
+    e.hp = 0; e.state = 'dead'; e.deadT = 0; e.fell = true; e.dk = 0; this.kills++; e.kv = [n[0] * 1.5, -0.5, n[2] * 1.5];
+    this.events.push({ t: 'kill', e: e.id, by: by || 'fall', kv: e.kv, fell: 1 });
   }
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
@@ -218,7 +252,12 @@ export class Mission {
   // melee: a punch or kick (only those hurt a hand-to-hand boss: bullets, blades and blasts do nothing; a death punch takes 150)
   hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null, melee = false) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
-    if (e.boss) { if (!melee) { if (by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; } dmg = Math.min(dmg, 150); stun *= 0.3; push = push ? push.map(v => v * 0.3) : null; kv = null; }
+    if (e.boss) { if (!melee || e.ledge) { if (!melee && by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; }
+      const drive = push || (kv ? [kv[0] * 0.1, 0, kv[2] * 0.1] : null);   // a death punch's fling drives him too
+      dmg = Math.min(dmg, 150); stun *= 0.3; push = drive ? drive.map(v => v * 0.6) : null; kv = null;
+      if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
+      if (this.overEdge(e, push)) return true;   // over the parapet: no damage now, he's hanging on
+      push = null; }
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
@@ -231,6 +270,15 @@ export class Mission {
   unmask(p, e) { if (p.unmasked) return; p.unmasked = true; p.disguise = 0; this.events.push({ t: 'unmask', id: p.id, e: e.id }); }   // Ethan Prey seen through (once per look)
   // a player keeps working on an objective this frame: kind 'disarm' | 'free'
   work(kind, id, by, dt) {
+    if (kind === 'ledge-grab' || kind === 'ledge-up' || kind === 'ledge-drop') {   // the boss hanging off the roof (id: him)
+      const e = this.enemies[id]; if (!e || !e.ledge) return null; const L = e.ledge;
+      if (kind === 'ledge-grab') { if (L.by) return null; const p = (this.players || []).find(q => q.id === by), S = this.ledgeSpot(e, L.side); if (p && distXZ(p.feet, S.top) > LEDGE.reach + 0.6) return null; L.by = by; L.held = 0; this.events.push({ t: 'ledgeGrab', e: id, by }); return 1; }
+      if (L.by !== by) return null;
+      if (kind === 'ledge-drop') { this.bossFalls(e, by); return 1; }
+      const S = this.ledgeSpot(e, L.side); e.ledge = null; e.captured = true; e.state = 'dead'; e.hp = 0; e.deadT = 0; this.kills++;   // pulled back up: captured
+      e.pos = [S.top[0] - S.n[0] * 1.0, e.boss.arena.y0 + 1, S.top[2] - S.n[2] * 1.0]; e.pos[1] = this.world.ground(e.pos[0], e.pos[2], S.top[1] + 1) || e.pos[1]; e.yaw = yawOf(S.n);
+      this.events.push({ t: 'captured', e: id, by }); return 1;
+    }
     if (kind === 'grab') {   // Jean-Claude Dam takes a terrorist by the collar (id: which); he holds him until he lets go (throw)
       const e = this.enemies[id]; if (!e || !e.alive || e.held || e.thrown || e.state === 'off' || e.boss) return null;   // the boss can't be picked up
       e.held = by; e.moving = false; e.state = 'alert'; this.events.push({ t: 'grab', e: id, by }); return 1;
@@ -273,14 +321,14 @@ export class Mission {
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0]),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0, e.ledge ? 1 + e.ledge.side : e.captured ? 9 : 0, e.ledge && e.ledge.by ? e.ledge.by : 0]),
       ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse), c.cut[0] + 2 * c.cut[1] + 4 * c.cut[2], c.wrong, c.clue ? 1 : 0]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; const lg = a[12] || 0; e.captured = lg === 9; e.ledge = lg >= 1 && lg <= 4 ? Object.assign(e.ledge || { t: 0, held: 0 }, { side: lg - 1, by: a[13] || null }) : null; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
     s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; const k = a[4] || 0; c.cut = [k & 1, (k >> 1) & 1, (k >> 2) & 1]; c.wrong = a[5] || 0; c.clue = !!a[6]; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }

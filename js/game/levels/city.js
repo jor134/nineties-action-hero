@@ -7,12 +7,12 @@
 // Map, colliders and named points: tools/city_make.py (static/assets/city.glb, city_height.bin, levels/city_layout.js).
 import { rng } from '../math.js';
 import { COLLIDERS, P } from './city_layout.js';
-import { wayOut } from './dam.js';
+import { wayOut, BOSS_MELEE } from './dam.js';
 
 const PI = Math.PI, E = -PI / 2, W = PI / 2, S = PI, N = 0;
 const ST = P.sets, Y = ST.marina.yacht, CIV = ['civ_m1', 'civ_f1', 'civ_m2', 'civ_f2', 'civ_m3'];
 const xyz = a => a.map(([x, z, y = 0]) => [x, y, z]);   // [x, z, y?] -> [x, y, z]   // facing for people: east (+x), west, south (+z), north (-z)
-const LZ = P.helipad;                                           // the helipad on the tower's roof
+const LZ = P.helipad, ROOFY = P.roof[1];   // the tower roof's floor (122.6 m); its parapet is 0.5 m (tools/city_make.py PARAPET)                                           // the helipad on the tower's roof
 const PLAZA = [33, 0, -78];                                     // the police line on the plaza: where the street hostages go
 const TOP = P.top, T = (x, z) => [P.tower[0] + x, P.tower[2] + z];   // the top floor; tower-relative x, z (north is -z)
 // the top floor's hostages walk out of the conference room, round the core, up the stair and out of the roof hut to the helipad
@@ -69,7 +69,10 @@ export const CITY = {
     { pos: T(-9, -2.2), yaw: S, model: 'gunman', accuracy: 0.45 }, { pos: T(9.5, -6.5), yaw: S, model: 'thug', patrol: [T(9.5, -6.5), T(9.5, 2)] }, { pos: T(6, 2), yaw: S, model: 'gunman' },
     // the top floor: guards in the open plan, one with the hostages, and the boss in his corner office
     ...[[T(-8, 6), N, 'gunman'], [T(8, 6), N, 'thug'], [T(0, 10), N, 'gunman'], [T(12, -3.2), W, 'thug'], [T(-3, 3), S, 'gunman']].map(([p, yaw, model]) => ({ pos: [p[0], p[1], TOP], yaw, model })),
-    { pos: [...T(-9.75, -8.6), TOP], yaw: S, model: 'boss', hp: 300, hvt: true, accuracy: 0.5, hearing: 20 },
+    // the boss: on the roof now (it used to be the corner office), hand to hand: the whole roof is his arena (no guns up there),
+    // and its parapet is knee-high: knock him against it and over he goes, hanging on (mission.js LEDGE)
+    { pos: [26, -108, ROOFY], yaw: E, model: 'boss', hp: 600, hvt: true, hearing: 20,
+      boss: { arena: { x0: 20, x1: 46, z0: -112, z1: -86, y0: ROOFY - 1, y1: ROOFY + 2.5, top: ROOFY + 0.5 }, hp: 600, perPlayer: 300, edges: true }, melee: BOSS_MELEE },
   ],
   // stage 3's set pieces: [x, z] on the ground, [x, z, y] raised; bomber: the charge whose note he carries (0 street, 1 club, 2 station, 3 marina)
   sets: [
