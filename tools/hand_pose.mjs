@@ -23,6 +23,7 @@ engine.xr = { session: { inputSources: [SL, SR] }, currentReferenceSpace: {}, fr
 const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
 if (process.env.HANDS) { const { loadHands } = await import('../js/game/hands.js'); loadHands(JSON.parse(readFileSync(process.env.HANDS, 'utf8')).heroes, {}); }   // HANDS=imports/hands.json: the server's hand settings
 if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); }   // HERO=neo: pose that hero (after the background loading)
+g.dpGunsFound = true;   // Jean-Claude Dam earns his guns in a mission (heroes.js dpGuns): posing a gun here, he has it
 if (process.env.DISGUISE) { await g.heroesLoaded; g.abil.dg = process.env.DISGUISE; g.makeBody(); }   // DISGUISE=thug: Ethan Prey dressed as that terrorist
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }

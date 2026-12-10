@@ -7,6 +7,9 @@ import { makeEngine, FakeCanvas } from './mock-wle.mjs';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.OffscreenCanvas = FakeCanvas;
 globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+// Jean-Claude Dam earns his guns with death-punch kills (heroes.js dpGuns). These tests use him as the hero with ordinary guns to
+// test the gun handling, so his lock is off here (vr.test.mjs's EARN YOUR GUNS test switches it back on)
+const { HEROES: H0 } = await import('../js/game/heroes.js'); const DPGUNS = H0.jcvd.dpGuns; delete H0.jcvd.dpGuns; void DPGUNS;
 // in-memory co-op room (same rules as worker/index.js Room)
 const rooms = new Map();
 globalThis.location = { protocol: 'https:', host: 'test' };

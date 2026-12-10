@@ -14,6 +14,7 @@ export const HEROES = {
     // punch: 34 damage (3 drop a terrorist at 100), fist at least `speed` m/s toward him and within `reach` m of his body,
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
+    dpGuns: { rounds: 10 },                                              // no guns until a death-punch kill (a magazine each); `rounds` rifle rounds per one after
     grab: true,                                                          // grip a terrorist: a human shield; let go to throw him (mission.js THROW)
     deathPunch: { charge: 3, cool: 20, fling: 7, lift: 2.5 },            // hand over the shoulder `charge` s arms it; the next punch kills; `cool` s
     dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7 },      // the wrist button: `time` s of music; dancing heals `heal`/s (head m/s, hands m/s count as dancing)
@@ -85,6 +86,7 @@ export function heroMoves(id) {
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
   if (h.unkillable) out.push(['WON\'T STAY DOWN', `bullets can't kill you, but every hit slows you, down to 1 m every 2 s after 100 damage. Freeing a hostage puts you back on your feet`, '']);
+  if (h.dpGuns) out.push(['EARN YOUR GUNS', `no guns at first: your first death-punch kill gives you a rifle and a pistol (a magazine each), and every death-punch kill after that ${h.dpGuns.rounds} rifle rounds`, '']);
   if (h.killRounds) out.push(['SCAVENGER', `you start with the pistol; your first kill gives you a rifle, and every kill gives it ${h.killRounds} rounds`, '']);
   if (h.crawl) out.push(['CRAWL', 'press Y (B for left-handed) to crouch: you fit through the small vents and crawl holes into the buildings. Press again to stand up', 'X']);
   if (h.disguise) out.push(['DISGUISE', `touch the button on your left wrist: you become one of the terrorists on the map, to them and to your friends. It holds until a terrorist gets within ${h.disguise.see} m of you, you kill one, or one sees you shoot; then ${h.disguise.cool} s until you can again. Touch it again to drop it`, 'C']);
