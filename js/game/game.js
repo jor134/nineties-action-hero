@@ -688,6 +688,7 @@ export class Game {
     N.on('spar-r', m => { if (m.to !== N.id || this.mode !== 'dojo') return; if (m.blocked) { this.say('BLOCKED'); this.sfx.play('impact_3', null, 0.6); return; } this.pvp.you++; this.pvpCheck(); });
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null, !!m.m); });
     N.on('dance', m => this.remoteDance(m.f, !!m.on));
+    N.on('kick', m => { const r = this.remotes.get(m.f); if (r && r.show && r.show.c && r.show.c.kickLeg) r.show.c.kickLeg(); });   // a friend's karate kick: his model kicks
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p, !!m.s, m.f); });
     N.on('work', m => { if (N.isHost && this.mission) this.mission.work(m.k, m.id, m.f, Array.isArray(m.dt) ? m.dt : Math.min(0.2, m.dt)); });
@@ -934,6 +935,7 @@ export class Game {
     if (!go) return;
     const k = this.abil.kick(this.p.body, this.headYaw(), this.strikeTargets()); if (!k) return;
     if (this.body) this.body.kickLeg();
+    if (this.net.online) this.net.send({ t: 'kick' });   // his friends see the leg go out too
     if (this.opts.hop !== false) this.hopT = KICK_T;   // a little hop off the standing leg
     if (!k.target) { this.sfx.play('click', this.p.body, 0.3); return; }
     this.kickLand = { ...k, t: 0.25 };

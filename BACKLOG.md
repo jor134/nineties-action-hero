@@ -6,7 +6,8 @@ this list (newest first within each section), then remove items as they're done 
 ## Waiting on Jordan (a check in the headset or a decision)
 - **Multiplayer fixes, in a two-headset game** *(10 Dec)*: Jungle → back out → Downtown loads (and the Dam keeps its textures);
   a revived teammate stands back up (not squished); the red ring and 6 m light pillar over a downed teammate shows from across the map
-  (too bright / too big?); Castor's second pistol (and West Pipes' SMG) shows in his left hand for the others.
+  (too bright / too big?); Castor's second pistol (and West Pipes' SMG) shows in his left hand for the others;
+  a friend's karate kick shows on his model.
 - **Blocking and hand-to-hand bosses** *(9 Dec)*: in the headset check that
   - a forearm across your face blocks (terrorists up close wind up with the rifle drawn back; the sparring partner; friends in
     the ring), and the 5 s per arm feels right;

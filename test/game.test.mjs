@@ -202,7 +202,11 @@ assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disar
   let reset = 0; const c = rB.show.c, rp = c.resetPose; c.resetPose = function () { reset++; return rp && rp.apply(this, arguments); };
   B.p.hp = 100; B.p.alive = true; for (let k = 0; k < 30; k++) { A.tick(1 / 72); B.tick(1 / 72); }
   assert(!rB.beacon.active, 'the beacon goes when he is up'); assert(reset >= 1, 'his model is reset to standing after the ragdoll');
-  B.setHero('jcvd');
+  // he kicks: the host sees his model's leg go out
+  B.setHero('jcvd'); for (let k = 0; k < 10; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+  const rk = [...A.remotes.values()][0]; let kicked = 0; const ks = A.net.send.bind(A.net);
+  B.input.pressedKeys.add('KeyF'); for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); if (rk.show.c.gait && rk.show.c.gait.kick > 0) kicked++; }
+  assert(kicked > 0, 'the host sees his kick');
 }
 // host leaves: client is promoted
 A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); assert(B.net.isHost, 'client becomes host');
