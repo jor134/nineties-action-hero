@@ -48,7 +48,9 @@ if (process.env.DISPLAY_HERO) { await g.heroesLoaded; g.enterDojo(); const D = g
 // NPC=<rig> CLIP=walk|run|sprint|crouch|idle|death T=<s> [DK=<death kind>] [DIR=<deg, 0 forward, 90 his left>]: a character on the clips
 // (anim.js) instead of your own body, at [0, 0, -3.1] facing the camera of the full-body render
 if (process.env.NPC) {
-  const { Character } = await import('../js/game/wle/chars.js'); await g.heroesLoaded; const k = process.env.NPC, c = new Character(g.gfx, g.prefabs[(process.env.LO ? 'lo_' : '') + k], k);   // LO=1: its light copy
+  const { Character, RIGS } = await import('../js/game/wle/chars.js'); await g.heroesLoaded; const k = process.env.NPC;
+  if (!process.env.LO && !g.prefabs[k] && RIGS[k]) g.prefabs[k] = await g.engine.loadGLTF(RIGS[k].file);   // only your own hero's full model is loaded up front
+  const c = new Character(g.gfx, g.prefabs[(process.env.LO ? 'lo_' : '') + k], k);   // LO=1: its light copy
   const clip = process.env.CLIP || 'idle', T = +(process.env.T || 0.4), dir = (+(process.env.DIR || 0)) * Math.PI / 180, sp = { idle: 0, walk: 1.3, run: 4.2, sprint: 6, crouch: 1.0 }[clip] ?? 0;
   const hipH = c.A.hipH, v = sp * hipH, f = M.forward(0), r = M.right(0), vel = [f[0] * Math.cos(dir) - r[0] * Math.sin(dir), 0, f[2] * Math.cos(dir) - r[2] * Math.sin(dir)];
   let p = [0, 0, -3.1]; const dt = 1 / 60;
