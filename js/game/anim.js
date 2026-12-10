@@ -79,6 +79,20 @@ export class AnimSet {
     const w = Math.min(1, Math.max(0, off / span));
     return this.mix([[this.frame(a.name, u * a.dur, new Float32Array(this.stride)), 1 - w], [this.frame(b.name, u * b.dur, new Float32Array(this.stride)), w]], out);
   }
+  // Flying (Neo): the standing frame with both legs straight, together and hanging ~15 degrees back (thigh and shin on one line,
+  // knees facing forward), drifting a little with t so they don't look frozen. (The rifle pack's 'jump loop' tucks the knees up.)
+  fly(t, out = new Float32Array(this.stride)) {
+    const F = this.frame('idle', 0, out); if (!F) return null;
+    const back = 0.26 + 0.04 * Math.sin(t * 1.7);
+    for (const [n, x] of [['thighL', -0.09], ['shinL', 0.0], ['thighR', 0.09], ['shinR', 0.0]]) {
+      const r = this.aim.indexOf(n); if (r < 0) continue; const k = this.oAim + r * 6, b = n.startsWith('shin') ? back + 0.05 : back;
+      const d = [x, -Math.cos(b), -Math.sin(b)], l = Math.hypot(...d); for (let j = 0; j < 3; j++) d[j] /= l;
+      // the bone's own side axis from the standing frame, squared up to the new direction (so the leg doesn't twist)
+      const q = [F[k + 3], F[k + 4], F[k + 5]], dq = q[0] * d[0] + q[1] * d[1] + q[2] * d[2]; for (let j = 0; j < 3; j++) q[j] -= dq * d[j];
+      F[k] = d[0]; F[k + 1] = d[1]; F[k + 2] = d[2]; F[k + 3] = q[0]; F[k + 4] = q[1]; F[k + 5] = q[2];
+    }
+    return this.tidy(F);
+  }
   // The walking pose: st { u: cycle phase 0..1, idle: idle clip time, cw: crouch weight } carried between frames.
   // v: [x, z] velocity in the model frame (hip heights/s); crouch 0..1; aim: rifle up (terrorists, armed players)
   locomotion(st, dt, v, crouch = 0, aim = true) {

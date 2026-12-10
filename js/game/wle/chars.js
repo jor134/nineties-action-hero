@@ -454,9 +454,14 @@ export class Character {
     Gt.last = hp.slice();
     const lv = qrot(conj(R), [Gt.vx, 0, Gt.vz]), v = [lv[0] / this.A.hipH, lv[2] / this.A.hipH], still = Math.hypot(v[0], v[1]) < 0.15 / this.A.hipH;
     const drop = groundY - hp[1], crouch = o.crouch ?? Math.max(0, Math.min(1, (drop - 0.15) / 0.35));
-    const F = this.lastF = S.locomotion(this.animSt, dt, still ? [0, 0] : v, crouch, o.aim !== false);
+    let F = S.locomotion(this.animSt, dt, still ? [0, 0] : v, crouch, o.aim !== false);
+    // flying (Neo): the flight pose (anim.js fly: legs straight, together, hanging back) blended in over ~0.2 s, and out as he lands, no walk
+    // cycle in the air and no feet pinned to a floor until he's mostly back on it
+    const fw = this.flyW = (this.flyW || 0) + ((o.fly ? 1 : 0) - (this.flyW || 0)) * Math.min(1, dt * 6);
+    if (fw > 0.01 && S.fly) { this.flyT = (this.flyT || 0) + dt; const FF = S.fly(this.flyT); if (FF) F = S.mix([[F, 1 - fw], [FF, fw]]); } else this.flyT = 0;
+    this.lastF = F;
     this.applyAnim(F, { parts: o.parts, hipY: o.hipY ?? !(drop > 0.05) });
-    if (!o.air) this.plantFeet(F, groundY);
+    if (!o.air && fw < 0.5) this.plantFeet(F, groundY);
     this.deadT0 = null;
   }
   // a death clip (anim.js death kinds), t seconds in, faded in from the last pose over 0.2 s; falls back to die()

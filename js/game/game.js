@@ -1795,7 +1795,7 @@ export class Game {
   tickMission(dt) {
     const m = this.mission, N = this.net;
     if (N.isHost) {
-      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: this.p.body.slice(), alive: this.p.alive, hold: this.grab ? this.grab.id : null, hand: this.grab ? this.grab.pos : null, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
+      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: [this.p.body[0], this.p.body[1] + (this.p.air || 0), this.p.body[2]], alive: this.p.alive, hold: this.grab ? this.grab.id : null, hand: this.grab ? this.grab.pos : null, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
       for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, hold: r.pose.gi ?? null, hand: r.pose.gs ? (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3) : null, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
       const evs = m.update(dt, players).slice();
       for (const e of evs) this.onEvent(e);
@@ -1851,8 +1851,9 @@ export class Game {
   poseBody(dt = 1 / 72) {
     if (!this.body) return; const xr = this.input.xr; this.body.setVisible(xr && this.mode !== 'boot');
     if (!xr) return;
-    const h = this.headWorld(), feet = this.p.body, crouch = clamp(h[1] - feet[1], 0.6, 1.75), y = this.bodyYaw = this.turnBody();
-    this.body.place(addScaled([h[0], feet[1] - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.animate(dt, feet[1] + this.hopY() + (this.p.air || 0), { parts: 'legs', stride: 0.5, still: (this.p.air || 0) > 0.05, air: (this.p.air || 0) > 0.05, aim: !!this.gunId });   // your own legs: the clips (or You Can't Hide's gait)
+    // the floor you're standing on, or flying above: Neo's flight lifts it (the body stayed on the ground while the view flew)
+    const h = this.headWorld(), air = this.p.air || 0, base = this.p.body[1] + this.hopY() + air, crouch = clamp(h[1] - base, 0.6, 1.75), y = this.bodyYaw = this.turnBody();
+    this.body.place(addScaled([h[0], base - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.animate(dt, base, { parts: 'legs', stride: 0.5, still: air > 0.05, air: air > 0.05, fly: air > 0.05 && !!this.abil.flying, aim: !!this.gunId });   // your own legs: the clips (or You Can't Hide's gait)
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.offBlade ? { i: 0.9, g: 0.95, t: 0.85, grip: true } : this.dual && this.dual.out ? { i: 0.3 + 0.5 * OH.trigger, g: 0.95, t: 0.85, grip: true } : this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
@@ -1905,7 +1906,7 @@ export class Game {
       if (down) { this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); setActive(r.show.gun, false); continue; }
       if (r.rag || r.ragTried) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; }   // revived: back to the animation
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); continue; }   // a cloaked Predator: unseen by his friends too
-      const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed }); setActive(r.show.gun, armed);
+      const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
       this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? this.sideSpec(HEROES[P.hk] || HEROES.jcvd) : this.longSpec(HEROES[P.hk] || HEROES.jcvd), { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');
@@ -1917,7 +1918,7 @@ export class Game {
     if (this.netT > 1 / 15) {
       this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
-      N.send({ gi: this.grab ? this.grab.id : undefined, gs: this.grab ? this.grab.side : undefined, t: 'p', b: [...this.p.body.map(r3), r3(this.p.yaw)], h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
+      N.send({ gi: this.grab ? this.grab.id : undefined, gs: this.grab ? this.grab.side : undefined, t: 'p', b: [r3(this.p.body[0]), r3(this.p.body[1] + (this.p.air || 0)), r3(this.p.body[2]), r3(this.p.yaw)], fl: this.abil.flying && (this.p.air || 0) > 0.05 ? 1 : undefined, h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }

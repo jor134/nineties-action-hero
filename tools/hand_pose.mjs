@@ -58,6 +58,7 @@ if (process.env.NPC) {
     const { Rag } = await import('../js/game/ragdoll.js'), { World } = await import('../js/game/world.js'), w = new World({ floorY: 0 });
     c.place([0, 0, -3.1], 0); c.animate(1 / 72, 0, {}); const r = new Rag(c.ragPoints(), w, { fs: c.ragFs() }); r.hit(1, [Number(process.env.DIR || 2.5), 0, 0], Math.abs(Number(process.env.DIR || 2.5)));
     const T = Number(process.env.T || 3); for (let k = 0; k < T * 72; k++) r.tick(1 / 72); c.applyRag(i => r.get(i)); console.log('rag asleep', r.asleep, 'hips', r.get(0).map(v => v.toFixed(2)).join(','));
+  } else if (clip === 'fly') { for (let t = 0; t < 1; t += dt) { c.place([0, 1.2, -3.1], 0); c.animate(dt, 1.2, { parts: 'legs', fly: true, air: true, aim: false }); } c.armsDown && c.armsDown();   // FLY: Neo's flight pose, 1.2 m up
   } else   if (clip === 'kneel') { for (let i = 0; i < 30; i++) { c.place([0, -(c.len.legL ? c.len.legL[1] * 0.92 : 0.45), -3.1], 0); c.kneel(); c.handsOnHead(); } }
   else if (clip === 'death') { for (let t = 0; t < 0.5; t += dt) { c.place(p, 0); c.animate(dt, 0, { parts: 'all' }); } for (let t = 0; t <= T; t += dt) { c.place(p, 0); c.dieAnim(t, +(process.env.DK || 0)); } }
   else { const n = Math.round((1 + T) / dt); for (let i = 0; i < n; i++) { p = M.addScaled(p, vel, v * dt); c.place(i === n - 1 ? [0, 0, -3.1] : M.addScaled([0, 0, -3.1], vel, -v * (n - 1 - i) * dt), 0); c.animate(dt, 0, { parts: 'all', crouch: clip === 'crouch' ? 1 : 0, aim: true }); } }

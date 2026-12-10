@@ -294,9 +294,17 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   const y0 = g.headWorld()[1]; SL.gamepad.axes[3] = 0; press(SR, 5); step(72);
   assert(g.abil.flying && g.p.air > 0.3 && g.headWorld()[1] > y0 + 0.3, 'holding B he lifts off: ' + g.p.air.toFixed(2) + ' m, flying ' + g.abil.flying + ', head ' + (g.headWorld()[1] - y0).toFixed(2));
   pose.head = { p: [0, 1.7, 0], q: M.qaxis([1, 0, 0], 0.6) }; SL.gamepad.axes[3] = -1; const a1 = g.p.air; step(36); assert(g.p.air > a1 + 0.3, 'looking up and pushing the stick, he climbs');
-  pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; SL.gamepad.axes[3] = 0;
+  pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; SL.gamepad.axes[3] = 0; step(20);
+  { // the body flies with him: under his head at its usual height, in the flight pose, feet off the floor
+    const hd = g.headWorld(), root = g.body.holder.getPositionWorld([0, 0, 0]), feetY = Math.max(...['L', 'R'].map(sd => g.body.footPos ? g.body.footPos(sd)[1] : root[1]));
+    assert(g.p.air > 1 && Math.abs((hd[1] - root[1]) - 1.7) < 0.35, 'his body is up with him: head ' + hd[1].toFixed(2) + ', body ' + root[1].toFixed(2) + ' (ground ' + g.p.body[1].toFixed(2) + ')');
+    assert(g.body.flyW > 0.9, 'in the flight pose: ' + (g.body.flyW || 0).toFixed(2)); void feetY;
+    // and the others see him there: his body position goes out at flight height, flagged as flying; the host's AI uses it too
+    const sent = [], N = g.net, keep = { status: N.status, ws: N.ws, id: N.id, host: N.host }; N.status = 'online'; N.id = N.id || 'me'; N.host = N.id; N.ws = { readyState: 1, send: t => sent.push(JSON.parse(t)) }; g.netT = 1; step(1); Object.assign(N, keep);
+    const P = sent.find(m => m.t === 'p'); assert(P && P.fl === 1 && Math.abs(P.b[1] - (g.p.body[1] + g.p.air)) < 0.05, 'sent at ' + (P && P.b[1]) + ' with the flying flag');
+  }
   step(72 * 9.5); assert(!g.abil.flying && g.abil.fuel < 0.15, 'the flight runs out after about 10 s');
-  assert.equal(g.p.air, 0, 'and he falls back to the ground'); step(72 * 2); assert(!g.abil.flying, 'still holding the button: no take-off until a fresh press'); press(SR, 5, false); step(2);
+  assert.equal(g.p.air, 0, 'and he falls back to the ground'); { step(72); const root = g.body.holder.getPositionWorld([0, 0, 0]); assert(g.body.flyW < 0.05 && Math.abs((g.headWorld()[1] - root[1]) - 1.7) < 0.35, 'landed: back in the walking pose under his head (' + g.body.flyW.toFixed(2) + ')'); } step(72 * 2); assert(!g.abil.flying, 'still holding the button: no take-off until a fresh press'); press(SR, 5, false); step(2);
   step(72 * 9); assert(g.abil.fuel > 0.99, 'the meter refills on the ground');
   assert(/FLY/.test(g.abil.label()), 'wrist shows the flight meter');
   { const hp0 = g.p.hp, hurt = n => { const m0 = g.mode; g.mode = 'mission'; g.hurt(n); g.mode = m0; };
