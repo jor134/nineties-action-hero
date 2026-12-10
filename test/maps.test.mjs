@@ -83,4 +83,10 @@ console.log(`texture atlas: ${(always / 1e6).toFixed(1)} M always loaded + the b
   for (const n of asked) if (!defaults.test(n)) assert(names[n] && used.has(names[n]), `pipeline "${n}" is asked for in code but no material in NinetiesActionHero.wlp uses it, so the build leaves it out`);
   console.log('pipelines asked for in code, all shipped:', [...asked].join(', '));
 }
+// every model's file header must match its size (the Quest's runtime refuses a .glb whose header says otherwise: 'Internal gltf
+// loading error'; it happened to Downtown after an in-place edit, and the mock engine here never noticed)
+for (const p of glbs) {
+  const b = readFileSync(p), total = b.readUInt32LE(8), jl = b.readUInt32LE(12), bl = b.length >= 28 + jl ? b.readUInt32LE(20 + jl) : 0;
+  assert(b.readUInt32LE(0) === 0x46546C67 && total === b.length && (b.length === 20 + jl || 28 + jl + bl === b.length), `${p.slice(base.length)}: a broken .glb header (says ${total} bytes, the file is ${b.length})`);
+}
 console.log('ok');

@@ -158,6 +158,14 @@ export class Game {
     const walk = o => { for (const m of o.getComponents('mesh')) { const mt = m.material; if (!mt) continue; for (const k of ['diffuseTexture', 'albedoTexture', 'flatTexture', 'emissiveTexture']) { try { const t = mt[k]; if (t && typeof t.destroy === 'function') this.mapTex.add(t); } catch (e) { /* not this pipeline's */ } } } o.children.forEach(walk); };
     walk(root);
   }
+  // free loaded prefabs that were never placed: their textures (found on a throwaway copy) and the prefabs themselves
+  dropPrefabs(keys) {
+    for (const k of keys) {
+      const pf = this.prefabs[k]; if (!pf) continue; delete this.prefabs[k];
+      try { const t = new Set(), keep = this.mapTex; this.mapTex = t; const inst = this.engine.scene.instantiate(pf).root; this.noteMapTex(inst); inst.destroy(); this.mapTex = keep; for (const x of t) { try { x.destroy(); } catch (e) { /* gone */ } } } catch (e) { /* nothing placed */ }
+      try { if (pf.destroy) pf.destroy(); } catch (e) { /* older runtime */ }
+    }
+  }
   dropMap() {
     if (!this.mapLevel) return;
     for (const t of this.mapTex || []) { try { t.destroy(); } catch (e) { /* already gone */ } }
@@ -215,7 +223,10 @@ export class Game {
       for (const pr of D.props || []) if (!this.prefabs['prop_' + pr.model]) this.prefabs['prop_' + pr.model] = await this.engine.loadGLTF(pr.file);   // a level's own models (the tower's lifts)
       this.mapFiles = [D.terrain, D.bld, ...(D.props || []).map(pr => pr.file)].filter(Boolean);
       this.mapLevel = level; this.mapKeys = ['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)];
-    } catch (e) { console.error(e); this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return; }
+    } catch (e) {   // a map that fails to load must not leave the part that did load in the atlas (it starved the next map of textures)
+      console.error(e); this.dropPrefabs(['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)]);
+      this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return;
+    }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
