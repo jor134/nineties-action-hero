@@ -14,6 +14,9 @@ export class Enemy {
     this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
     this.alertT = 0; this.deadT = 0; if (d.reserve) this.state = 'off'; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
     this.bomber = d.bomber ?? null;   // the city: carries the note that says which wire cuts his bomb (charge index)
+    // a hand-to-hand boss: boss { arena: { x0, x1, z0, z1, y0, y1 }, hp, perPlayer }: no guns, fights only players in his arena,
+    // only fists and feet hurt him; melee: his punch (MELEE's fields)
+    this.boss = d.boss || null; this.melee = d.melee || null; this.home = this.pos.slice(); this.fightOn = false;
   }
   get alive() { return this.state !== 'dead' && this.state !== 'off'; }   // 'off': a backup terrorist not called in yet
   eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
@@ -92,12 +95,36 @@ export class Mission {
 
   // up close, terrorists punch (a rifle butt): a wind-up you can see, then the strike; the player it's aimed at decides if he blocked
   // it (Game 'epunch': his forearms are on his headset). e.melee (a boss) overrides the numbers
+  // the punch: winding up (then the strike if he's still within reach), or starting one at `best` within reach. True: busy punching
+  meleeTick(e, dt, best, players) {
+    const ML = e.melee || MELEE; e.meleeCool = Math.max(0, (e.meleeCool || 0) - dt);
+    if (e.punchT > 0) {
+      e.punchT -= dt; e.moving = false;
+      if (e.punchT <= 0) { e.punchT = 0; const p = players.find(q => q.id === e.punchAt); if (p && p.alive && distXZ(p.feet, e.pos) < ML.reach + 0.45 && Math.abs(p.feet[1] - e.pos[1]) < 1.2) this.events.push({ t: 'epunch', e: e.id, to: p.id, dmg: ML.dmg, push: ML.push || 0 }); e.meleeCool = ML.cool; }
+      return true;
+    }
+    if (best && best.alive && e.meleeCool <= 0 && distXZ(best.feet, e.pos) < ML.reach && Math.abs(best.feet[1] - e.pos[1]) < 1.2) { e.punchT = ML.wind; e.punchAt = best.id; e.yaw = yawOf(norm(sub(best.head, e.pos))); this.events.push({ t: 'ewind', e: e.id }); return true; }
+    return false;
+  }
+  // a hand-to-hand boss: waits until someone steps into his arena, then (his health set by how many of you there are) closes in
+  // and punches; he never leaves the arena and goes back to his spot when it's empty
+  bossTick(e, dt, players) {
+    const A = e.boss.arena, inA = p => p.alive && p.feet[0] > A.x0 && p.feet[0] < A.x1 && p.feet[2] > A.z0 && p.feet[2] < A.z1 && p.feet[1] > A.y0 && p.feet[1] < A.y1;
+    const here = players.filter(inA); e.moving = false;
+    if (!here.length) { e.punchT = 0; if (distXZ(e.pos, e.home) > 0.5) this.walk(e, e.home, dt, WALK); return; }
+    if (!e.fightOn) { e.fightOn = true; const n = Math.max(1, players.filter(p => p.alive).length); e.hp = e.maxHp = e.boss.hp + (e.boss.perPlayer || 0) * (n - 1); e.state = 'alert'; this.events.push({ t: 'boss', e: e.id, hp: e.hp }); }
+    let best = null, bd = 1e9; for (const p of here) { const d = distXZ(p.feet, e.pos); if (d < bd) { bd = d; best = p; } }
+    e.target = best.id; e.lastSeen = best.head.slice();
+    if (this.meleeTick(e, dt, best, players)) return;
+    const ML = e.melee || MELEE; if (bd > ML.reach * 0.8) this.walk(e, best.feet, dt, RUN * 0.7); else e.yaw = yawOf(norm(sub(best.head, e.pos)));
+  }
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
     if (e.state === 'off') return;
     if (e.held) { this.heldTick(e, players); return; }   // in Jean-Claude Dam's grip: a human shield
     if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
+    if (e.boss) { this.bossTick(e, dt, players); if (e.moving) e.walkPhase += dt * 7; return; }
     e.cool = Math.max(0, e.cool - dt);
     if (e.blind && (this.noise.some(n => dist(n.pos, e.pos) < Math.max(e.hearing, 30)) || e.hp < e.maxHp)) e.blind = false;   // a shot (or being hit) wakes them
     // who can I see?
@@ -128,13 +155,7 @@ export class Mission {
     } else if (!best && e.state !== 'alert') e.aware = Math.max(0, (e.aware || 0) - dt * 0.3);
     if (best) { e.target = best.id; e.lastSeen = best.head.slice(); e.alertT += dt; }
     e.moving = false;
-    const ML = e.melee || MELEE; e.meleeCool = Math.max(0, (e.meleeCool || 0) - dt);
-    if (e.punchT > 0) {   // winding up: then the strike, if he's still within reach
-      e.punchT -= dt;
-      if (e.punchT <= 0) { e.punchT = 0; const p = players.find(q => q.id === e.punchAt); if (p && p.alive && distXZ(p.feet, e.pos) < ML.reach + 0.45 && Math.abs(p.feet[1] - e.pos[1]) < 1.2) this.events.push({ t: 'epunch', e: e.id, to: p.id, dmg: ML.dmg, push: ML.push || 0 }); e.meleeCool = ML.cool; }
-      return;
-    }
-    if (e.state === 'alert' && best && best.alive && e.meleeCool <= 0 && distXZ(best.feet, e.pos) < ML.reach && Math.abs(best.feet[1] - e.pos[1]) < 1.2) { e.punchT = ML.wind; e.punchAt = best.id; e.yaw = yawOf(norm(sub(best.head, e.pos))); this.events.push({ t: 'ewind', e: e.id }); return; }
+    if (this.meleeTick(e, dt, e.state === 'alert' ? best : null, players)) return;
     if (e.state === 'alert' && e.lastSeen) {
       const want = yawOf(norm(sub(e.lastSeen, e.pos))); const dy = wrapAngle(want - e.yaw); e.yaw += clamp(dy, -TURN * dt, TURN * dt);
       e.react -= dt;
@@ -194,8 +215,10 @@ export class Mission {
   }
   // a player's shot hit enemy id in part ('head' | 'body' | 'limb')
   // (stun: seconds it can't move or shoot; push: [x,0,z] metres it is knocked back, from a kick)
-  hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null) {
+  // melee: a punch or kick (only those hurt a hand-to-hand boss: bullets, blades and blasts do nothing; a death punch takes 150)
+  hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null, melee = false) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
+    if (e.boss) { if (!melee) { if (by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; } dmg = Math.min(dmg, 150); stun *= 0.3; push = push ? push.map(v => v * 0.3) : null; kv = null; }
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
@@ -209,7 +232,7 @@ export class Mission {
   // a player keeps working on an objective this frame: kind 'disarm' | 'free'
   work(kind, id, by, dt) {
     if (kind === 'grab') {   // Jean-Claude Dam takes a terrorist by the collar (id: which); he holds him until he lets go (throw)
-      const e = this.enemies[id]; if (!e || !e.alive || e.held || e.thrown || e.state === 'off') return null;
+      const e = this.enemies[id]; if (!e || !e.alive || e.held || e.thrown || e.state === 'off' || e.boss) return null;   // the boss can't be picked up
       e.held = by; e.moving = false; e.state = 'alert'; this.events.push({ t: 'grab', e: id, by }); return 1;
     }
     if (kind === 'throw') {  // ...and lets go: dt carries the hand's velocity [x, y, z] (m/s); slow: dropped at his feet

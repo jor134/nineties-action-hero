@@ -127,14 +127,22 @@ for (const e of M.enemies) {
   for (let k = 0; k < 6 && e.alive; k++) {
     const f = forward(e.yaw), spot = [e.pos[0] + f[0] * 4, e.pos[1], e.pos[2] + f[2] * 4];
     g.p.body = g.world.move(e.pos, f[0] * 3.5, f[2] * 3.5); g.p.feet = g.p.body.slice(); g.placeRig(); void spot;
+    if (g.inBossArena()) { g.p.body = g.world.move(e.pos, -f[0] * 3.5, -f[2] * 3.5); g.p.feet = g.p.body.slice(); g.placeRig(); }   // not from inside the boss's office: no guns in there
     if (g.guns.rifle.rounds < 3) { g.input.pressedKeys.add('KeyR'); step(g, 72 * 1.5); }
     g.p.hp = 100; g.p.alive = true;   // the test is about our shooting, not theirs
     shootAt(g, [e.pos[0], e.pos[1] + 1.25, e.pos[2]], 4);
   }
 }
 console.log('kills', M.kills, '/', M.enemies.length, 'hp', g.p.hp.toFixed(0), 'ammo', g.guns.rifle.mag, '+', g.guns.rifle.reserve);
-assert(M.enemies.filter(e => e.alive).length <= 2, 'most terrorists down');
-for (const e of M.enemies) if (e.alive) M.hitEnemy(e.id, 'head', 500, 'me');
+assert(M.enemies.filter(e => e.alive && !e.boss).length <= 2, 'most terrorists down');
+assert(M.enemies.some(e => e.boss && e.alive), 'the businessman shrugs off the bullets (hand to hand only)');
+{ // step into his office: your guns are gone until he's down; step out and they're back
+  const B = M.enemies.find(e => e.boss), A = B.boss.arena, keep = g.p.body.slice();
+  g.p.body = [(A.x0 + A.x1) / 2, B.pos[1], A.z1 - 0.8]; g.p.feet = g.p.body.slice(); g.placeRig(); g.gunId = 'rifle'; step(g, 3);
+  assert(g.inBossArena() && g.unarmed() && !g.gunId, 'in the office: no guns');
+  g.p.body = keep; g.p.feet = keep.slice(); g.placeRig(); step(g, 3); assert(!g.inBossArena() && !g.unarmed(), 'out of it: armed again'); g.p.hp = 100; g.p.alive = true; }
+for (const e of M.enemies) if (e.alive) M.hitEnemy(e.id, 'head', 500, 'me', 0, null, null, !!e.boss);   // the boss: hand to hand (150 a blow)
+for (const e of M.enemies) while (e.boss && e.alive) M.hitEnemy(e.id, 'body', 1000, 'me', 0, null, null, true);
 // reload on desktop
 g.input.pressedKeys.add('KeyR'); step(g, 72 * 2); assert(g.guns.rifle.hasMag && g.guns.rifle.mag === 30, 'reloaded');
 // disarm charges and free hostages by holding F next to them

@@ -659,7 +659,7 @@ export class Game {
     N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; const sd = this.blockArm(); if (sd) { this.useBlock(sd); N.send({ t: 'spar-r', to: m.f, blocked: 1 }); return; }
       N.send({ t: 'spar-r', to: m.f }); this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
     N.on('spar-r', m => { if (m.to !== N.id || this.mode !== 'dojo') return; if (m.blocked) { this.say('BLOCKED'); this.sfx.play('impact_3', null, 0.6); return; } this.pvp.you++; this.pvpCheck(); });
-    N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null); });
+    N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null, !!m.m); });
     N.on('dance', m => this.remoteDance(m.f, !!m.on));
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p, !!m.s, m.f); });
@@ -1300,8 +1300,8 @@ export class Game {
     if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); return; }   // he decides whether he blocked it ('spar-r': the point is yours)
     if (this.mode !== 'mission' || !this.mission) return;
     const me = this.net.id || 'me';
-    if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null);
-    else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push, kv: k.kv || undefined });
+    if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null, true);
+    else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push, kv: k.kv || undefined, m: 1 });   // m: a punch or kick (only those hurt a hand-to-hand boss)
   }
   hurt(amt, o = null, at = null) {
     if (!this.p.alive || this.mode !== 'mission') return;
@@ -1344,7 +1344,13 @@ export class Game {
   }
   // does this hero carry anything in that slot (GP-T800: no sidearm; Castor: no long gun)
   // no guns in hand at all: the Predator, or Jean-Claude Dam before his first death-punch kill
-  unarmed() { return !!(this.hero.noGuns || (this.hero.dpGuns && !this.dpGunsFound)); }
+  unarmed() { return !!(this.hero.noGuns || (this.hero.dpGuns && !this.dpGunsFound) || this.inBossArena()); }
+  // standing in a hand-to-hand boss's arena while he's alive: no guns for anyone there (mission.js bossTick)
+  inBossArena() {
+    const m = this.mode === 'mission' && this.mission; if (!m) return false; const p = this.p.body;
+    for (const e of m.enemies) { const A = e.boss && e.alive && e.boss.arena; if (A && p[0] > A.x0 && p[0] < A.x1 && p[2] > A.z0 && p[2] < A.z1 && p[1] > A.y0 && p[1] < A.y1) return true; }
+    return false;
+  }
   hasSlot(k, hero = this.hero) { if (k === 'rifle' && hero === this.hero && hero.killRounds && !this.rifleFound) return false; if (hero === this.hero && hero.dpGuns && !this.dpGunsFound && (k === 'rifle' || k === 'pistol')) return false; return k === 'pistol' ? hero.sidearm !== 'none' : hero.primary !== 'none'; }   // John Mcellans: no rifle until his first kill
   get knifeOut() { return this.gunId === 'pistol' && this.sideSpec() === KNIFE; }
   get swordOut() { return (this.gunId === 'rifle' || this.offBlade) && this.longSpec() === SWORD; }   // in either hand (West Pipes: the other hand can hold it while the gun hand has the SMG)
@@ -1687,8 +1693,10 @@ export class Game {
       if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
       void en;
     } else if (e.t === 'say') this.say(e.msg);
+    else if (e.t === 'boss') { this.say('HAND TO HAND: NO GUNS  -  ' + e.hp + ' HEALTH'); this.sfx.play('power_1', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.8); }
+    else if (e.t === 'immune') { if (e.by === (this.net.id || 'me') && !(this.immuneSaid > 0)) { this.immuneSaid = 3; this.say('GUNS DO NOTHING TO HIM: FISTS AND FEET'); } }
     else if (e.t === 'ewind') { const en = m && m.enemies[e.e]; if (en) { en.punchT = (en.melee || MELEE).wind; this.sfx.play('ui_1', en.pos, 0.3); } }
-    else if (e.t === 'epunch') { const en = m && m.enemies[e.e], ec = this.enemyChars && this.enemyChars[e.e]; if (ec) ec.strikeT = 0.25; if (en) en.punchT = 0; if (e.to === (this.net.id || 'me') && en) this.takePunch(e.dmg, [en.pos[0], en.pos[1] + 1.4, en.pos[2]], e.push || 0); }
+    else if (e.t === 'epunch') { const en = m && m.enemies[e.e], ec = this.enemyChars && this.enemyChars[e.e]; if (ec) { ec.strikeT = 0.25; if (en && en.boss) ec.punchSide = ec.punchSide === 'L' ? 'R' : 'L'; } if (en) en.punchT = 0; if (e.to === (this.net.id || 'me') && en) this.takePunch(e.dmg, [en.pos[0], en.pos[1] + 1.4, en.pos[2]], e.push || 0); }
     else if (e.t === 'unmask') { if (e.id === (this.net.id || 'me')) this.dropDisguise('SEEN THROUGH'); }
     else if (e.t === 'kill') {
       if (this.hero.killRounds && e.by === (this.net.id || 'me') && this.p.alive) {   // John Mcellans: the dead man's rifle, then his rounds
@@ -1739,7 +1747,7 @@ export class Game {
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
     if (this.mapBoard && this.mapBoard.visible && this.mode === 'dojo') { if (!this.menu.page.startsWith('mission:')) this.mapBoard.show(false); }
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
-    this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt);
+    this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt;
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused && !this.handEditor.active && !this.rigger.active && !this.meshEditor.active) { this.tryKick(dt); this.tryPunch(dt); }
     this.handEditor.tick(dt); this.rigger.tick(dt); this.meshEditor.tick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
@@ -1841,6 +1849,11 @@ export class Game {
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
       if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
       if ((e.held || ec.rag) && c && this.heldRag(e, ec, c, dt)) { this.showGun(ec, false); return; }
+      if (e.boss && c) {   // a hand-to-hand boss: no rifle, fists up, the punching fist drawn back then driven in
+        this.showGun(ec, false); ec.strikeT = Math.max(0, (ec.strikeT || 0) - dt);
+        const pk = e.punchT > 0 ? clamp(1 - e.punchT / (e.melee || MELEE).wind, 0, 1) : 0, st = ec.strikeT / 0.25;
+        c.animate(dt, e.pos[1], { parts: 'legs', aim: false }); c.fistsUp(pk, st, ec.punchSide || 'R'); return;
+      }
       this.showGun(ec, true);
       const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert'; ec.strikeT = Math.max(0, (ec.strikeT || 0) - dt);
       const pk = e.punchT > 0 ? clamp(1 - e.punchT / (e.melee || MELEE).wind, 0, 1) : 0, st = ec.strikeT / 0.25;   // wind-up 0..1, strike 1..0

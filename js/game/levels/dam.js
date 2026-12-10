@@ -16,6 +16,9 @@ const PI = Math.PI, E = -PI / 2, Wst = PI / 2, S = PI, N = 0;   // facing for pe
 const cE = PI / 2, cW = -PI / 2, cS = 0, cN = PI;              // facing for charges (their front is local +z)
 const F = FLOOR, CAT = 45.0, MEZ = 44.0;                        // turbine hall catwalks, east hall control room floor
 
+// a hand-to-hand boss's punch (mission.js MELEE's fields): longer reach, quicker, 20 damage and a shove back
+export const BOSS_MELEE = { reach: 1.15, wind: 0.55, dmg: 20, cool: 1.2, push: 0.5 };
+
 export const DAM = {
   id: 'dam', title: 'MISSION 01: THE DAM', time: 1500, brief: 'KILL THE BUSINESSMAN ON THE DAM - DISARM 5 CHARGES - FREE 3 HOSTAGES',
   terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
@@ -148,8 +151,12 @@ export const DAM = {
       DAM.hostageSlots.push({ pos: [dx - 3.0, F, z0 + 5.0], yaw: S, zone, node: zone + 'h' });
       DAM.enemies.push({ pos: [dx + 0.4, F, z0 + 6.4], yaw: S, model: 'gunman' });
     } else {
-      DAM.enemies.push({ pos: [dx, F, z0 + 4.6], yaw: S, model: 'boss', hp: 300, hvt: true, accuracy: 0.5, hearing: 20 });   // the businessman
-      DAM.enemies.push({ pos: [dx - 3.0, F, z0 + 6.0], yaw: S, model: 'gunman', accuracy: 0.5 }, { pos: [dx + 3.0, F, z0 + 6.4], yaw: S, model: 'gunman', accuracy: 0.5 });
+      // the businessman: a hand-to-hand boss (no guns in his office: yours vanish when you step in, his never were), 600 health and
+      // 300 more for each extra player; his two bodyguards wait outside the door now (they used to stand in the office with him)
+      const [bx0, bx1] = T.box;
+      DAM.enemies.push({ pos: [dx, F, z0 + 4.6], yaw: S, model: 'boss', hp: 600, hvt: true, hearing: 20,
+        boss: { arena: { x0: bx0 + 0.3, x1: bx1 - 0.3, z0: z0 + 0.3, z1: z1 - 0.2, y0: F - 1, y1: F + 3 }, hp: 600, perPlayer: 300 }, melee: BOSS_MELEE });
+      DAM.enemies.push({ pos: [dx - 1.8, F, z1 + 2.2], yaw: S, model: 'gunman', accuracy: 0.5 }, { pos: [dx + 1.8, F, z1 + 2.2], yaw: S, model: 'gunman', accuracy: 0.5 });
       DAM.enemies.push({ pos: [dx - 2.4, F, z1 + 1.7], yaw: S, model: 'gunman' });
     }
     DAM.cover.push([...P(T.t + 0.012, 8.0), 'crate', -ang(T.t)]);

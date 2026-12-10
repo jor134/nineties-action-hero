@@ -78,13 +78,15 @@ const pl = { id: 'a', head: eye.slice(), feet: L.start[0].slice(), alive: true }
 let shots = 0;
 for (let t = 0; t < 5; t += 0.05) for (const ev of m.update(0.05, [pl])) if (ev.t === 'eshot') shots++;
 console.log('enemy shots at the start in 5 s:', shots);
-const boss = m.enemies.find(e => e.hvt); assert(boss && boss.hp === 300 && boss.model === 'boss', 'the businessman: 300 health');
+const boss = m.enemies.find(e => e.hvt); assert(boss && boss.hp === 600 && boss.model === 'boss' && boss.boss, 'the businessman: a hand-to-hand boss, 600 health');
 assert(L.def.enemies.find(e => e.hvt) && (() => { const T = TOWERS[3].box, b = boss.pos; return b[0] > T[0] && b[0] < T[1] && b[2] > T[2] && b[2] < T[3]; })(), 'he is in the last tower');
 for (let i = 0; i < m.enemies.length; i++) if (!m.enemies[i].hvt) m.hitEnemy(i, 'head', 200, 'a');
 for (const c of m.charges) { for (let t = 0; t < 3.2; t += 0.1) { m.work('disarm', c.id, 'a', 0.1); m.update(0.1, [pl]); } assert(!c.armed, 'charge disarmed'); }
 for (const h of m.hostages) { for (let t = 0; t < 1.6; t += 0.1) { m.work('free', h.id, 'a', 0.1); m.update(0.1, [pl]); } assert(h.freed, 'hostage freed'); }
 assert.equal(m.phase, PHASE.PLAY, 'no chopper while the businessman lives'); assert(m.events.some(e => e.t === 'say' && /BUSINESSMAN/.test(e.msg)) || m.hvtNag, 'you are told to find him');
-m.hitEnemy(boss.id, 'head', 200, 'a'); assert(boss.alive, 'one 200 hit does not kill him'); m.hitEnemy(boss.id, 'body', 150, 'a'); assert(!boss.alive, 'more does');
+m.hitEnemy(boss.id, 'head', 200, 'a'); assert(boss.alive && boss.hp === 600 && m.events.some(e => e.t === 'immune'), 'a bullet does nothing to him');
+for (let k = 0; k < 3; k++) m.hitEnemy(boss.id, 'body', 1000, 'a', 0, null, null, true);
+assert(boss.alive && boss.hp === 150, 'three death punches: 150 each (' + boss.hp + ')'); m.hitEnemy(boss.id, 'body', 1000, 'a', 0, null, null, true); assert(!boss.alive, 'the fourth finishes him');
 m.update(0.1, [pl]); assert.equal(m.phase, PHASE.EXTRACT);
 for (let t = 0; t < 600 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);   // from the far towers it is a long walk
 console.log('hostages', m.hostages.map(h => [h.safe, distXZ(h.pos, L.def.lz).toFixed(1)]));
@@ -92,6 +94,18 @@ assert(m.hostages.every(h => h.safe), 'all hostages reach the LZ');
 pl.feet = L.def.lz.slice(); pl.head = [L.def.lz[0], L.def.lz[1] + 1.6, L.def.lz[2]];
 for (let t = 0; t < 10 && m.phase !== PHASE.WON; t += 0.1) m.update(0.1, [pl]);
 assert.equal(m.phase, PHASE.WON, 'mission won: ' + m.reason);
+// the hand-to-hand fight: he waits until someone steps into his office; then his health is set by the team (600, +300 each extra),
+// he closes in and punches; he can't be grabbed; when the office empties he goes back to his spot
+{
+  const mb = new Mission(L.def, world, 5), B = mb.enemies.find(e => e.boss), A = B.boss.arena;
+  const at = (x, z) => ({ id: 'a', feet: [x, B.pos[1], z], head: [x, B.pos[1] + 1.6, z], alive: true }), out = at(A.x0 - 8, A.z1 + 6), other = { ...at(0, 0), id: 'b', feet: [0, 40, 0], head: [0, 41.6, 0] };
+  for (let t = 0; t < 2; t += 0.1) mb.update(0.1, [out, other]); assert(!B.fightOn && B.hp === 600, 'nobody in his office: he waits');
+  const inside = at((A.x0 + A.x1) / 2, A.z1 - 1.0); let punches = 0;
+  for (let t = 0; t < 12; t += 1 / 30) for (const ev of mb.update(1 / 30, [inside, other])) if (ev.t === 'epunch' && ev.to === 'a') punches++;
+  assert(B.fightOn && B.maxHp === 900, 'two players: 900 health (' + B.maxHp + ')'); assert(punches >= 3, 'he came over and punched: ' + punches);
+  assert.equal(mb.work('grab', B.id, 'a', 0), null, 'he can\'t be grabbed');
+  const p0 = B.pos.slice(); for (let t = 0; t < 15; t += 0.1) mb.update(0.1, [out, other]); assert(distXZ(B.pos, B.home) < 0.6 && distXZ(p0, B.home) > 0.3 || distXZ(B.pos, B.home) < 0.6, 'the office empty: back to his spot');
+}
 // snapshot round trip
 const m2 = new Mission(L.def, world, 5); m2.applySnapshot(JSON.parse(JSON.stringify(m.snapshot())));
 assert.equal(m2.enemies.filter(e => e.state === 'dead').length, m.enemies.length);

@@ -519,6 +519,16 @@ export class Character {
     const H = this.b.head.getPositionWorld([0, 0, 0]), r = right(this.yaw), f = forward(this.yaw);
     for (const [s, sg] of [['L', -1], ['R', 1]]) this.reach(s, add(addScaled(addScaled(H, r, sg * 0.09), f, -0.06), [0, 0.06, 0]), addScaled(addScaled(H, r, sg * 0.6), f, 0.2));
   }
+  // a fighter's guard: both fists up in front of the chin; the punching side (side) draws back with the wind-up (wind 0..1), then
+  // drives forward on the strike (strike 1..0)
+  fistsUp(wind = 0, strike = 0, side = 'R') {
+    if (!this.ok || !this.b.head) return;
+    const H = this.b.head.getPositionWorld([0, 0, 0]), r = right(this.yaw), f = forward(this.yaw);
+    for (const [s, sg] of [['L', -1], ['R', 1]]) {
+      const on = s === side, out = on ? -0.14 * wind + 0.42 * strike : 0;
+      this.reach(s, add(addScaled(addScaled(H, r, sg * 0.14), f, 0.26 + out), [0, -0.14 + (on ? 0.04 * wind : 0), 0]), add(addScaled(addScaled(H, r, sg * 0.55), f, -0.1), [0, -0.6, 0]));
+    }
+  }
   // hold a gun whose grip and fore-grip are world points
   holdGun(grip, fore) {
     const r = right(this.yaw), f = forward(this.yaw);
