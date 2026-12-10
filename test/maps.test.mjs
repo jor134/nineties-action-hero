@@ -69,4 +69,18 @@ const always = Object.entries(T).filter(([f]) => !mapFiles.has(f)).reduce((a, [,
 const [worst, worstT] = Object.entries(perMap).sort((a, b) => b[1] - a[1])[0], room = ATLAS / 1.1 - always;
 for (const [k, t] of Object.entries(perMap)) assert(t <= room, `map ${k} needs ${(t / 1e6).toFixed(1)} M atlas texels but only ${(room / 1e6).toFixed(1)} M are free for a map (the rest: heroes, guns, terrorists). Shrink its textures (tools/slim_textures.py)`);
 console.log(`texture atlas: ${(always / 1e6).toFixed(1)} M always loaded + the biggest map (${worst}) ${(worstT / 1e6).toFixed(1)} M = ${((always + worstT) * 1.1 / 1e6).toFixed(1)} M with packing, of ${(ATLAS / 1e6).toFixed(1)} M. Room for a map: ${(room / 1e6).toFixed(1)} M`);
+// every pipeline the game asks for by name must be in the project AND used by a material there: packaging leaves out unused
+// pipelines, so a material made at runtime on one silently fails (the tower glass and the hand editor's see-through hands stayed
+// solid for days because 'Phong Ghost' was never shipped)
+{
+  const W = JSON.parse(readFileSync(new URL('NinetiesActionHero.wlp', ROOT), 'utf8')), names = {};
+  for (const [id, p] of Object.entries(W.pipelines)) names[p.name || (p.link && p.link.name)] = id;
+  const used = new Set(Object.values(W.materials).map(m => m.pipeline).filter(Boolean));
+  const src = []; const walkJs = d => { for (const f of readdirSync(d)) { const p = d + '/' + f; if (statSync(p).isDirectory()) walkJs(p); else if (f.endsWith('.js')) src.push(readFileSync(p, 'utf8')); } };
+  walkJs(new URL('js', ROOT).pathname);
+  const asked = new Set(); for (const s of src) for (const m of s.matchAll(/newMat\(([^)]*)\)/g)) for (const n of m[1].matchAll(/'([^']+)'/g)) asked.add(n[1]);
+  const defaults = /Opaque/;   // the default opaque pipelines are always packaged (every build has had them)
+  for (const n of asked) if (!defaults.test(n)) assert(names[n] && used.has(names[n]), `pipeline "${n}" is asked for in code but no material in NinetiesActionHero.wlp uses it, so the build leaves it out`);
+  console.log('pipelines asked for in code, all shipped:', [...asked].join(', '));
+}
 console.log('ok');
