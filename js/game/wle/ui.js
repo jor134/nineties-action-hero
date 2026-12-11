@@ -8,9 +8,7 @@ const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナ�
 export const GREEN = '#35ff6b', DIM = '#0f7a2c';
 
 export class Panel {
-  // the developer tools' panels (1024 px each, 2.2 M texels between them): their texture made the first time they're opened, not
-  // at start, since the texture atlas is short and few players ever open them
-  static LAZY = new Set(['meshedit', 'rigger', 'hand-editor']);
+
   // key: a panel rebuilt with its level (dojo signs, name plates) takes back the canvas and texture it had last time. Textures are
   // never freed and all share one atlas: making new ones each time the dojo was entered filled it (signs, then the dam's
   // backdrop, went missing)
@@ -18,7 +16,6 @@ export class Panel {
     this.w = w; this.h = h; this.cw = px; this.ch = Math.round(px * h / w);
     const K = key && key + ':' + this.cw + 'x' + this.ch, C = gfx.panelCache || (gfx.panelCache = new Map()), old = K && C.get(K);
     if (old) { this.canvas = old.canvas; this.tex = old.tex; this.mat = old.mat; }
-    else if (Panel.LAZY.has(name)) { this.canvas = makeCanvas(this.cw, this.ch); this.tex = null; this.mat = gfx.glow([0, 0.2, 0, 1]); this.lazyGfx = gfx; }   // its texture when first shown
     else { this.canvas = makeCanvas(this.cw, this.ch); this.tex = gfx.canvasTexture(this.canvas); this.mat = this.tex ? gfx.screen(this.tex) : gfx.glow([0, 0.2, 0, 1]); if (K) C.set(K, { canvas: this.canvas, tex: this.tex, mat: this.mat }); }
     this.g = this.canvas.getContext('2d');
     const geo = new Geo(); geo.quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], 1, [0, 0, 1, 0, 1, 1, 0, 1]);   // Wonderland uploads canvases bottom row first
@@ -26,7 +23,6 @@ export class Panel {
   }
   place(pos, yaw) { this.obj.setPositionWorld(pos); this.obj.setRotationWorld(qyaw(yaw)); return this; }
   show(v) {
-    if (v && this.lazyGfx) { const G = this.lazyGfx; this.lazyGfx = null; this.tex = G.canvasTexture(this.canvas); if (this.tex) { this.mat = G.screen(this.tex); const m = this.obj.getComponent('mesh'); if (m) m.material = this.mat; } this.dirty = true; }
     if (v !== this.visible) { this.visible = v; setActive(this.obj, v); }
   }
   flush() { if (this.dirty && this.tex) { try { this.tex.update(); } catch (e) { /* texture lost */ } } this.dirty = false; }

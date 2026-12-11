@@ -76,7 +76,7 @@ assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
 step(g, 2); assert(g.mapBoard.visible, 'the preview stays up while its page is open');
 g.pick({ id: 'missions' }); step(g, 1); assert(!g.mapBoard.visible, 'back: the map goes');
 g.pick({ id: 'main' }); g.pick({ id: 'settings' }); assert(['turn', 'fit', 'moves', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'settings: turning, body fit, moves');
-g.pick({ id: 'main' }); g.pick({ id: 'dev' }); assert(['handedit', 'meshedit', 'rig'].every(k => g.menu.items.some(it => it.id === k)), 'dev: the editors');
+g.pick({ id: 'main' }); g.pick({ id: 'dev' }); assert(g.menu.items.some(it => it.id === 'ped') && !['handedit', 'meshedit', 'rig'].some(k => g.menu.items.some(it => it.id === k)), 'dev: pedestals; the rigging tools are retired');
 g.pick({ id: 'main' }); g.pick({ id: 'lobby' }); assert(['quick', 'host', 'join'].every(k => g.menu.items.some(it => it.id === k)), 'lobby: quick play, start a room, join with a code');
 g.pick({ id: 'main' }); g.pick({ id: 'settings' });
 // menu pointer: looking at the terminal and clicking picks an item
@@ -251,7 +251,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     { // the rooftop finale: knock him against the knee-high parapet and over he goes; nobody catches him: he falls. Caught: pull him
       // up and he's captured; hold on too long and you go over with him (the mission is lost)
       const { Mission: MS, LEDGE } = await import('../js/game/mission.js');
-      const run = () => { const m = new MS(M.def, C.world, 5), B = m.enemies.find(e => e.boss), A = B.boss.arena, pl = { id: 'a', feet: [A.x0 + 1.2, A.y0 + 1, B.pos[2]], head: [A.x0 + 1.2, A.y0 + 2.6, B.pos[2]], alive: true };
+      const run = () => { const m = new MS(M.def, C.world, 5), B = Object.assign(m.enemies.find(e => e.boss), { punchT: 0.3 }), A = B.boss.arena, pl = { id: 'a', feet: [A.x0 + 1.2, A.y0 + 1, B.pos[2]], head: [A.x0 + 1.2, A.y0 + 2.6, B.pos[2]], alive: true };
         pl.feet[1] = B.pos[1]; pl.head[1] = B.pos[1] + 1.6; m.update(0.1, [pl]); B.pos = [A.x0 + 0.5, B.pos[1], B.pos[2]]; return { m, B, A, pl }; };
       let { m, B, pl } = run(); assert(m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true) && B.ledge && B.alive, 'kicked against the parapet: over it, hanging on');
       let evs = []; for (let t = 0; t < LEDGE.catch + 0.5; t += 0.1) evs = evs.concat(m.update(0.1, [pl])); assert(!B.alive && B.fell && evs.some(e => e.t === 'kill' && e.fell), 'nobody caught him: he fell');

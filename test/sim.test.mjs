@@ -8,7 +8,7 @@ import { FLOOR, SHELLS, TOWERS, PLANT_DZ as DZ } from '../js/game/levels/dam_lay
 import { buildDojo } from '../js/game/levels/dojo.js';
 import { Mission, Drill, PHASE } from '../js/game/mission.js';
 import { Gun } from '../js/game/weapons.js';
-import { dist, distXZ } from '../js/game/math.js';
+import { dist, distXZ, forward } from '../js/game/math.js';
 
 const hf = new Heightfield(new Uint8Array(readFileSync(new URL('../static/assets/dam_height.bin', import.meta.url))));
 const world = new World({ hf });
@@ -85,8 +85,16 @@ for (const c of m.charges) { for (let t = 0; t < 3.2; t += 0.1) { m.work('disarm
 for (const h of m.hostages) { for (let t = 0; t < 1.6; t += 0.1) { m.work('free', h.id, 'a', 0.1); m.update(0.1, [pl]); } assert(h.freed, 'hostage freed'); }
 assert.equal(m.phase, PHASE.PLAY, 'no chopper while the businessman lives'); assert(m.events.some(e => e.t === 'say' && /BUSINESSMAN/.test(e.msg)) || m.hvtNag, 'you are told to find him');
 m.hitEnemy(boss.id, 'head', 200, 'a'); assert(boss.alive && boss.hp === 600 && m.events.some(e => e.t === 'immune'), 'a bullet does nothing to him');
+// his guard: from in front he blocks (no damage, 'bblock'); as he winds up a punch, or from behind, it lands
+{ const f = forward(boss.yaw), p0 = { feet: pl.feet, head: pl.head };
+  pl.feet = [boss.pos[0] + f[0], boss.pos[1], boss.pos[2] + f[2]]; pl.head = [pl.feet[0], pl.feet[1] + 1.6, pl.feet[2]]; m.players = [pl];
+  assert(!m.hitEnemy(boss.id, 'body', 20, 'a', 0, null, null, true) && boss.hp === 600 && m.events.some(e => e.t === 'bblock'), 'a punch from the front: blocked');
+  boss.punchT = 0.3; m.hitEnemy(boss.id, 'body', 20, 'a', 0, null, null, true); assert.equal(boss.hp, 580, 'as he winds up: it lands'); boss.punchT = 0;
+  pl.feet = [boss.pos[0] - f[0], boss.pos[1], boss.pos[2] - f[2]]; pl.head = [pl.feet[0], pl.feet[1] + 1.6, pl.feet[2]];
+  m.hitEnemy(boss.id, 'body', 20, 'a', 0, null, null, true); assert.equal(boss.hp, 560, 'from behind: it lands'); boss.hp = 600; pl.feet = p0.feet; pl.head = p0.head; }
+boss.punchT = 0.3;   // the death punches below land as he winds up
 for (let k = 0; k < 3; k++) m.hitEnemy(boss.id, 'body', 1000, 'a', 0, null, null, true);
-assert(boss.alive && boss.hp === 150, 'three death punches: 150 each (' + boss.hp + ')'); m.hitEnemy(boss.id, 'body', 1000, 'a', 0, null, null, true); assert(!boss.alive, 'the fourth finishes him');
+assert(boss.alive && boss.hp === 150, 'three death punches: 150 each (' + boss.hp + ')'); m.hitEnemy(boss.id, 'body', 1000, 'a', 0, null, null, true); assert(!boss.alive, 'the fourth finishes him'); boss.punchT = 0;
 m.update(0.1, [pl]); assert.equal(m.phase, PHASE.EXTRACT);
 for (let t = 0; t < 600 && !m.hostages.every(h => h.safe); t += 0.1) m.update(0.1, [pl]);   // from the far towers it is a long walk
 console.log('hostages', m.hostages.map(h => [h.safe, distXZ(h.pos, L.def.lz).toFixed(1)]));

@@ -250,9 +250,20 @@ export class Mission {
   // a player's shot hit enemy id in part ('head' | 'body' | 'limb')
   // (stun: seconds it can't move or shoot; push: [x,0,z] metres it is knocked back, from a kick)
   // melee: a punch or kick (only those hurt a hand-to-hand boss: bullets, blades and blasts do nothing; a death punch takes 150)
+  // A boss keeps his guard up: a punch or kick from in front of him (within 70 degrees of where he faces) is blocked, except while
+  // he winds up his own punch (the opening: hit him then) - or from behind, a friend's flank. Jordan wanted the fight ~3x longer:
+  // the wind-up is about a third of his punch cycle (0.55 s of 1.75 s).
+  bossGuards(e, by, dir) {
+    if (e.punchT > 0 || e.ledge) return false;
+    const P = (this.players || []).find(p => p.id === by);
+    let to = P ? sub(P.head || P.feet, e.pos) : dir ? [-dir[0], 0, -dir[2]] : null; if (!to) return true;
+    to = [to[0], 0, to[2]]; const L = Math.hypot(to[0], to[2]); if (L < 1e-4) return true;
+    const f = forward(e.yaw); return (f[0] * to[0] + f[2] * to[2]) / L > Math.cos(70 * Math.PI / 180);
+  }
   hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null, melee = false) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
     if (e.boss) { if (!melee || e.ledge) { if (!melee && by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; }
+      if (this.bossGuards(e, by, push || kv)) { this.events.push({ t: 'bblock', e: id, by }); return false; }   // his guard: fists up in front
       const drive = push || (kv ? [kv[0] * 0.1, 0, kv[2] * 0.1] : null);   // a death punch's fling drives him too
       dmg = Math.min(dmg, 150); stun *= 0.3; push = drive ? drive.map(v => v * 0.6) : null; kv = null;
       if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);

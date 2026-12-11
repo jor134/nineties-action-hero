@@ -4,9 +4,6 @@ import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { HudBars, MapBoard, MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
-import { HandEditor, trackedWrist } from './wle/handedit.js';
-import { Rigger } from './wle/rigger.js';
-import { MeshEditor } from './wle/meshedit.js';
 import { LodChar } from './wle/lodchar.js';
 import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
@@ -112,7 +109,7 @@ export class Game {
     this.label = new TextPanel(G, null, 0.5, 0.12, 512, 'label'); this.label.show(false);
     this.movesBoard = new MovesBoard(G, null); this.movesBoard.show(false); this.mapBoard = new MapBoard(G, null); this.mapBoard.show(false); this.hudBars = new HudBars(G, null); this.hudBars.show(false);
     // per-hero hand settings (hands.js): committed ones, then the server's (the hand editor's EXPORT), then this headset's SAVE
-    this.store = store; this.handEditor = new HandEditor(this); this.rigger = new Rigger(this); this.meshEditor = new MeshEditor(this); loadHands({}, store.get('handsLocal', {}));
+    this.store = store; loadHands({}, store.get('handsLocal', {}));
     fetch('/api/hands').then(r => r.ok ? r.json() : null).then(j => { if (j && j.heroes) loadHands(j.heroes, store.get('handsLocal', {})); }).catch(() => { /* offline or no server: the committed hands */ });   // the hero's moves, shown when you pick him (and from the menus)
     // pools for shots
     const tracerGeo = this.gfx.mesh(new Geo().box([-0.004, -0.004, -1], [0.004, 0.004, 0], 1).finish()), puffGeo = this.gfx.mesh(new Geo().box([-0.04, -0.04, -0.04], [0.04, 0.04, 0.04], 1).finish()), flashGeo = this.gfx.mesh(new Geo().box([-0.035, -0.035, -0.06], [0.035, 0.035, 0.02], 1).finish());
@@ -143,9 +140,6 @@ export class Game {
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
     if (this.movesBoard) this.movesBoard.show(false);
-    if (this.handEditor && this.handEditor.active) this.handEditor.close();
-    if (this.rigger && this.rigger.active) this.rigger.close();
-    if (this.meshEditor && this.meshEditor.active) this.meshEditor.close();
     for (const r of this.remotes.values()) this.dropRemoteVisual(r);
     if (this.levelRoot) this.levelRoot.destroy();
     this.levelRoot = this.gfx.node(null, 'level'); this.chars = []; this.mission = null; this.drill = null; this.charges = []; this.heli = null; this.hostageChars = []; this.enemyChars = [];
@@ -232,7 +226,8 @@ export class Game {
     const sk = this.prefabs.thug ? 'thug' : null; this.sparChar = sk ? new Character(this.gfx, this.prefabs[sk], sk, this.levelRoot) : null;
     // HOW TO FIGHT: a four-sided sign hung over the middle of the ring, one face to each side, with your hero's punch, kick and
     // grab (heroMoves: his own words and numbers). The four faces share one texture (the Panel key), drawn once per hero
-    { const y = 3.5, d = 1.12, fr = this.gfx.node(this.levelRoot, 'ring-howto'); this.ringHowto = [];
+    { const y = RING.h + 2.2 + 0.78, d = 1.12,   // its bottom edge 2.2 m over the mat: just over the heads (Jordan: lower)
+      fr = this.gfx.node(this.levelRoot, 'ring-howto'); this.ringHowto = [];
       const box = new Geo(); box.box([RING.x - d - 0.05, y - 0.78, RING.z - d - 0.05], [RING.x + d + 0.05, y + 0.78, RING.z + d + 0.05], 1); const dk = this.gfx.color([0.06, 0.05, 0.05, 1], { key: 'ring-howto-dark' }); this.gfx.draw(fr, box, dk, 'ring-howto-box');
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, b = new MovesBoard(this.gfx, fr, 2.2, 1.5, 'ring-howto', true); b.place([RING.x + Math.sin(a) * (d + 0.06), y, RING.z + Math.cos(a) * (d + 0.06)], a); this.ringHowto.push(b); }
       for (let k = 0; k < 4; k++) { const c = new Geo(); c.box([-0.015, 0, -0.015], [0.015, 6 - y - 0.78, 0.015], 1); const o = this.gfx.draw(fr, c, dk, 'ring-howto-chain'); o.setPositionWorld([RING.x + (k & 1 ? d : -d), y + 0.78, RING.z + (k & 2 ? d : -d)]); } }
@@ -595,9 +590,6 @@ export class Game {
   menuDev() {
     const M = this.menu; M.page = 'dev'; M.title = 'DEV'; M.sub = 'TOOLS FOR BUILDING THE GAME'; this.hidePreview();
     M.setItems([
-      { id: 'handedit', label: 'HAND EDITOR', note: 'HAND TRACKING' },
-      { id: 'meshedit', label: 'MESH EDITOR', note: 'IN THE RIG BAY' },
-      { id: 'rig', label: 'RIG A MODEL', note: 'IN THE RIG BAY' },
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'main', label: '< BACK' },
@@ -687,9 +679,6 @@ export class Game {
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuSettings(); }
     else if (id === 'moves') this.showMoves(true);
     else if (id === 'map') { if (this.movesBoard) this.movesBoard.show(false); this.showMap(); }
-    else if (id === 'rig') { if (this.movesBoard) this.movesBoard.show(false); this.handEditor.close(); this.meshEditor.close(); this.rigger.open(); }
-    else if (id === 'meshedit') { if (this.movesBoard) this.movesBoard.show(false); this.handEditor.close(); this.rigger.close(); this.meshEditor.open(); }
-    else if (id === 'handedit') { this.rigger.close(); this.meshEditor.close(); if (this.movesBoard) this.movesBoard.show(false); this.handEditor.open(); }
     else if (id === 'resume') { this.paused = false; this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); }
     else if (id === 'restart') { const seed = (this.r() * 1e6) | 0, lv = this.levelId || 'dam', night = !!this.night; if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); this.enterMission(seed, lv, night); }
     else if (id.startsWith('tod:')) { this.nightPick = !this.nightPick; this.menuMission(id.slice(4)); }
@@ -851,10 +840,6 @@ export class Game {
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), pos = add(addScaled(addScaled(h, f, 1.85), r, -2.0), [0, -0.1, 0]);
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI);
   }
-  closeHandEditor() { this.handEditor.close(); this.seeThrough(false); }
-  closeRigger() { this.rigger.close(); }
-  closeMeshEditor() { this.meshEditor.close(); }
-  rigImported(id) { this.meshEditor.close(); this.rigger.open(id); }   // SAVE + RIG IT: straight to the rig room on that model
   // the hand editor's SAVE: this hero's hand kept on this headset (null: forget it, the server has it now)
   saveHandsLocal(rig, data) { const L = store.get('handsLocal', {}); if (data) L[rig] = data; else delete L[rig]; store.set('handsLocal', L); if (data) HANDSET[rig] = data; }
   dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show.dual && r.show.dual.destroy(); r.show = null; } }
@@ -1145,21 +1130,6 @@ export class Game {
   }
   // The hand editor's see-through look: every mesh of your own body swaps to a blended copy of its material (same texture, 35%
   // opaque), so the ghost skeleton and the finger dots show through his hands. Needs the "Phong Ghost" pipelines in the project.
-  seeThrough(on) {
-    const B = this.body; if (!B || !!on === !!B.seeOn) return; B.seeOn = !!on;
-    const S = this.seeMats || (this.seeMats = new Map()), a = 0.35;
-    const mk = m => {
-      if (!m) return null; if (S.has(m)) return S.get(m);
-      let t = null, c = [1, 1, 1, 1]; try { t = m.diffuseTexture || null; c = m.diffuseColor || c; } catch (e) { /* not that pipeline */ }
-      const n = this.gfx.newMat(t ? ['Phong Ghost Textured'] : ['Phong Ghost']);
-      if (n) { if (t) Gfx.set(n, 'diffuseTexture', t); Gfx.set(n, 'diffuseColor', [c[0], c[1], c[2], a]); Gfx.set(n, 'ambientColor', [0.45, 0.45, 0.45, a]); Gfx.set(n, 'specularColor', [0.05, 0.05, 0.05, a]); }
-      S.set(m, n); return n;
-    };
-    let all = 0, done = 0;
-    const walk = o => { for (const m of o.getComponents('mesh')) { all++; if (on) { const n = mk(m.material); if (n) { m._see = m.material; m.material = n; done++; } } else if (m._see) { m.material = m._see; m._see = null; } } o.children.forEach(walk); };
-    walk(B.root); this.needTune = true;
-    if (on) this.seeInfo = done ? 'SEE-THROUGH: ' + done + ' OF ' + all + ' PARTS' : 'SEE-THROUGH UNAVAILABLE (NO GHOST MATERIAL)';
-  }
   // The Predator sees in thermal: everything cold turns dark blue (its own texture still shows through, darkly), anything alive
   // (terrorists, hostages, other heroes, the pedestal heroes, your own arms) glows red-orange. Done by recolouring materials (the
   // project has no post-processing): cold materials get a blue tint, warm meshes swap to a hot material. Off: all put back.
@@ -1491,7 +1461,7 @@ export class Game {
   nearWork(pos) { return (this.workSpots || []).some(p => dist(pos, p) < 0.5); }
   weapons(dt) {
     const I = this.input, xr = I.xr;
-    if (this.unarmed() || this.handEditor.active || this.rigger.active || this.meshEditor.active) {   // the Predator carries no guns: claws and darts (tryPunch); the hand editor needs both hands free
+    if (this.unarmed()) {   // the Predator carries no guns: claws and darts (tryPunch); the hand editor needs both hands free
       this.gunId = null; this.offBlade = false; this.support = false; this.rackG = null; if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; }
       for (const k of ['rifle', 'pistol']) setActive(this.gunObj[k], false); if (this.dual) { this.dual.out = false; setActive(this.dual.obj, false); }
       setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.flashlight(null, null); this.reticleTick(null, null); this.zoneHint(null); this.magDrops(dt); return;
@@ -1785,6 +1755,9 @@ export class Game {
     else if (e.t === 'captured') { this.ledgeHold = null; this.say('PULLED UP - CAPTURED'); this.sfx.play(['cuff_1', 'cuff_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 1); }
     else if (e.t === 'ledgeOver') { this.ledgeHold = null; if (e.by === (this.net.id || 'me')) { this.p.hp = 0; this.p.alive = false; this.say('HE PULLED YOU OVER THE EDGE'); } }
     else if (e.t === 'boss') { this.say('HAND TO HAND: NO GUNS  -  ' + e.hp + ' HEALTH'); this.sfx.play('power_1', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.8); }
+    else if (e.t === 'bblock') {   // the boss blocked your punch: a knock, and the tip the first time
+      if (e.by === (this.net.id || 'me')) this.sfx.play('impact_3', this.headWorld(), 0.7);
+      if (e.by === (this.net.id || 'me') && !(this.blockSaid > 0)) { this.blockSaid = 6; this.say('HE BLOCKS FROM THE FRONT: HIT HIM AS HE WINDS UP, OR FROM BEHIND'); } }
     else if (e.t === 'immune') { if (e.by === (this.net.id || 'me') && !(this.immuneSaid > 0)) { this.immuneSaid = 3; this.say('GUNS DO NOTHING TO HIM: FISTS AND FEET'); } }
     else if (e.t === 'ewind') { const en = m && m.enemies[e.e]; if (en) { en.punchT = (en.melee || MELEE).wind; this.sfx.play('ui_1', en.pos, 0.3); } }
     else if (e.t === 'epunch') { const en = m && m.enemies[e.e], ec = this.enemyChars && this.enemyChars[e.e]; if (ec) { ec.strikeT = 0.25; if (en && en.boss) ec.punchSide = ec.punchSide === 'L' ? 'R' : 'L'; } if (en) en.punchT = 0; if (e.to === (this.net.id || 'me') && en) this.takePunch(e.dmg, [en.pos[0], en.pos[1] + 1.4, en.pos[2]], e.push || 0); }
@@ -1838,9 +1811,8 @@ export class Game {
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
     if (this.mapBoard && this.mapBoard.visible && this.mode === 'dojo') { if (!this.menu.page.startsWith('mission:')) this.mapBoard.show(false); }
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
-    this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt;
-    this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused && !this.handEditor.active && !this.rigger.active && !this.meshEditor.active) { this.tryKick(dt); this.tryPunch(dt); }
-    this.handEditor.tick(dt); this.rigger.tick(dt); this.meshEditor.tick(dt);
+    this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt; if (this.blockSaid > 0) this.blockSaid -= dt;
+    this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     // GP-T800's power: runs down in a mission; at zero he shuts down (down, a teammate can revive him: he comes back with a minute)
     if (this.hero.power && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {
@@ -2004,11 +1976,6 @@ export class Game {
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.offBlade ? { i: 0.9, g: 0.95, t: 0.85, grip: true } : this.dual && this.dual.out ? { i: 0.3 + 0.5 * OH.trigger, g: 0.95, t: 0.85, grip: true } : this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
-    if (this.handEditor.active) {   // the hand editor: your tracked hands (or the table being edited) on the hero
-      const E = this.handEditor, want = h => { const t = h.tracked, w = E.wantFor(t); if (t) w.wrist = trackedWrist(this, t); return w; };
-      this.poseHands(this.body, y, gs, os, null, spec, this.hand(GH), this.hand(OH), false, false, { gunEmpty: want(GH), off: want(OH) }, this.frameDt || 1 / 72);
-      return;
-    }
     this.poseHands(this.body, y, gs, os, gun, spec, this.hand(GH), this.hand(OH), this.support && this.gunId === 'rifle', this.gunId === 'pistol',
       { gun: { i: 0.3 + 0.5 * GH.trigger, g: 0.95, t: 0.85, grip: true }, gunEmpty: empty(GH), off: offPose }, this.frameDt || 1 / 72)
   }

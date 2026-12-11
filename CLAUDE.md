@@ -52,10 +52,10 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
   clip; arms are still placed by the hand solve wherever a hand holds something. Without the clip file the old gait (`walk`) runs.
 - Deaths are picked by where the killing shot came from (`deathKind`, mission.js `hitEnemy`), with headshot versions.
 
-## Hand settings (hand editor)
+## Hand settings
 - `js/game/hands.js`: per-hero hand settings keyed by rig. `BAKED` is committed; the game also loads `/api/hands` (the
-  Worker's `Store` Durable Object, written by the in-game editor's EXPORT with the `HANDS_PIN` secret) and the headset's SAVE.
-  To bake: copy `/api/hands` `heroes` into `BAKED`.
+  Worker's `Store` Durable Object). The in-game hand editor, rig room and mesh editor were retired 11 Dec (Jordan: the Mixamo
+  rigs made them unnecessary; they cost memory): hand fixes are made in code now. To bake: copy `/api/hands` `heroes` into `BAKED`.
 
 ## Rules for working together
 - Pull before you start, commit small, push often.
@@ -75,10 +75,7 @@ The reference is the code in jor134/breachline (public/js/game.js placeGuns, pub
   every move from `heroMoves`, the dojo moves board's text).
   The moves every hero shares (punch/claws, kick, block, sprint/run, human shield) go on ONE line of the card, not a heading each - Jordan's rule (10 Dec).
 
-## Uploaded models (mesh editor, rig room)
-- `/upload.html` (any device) uploads a .glb to the R2 bucket `nah-models` (binding MODELS) through `/api/models` (HANDS_PIN).
-- In the dojo: DEV: MESH EDITOR (rig bay, end of the Action Heroes wing) sets the triangle count live (`js/game/mesh-simplify.js`
-  in the web worker `static/simplify-worker.js`; prep-deploy copies the module next to it) and SAVEs `saved/<id>.glb`.
-  SAVE + RIG IT opens the rig room on it; unrigged models start from the hero's skeleton scaled to fit.
-- To build one: `gh workflow run pull-models.yml`, `git pull`, then `imports/<id>_saved.glb` + `imports/rigs.json` → `tools/rig_build.py`.
-- Preview textures are shrunk to 1024 px and freed on close (the shared atlas).
+## Uploaded models
+- `/upload.html` (any device) uploads a .glb to the R2 bucket `nah-models` (binding MODELS) through `/api/models` (HANDS_PIN):
+  friends send map models this way (docs/MAKING_MAPS.md). `gh workflow run pull-models.yml`, `git pull` brings them into `imports/`.
+- The in-headset mesh editor and rig room are retired (11 Dec); new heroes are rigged offline (tools/auto_rig.py, Mixamo).

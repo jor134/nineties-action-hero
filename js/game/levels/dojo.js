@@ -42,7 +42,7 @@ export const DOJO = {
   start: [[0, 0, 13.5], [-1.2, 0, 14.2], [1.2, 0, 14.2]], startYaw: 0,          // south end of the hall, facing the ring
   menu: { pos: [HALL.x0 + 0.3, 1.75, 12], yaw: -Math.PI / 2, w: 3.2, h: 2.0 },   // faces +X (into the hall)
   heroSlots: FRAMES.flatMap(F => F.slots),
-  rigBay: (FRAMES.find(F => F.bay) || {}).bay || null,
+  rigBay: (FRAMES.find(F => F.bay) || {}).bay || null,   // (the retired rig bay: an empty stretch now)
   wings: FRAMES.map(F => ({ id: F.w.id, title: F.w.title, side: F.w.side, len: F.len, sign: F.at(0.6, 0) })),
   firingLine: -6.2,
   // pop-up targets [x, z]; the moving target runs along z = -15 between x0 and x1
