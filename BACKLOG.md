@@ -4,28 +4,31 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
-- **Multiplayer fixes, in a two-headset game** *(10 Dec)*: Jungle → back out → Downtown loads (and the Dam keeps its textures);
-  a revived teammate stands back up (not squished); the red ring and 6 m light pillar over a downed teammate shows from across the map
-  (too bright / too big?); Castor's second pistol (and West Pipes' SMG) shows in his left hand for the others;
-  a friend's karate kick shows on his model.
+- **Multiplayer round 2, in a two-headset game** *(10 Dec evening)*: Jordan confirmed Downtown loads, the revived teammate stands,
+  the beacon shows, Castor's two guns and the kick show. Now check:
+  - Downtown's 3D buildings keep their textures, and a friend switching heroes comes up textured (not beige). Cause found: every
+    full hero tried in the dojo stayed in the texture atlas, plus 13.7 M of canvases nobody counted; now the full heroes nobody plays
+    are freed before each mission, friends are drawn from the mid copies, the developer panels load only when opened and the
+    nameplates are half size (a whole session: 60 M of 67 M). Castor taking on many heroes in one mission still loads each one.
+  - a downed friend crawling: his body (dragged by the chest), the beacon and the place to revive him follow him.
+  - West Pipes' sword in his free hand shows beside his SMG for the others.
 - **Blocking and hand-to-hand bosses** *(9 Dec)*: in the headset check that
   - a forearm across your face blocks (terrorists up close wind up with the rifle drawn back; the sparring partner; friends in
     the ring), and the 5 s per arm feels right;
   - the Dam's businessman (his office, his 2 guards now outside the door) and Downtown's boss (now on the roof, not the corner
     office) take only fists and feet, 600 HP + 300 per extra player; is 20 a punch too much or too little?
-  - Downtown's roof: knee-high parapet, knock him into it and he goes over; grab his hands (grip) within 3 s, pull up and back
+  - Downtown's roof (parapet lower: confirmed 10 Dec): knee-high parapet, knock him into it and he goes over; grab his hands (grip) within 3 s, pull up and back
     (about a metre of pulling) to capture him, or let go; 8 s and you go over. Desktop: H to grab, hold S to pull.
-  - the vent route still drops into the corner office, which is now empty (the boss is on the roof): keep it, or change it?
+  - the vent route (Downtown, not the Dam) still drops into the corner office, which is now empty (the boss is on the roof): keep
+    it, or change it? Not seen yet (10 Dec).
 - **Neo's flight:** your body should rise with you, legs together hanging back, and land back into walking; a friend should
   see you up there. *(9 Dec)*
-- **See-through glass, hand editor ghost hands, night light pools:** the see-through pipelines were never in a build until
-  9 Dec; all three should now be see-through. *(9 Dec)*
+- **Hand editor ghost hands, night light pools:** should now be see-through (the glass is, confirmed 10 Dec). *(9 Dec)*
 - **Grab in the dojo:** the HOW TO FIGHT sign over the ring teaches the grab, but grabbing only works on terrorists in a mission,
   not on the sparring dummy. Offered: make the sparring dummy grabbable (shield / throw practice). *(9 Dec)*
 - **Every hero can grab** (human shield, throw) and the HOW TO FIGHT sign hangs over the ring: check its height and size from
   inside the ring in the headset. *(9 Dec)*
-- **Jean-Claude Dam earns his guns:** no guns until a death-punch kill (then a magazine each), 10 rifle rounds per death-punch
-  kill after. Check it in the headset: is he too weak before the first death punch (20 s cool-down, 3 s to arm)? *(9 Dec)*
+- **Jean-Claude Dam earns his guns:** the guns appear after a death punch (confirmed 10 Dec). Still to judge: is he too weak before the first death punch (20 s cool-down, 3 s to arm)? *(9 Dec)*
 - **Texture freeing:** play the Dam, then Downtown, then the Jungle, then the Dam again in one session: every map's textures
   should be intact (before 9 Dec, a session playing every mission could overflow the atlas). *(9 Dec)*
 - **Jean-Claude Dam's new moves, in the headset** *(9 Dec)*:

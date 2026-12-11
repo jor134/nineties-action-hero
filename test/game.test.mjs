@@ -195,10 +195,25 @@ assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disar
   const rB = [...A.remotes.values()][0]; assert(rB.show.dual && rB.show.dual.active, 'the host sees his left-hand gun');
   const dp = rB.show.dual.getPositionWorld([0, 0, 0]), mp = B.dual.obj.getPositionWorld([0, 0, 0]); assert(Math.hypot(dp[0] - mp[0], dp[1] - mp[1], dp[2] - mp[2]) < 0.05, 'where his hand has it');
   B.dual.out = false; for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); } assert(!rB.show.dual.active, 'and holstered, gone'); B.dualGun = dg;
+  // West Pipes with the sword in his free hand beside the SMG (VR only: held here): the host sees the sword too
+  { B.setHero('blade'); for (let k = 0; k < 5; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+    Object.defineProperty(B, 'offBlade', { configurable: true, get: () => true, set() {} }); B.gunId = 'pistol';
+    for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+    assert(rB.show.dual && rB.show.dual.active && rB.show.dualKind === 2, 'the host sees his sword in his other hand');
+    delete B.offBlade; B.offBlade = false; B.setHero('noir'); for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); } }
   // he goes down: a beacon on the ground at his body for everyone; revived, it goes and his model stands back up
+  B.p.body = B.world.move(A.p.body, 4, 0); B.p.feet = B.p.body.slice(); B.placeRig(); for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); }   // close by: his body falls as a ragdoll (within 30 m)
   B.p.hp = 0; B.p.alive = false; for (let k = 0; k < 72; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }
   assert(rB.beacon && rB.beacon.active, 'a beacon over the downed teammate'); const bp = rB.beacon.getPositionWorld([0, 0, 0]);
   assert(Math.abs(bp[0] - rB.pose.b[0]) < 1.5 && Math.abs(bp[2] - rB.pose.b[2]) < 1.5 && Math.abs(bp[1] - A.world.ground(bp[0], bp[2], bp[1] + 1)) < 0.05, 'on the ground at his body');
+  // he crawls away (0.4 m/s down): his body, the beacon and the place to revive him follow
+  { for (let k = 0; k < 72 * 2; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }   // settled
+    assert(rB.rag, 'his body is a ragdoll (on screen within 30 m)'); const b0 = rB.beacon.getPositionWorld([0, 0, 0]), f0 = B.p.body.slice(); B.input.keys.add('KeyD');
+    for (let k = 0; k < 72 * 6; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); } B.input.keys.delete('KeyD');
+    for (let k = 0; k < 72; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }
+    const moved = Math.hypot(B.p.body[0] - f0[0], B.p.body[2] - f0[2]), b1 = rB.beacon.getPositionWorld([0, 0, 0]);
+    assert(moved > 1.5, 'he crawled ' + moved.toFixed(2) + ' m');
+    assert(Math.hypot(b1[0] - b0[0], b1[2] - b0[2]) > 1.2 && Math.hypot(b1[0] - B.p.body[0], b1[2] - B.p.body[2]) < 0.9, 'the beacon followed him: ' + Math.hypot(b1[0] - B.p.body[0], b1[2] - B.p.body[2]).toFixed(2) + ' m off'); }
   let reset = 0; const c = rB.show.c, rp = c.resetPose; c.resetPose = function () { reset++; return rp && rp.apply(this, arguments); };
   B.p.hp = 100; B.p.alive = true; for (let k = 0; k < 30; k++) { A.tick(1 / 72); B.tick(1 / 72); }
   assert(!rB.beacon.active, 'the beacon goes when he is up'); assert(reset >= 1, 'his model is reset to standing after the ragdoll');
@@ -393,6 +408,20 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const used = []; for (const o of G.engine.scene.all) { if (o.destroyed) continue; for (const m of o.getComponents('mesh')) { const t = m.material && m.material.params && m.material.params.diffuseTexture; if (t && t.destroyed) used.push(o.name); } }
   assert(!used.length, 'nothing in the scene still uses a freed texture: ' + used.slice(0, 5).join(', '));
   await G.enterMission(6, 'city'); step(G, 2); assert(G.mapTex.size > 0 && [...G.mapTex].every(t => !t.destroyed), 'and back to the city: loaded fresh');
+}
+// the texture atlas in a real session: you try every hero in the dojo, then the city - models and canvases must fit, with the
+// 10% spare packing needs (the city's buildings and new heroes came up without textures when it didn't)
+{
+  const G = g; G.enterDojo(); step(G, 3); const settle = async () => { for (let k = 0; k < 5; k++) { await new Promise(r => setTimeout(r, 5)); step(G, 1); } };
+  for (const id of Object.keys(H0)) { G.setHero(id); await settle(); }
+  const tried = Object.values(H0).filter(h => h.rig && h.rig !== 'hero' && G.prefabs[h.rig]).length; assert(tried >= 5, 'the heroes tried were loaded');
+  G.setHero('noir'); await settle(); await G.enterMission(7, 'city'); step(G, 2);
+  const left = Object.values(H0).filter(h => h.rig && h.rig !== 'hero' && h.rig !== G.hero.rig && h.rig !== 'neo' && G.prefabs[h.rig]).map(h => h.rig);
+  assert(!left.length, 'the full heroes nobody plays are freed: ' + left.join(', '));
+  const T = JSON.parse(readFileSync(ROOT + '/static/assets/texels.json', 'utf8')); G.texels = T; const use = G.atlasUse() * 1e6;
+  console.log(`atlas in the city after trying every hero: ${(use / 1e6).toFixed(1)} M (canvases ${(G.gfx.canvasTexels / 1e6).toFixed(1)} M) x1.1 = ${(use * 1.1 / 1e6).toFixed(1)} M of 67.1 M`);
+  assert(use * 1.1 <= 67.1e6, 'it all fits the atlas');
+  G.setHero('blade'); await settle(); assert(G.prefabs.hero_blade || G.body, 'and a hero can still be picked again after');
 }
 console.log('ok');
 process.exit(0);

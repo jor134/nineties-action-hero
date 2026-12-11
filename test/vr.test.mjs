@@ -630,7 +630,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   };
   const hands = {}, mkSrc = sd => ({ get: n => ({ n, sd }) });
   engine.xr.frame.getJointPose = (j) => { const P = hands[j.sd] && hands[j.sd][j.n]; return P ? { transform: { position: { x: P[0], y: P[1], z: P[2] }, orientation: { x: 0, y: 0, z: 0, w: 1 } } } : null; };
-  g.enterDojo(); g.setHero('rambo'); step(2); g.pick({ id: 'handedit' }); step(1);
+  g.enterDojo(); g.setHero('rambo'); for (let k = 0; k < 4; k++) { await new Promise(r => setTimeout(r, 10)); step(1); }   // his full model was freed at the last mission: wait for it to load again
+  g.pick({ id: 'handedit' }); step(1);
   assert(g.handEditor.active && g.handEditor.panel.visible && !g.gunId, 'the hand editor opens, hands free');
   const fist = [[0.1, 0.4, 0.3], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7], [1.0, 1.2, 0.7]];
   hands.R = makeHand([0.2, 1.2, -0.35], fist); SR.hand = mkSrc('R'); const gpR = SR.gamepad; delete SR.gamepad; step(2);

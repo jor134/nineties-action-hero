@@ -54,7 +54,11 @@ export class Gfx {
     if (m) { Gfx.set(m, 'flatTexture', tex) || (Gfx.set(m, 'diffuseTexture', tex) && Gfx.set(m, 'ambientColor', [1, 1, 1, 1])); Gfx.set(m, 'color', [1, 1, 1, 1]); }   // Flat's colour defaults to black
     return m;
   }
-  canvasTexture(canvas) { try { return this.engine.textures.create(canvas); } catch (e) { warnOnce('tex', 'canvas texture failed', e); return null; } }
+  // canvasTexels: what the canvases take of the texture atlas (each its size plus a 1 px border, in 64 px tiles), for the readout
+  canvasTexture(canvas) {
+    try { const t = this.engine.textures.create(canvas); this.canvasTexels = (this.canvasTexels || 0) + Math.ceil((canvas.width + 2) / 64) * 64 * Math.ceil((canvas.height + 2) / 64) * 64; return t; }
+    catch (e) { warnOnce('tex', 'canvas texture failed', e); return null; }
+  }
   mesh(g) {
     const big = g.idx instanceof Uint32Array;
     const m = this.engine.meshes.create({ vertexCount: g.vertexCount, indexData: g.idx, indexType: big ? MeshIndexType.UnsignedInt : MeshIndexType.UnsignedShort });
