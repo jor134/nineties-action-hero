@@ -263,7 +263,18 @@ def tbox(mat, x0, y0, z0, x1, y1, z1, t=2, skip=(), c=True, tag='wall', walk=Tru
     if c: col([a[0], y0, a[1]], [b[0], y1, b[1]], tag, walk=walk, solid=solid, shoot=shoot)
 TEXP = {}
 def facade_tex(night):
-    """the tower's curtain wall: 2 m x 3 m panes; by night some floors' panes lit"""
+    """the tower's curtain wall: 2 m x 3 m panes; by night some floors' panes lit. By day (11 Dec: from afar the old flat grey-blue
+    panes read as a blank slab): sky-reflecting panes, light at each pane's top and deeper blue below, bold light spandrel bands, dark
+    mullions - the same picture patched into static/assets/city.glb directly"""
+    if not night:
+        W = H = 512; cols = rows = 8; pw, ph = W // cols, H // rows; r = np.random.default_rng(5); a = np.zeros((H, W, 3), np.float32)
+        for j in range(rows):
+            for i in range(cols):
+                x0, y0 = i * pw, j * ph; t = 0.85 + 0.3 * r.random(); yy = np.linspace(0, 1, ph - 16)[:, None]
+                col = (np.array([150, 185, 215]) * (1 - yy) + np.array([55, 85, 125]) * yy) * t
+                a[y0 + 4:y0 + ph - 12, x0 + 3:x0 + pw - 3] = col[:, None, :]; a[y0 + ph - 12:y0 + ph, x0:x0 + pw] = [205, 208, 212]; a[y0:y0 + 4, x0:x0 + pw] = [205, 208, 212]
+        for i in range(cols): a[:, i * pw:i * pw + 3] = [40, 44, 50]; a[:, i * pw + pw - 3:i * pw + pw] = [40, 44, 50]
+        return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     W, H = 512, 512; im = Image.new('RGB', (W, H)); d = ImageDraw.Draw(im); r = np.random.default_rng(5)
     cols, rows = 8, 8; pw, ph = W / cols, H / rows
     for j in range(rows):

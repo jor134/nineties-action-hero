@@ -421,6 +421,8 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const T = JSON.parse(readFileSync(ROOT + '/static/assets/texels.json', 'utf8')); G.texels = T; const use = G.atlasUse() * 1e6;
   console.log(`atlas in the city after trying every hero: ${(use / 1e6).toFixed(1)} M (canvases ${(G.gfx.canvasTexels / 1e6).toFixed(1)} M) x1.1 = ${(use * 1.1 / 1e6).toFixed(1)} M of 67.1 M`);
   assert(use * 1.1 <= 67.1e6, 'it all fits the atlas');
+  { const dec = []; const walk = o => { if ((o.name || '').startsWith('ct-decals')) dec.push(...o.getComponents('mesh')); o.children.forEach(walk); }; walk(G.mapRoot);
+    assert(dec.length && dec.every(m => m.material && m.material.pipeline === 'Phong Ghost Textured'), 'the street markings drawn see-through (their gaps were black)'); }
   G.setHero('blade'); await settle(); assert(G.prefabs.hero_blade || G.body, 'and a hero can still be picked again after');
 }
 console.log('ok');

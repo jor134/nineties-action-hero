@@ -4,6 +4,11 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Downtown fixes** *(11 Dec)*: the club and station bombs now sit 3 cm in from the stage's and table's edge (were 0.4-0.55 m in),
+  and a VR hand reaches a bomb within 0.6 m (was 0.45), a wire within 0.18 m (was 0.12); the street markings (crosswalks,
+  arrows) draw see-through over the road (their gaps were black); the tower's curtain wall has a bolder sky-reflecting
+  pattern so it reads as glass from afar (it was flat grey-blue panes, nothing to do with memory). Check all three; the
+  marina bomb is still on the boat's deck floor and the street bombs on the pavement (floor level).
 - **Multiplayer round 2, in a two-headset game** *(10 Dec evening)*: Jordan confirmed Downtown loads, the revived teammate stands,
   the beacon shows, Castor's two guns and the kick show. Now check:
   - Downtown's 3D buildings keep their textures, and a friend switching heroes comes up textured (not beige). Cause found: every

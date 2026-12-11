@@ -386,6 +386,14 @@ export class Game {
     // at night the ground darker (the lamps lit it white-hot) and the buildings' faces a little brighter (they read as black slabs);
     // by day both as made. Materials are shared with later visits, so both ways are set every time.
     const GROUND = new Set(['asphalt', 'decals', 'concrete', 'marble', 'stfloor', 'clubfloor', 'planks', 'helipad']), WALLS = new Set(['brick', 'brickpale', 'metalcon', 'trim', 'trimdark', 'trimgreen', 'stwall', 'facade', 'hullwhite', 'hullblue', 'hullred', 'dark', 'clubwall']);
+    // the street markings (crosswalks, lines: 'ct-decals', a picture with see-through gaps) were drawn opaque: their gaps black.
+    // Swapped for the see-through textured pipeline (Phong Ghost Textured), the road showing through.
+    for (const o of nodes) if ((o.name || '').startsWith('ct-decals')) for (const m of o.getComponents('mesh')) {
+      const src = m.material; this.decalMats = this.decalMats || new Map(); if (!src || [...this.decalMats.values()].includes(src)) continue;
+      const key = src._index !== undefined ? src._index : src; let dm = this.decalMats.get(key);   // one see-through copy per source material
+      if (!dm) { const t = tex(src); if (!t) continue; dm = this.gfx.newMat(['Phong Ghost Textured']); if (!dm) break; Gfx.set(dm, 'diffuseTexture', t); Gfx.set(dm, 'specularColor', [0, 0, 0, 1]); Gfx.set(dm, 'shininess', 2); this.decalMats.set(key, dm); }
+      m.material = dm;
+    }
     const seenM = new Set();
     for (const o of nodes) for (const m of o.getComponents('mesh')) {
       const mt = m.material, key = mt && (mt._index !== undefined ? mt._index : mt); if (!mt || seenM.has(key)) continue; seenM.add(key);
@@ -1706,7 +1714,7 @@ export class Game {
     if (!this.mission || !this.p.alive) { this.label.show(false); this.workSpots = []; return; }
     const hands = this.input.xr ? [this.input.L, this.input.R].map(h => ({ h, ...this.hand(h) })) : [{ h: null, ...this.hand(this.offHand) }];
     const holding = h => this.input.xr ? this.input.down(h, 'squeeze') : this.input.key('KeyF');
-    const reach = this.input.xr ? 0.45 : 1.6, head = this.headWorld();
+    const reach = this.input.xr ? 0.6 : 1.6, head = this.headWorld();   // VR: a hand within 0.6 m (0.45 was a stretch over a table)
     let shown = null; const spots = this.workSpots = [];
     const check = (kind, id, pos, prog, txt) => {
       spots.push(pos);
@@ -1727,7 +1735,7 @@ export class Game {
       let best = -1, bd = Infinity; for (let w = 0; w < 3; w++) { if (c.cut[w]) continue; const d = this.input.xr ? Math.min(...hands.map(H => dist(H.pos, wp[w]))) : dist(aimAt, wp[w]); if (d < bd) { bd = d; best = w; } }
       const clue = c.clue ? ` - THE NOTE SAYS ${WIRES[c.right]}` : ' - WHICH ONE?';
       if (best < 0) return;
-      if (this.input.xr ? bd < 0.12 : dist(head, c.pos) < 1.8) check('cut', i * 3 + best, wp[best], c.cprog[best], `${WIRES[best]} WIRE${c.clue ? (best === c.right ? ' (THE NOTE)' : ' (NOT THE NOTE)') : '?'}`);
+      if (this.input.xr ? bd < 0.18 : dist(head, c.pos) < 1.8) check('cut', i * 3 + best, wp[best], c.cprog[best], `${WIRES[best]} WIRE${c.clue ? (best === c.right ? ' (THE NOTE)' : ' (NOT THE NOTE)') : '?'}`);
       else if (dist(head, c.pos) < 3) { spots.push(c.pos); shown = shown || { pos: add(c.pos, [0, 0.1, 0]), prog: 0, txt: 'BOMB: 3 WIRES' + clue }; }
     });
     this.mission.hostages.forEach((h, i) => { if (!h.freed && !h.dead) check('free', i, add(h.pos, [0, 0.9, 0]), h.prog, 'HOSTAGE - FREE'); });
