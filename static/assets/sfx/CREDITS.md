@@ -22,7 +22,7 @@ Cut, converted to mono MP3 and level-matched by `tools/build_sfx.py`; the engine
 | Relieved sigh (`vo_c_sigh_*`) | **male sigh** by freesound_community, from Pixabay (male-sigh-6763) | Pixabay Content License |
 | Cry when hit (`vo_c_die_*`) | **male death sound** by vinodadora, from Pixabay (male-death-sound-128357) | Pixabay Content License |
 | "Help! Help!" (`vo_c_help_*`) | **help help** by u_q2b5lx2vqb, from Pixabay (help-help-322552) | Pixabay Content License |
-| The Halcyon's music (`club_music`) | **dance** by atlasaudio, from Pixabay (dance-518070) | Pixabay Content License |
+| The Halcyon's music (`club_music`) | **Lavender**, supplied by Jordan 11 Dec 2026 (a Logic Pro export; replaced Pixabay's *dance* by atlasaudio) | Jordan's to use |
 | Cuffs coming off (`cuff_*`) | **RPG Audio** by Kenney | CC0 |
 
 The Pixabay clips ship as obfuscated `.blx` packs (`tools/obf_audio.py`, You Can't Hide's format): the licence asks that they can't be
