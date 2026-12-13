@@ -1,5 +1,5 @@
 # What every model and map under static/assets costs in the texture atlas, for the game's TEXTURE ATLAS readout (DEV > PEDESTALS)
-# and npm test's budget check (test/maps.test.mjs). Every texture in the game shares one atlas: 8192 px, stored as four 4096 px
+# and npm test's budget check (test/maps.test.mjs). Every texture in the game shares one atlas: 16384 px since 13 Dec (was 8192), stored as 4096 px
 # layers in 64 px tiles (the runtime's own log). Each image takes its size plus a 1 px border all round, rounded up to whole tiles
 # (a 256 px image costs 320 x 320), so this counts that, not the bare width x height. Checked against the real runtime: Downtown's
 # 43 images, 7.3 M bare, come to 9.4 M here and measured ~10.3 M (the rest: packing), so budgets keep 10% spare.

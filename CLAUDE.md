@@ -26,7 +26,9 @@ Add to it whenever something is deferred, skipped or left for him; remove items 
 - The glTF importer rejects meshes with no primitives (the slimming tools now drop them).
 - `Object3D.active` only affects that object's own components: use `setActive()` from `gfx.js` for subtrees.
 - The dojo is indoors: sun shadows off, ceiling lights on.
-- Every texture in the game shares ONE texture atlas (Project Settings, 8192 px = 67 Mtexel). Overflow it and textures go
+- Every texture in the game shares ONE texture atlas (Project Settings, 16384 px = 268 Mtexel since 13 Dec 2026, was 8192 px = 67; Jordan's call, knowing
+  it reserves about 4x the graphics memory - if the headset starts crashing, set it back to 8192 in NinetiesActionHero.wlp and
+  js/game/game.js ATLAS_M, and make sure no map needs more than ~19 M texels). Overflow it and textures go
   missing everywhere, maps included (it happened with 71.8 Mtexel). New models: colour textures only (`tools/slim_textures.py`),
   heroes packed to one 1024 px texture (`tools/hero_pack.py`). Check the total before adding a model.
   The atlas is stored as four 4096 px layers in 64 px tiles: each image costs its size plus a border rounded up to whole tiles

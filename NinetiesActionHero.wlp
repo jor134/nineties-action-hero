@@ -416,8 +416,8 @@
                 "material": null
             },
             "textureAtlasSize": [
-                8192,
-                8192
+                16384,
+                16384
             ]
         },
         "runtime": {

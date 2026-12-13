@@ -113,7 +113,7 @@ python3 tools/gp_trees.py <You Can't Hide>/public/models/grandprix/spa.blx stati
 python3 tools/pistol9.py <You Can't Hide>/public/models/pistol/pistol9.blx static/assets/models/pistol.glb   # the sidearm (prints its points for chars.js)
 python3 tools/mg_extract.py terminatorlewis-dieselgun.glb static/assets/models/mg.glb   # Rambo's machine gun (prints its points for chars.js MG)
 JOINTS_FILE=imports/neo_joints.json python3 tools/neo_rig.py neo_pintura.glb static/assets/models/hero.glb /tmp/neo_rigged.glb && python3 tools/hero_pack.py /tmp/neo_rigged.glb static/assets/models/neo.glb   # Neo
-python3 tools/slim_textures.py in.glb out.glb 512   # colour textures only, capped: everything shares Wonderland's 8192 px texture atlas (keep the total well under 67 Mtexel)
+python3 tools/slim_textures.py in.glb out.glb 512   # colour textures only, capped: everything shares Wonderland's 16384 px texture atlas (268 Mtexel)
 python3 tools/auto_rig.py <id> <model>.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/hero_<id>.glb 24000 1024 [nolock]   # the other heroes: one texture, seams locked
 python3 tools/auto_rig.py blade mcu_blade_coat_no_sunglasses.glb static/assets/models/hero.glb /tmp/r.glb && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/hero_blade.glb 70000 1024 seam && python3 tools/hero_pack.py /tmp/r.glb static/assets/models/lo/hero_blade.glb 15000 512 weld   # West Pipes (a scan-style atlas: seams held / welded)
 # Mixamo instead (its own finger joints and weights): tools/mixamo_export.py static/assets/models/hero_<id>.glb <id>.zip, upload to Mixamo's auto-rigger

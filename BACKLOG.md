@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **The texture atlas is 16384 px now** *(13 Dec, Jordan's call)*: 268 M texels, was 67 M; about 4x the graphics memory reserved.
+  Check in the headset: the game starts, a whole session (dojo, Downtown, the Dam, two players, hero switches) without a crash,
+  and the Quest's memory numbers. If it crashes: set NinetiesActionHero.wlp textureAtlasSize and game.js ATLAS_M back to 8192
+  (one commit), but only while no map needs more than ~19 M. Quest 2 players: unknown if it fits their memory.
 - **Downtown fixes** *(11 Dec)*: the club and station bombs now sit 3 cm in from the stage's and table's edge (were 0.4-0.55 m in),
   and a VR hand reaches a bomb within 0.6 m (was 0.45), a wire within 0.18 m (was 0.12); the street markings (crosswalks,
   arrows) draw see-through over the road (their gaps were black); the tower's curtain wall has a bolder sky-reflecting

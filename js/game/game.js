@@ -43,6 +43,8 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k
 
 const SUN_SHADOW = { range: 160, cascades: 3 };   // metres around you that cast sun shadows; cascades (near ones sharper)
 
+// the texture atlas every texture shares (NinetiesActionHero.wlp, Rendering > textureAtlasSize: 16384 px since 13 Dec, was 8192), in M texels
+const ATLAS_M = 16384 * 16384 / 1e6;
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
@@ -608,7 +610,7 @@ export class Game {
   menuPed() {
     const M = this.menu, P = this.opts.ped, A = this.atlasUse(), names = { lo: 'LIGHT  10K TRIANGLES, 512 PX', mid: 'MID  30K TRIANGLES, 512 PX', full: 'FULL  THE PLAYED MODEL, 1024 PX' };
     M.page = 'ped'; M.title = 'PEDESTALS'; M.sub = 'HERO DETAIL ON THE PEDESTALS - WALK UP TO THEM TO SEE IT';
-    M.info = [A === null ? 'TEXTURE ATLAS: (NO TABLE)' : `TEXTURE ATLAS ~${A.toFixed(1)} OF 67 M TEXELS USED (${Math.round(A / 67 * 100)}%)${A > 50 ? ' - TIGHT FOR DOWNTOWN' : ''}`,
+    M.info = [A === null ? 'TEXTURE ATLAS: (NO TABLE)' : `TEXTURE ATLAS ~${A.toFixed(1)} OF ${ATLAS_M.toFixed(0)} M TEXELS USED (${Math.round(A / ATLAS_M * 100)}%)${A > ATLAS_M * 0.85 ? ' - TIGHT' : ''}`,
       'MID AND LIGHT COST THE SAME TEXTURE; FULL ADDS ~1 M EACH AND STAYS UNTIL THE GAME RESTARTS'];
     M.setItems([
       { id: 'ped:tier', label: 'NEAR DETAIL: ' + names[P.tier], note: 'TAP TO CHANGE' },

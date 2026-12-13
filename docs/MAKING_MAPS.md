@@ -52,9 +52,11 @@ Ask which they prefer:
   from a kit or plain colours.
 Most maps mix the two: a kit for the look, your own walls and floors laid out on the plan.
 
-**The texture budget is the hard limit.** Every texture in the game shares one 67 M texel atlas. A map's textures are freed when
-players leave it, so only one map is in the atlas at a time, beside the heroes, guns and terrorists (about 42 M, always loaded).
-That leaves room for about **18 M per map** (the Dam uses 13.9 M, Downtown 13.5 M, the Jungle 4.6 M). Run
+**The texture budget is the hard limit.** Every texture in the game shares one texture atlas: 268 M texels since 13 Dec 2026
+(16384 px; it was 67 M). A map's textures are freed when players leave it, so only one map is in the atlas at a time, beside the
+heroes, guns, terrorists and signs (about 52 M, always loaded). That leaves room for ~190 M per map, but **aim for 40 M or
+less**: every texel is also download time and headset memory, and if the bigger atlas makes headsets crash Jordan may set it
+back to 67 M, where only ~19 M per map fits (the Dam uses 13.9 M, Downtown 13.5 M, the Jungle 4.6 M). Run
 `python3 tools/texel_table.py` before and after adding anything (it counts the atlas's real cost, padding included) and tell
 them the map's total; `npm test` fails a map that doesn't fit. Colour textures only (`tools/slim_textures.py`); many small
 textures cost more than they look (a 256 px image takes 320 x 320 in the atlas), so prefer a few 1024 px sheets.

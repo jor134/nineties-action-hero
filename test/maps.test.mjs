@@ -10,7 +10,7 @@ import { Mission } from '../js/game/mission.js';
 import { LEVELS } from '../js/game/levels/index.js';
 
 const ROOT = new URL('../', import.meta.url), at = f => new URL('static/' + f, ROOT);
-const ATLAS = 8192 * 8192;   // every texture in the game shares one atlas (CLAUDE.md): overflow it and textures go missing everywhere
+const ATLAS_PX = JSON.parse(readFileSync(new URL('NinetiesActionHero.wlp', ROOT), 'utf8')).settings.rendering.textureAtlasSize[0], ATLAS = ATLAS_PX * ATLAS_PX;   // every texture in the game shares one atlas (CLAUDE.md; the project's setting, 16384 px since 13 Dec): overflow it and textures go missing everywhere
 
 for (const [key, LV] of Object.entries(LEVELS)) {
   const D = LV.L, tag = `map ${key}`;

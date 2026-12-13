@@ -1,4 +1,4 @@
-# Shrink a model's textures for Wonderland's texture atlas (8192 px, shared by every texture in the game): drop the maps the
+# Shrink a model's textures for Wonderland's texture atlas (16384 px since 13 Dec, shared by every texture in the game): drop the maps the
 # game's pipelines don't use (normal, occlusion, emissive and metal/rough maps; base colour only) and scale base colour pictures
 # down to at most max_px. Geometry and everything else unchanged.
 # usage: python3 tools/slim_textures.py in.glb out.glb [max_px=512]
