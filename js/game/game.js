@@ -51,6 +51,7 @@ export class Game {
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.ped = Object.assign({ tier: 'mid', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // the dojo's hero pedestals (DEV > PEDESTALS)
     this.heroId = HEROES[store.get('hero')] ? store.get('hero') : 'jcvd';   // which hero you play (grip one on his pedestal in the dojo)
     this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
@@ -214,7 +215,8 @@ export class Game {
   // the dojo's music: the trailer's synthwave track (absounds, 80s Super Hero Retro Synthwave, Pixabay), quietly under everything,
   // turned down while someone dances (Jean-Claude Dam's dance plays the club's track) - Jordan, 15 Dec
   dojoMusic() {
-    this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music) { this.music = this.sfx.bgLoop('dojo_music', DOJO_MUSIC); this.musicDuck = false; } }).catch(() => {});
+    if (!this.opts.music) return;
+    this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music && this.opts.music) { this.music = this.sfx.bgLoop('dojo_music', DOJO_MUSIC); this.musicDuck = false; } }).catch(() => {});
   }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;
@@ -535,7 +537,7 @@ export class Game {
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
       { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE DAM, THE JUNGLE, DOWNTOWN' },
-      { id: 'settings', label: 'SETTINGS', note: 'TURNING, BODY FIT, MOVES' },
+      { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'dev', label: 'DEV', note: 'EDITORS AND RIGGING' },
     ]); M.draw(); this.hidePreview();
   }
@@ -598,6 +600,7 @@ export class Game {
     const M = this.menu; M.page = 'settings'; M.title = 'SETTINGS'; M.sub = 'KEPT ON THIS HEADSET'; this.hidePreview();
     M.setItems([
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
+      { id: 'music', label: 'DOJO MUSIC: ' + (this.opts.music ? 'ON' : 'OFF') },
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
       { id: 'main', label: '< BACK' },
@@ -692,6 +695,8 @@ export class Game {
     else if (id === 'cancel') this.menuLobby();
     else if (id === 'fit') this.menuFit();
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuSettings(); else { this.fitStep(k); this.menuFit(); } }
+    else if (id === 'music') { this.opts.music = !this.opts.music; store.set('music', this.opts.music);
+      if (!this.opts.music && this.music && this.mode === 'dojo') { this.music.stop(); this.music = null; } else if (this.opts.music && this.mode === 'dojo') this.dojoMusic(); this.menuSettings(); }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuSettings(); }
     else if (id === 'moves') this.showMoves(true);
     else if (id === 'map') { if (this.movesBoard) this.movesBoard.show(false); this.showMap(); }

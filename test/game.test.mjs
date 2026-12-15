@@ -415,6 +415,9 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   if (G.music) { G.music.stop(); G.music = null; } G.enterDojo(); await new Promise(r => setTimeout(r, 5)); step(G, 1);
   assert(calls.includes('dojo_music') && G.music && gainNow > 0 && gainNow < 0.5, 'the dojo plays its music, quietly');
   G.dancers = new Map([['x', {}]]); step(G, 1); assert(gainNow < 0.1, 'turned down under a dance'); G.dancers.clear(); step(G, 1); assert(gainNow > 0.2, 'and back up');
+  G.pick({ id: 'music' }); assert(!G.opts.music && !G.music && stopped === 1 && G.menu.items.some(it => it.label === 'DOJO MUSIC: OFF'), 'SETTINGS: music off stops it');
+  G.enterDojo(); await new Promise(r => setTimeout(r, 5)); assert(!G.music, 'and it stays off in the dojo');
+  G.pick({ id: 'music' }); await new Promise(r => setTimeout(r, 5)); assert(G.opts.music && G.music, 'on again: it plays'); stopped = 0;
   G.clearLevel(); assert(stopped === 1 && !G.music, 'leaving the dojo stops it'); G.sfx.load = sl; G.sfx.bgLoop = sb; }
 // the texture atlas in a real session: you try every hero in the dojo, then the city - models and canvases must fit, with the
 // 10% spare packing needs (the city's buildings and new heroes came up without textures when it didn't)
