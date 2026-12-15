@@ -9,14 +9,17 @@
 export const HEROES = {
   jcvd: {
     name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"', rig: 'hero_jcdam',   // display name (rename before a store release), model
-    sprint: { mult: 2.1, time: 2.5, recharge: 6, minStart: 0.25 },     // x walk speed, seconds of burst from full, seconds to refill, meter to start
+    sprint: { mult: 2.6, time: 6, recharge: 8, minStart: 0.25 },     // x walk speed, seconds of burst from full, seconds to refill, meter to start
+    // (15 Dec, Jordan: faster and longer, was 2.1x for 2.5 s; and untouchable while he runs - runProof)
     kick: { range: 1.9, cone: 0.5, dmg: 55, cool: 1.1, stun: 1.6, push: 1.2 },   // cone: cos of the half angle (60 degrees)
     // punch: 34 damage (3 drop a terrorist at 100), fist at least `speed` m/s toward him and within `reach` m of his body,
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
-    dpGuns: { rounds: 10 },                                              // no guns until a death-punch kill (a magazine each); `rounds` rifle rounds per one after
+    noGuns: true,   // fists and feet only (15 Dec, Jordan: no guns at all; was dpGuns, guns earned by death-punch kills)
     deathPunch: { charge: 3, cool: 20, fling: 7, lift: 2.5 },            // hand over the shoulder `charge` s arms it; the next punch kills; `cool` s
-    dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7 },      // the wrist button: `time` s of music; dancing heals `heal`/s (head m/s, hands m/s count as dancing)
+    dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7, start: 1.5, stop: 3 },   // dance (head m/s, hands m/s) for `start` s: the music
+    // starts by itself (`time` s at most), dancing heals `heal`/s; still for `stop` s, it stops; `cool` s before it can start again
+    runProof: true,   // nothing hurts him while he runs (Jordan, 15 Dec)
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
   rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150, killAmmo: 1,   // killAmmo: rounds back into the MG a kill   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
@@ -72,7 +75,8 @@ for (const h of Object.values(HEROES)) if (h.grab === undefined) h.grab = true;
 export const BLOCK = { cool: 5 };
 for (const h of Object.values(HEROES)) if (h.block === undefined) h.block = BLOCK;
 
-// What a hero can do and how, for the moves board in the dojo and the pause menu: [name, how (VR), desktop key]. Built from his
+// What a hero can do and how, for the moves board in the dojo and the pause menu: [name, how (VR), hint]. The third column held
+// desktop keys; the game is headset-only (Jordan, 15 Dec), so only non-key hints (KEEP STILL) are kept. Built from his
 // numbers, so a new hero or a changed ability shows up without touching the text.
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
@@ -103,12 +107,13 @@ export function heroMoves(id) {
   if (h.dart) out.push(['DARTS', `hold one hand's grip: a laser runs along that forearm from the wrist (line up elbow and wrist), a red dot where it lands; that hand's trigger fires (2 to the body or 1 to the head kills). ${h.dart.shots} darts on each arm, then ${h.dart.reload} s for that arm to reload`, 'CLICK']);
   if (h.grab) out.push(['HUMAN SHIELD', 'grip a terrorist by the chest with an empty hand (no trigger): hold him in front of you and his friends shoot him. Let go while swinging: he flies and bowls over every terrorist he hits', 'H']);
   if (h.deathPunch) out.push(['DEATH PUNCH', `hold a hand up over your shoulder for ${h.deathPunch.charge} s: its next punch kills outright and sends him flying. ${h.deathPunch.cool} s to come back`, 'J']);
-  if (h.dance) out.push(['DANCE', `touch the button on your left wrist: music for ${h.dance.time} s that everyone hears (the terrorists too: they come looking). Dance - head and both hands moving - and you heal ${h.dance.heal} a second`, 'N / M']);
+  if (h.dance) out.push(['DANCE', `just start dancing - head and both hands moving: the music starts by itself (everyone hears it, the terrorists too: they come looking), and while you dance you heal ${h.dance.heal} a second. Stop for ${h.dance.stop} s and the music stops`, '']);
+  if (h.runProof) out.push(['UNTOUCHABLE RUNNER', 'nothing hurts you while you run', ''])
   if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
     : ['PUNCH', 'make a fist (grip + trigger) and swing it into a terrorist: 3 punches drop him', 'G']);
   if (h.kick) out.push(['KICK', 'pull the trigger of the hand without a gun' + (h.punch && h.punch.dmg < 100 ? '; 2 punches then a kick finishes him' : ''), 'F']);
   if (h.bleed) out.push(['WEAKNESS', `once shot you bleed (about ${Math.round(100 / h.bleed.rate)} s to empty); every kill heals ${h.bleed.heal} and stops it`, '']);
-  return out;
+  return out.map(r => [r[0], r[1], r[2] === 'KEEP STILL' ? r[2] : '']);
 }
 
 export class Abilities {

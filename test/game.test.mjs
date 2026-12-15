@@ -7,9 +7,9 @@ import { makeEngine, FakeCanvas } from './mock-wle.mjs';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.OffscreenCanvas = FakeCanvas;
 globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
-// Jean-Claude Dam earns his guns with death-punch kills (heroes.js dpGuns). These tests use him as the hero with ordinary guns to
-// test the gun handling, so his lock is off here (vr.test.mjs's EARN YOUR GUNS test switches it back on)
-const { HEROES: H0 } = await import('../js/game/heroes.js'); const DPGUNS = H0.jcvd.dpGuns; delete H0.jcvd.dpGuns; void DPGUNS;
+// Jean-Claude Dam has no guns (heroes.js noGuns, 15 Dec). These tests use him as the hero with ordinary guns to test the gun
+// handling, so his lock is off here (vr.test.mjs's NO GUNS test switches it back on)
+const { HEROES: H0 } = await import('../js/game/heroes.js'); const NOGUNS = H0.jcvd.noGuns; delete H0.jcvd.noGuns; void NOGUNS;
 // in-memory co-op room (same rules as worker/index.js Room)
 const rooms = new Map();
 globalThis.location = { protocol: 'https:', host: 'test' };
@@ -419,6 +419,16 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   G.enterDojo(); await new Promise(r => setTimeout(r, 5)); assert(!G.music, 'and it stays off in the dojo');
   G.pick({ id: 'music' }); await new Promise(r => setTimeout(r, 5)); assert(G.opts.music && G.music, 'on again: it plays'); stopped = 0;
   G.clearLevel(); assert(stopped === 1 && !G.music, 'leaving the dojo stops it'); G.sfx.load = sl; G.sfx.bgLoop = sb; }
+// Jean-Claude Dam running: nothing hurts him; walking, it does
+{ const G = g; G.setHero('jcvd'); await new Promise(r => setTimeout(r, 5)); await G.enterMission(7, 'dam'); step(G, 2); G.p.hp = 100; G.p.alive = true;
+  G.abil.sprinting = true; G.hurt(30); assert.equal(G.p.hp, 100, 'running: untouchable'); G.abil.sprinting = false; G.hurt(30); assert(G.p.hp < 100, 'walking: hurt');
+  // the menu button: the menu with his moves beside it; again, both gone - in a mission (paused) and in the dojo
+  const I = G.input, p0 = I.pressed, menuBtn = () => { I.pressed = (h, k) => (h === I.L && k === 'menu') || p0.call(I, h, k); G.tick(1 / 72); I.pressed = p0; G.tick(1 / 72); };
+  G.p.hp = 100; menuBtn(); assert(G.paused && G.menu.visible && G.movesBoard && G.movesBoard.visible, 'mission, menu button: the menu and his moves');
+  menuBtn(); assert(!G.paused && !G.menu.visible && !G.movesBoard.visible, 'again: both gone');
+  G.enterDojo(); step(G, 2); const stand = G.menu.obj.getPositionWorld([0, 0, 0]); menuBtn(); const near = G.menu.obj.getPositionWorld([0, 0, 0]), hw = G.headWorld();
+  assert(G.movesBoard.visible && Math.hypot(near[0] - hw[0], near[2] - hw[2]) < 2.5, 'dojo, menu button: the menu in front of you, his moves beside');
+  menuBtn(); const back = G.menu.obj.getPositionWorld([0, 0, 0]); assert(!G.movesBoard.visible && Math.hypot(back[0] - stand[0], back[2] - stand[2]) < 0.01, 'again: moves gone, the menu back on its stand'); }
 // the texture atlas in a real session: you try every hero in the dojo, then the city - models and canvases must fit, with the
 // 10% spare packing needs (the city's buildings and new heroes came up without textures when it didn't)
 {

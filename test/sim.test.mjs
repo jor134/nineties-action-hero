@@ -159,11 +159,11 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
   const { Abilities } = await import('../js/game/heroes.js');
   const A = new Abilities('jcvd');
   assert.equal(A.sprint(0.1, true, false), 1, 'no sprint standing still');
-  assert(A.sprint(0.1, true, true) > 2, 'click while moving sprints');
+  assert(A.sprint(0.1, true, true) > 2.5, 'click while moving sprints (2.6x walk)');
   let t = 0; while (A.sprinting && t < 10) { A.sprint(0.1, false, true); t += 0.1; }
-  assert(t > 2 && t < 3, 'burst lasts about 2.5 s, got ' + t.toFixed(1));
+  assert(A.sprint(0, false, true) === 1 && t > 5.5 && t < 6.5, 'burst lasts about 6 s (15 Dec: was 2.5), got ' + t.toFixed(1));
   assert.equal(A.sprint(0.1, true, true), 1, 'empty meter: no sprint');
-  for (let i = 0; i < 70; i++) A.sprint(0.1, false, false);
+  for (let i = 0; i < 90; i++) A.sprint(0.1, false, false);
   assert(A.meter > 0.99, 'meter refills');
   A.sprint(0.1, true, true); A.sprint(0.1, false, false); assert(!A.sprinting, 'letting go of the stick stops the sprint');
   const en = [{ id: 0, pos: [0, 0, -1.5], alive: true }, { id: 1, pos: [0, 0, 1.0], alive: true }, { id: 2, pos: [0, 0, -1.0], alive: false }];

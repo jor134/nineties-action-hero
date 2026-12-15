@@ -4,6 +4,11 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Jean-Claude Dam, 15 Dec**: no guns at all (fists and feet; was earn-your-guns); untouchable while he runs; runs 2.6x for 6 s
+  (was 2.1x for 2.5 s), 8 s to refill; dances with no button (dance 1.5 s: the music starts; still 3 s: it stops). Check: does a
+  fist fight ever set the dance off by mistake? Is 6 s of untouchable running too strong?
+- **Menu button (left controller), 15 Dec**: the menu in front of you with your hero's moves beside it, in the dojo and in a
+  mission (paused); again, both go (in the dojo the menu goes back on its stand). Keyboard keys dropped from the moves lists and cards.
 - **Dojo music** *(15 Dec)*: the trailer's synthwave track loops quietly in the dojo, turned down while someone dances, off in
   missions; SETTINGS > DOJO MUSIC turns it off or on (kept on the headset). Check the level (too loud over the voices and tips?).
 - **The texture atlas is 16384 px now** *(13 Dec, Jordan's call)*: 268 M texels, was 67 M; about 4x the graphics memory reserved.

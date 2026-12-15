@@ -7,9 +7,9 @@ const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.OffscreenCanvas = FakeCanvas;
 globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), json: async () => JSON.parse(b.toString()) }; };
 globalThis.localStorage = globalThis.localStorage || (() => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
-// Jean-Claude Dam earns his guns with death-punch kills (heroes.js dpGuns). These tests use him as the hero with ordinary guns to
-// test the gun handling, so his lock is off here (vr.test.mjs's EARN YOUR GUNS test switches it back on)
-const { HEROES: H0 } = await import('../js/game/heroes.js'); const DPGUNS = H0.jcvd.dpGuns; delete H0.jcvd.dpGuns; void DPGUNS;
+// Jean-Claude Dam has no guns (heroes.js noGuns, 15 Dec). These tests use him as the hero with ordinary guns to test the gun
+// handling, so his lock is off here (vr.test.mjs's NO GUNS test switches it back on)
+const { HEROES: H0 } = await import('../js/game/heroes.js'); const NOGUNS = H0.jcvd.noGuns; delete H0.jcvd.noGuns; void NOGUNS;
 const { Game } = await import('../js/game/game.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const M = await import('../js/game/math.js');
@@ -141,29 +141,20 @@ await g.enterMission(2); step(2);
     for (let k = 1; k <= 3; k++) { pose.R.p = toLocal(M.addScaled(vp, pv, 0.45 - 0.15 * k)); step(1); }
     press(SR, 1, false); press(SR, 0, false); step(3);
     assert(v.state === 'dead' && v.kv && g.dpCool > 19 && !g.dpArmed, 'one death punch: dead, sent flying, 20 s to come back'); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2); }
-  // DANCE: the wrist button starts the music (everyone hears it, the terrorists come looking); dancing heals, standing still doesn't
-  { let heardN = 0; const heard0 = g.mission.heard.bind(g.mission); g.mission.heard = (...a) => { heardN++; return heard0(...a); }; g.toggleDance(); assert(g.danceT > 0 && g.dancers.has('me'), 'the music plays'); g.p.hp = 50; pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(72 * 2);
-    assert(g.p.hp === 50, 'standing still: no healing (' + g.p.hp + ')');
-    for (let k = 0; k < 72 * 3; k++) { const t = k / 72, s2 = Math.sin(t * 2 * Math.PI * 2); pose.head = { p: [0, 1.7 + 0.06 * s2, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25 + 0.08 * s2, 1.3 + 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.25 - 0.08 * s2, 1.3 - 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; step(1); }
-    assert(g.p.hp > 58, 'dancing heals: ' + g.p.hp.toFixed(1)); assert(heardN >= 4, 'the terrorists hear the music (a noise a second): ' + heardN); g.mission.heard = heard0;
-    pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; g.toggleDance(); assert(!(g.danceT > 0), 'tap again: the music stops'); g.p.hp = 100; step(2); }
-  // EARN YOUR GUNS: no rifle or pistol until a death-punch kill (then a magazine each); every death-punch kill after, 10 rifle rounds
-  { H0.jcvd.dpGuns = DPGUNS; g.dpGunsFound = false; g.gunId = null; step(3);
-    assert(g.unarmed() && !g.hasSlot('rifle') && !g.hasSlot('pistol') && !g.gunId, 'no guns at first');
-    const live = () => g.mission.enemies.find(x => x.alive && x.state !== 'dead' && !x.held);
-    const plain = live(); g.mission.hitEnemy(plain.id, 'body', 1000, g.net.id || 'me'); step(3);
-    assert(!g.dpGunsFound && g.unarmed(), 'an ordinary kill earns nothing');
-    const dpKill = () => { step(40); const v = live(); v.stun = 0; v.hp = 100; const f2 = M.forward(g.headYaw()); v.pos = [g.p.body[0] + f2[0] * 1.0, g.p.body[1], g.p.body[2] + f2[2] * 1.0];
-      g.dpCool = 0; g.dpArmed = 'R'; const vp = [v.pos[0], v.pos[1] + 1.3, v.pos[2]], pv = M.norm([g.headWorld()[0] - vp[0], 0, g.headWorld()[2] - vp[2]]);
-      pose.R = { p: toLocal(M.addScaled(vp, pv, 0.45)), q: [0, 0, 0, 1] }; step(2); press(SR, 1); press(SR, 0); step(1);
-      for (let k = 1; k <= 3; k++) { pose.R.p = toLocal(M.addScaled(vp, pv, 0.45 - 0.15 * k)); step(1); }
-      press(SR, 1, false); press(SR, 0, false); step(3); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2); return v; };
-    const v1 = dpKill(); assert(v1.state === 'dead', 'death punch killed him');
-    const R = g.guns.rifle, P = g.guns.pistol;
-    assert(g.dpGunsFound && g.hasSlot('rifle') && g.hasSlot('pistol') && R.rounds === R.def.magSize + 1 && R.reserve === 0 && P.rounds === P.def.magSize + 1 && P.reserve === 0, 'first death-punch kill: rifle and pistol, a magazine each (' + R.rounds + ', ' + P.rounds + ')');
-    const total = () => R.rounds + (R.loose || 0) + R.reserve * R.def.magSize, t0 = total();
-    const v2 = dpKill(); assert(v2.state === 'dead' && total() === t0 + 10, 'every death-punch kill after: 10 rifle rounds (' + (total() - t0) + ')');
-    delete H0.jcvd.dpGuns; g.dpGunsFound = false; step(2); }
+  // DANCE: no button - dance and the music starts by itself (everyone hears it, the terrorists come looking); dancing heals,
+  // standing still doesn't; still for 3 s and the music stops
+  { let heardN = 0; const heard0 = g.mission.heard.bind(g.mission); g.mission.heard = (...a) => { heardN++; return heard0(...a); };
+    const still = () => { pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; };
+    const dance = (sec) => { for (let k = 0; k < 72 * sec; k++) { const t = k / 72, s2 = Math.sin(t * 2 * Math.PI * 2); pose.head = { p: [0, 1.7 + 0.06 * s2, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25 + 0.08 * s2, 1.3 + 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.25 - 0.08 * s2, 1.3 - 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; step(1); } };
+    g.danceCool = 0; g.p.hp = 50; still(); step(72 * 2); assert(!(g.danceT > 0) && g.p.hp === 50, 'standing still: no music, no healing (' + g.p.hp + ')');
+    dance(0.6); assert(!(g.danceT > 0), 'a moment of moving is not yet a dance');
+    dance(3); assert(g.danceT > 0 && g.dancers.has('me'), 'dancing: the music starts by itself');
+    assert(g.p.hp > 56, 'dancing heals: ' + g.p.hp.toFixed(1)); assert(heardN >= 2, 'the terrorists hear the music (a noise a second): ' + heardN); g.mission.heard = heard0;
+    still(); step(72 * 4); assert(!(g.danceT > 0) && !g.dancers.has('me'), 'still for 3 s: the music stops'); g.p.hp = 100; step(2); }
+  // NO GUNS: Jean-Claude Dam fights with fists and feet only - no rifle or pistol, ever
+  { H0.jcvd.noGuns = NOGUNS; g.gunId = null; step(3);
+    assert(g.unarmed() && !g.gunId, 'Jean-Claude Dam: unarmed, no gun out');
+    delete H0.jcvd.noGuns; step(2); }
   // every hero can grab: the robot (shotgun in his right hand) takes a terrorist by the collar with his empty left hand
   { const { heroMoves: HM } = await import('../js/game/heroes.js');
     for (const id of Object.keys(H0)) assert(H0[id].grab && HM(id).some(r => r[0] === 'HUMAN SHIELD'), id + ' can grab (and his moves say how)');

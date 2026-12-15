@@ -50,10 +50,10 @@ C.paste(head, (880, 0))
 d.text((20, 708), 'FRONT', font=fK, fill=DIM); d.text((460, 708), 'BACK', font=fK, fill=DIM); d.text((890, 438), 'HEAD', font=fK, fill=DIM)
 hp = f"{info['startHp']} -> {info['hp']} HEALTH" if info.get('startHp') else f"{info['hp']} HEALTH"
 guns = ' + '.join(g.upper() for g in (info['primary'], info['sidearm']) if g and g != 'none') or 'NO GUNS'
-if info.get('dpGuns'): guns += ' (EARNED IN THE FIGHT)'
+if info.get('dpGuns'): guns += ' (EARNED IN THE FIGHT)'   # (no hero earns guns any more: Jean-Claude Dam has none since 15 Dec)
 d.text((890, 480), hp, font=fM, fill=FG); d.text((890, 512), guns, font=fB, fill=DIM)
 d.text((TX, 28), info['name'], font=fT, fill=FG); d.text((TX, 88), info['tag'], font=fG, fill=ACC)
-d.line([TX, 130, TX + tw, 130], fill=(60, 64, 72), width=2); d.text((TX, 146), 'ABILITIES', font=fK, fill=DIM); d.text((TX + tw - 120, 146), 'DESKTOP KEY', font=fK, fill=DIM)
+d.line([TX, 130, TX + tw, 130], fill=(60, 64, 72), width=2); d.text((TX, 146), 'ABILITIES', font=fK, fill=DIM)   # (no key column: the game is headset-only, 15 Dec)
 y = 180
 for nm, body, key in lines:
     d.text((TX, y), nm, font=fM, fill=ACC)

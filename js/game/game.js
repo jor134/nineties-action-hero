@@ -220,7 +220,7 @@ export class Game {
   }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;
-    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false; this.dojoMusic();
+    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false; this.menuHeld = false; this.dojoMusic();
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.levelSky = DOJO.sky.slice(); this.sunShadows(false);
@@ -1098,11 +1098,10 @@ export class Game {
       this.heatBtnM.material = this.abil.thermalT > 0 ? this.heatBtnMats.on : this.heatBtnMats.ready;
       const tl = I.L.tracked, tipL = tl ? this.toWorld(tl.tips[1]) : null, nearR = tipL ? dist(tipL, btnR) < 0.035 : dist(this.hand(I.L).pos, btnR) < 0.08;
       if (nearR && !this.wR && this.tapCool <= 0 && this.hero.thermal) heat = true; this.wR = nearR;
-    } else { tap = I.keyPressed('KeyC') || (this.hero.dance && I.keyPressed('KeyN')); heat = I.keyPressed('KeyT'); }
+    } else { tap = I.keyPressed('KeyC'); heat = I.keyPressed('KeyT'); }
     if (heat) { this.tapCool = 0.6; const on = !(this.abil.thermalT > 0); this.abil.thermalT = on ? this.hero.thermal.time : 0; this.thermalT = 0; this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.5); this.say(on ? 'HEAT VISION' : 'NORMAL VISION'); }
     if (this.abil.thermalT <= 0 && this.thermalOn) this.thermalT = 0;   // ran out: back to normal now
     if (tap && this.hero.disguise) { this.tapCool = 0.6; this.toggleDisguise(); }
-    if (tap && this.hero.dance) { this.tapCool = 0.6; this.toggleDance(); }
     if (tap && this.hero.cloak) { this.tapCool = 0.6; const on = this.abil.toggleCloak(); this.sfx.play(on ? 'power_1' : 'power_2', this.headWorld(), 0.6); this.say(on ? 'CLOAKED' : this.abil.cloakCharge < 0.999 ? 'CLOAK CHARGING' : 'CLOAK OFF'); if (I.xr) { I.haptic(I.L, 0.6, 60); I.haptic(I.R, 0.6, 60); } }
     this.cloakLook(this.abil.cloaked);
     if (!this.hero.dart || (this.mode !== 'mission' && this.mode !== 'dojo')) return;
@@ -1331,14 +1330,14 @@ export class Game {
     const D = this.hero.deathPunch, h = Math.hypot(vel[0], vel[2]) || 1;
     k.dmg = 1000; k.kv = [vel[0] / h * D.fling, D.lift, vel[2] / h * D.fling]; k.stun = 0; if (k.target && k.target.id !== undefined) this.dpVictim = { id: k.target.id, t: 3 }; this.dpArmed = null; this.dpCool = D.cool; this.say('DEATH PUNCH');
   }
-  // DANCE: touch the button on your left wrist (desktop M): the music plays for everyone (and the terrorists near you hear it and come
-  // looking). While it plays, dancing - head and both hands moving - heals you; stand still and nothing. Again: the music stops.
-  // Desktop: N for the music, hold M to dance.
+  // DANCE (Jean-Claude Dam): no button - start dancing (head and both hands moving) and after a moment the music starts by itself
+  // for everyone (the terrorists near you hear it and come looking); while you dance you heal; stop and it stops (danceTick).
+  // (Desktop, for the tests: hold M to dance.)
   toggleDance() {
     const D = this.hero.dance;
     if (this.danceT > 0) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('MUSIC OFF'); return; }
     if ((this.danceCool || 0) > 0) { this.say('MUSIC IN ' + Math.ceil(this.danceCool) + ' S'); return; }
-    this.danceT = D.time; this.danceE = 0; this.danceNoise = 0; this.danceSend(true); this.say('DANCE TO HEAL');
+    this.danceT = D.time; this.danceIdle = 0; this.danceNoise = 0; this.danceSend(true); this.say('DANCE TO HEAL');
   }
   danceSend(on) { if (this.net.online) this.net.send({ t: 'dance', on }); this.remoteDance('me', on); }
   remoteDance(id, on) {
@@ -1354,15 +1353,19 @@ export class Game {
     for (const [id, d] of this.dancers || []) { const r = id === 'me' ? null : this.remotes.get(id); const at = id === 'me' ? this.headWorld() : r && r.pose ? r.pose.b.slice(0, 3) : null; if (d.h && at && d.h.at) d.h.at(at);
       // the host lets the terrorists hear every dancer's music (a shot's worth of noise every second)
       if (at && this.mission && this.mode === 'mission' && (this.net.isHost || !this.net.online) && (d.t = (d.t || 0) - dt) <= 0) { d.t = 1; this.mission.heard(at, false, id === 'me' ? (this.net.id || 'me') : id); } }
-    if (!D || !(this.danceT > 0)) return;
-    if (!this.p.alive || this.mode === 'dojo' && false) { this.toggleDance(); return; }
-    this.danceT -= dt; if (this.danceT <= 0) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('THE MUSIC STOPS'); return; }
+    if (!D) return;
+    if (!this.p.alive) { if (this.danceT > 0) this.toggleDance(); this.danceRun = 0; return; }
     // how much he dances: head bobbing and both hands moving (in the play space: walking with the stick doesn't count)
     const pts = I.xr ? [this.input.head ? this.input.head.pos : null, I.L.pos, I.R.pos] : null, last = this.danceLast; this.danceLast = pts && pts.map(p => p && p.slice());
     let e = 0;
     if (pts && last && dt > 0) { const sp = pts.map((p, i) => p && last[i] ? Math.hypot(p[0] - last[i][0], p[1] - last[i][1], p[2] - last[i][2]) / dt : 0); e = Math.min(1, sp[0] / D.head) * 0.4 + Math.min(1, Math.min(sp[1], sp[2]) / D.hands) * 0.6; }
     else if (!I.xr) e = I.key('KeyM') ? 1 : 0;   // desktop: hold M to dance
-    this.danceE = this.danceE + (e - this.danceE) * Math.min(1, dt * 3);
+    this.danceE = (this.danceE || 0) + (e - (this.danceE || 0)) * Math.min(1, dt * 3);
+    // no button: dance for D.start s and the music starts by itself; still for D.stop s (or D.time s of music) and it stops
+    const dancing = this.danceE > 0.55 && !this.dpArmed;
+    this.danceRun = dancing ? (this.danceRun || 0) + dt : 0; this.danceIdle = dancing ? 0 : (this.danceIdle || 0) + dt;
+    if (!(this.danceT > 0)) { if (this.danceRun >= D.start && !((this.danceCool || 0) > 0)) this.toggleDance(); return; }
+    this.danceT -= dt; if (this.danceT <= 0 || this.danceIdle >= D.stop) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('THE MUSIC STOPS'); return; }
     if (this.danceE > 0.55 && this.p.hp < this.maxHp) { this.p.hp = Math.min(this.maxHp, this.p.hp + D.heal * dt); if (Math.floor(this.p.hp / 10) !== Math.floor((this.p.hp - D.heal * dt) / 10)) this.say('HEALING  HP ' + Math.round(this.p.hp)); }
   }
   landStrike(k, sound) {
@@ -1380,6 +1383,7 @@ export class Game {
     const bp = this.swordBlocks(o, at);
     if (bp) { this.sfx.play('impact_3', bp, 0.9); this.input.haptic(this.swordHand, 0.8, 40); const pf = this.take('puff', 0.15); if (pf) pf.o.setPositionWorld(bp); this.blocked = (this.blocked || 0) + 1; return; }   // West Pipes: the blade took it
     if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }
+    if (this.hero.runProof && this.abil.sprinting) { this.sfx.play('impact_3', this.headWorld(), 0.4); return; }   // Jean-Claude Dam running: untouchable
     if (this.abil.stopping) { this.sfx.play('impact_3', this.headWorld(), 0.35); return; }   // Neo's bullet time: they stop short of him   // GP-T800: bullets ping off (not Castor wearing his face)
     if (this.hero.bleed && !this.morphFrom && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);
@@ -1820,7 +1824,12 @@ export class Game {
     this.frameDt = dt; if (this.input.xr) this.dynres.tick(dt);
     const I = this.input; I.update();
     if (this.mode === 'boot') { I.endFrame(); return; }
-    if (this.mode === 'mission' && (I.pressed(I.L, 'menu') || I.keyPressed('Escape') || I.keyPressed('KeyP'))) { this.paused = !this.paused; if (this.paused) { this.menuPause(); this.menuFront(); this.menu.show(true); } else this.menu.show(false); }
+    // the menu button (left controller): the menu in front of you with your hero's moves beside it; again, both go
+    if (this.mode === 'mission' && (I.pressed(I.L, 'menu') || I.keyPressed('Escape') || I.keyPressed('KeyP'))) { this.paused = !this.paused; if (this.paused) { this.menuPause(); this.menuFront(); this.menu.show(true); this.showMoves(true); } else { this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); } }
+    else if (this.mode === 'dojo' && I.pressed(I.L, 'menu')) {
+      if (this.menuHeld) { this.menuHeld = false; if (this.movesBoard) this.movesBoard.show(false); const m = DOJO.menu; this.menu.place(m.pos, Math.PI / 2); this.menuMain(); }   // back on its stand
+      else { this.menuHeld = true; this.menuMain(); this.menuFront(); this.menu.show(true); this.showMoves(true); }
+    }
     this.locomotion(dt);
     this.pointer();
     if (this.cityLamps) this.cityLampsTick(dt);
