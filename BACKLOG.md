@@ -4,6 +4,8 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Dojo music** *(15 Dec)*: the trailer's synthwave track loops quietly in the dojo, turned down while someone dances, off in
+  missions. Check the level (too loud over the voices and tips?).
 - **The texture atlas is 16384 px now** *(13 Dec, Jordan's call)*: 268 M texels, was 67 M; about 4x the graphics memory reserved.
   Check in the headset: the game starts, a whole session (dojo, Downtown, the Dam, two players, hero switches) without a crash,
   and the Quest's memory numbers. If it crashes: set NinetiesActionHero.wlp textureAtlasSize and game.js ATLAS_M back to 8192

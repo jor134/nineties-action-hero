@@ -23,6 +23,7 @@ Cut, converted to mono MP3 and level-matched by `tools/build_sfx.py`; the engine
 | Cry when hit (`vo_c_die_*`) | **male death sound** by vinodadora, from Pixabay (male-death-sound-128357) | Pixabay Content License |
 | "Help! Help!" (`vo_c_help_*`) | **help help** by u_q2b5lx2vqb, from Pixabay (help-help-322552) | Pixabay Content License |
 | The Halcyon's music (`club_music`) | **Lavender**, supplied by Jordan 11 Dec 2026 (a Logic Pro export; replaced Pixabay's *dance* by atlasaudio) | Jordan's to use |
+| The dojo's music (`dojo_music`) | **80s Super Hero Retro Synthwave Trailer** by absounds, from Pixabay (272804); the trailer's track too | Pixabay Content License |
 | Cuffs coming off (`cuff_*`) | **RPG Audio** by Kenney | CC0 |
 
 The Pixabay clips ship as obfuscated `.blx` packs (`tools/obf_audio.py`, You Can't Hide's format): the licence asks that they can't be

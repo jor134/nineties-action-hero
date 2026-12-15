@@ -9,7 +9,7 @@ export function unpackBlx(buf) {
   for (let i = 0; i < n; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out[i] = src[i] ^ (x & 0xFF); }
   return out.buffer;
 }
-export const BLX = new Set(['club_music', 'vo_c_cry_f_1', 'vo_c_cry_f_2', 'vo_c_cry_f_3', 'vo_c_cry_f_4', 'vo_c_cry_m_1', 'vo_c_cry_m_2', 'vo_c_cry_m_3',
+export const BLX = new Set(['club_music', 'dojo_music', 'vo_c_cry_f_1', 'vo_c_cry_f_2', 'vo_c_cry_f_3', 'vo_c_cry_f_4', 'vo_c_cry_m_1', 'vo_c_cry_m_2', 'vo_c_cry_m_3',
   'vo_c_die_f_1', 'vo_c_die_m_1', 'vo_c_help_f_1', 'vo_c_help_m_1', 'vo_c_sigh_f_1', 'vo_c_sigh_m_1']);
 const TTS = typeof globalThis !== 'undefined' && globalThis.speechSynthesis ? globalThis.speechSynthesis : null;
 export class Sfx {
@@ -37,6 +37,13 @@ export class Sfx {
     if (p.positionX) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2]; } else p.setPosition(...pos);
     g.connect(p); p.connect(this.out); s.start();
     return { stop() { try { s.stop(); } catch (e) { /* stopped */ } }, at(q) { if (p.positionX) { p.positionX.value = q[0]; p.positionY.value = q[1]; p.positionZ.value = q[2]; } else p.setPosition(...q); } };
+  }
+  // background music, not placed anywhere (the dojo's): returns { stop(), gain(v) }; fades in over a second
+  bgLoop(name, gain = 0.3) {
+    if (!this.ctx) return null; const b = this.buf.get(name); if (!b) return null;
+    const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; const g = this.ctx.createGain(), t = this.ctx.currentTime;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 1); s.connect(g); g.connect(this.out); s.start();
+    const ctx = this.ctx; return { stop() { try { s.stop(); } catch (e) { /* stopped */ } }, gain(v) { g.gain.setTargetAtTime(v, ctx.currentTime, 0.3); } };
   }
   async load(names) {
     this.unlock(); if (!this.ctx) return;

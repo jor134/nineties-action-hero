@@ -409,6 +409,13 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(!used.length, 'nothing in the scene still uses a freed texture: ' + used.slice(0, 5).join(', '));
   await G.enterMission(6, 'city'); step(G, 2); assert(G.mapTex.size > 0 && [...G.mapTex].every(t => !t.destroyed), 'and back to the city: loaded fresh');
 }
+// the dojo's music: plays in the dojo (quietly), ducks while someone dances, stops when a mission starts
+{ const G = g, calls = []; let gainNow = null, stopped = 0;
+  const sl = G.sfx.load, sb = G.sfx.bgLoop; G.sfx.load = async n => { calls.push(...n); }; G.sfx.bgLoop = (n, v) => { gainNow = v; return { stop() { stopped++; }, gain(x) { gainNow = x; } }; };
+  if (G.music) { G.music.stop(); G.music = null; } G.enterDojo(); await new Promise(r => setTimeout(r, 5)); step(G, 1);
+  assert(calls.includes('dojo_music') && G.music && gainNow > 0 && gainNow < 0.5, 'the dojo plays its music, quietly');
+  G.dancers = new Map([['x', {}]]); step(G, 1); assert(gainNow < 0.1, 'turned down under a dance'); G.dancers.clear(); step(G, 1); assert(gainNow > 0.2, 'and back up');
+  G.clearLevel(); assert(stopped === 1 && !G.music, 'leaving the dojo stops it'); G.sfx.load = sl; G.sfx.bgLoop = sb; }
 // the texture atlas in a real session: you try every hero in the dojo, then the city - models and canvases must fit, with the
 // 10% spare packing needs (the city's buildings and new heroes came up without textures when it didn't)
 {

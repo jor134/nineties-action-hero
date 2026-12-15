@@ -44,6 +44,7 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem('nah_' + k
 const SUN_SHADOW = { range: 160, cascades: 3 };   // metres around you that cast sun shadows; cascades (near ones sharper)
 
 // the texture atlas every texture shares (NinetiesActionHero.wlp, Rendering > textureAtlasSize: 16384 px since 13 Dec, was 8192), in M texels
+const DOJO_MUSIC = 0.28;   // the dojo music's level (the sounds and voices stay over it)
 const ATLAS_M = 16384 * 16384 / 1e6;
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
@@ -210,9 +211,14 @@ export class Game {
     this.mapTex = new Set(); this.mapKeys = []; this.mapFiles = []; this.mapLevel = null; this.mapRoot = null;
   }
   drawGeo(G, matFor) { for (const [k, g] of Object.entries(G)) if (g.count) this.gfx.draw(this.levelRoot, g, matFor(k) || this.mat.concrete, k); }
+  // the dojo's music: the trailer's synthwave track (absounds, 80s Super Hero Retro Synthwave, Pixabay), quietly under everything,
+  // turned down while someone dances (Jean-Claude Dam's dance plays the club's track) - Jordan, 15 Dec
+  dojoMusic() {
+    this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music) { this.music = this.sfx.bgLoop('dojo_music', DOJO_MUSIC); this.musicDuck = false; } }).catch(() => {});
+  }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;
-    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false;
+    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false; this.dojoMusic();
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.levelSky = DOJO.sky.slice(); this.sunShadows(false);
@@ -979,7 +985,7 @@ export class Game {
     if (this.hero.grab) this.grabTick(dt);
     this.ledgeTick(dt);
     if (this.hero.deathPunch) this.deathPunchTick(dt);
-    this.danceTick(dt);
+    this.danceTick(dt); if (this.music && this.music.gain && this.mode === 'dojo') { const duck = !!(this.dancers && this.dancers.size); if (duck !== this.musicDuck) { this.musicDuck = duck; this.music.gain(duck ? 0.05 : DOJO_MUSIC); } }
     this.faceOff(dt); this.bulletTime();
     // West Pipes' sword: the edge swung through terrorists (desktop: G or a click slashes straight ahead)
     if (this.swordTick(dt)) return;
