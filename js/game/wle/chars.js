@@ -63,6 +63,8 @@ export const SWORD = { file: 'assets/models/sword.glb', k: 1, offset: [0, 0, 0],
 export const SMG = { file: 'assets/models/smg.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.384], well: [0, -0.09, -0.168], rack: [0, 0.07, 0.08], sight: [0, 0.092, 0], tilt: -0.3 };
 // Castor's gold Desert Eagle (tools/deagle_import.py): baked into the gun frame like the pistol; iron sights, no light, no red dot
 export const DEAGLE = { file: 'assets/models/deagle.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.04, -0.1885], sight: [0, 0.058, 0], tilt: -0.3 };
+// John Mcellans' pair: the same Desert Eagle, its texture turned brushed steel (silver, like the pistols on his model)
+export const SILVER = Object.assign({}, DEAGLE, { file: 'assets/models/deagle_silver.glb' });
 // Ethan Prey's: the same pistol with You Can't Hide's suppressor on (tools/pistol9.py ... supp: pistol_supp.glb, fitted in the same
 // frame); the shot leaves its tip, and only terrorists who can see him notice it (silent)
 export const SUPP_FILE = 'assets/models/pistol_supp.glb';

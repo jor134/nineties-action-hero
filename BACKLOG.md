@@ -4,6 +4,9 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **15 Dec, round 3**: John Mcellans carries two silver pistols (the gold pistols' gun with a steel texture), no rifle: 14 spare
+  rounds to start, 10 more off every kill, a holstered pistol refills from them (SPARE on the wrist); the hostage's HOLD GRIP label
+  sits over his head; the wrist panel is on the inside of the left wrist (palm up to read it). Check all three in the headset.
 - **Jean-Claude Dam, 15 Dec**: no guns at all (fists and feet; was earn-your-guns); bullets and blasts miss him while he runs,
   punches still land; runs 2.6x for 6 s (was 2.1x for 2.5 s), 8 s to refill; the music starts by holding his left hand up in the
   air (above his head) for 3 s (still 3 s: it stops); the death punch now charges only at shoulder-to-head height, so the two

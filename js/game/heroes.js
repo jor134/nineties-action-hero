@@ -26,7 +26,9 @@ export const HEROES = {
   // the cop who won't stay down: bullets never kill him, they slow him (to 1 m every 2 s at 100 damage) until he frees a hostage;
   // he starts with the pistol, finds a rifle on his first kill and takes 10 rounds from every kill after; a button crouches him
   // into the small vents and crawl holes only he fits through
-  mcclane: { name: 'JOHN MCELLANS', tag: '"CHRISTMAS COP"', rig: 'hero_mcclane', base: true, unkillable: { slowest: 0.5 }, killRounds: 10, crawl: true },
+  mcclane: { name: 'JOHN MCELLANS', tag: '"CHRISTMAS COP"', rig: 'hero_mcclane', base: true, unkillable: { slowest: 0.5 }, crawl: true,
+    primary: 'none', sidearm: 'silver', dual: true, killRounds: 10, pool: 14 },   // 15 Dec (Jordan): two silver pistols, no rifle; `pool` spare rounds
+    // to start, `killRounds` more off every kill; holstering a pistol refills it from them
   // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 10 s more (no cap); empty: he shuts down.
   // His only gun is a pump shotgun (deadly up close), no sidearm.
   t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
@@ -81,7 +83,8 @@ for (const h of Object.values(HEROES)) if (h.block === undefined) h.block = BLOC
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
   if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
-  if (h.dual === true) out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
+  if (h.dual === true && h.sidearm === 'silver') out.push(['SILVER PISTOLS', `one on each side: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. Holster a pistol to reload it from your spare rounds (${h.pool} to start)`, '']);
+  else if (h.dual === true) out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
   if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
   if (h.hp && h.hp !== 100 && !h.startHp) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.startHp) out.push(['VAMPIRE BLOOD', `starts with ${h.startHp} health and can heal up to ${h.hp}`, '']);
@@ -96,7 +99,7 @@ export function heroMoves(id) {
   if (h.unkillable) out.push(['WON\'T STAY DOWN', `bullets can't kill you, but every hit slows you, down to 1 m every 2 s after 100 damage. Freeing a hostage puts you back on your feet`, '']);
   if (h.dpGuns) out.push(['EARN YOUR GUNS', `no guns at first: your first death-punch kill gives you a rifle and a pistol (a magazine each), and every death-punch kill after that ${h.dpGuns.rounds} rifle rounds`, '']);
   if (h.block) out.push(['BLOCK', `hold a forearm across your face as a punch comes in: it does nothing to you, but that arm can't block again for ${h.block.cool} s (the other one still can)`, 'B']);
-  if (h.killRounds) out.push(['SCAVENGER', `you start with the pistol; your first kill gives you a rifle, and every kill gives it ${h.killRounds} rounds`, '']);
+  if (h.killRounds) out.push(['SCAVENGER', h.sidearm === 'silver' ? `every kill gives you ${h.killRounds} pistol rounds` : `you start with the pistol; your first kill gives you a rifle, and every kill gives it ${h.killRounds} rounds`, '']);
   if (h.crawl) out.push(['CRAWL', 'press Y (B for left-handed) to crouch: you fit through the small vents and crawl holes into the buildings. Press again to stand up', 'X']);
   if (h.disguise) out.push(['DISGUISE', `touch the button on your left wrist: you become one of the terrorists on the map, to them and to your friends. It holds until a terrorist gets within ${h.disguise.see} m of you, you kill one, or one sees you shoot; then ${h.disguise.cool} s until you can again. Touch it again to drop it`, 'C']);
   if (h.sidearm === 'spistol') out.push(['SILENCED PISTOL', 'a suppressor on your pistol: only terrorists who can see you notice the shot', '']);

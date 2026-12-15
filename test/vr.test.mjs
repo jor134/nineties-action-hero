@@ -571,15 +571,22 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.enterDojo(); g.setHero('jcvd'); step(2);
 }
 // JOHN MCELLANS: never dies, slowed by hits (1 m every 2 s at 100 damage) until he frees a hostage; pistol only until his first kill
-// gives him a rifle, then 10 rounds a kill; crouches (off-hand B / Y) into vents and crawl holes nobody else fits through
+// (15 Dec: two silver pistols instead, 14 spare rounds and 10 more a kill, refilled by holstering); crouches (off-hand B / Y) into vents and crawl holes nobody else fits through
 {
   g.setHero('mcclane'); await g.enterMission(4); g.setHero('mcclane'); step(2); const Mm = g.mission, me = g.net.id || 'me';
-  assert(g.hero.name === 'JOHN MCELLANS' && !g.hasSlot('rifle') && g.hasSlot('pistol'), 'John Mcellans: the pistol only, to start');
+  assert(g.hero.name === 'JOHN MCELLANS' && !g.hasSlot('rifle') && g.hasSlot('pistol') && g.dual && g.guns.pistol.def.name === 'SILVER .50' && g.dual.G.def.name === 'SILVER .50', 'John Mcellans: two silver pistols, no rifle');
+  assert.equal(g.pool, 14, 'spare rounds to start');
   for (const o of Mm.enemies) o.state = 'off';
   const kill = () => { const i = Mm.enemies.findIndex(o => o.state === 'off' && !o.hvt); Mm.enemies[i].state = 'idle'; Mm.hitEnemy(i, 'head', 500, me); step(2); };
-  kill(); assert(g.hasSlot('rifle') && g.guns.rifle.rounds === 10, 'first kill: a rifle with 10 rounds (' + g.guns.rifle.rounds + ')');
-  kill(); kill(); kill(); assert(g.guns.rifle.rounds === 31 && g.guns.rifle.reserve === 0 && g.guns.rifle.loose === 9, 'every kill 10 more: the rifle full, the rest loose (' + g.guns.rifle.rounds + ' + ' + g.guns.rifle.loose + ')');
-  kill(); kill(); assert.equal(g.guns.rifle.reserve, 0); kill(); assert.equal(g.guns.rifle.reserve, 1, 'a magazine\'s worth loose: a spare magazine');
+  kill(); assert(!g.hasSlot('rifle') && g.pool === 24, 'every kill: 10 pistol rounds, no rifle (' + g.pool + ')');
+  { const P = g.guns.pistol; P.mag = 0; P.chamber = false; g.pool = 3; assert.equal(g.holsterRefill(P), 3, 'holstered: refilled from the spare rounds'); assert(P.rounds === 3 && g.pool === 0, 'only as many as he has');
+    assert.equal(g.holsterRefill(P), 0, 'none left: none in'); g.pool = 30; g.holsterRefill(P); assert(P.rounds === 7 && g.pool === 26, 'a full 7 when he has them'); }
+  // the wrist panel on the inside of the left wrist: its face along the controller's +x (out of the inner wrist), its top toward the fingers
+  { step(1); const W = g.ray(g.input.L), q = g.wrist.obj.getRotationWorld([0, 0, 0, 1]), face = M.qrot(q, [0, 0, 1]), want = M.qrot(W.quat, [1, 0, 0]), up = M.qrot(q, [0, 1, 0]), fing = M.qrot(W.quat, [0, 0, -1]);
+    assert(M.dot(face, want) > 0.99 && M.dot(up, fing) > 0.99, 'wrist panel: inside of the wrist, top toward the fingers'); }
+  // a hostage's label sits over his head, not inside him
+  { const hs = Mm.hostages.find(h => !h.freed && !h.dead); assert(hs, 'a hostage to look at'); { g.p.body = g.world.move([hs.pos[0] + 1.2, hs.pos[1], hs.pos[2]], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(3);
+    const lp = g.label.obj.getPositionWorld([0, 0, 0]); assert(g.label.visible && lp[1] > hs.pos[1] + 1.9, 'hostage label over his head: ' + (lp[1] - hs.pos[1]).toFixed(2) + ' m'); } }
   // can't die; slower with every hit
   const walk2s = () => { const p0 = g.p.body.slice(); pose.L = { ...pose.L }; SL.gamepad.axes[3] = -1; step(144); SL.gamepad.axes[3] = 0; step(1); return M.distXZ(p0, g.p.body); };
   g.p.body = g.world.move(g.levelDef.start[0], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
