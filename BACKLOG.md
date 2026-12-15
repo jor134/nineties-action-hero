@@ -4,9 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
-- **Jean-Claude Dam, 15 Dec**: no guns at all (fists and feet; was earn-your-guns); untouchable while he runs; runs 2.6x for 6 s
-  (was 2.1x for 2.5 s), 8 s to refill; dances with no button (dance 1.5 s: the music starts; still 3 s: it stops). Check: does a
-  fist fight ever set the dance off by mistake? Is 6 s of untouchable running too strong?
+- **Jean-Claude Dam, 15 Dec**: no guns at all (fists and feet; was earn-your-guns); bullets and blasts miss him while he runs,
+  punches still land; runs 2.6x for 6 s (was 2.1x for 2.5 s), 8 s to refill; the music starts by holding his left hand up in the
+  air (above his head) for 3 s (still 3 s: it stops); the death punch now charges only at shoulder-to-head height, so the two
+  don't mix. Check both in the headset.
 - **Menu button (left controller), 15 Dec**: the menu in front of you with your hero's moves beside it, in the dojo and in a
   mission (paused); again, both go (in the dojo the menu goes back on its stand). Keyboard keys dropped from the moves lists and cards.
 - **Dojo music** *(15 Dec)*: the trailer's synthwave track loops quietly in the dojo, turned down while someone dances, off in

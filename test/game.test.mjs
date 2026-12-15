@@ -421,7 +421,8 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   G.clearLevel(); assert(stopped === 1 && !G.music, 'leaving the dojo stops it'); G.sfx.load = sl; G.sfx.bgLoop = sb; }
 // Jean-Claude Dam running: nothing hurts him; walking, it does
 { const G = g; G.setHero('jcvd'); await new Promise(r => setTimeout(r, 5)); await G.enterMission(7, 'dam'); step(G, 2); G.p.hp = 100; G.p.alive = true;
-  G.abil.sprinting = true; G.hurt(30); assert.equal(G.p.hp, 100, 'running: untouchable'); G.abil.sprinting = false; G.hurt(30); assert(G.p.hp < 100, 'walking: hurt');
+  G.abil.sprinting = true; G.hurt(30); assert.equal(G.p.hp, 100, 'running: bullets miss him'); G.blockArm = () => null; G.takePunch(20, G.p.body.slice()); assert.equal(G.p.hp, 80, 'running: a punch still lands'); delete G.blockArm;
+  G.p.hp = 100; G.abil.sprinting = false; G.hurt(30); assert(G.p.hp < 100, 'walking: hurt');
   // the menu button: the menu with his moves beside it; again, both gone - in a mission (paused) and in the dojo
   const I = G.input, p0 = I.pressed, menuBtn = () => { I.pressed = (h, k) => (h === I.L && k === 'menu') || p0.call(I, h, k); G.tick(1 / 72); I.pressed = p0; G.tick(1 / 72); };
   G.p.hp = 100; menuBtn(); assert(G.paused && G.menu.visible && G.movesBoard && G.movesBoard.visible, 'mission, menu button: the menu and his moves');

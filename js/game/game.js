@@ -45,6 +45,7 @@ const SUN_SHADOW = { range: 160, cascades: 3 };   // metres around you that cast
 
 // the texture atlas every texture shares (NinetiesActionHero.wlp, Rendering > textureAtlasSize: 16384 px since 13 Dec, was 8192), in M texels
 const DOJO_MUSIC = 0.28;   // the dojo music's level (the sounds and voices stay over it)
+const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (left, held); below it, at the shoulder, the death punch's
 const ATLAS_M = 16384 * 16384 / 1e6;
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
@@ -1250,7 +1251,7 @@ export class Game {
   takePunch(dmg, from, push = 0) {
     const sd = this.blockArm(); if (sd) { this.useBlock(sd); return true; }
     const I = this.input; I.haptic(I.L, 1, 90); I.haptic(I.R, 1, 90); this.sfx.play(['impact_1', 'impact_2'], this.headWorld(), 1);
-    this.hurt(dmg, from, this.headWorld());
+    this.hurt(dmg, from, this.headWorld(), true);
     if (push && from && this.world) { const d = norm([this.p.body[0] - from[0], 0, this.p.body[2] - from[2]]), b = this.world.move(this.p.body, d[0] * push, d[2] * push, 0.25, 1.7); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.body = b; this.placeRig(); }
     return false;
   }
@@ -1320,7 +1321,7 @@ export class Game {
     if (!this.p.alive || this.dpArmed || this.dpCool > 0) { this.dpHold = 0; return; }
     if (!I.xr) { if (I.keyPressed('KeyJ')) this.armDeathPunch('R'); return; }
     const hw = this.headWorld(), y = this.headYaw(), f = forward(y), rt = right(y); let side = null;
-    for (const s2 of ['L', 'R']) { const h = this.hand(I[s2]).pos, d = sub(h, hw); if (d[1] > -0.12 && dot3(d, f) < 0.08 && Math.abs(dot3(d, rt)) < 0.45 && Math.hypot(d[0], d[2]) < 0.5) side = s2; }
+    for (const s2 of ['L', 'R']) { const h = this.hand(I[s2]).pos, d = sub(h, hw); if (d[1] > -0.12 && d[1] < DANCE_UP && dot3(d, f) < 0.08 && Math.abs(dot3(d, rt)) < 0.45 && Math.hypot(d[0], d[2]) < 0.5) side = s2; }
     if (!side || (this.dpSide && side !== this.dpSide)) { this.dpHold = 0; this.dpSide = side; return; }
     this.dpSide = side; this.dpHold = (this.dpHold || 0) + dt; if (Math.floor(this.dpHold * 3) !== Math.floor((this.dpHold - dt) * 3)) I.haptic(I[side], 0.2 + this.dpHold * 0.2, 30);
     if (this.dpHold >= D.charge) this.armDeathPunch(side);
@@ -1330,8 +1331,8 @@ export class Game {
     const D = this.hero.deathPunch, h = Math.hypot(vel[0], vel[2]) || 1;
     k.dmg = 1000; k.kv = [vel[0] / h * D.fling, D.lift, vel[2] / h * D.fling]; k.stun = 0; if (k.target && k.target.id !== undefined) this.dpVictim = { id: k.target.id, t: 3 }; this.dpArmed = null; this.dpCool = D.cool; this.say('DEATH PUNCH');
   }
-  // DANCE (Jean-Claude Dam): no button - start dancing (head and both hands moving) and after a moment the music starts by itself
-  // for everyone (the terrorists near you hear it and come looking); while you dance you heal; stop and it stops (danceTick).
+  // DANCE (Jean-Claude Dam): hold your left hand up in the air (above your head) for 3 s and the music starts for everyone (the
+  // terrorists near you hear it and come looking); while you dance - head and both hands moving - you heal; still 3 s, it stops.
   // (Desktop, for the tests: hold M to dance.)
   toggleDance() {
     const D = this.hero.dance;
@@ -1354,17 +1355,23 @@ export class Game {
       // the host lets the terrorists hear every dancer's music (a shot's worth of noise every second)
       if (at && this.mission && this.mode === 'mission' && (this.net.isHost || !this.net.online) && (d.t = (d.t || 0) - dt) <= 0) { d.t = 1; this.mission.heard(at, false, id === 'me' ? (this.net.id || 'me') : id); } }
     if (!D) return;
-    if (!this.p.alive) { if (this.danceT > 0) this.toggleDance(); this.danceRun = 0; return; }
+    if (!this.p.alive) { if (this.danceT > 0) this.toggleDance(); this.danceRaise = 0; return; }
     // how much he dances: head bobbing and both hands moving (in the play space: walking with the stick doesn't count)
     const pts = I.xr ? [this.input.head ? this.input.head.pos : null, I.L.pos, I.R.pos] : null, last = this.danceLast; this.danceLast = pts && pts.map(p => p && p.slice());
     let e = 0;
     if (pts && last && dt > 0) { const sp = pts.map((p, i) => p && last[i] ? Math.hypot(p[0] - last[i][0], p[1] - last[i][1], p[2] - last[i][2]) / dt : 0); e = Math.min(1, sp[0] / D.head) * 0.4 + Math.min(1, Math.min(sp[1], sp[2]) / D.hands) * 0.6; }
     else if (!I.xr) e = I.key('KeyM') ? 1 : 0;   // desktop: hold M to dance
     this.danceE = (this.danceE || 0) + (e - (this.danceE || 0)) * Math.min(1, dt * 3);
-    // no button: dance for D.start s and the music starts by itself; still for D.stop s (or D.time s of music) and it stops
+    // the music: started by a raised left hand (below); still for D.stop s (or D.time s of music) and it stops
     const dancing = this.danceE > 0.55 && !this.dpArmed;
-    this.danceRun = dancing ? (this.danceRun || 0) + dt : 0; this.danceIdle = dancing ? 0 : (this.danceIdle || 0) + dt;
-    if (!(this.danceT > 0)) { if (this.danceRun >= D.start && !((this.danceCool || 0) > 0)) this.toggleDance(); return; }
+    this.danceIdle = dancing ? 0 : (this.danceIdle || 0) + dt;
+    if (!(this.danceT > 0)) {   // the music starts when he holds his left hand up in the air (above his head) for D.raise s
+      const up = I.xr ? this.hand(I.L).pos[1] - this.headWorld()[1] > DANCE_UP : I.key('KeyM');
+      if (!up) { this.danceRaise = 0; return; }
+      if ((this.danceCool || 0) > 0) { if (!(this.danceRaise > 0)) this.say('MUSIC IN ' + Math.ceil(this.danceCool) + ' S'); this.danceRaise = 1e-3; return; }
+      this.danceRaise = (this.danceRaise || 0) + dt; if (I.xr && Math.floor(this.danceRaise * 2) !== Math.floor((this.danceRaise - dt) * 2)) I.haptic(I.L, 0.2 + 0.2 * this.danceRaise, 30);
+      if (this.danceRaise >= D.raise) { this.danceRaise = 0; this.toggleDance(); } return;
+    }
     this.danceT -= dt; if (this.danceT <= 0 || this.danceIdle >= D.stop) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('THE MUSIC STOPS'); return; }
     if (this.danceE > 0.55 && this.p.hp < this.maxHp) { this.p.hp = Math.min(this.maxHp, this.p.hp + D.heal * dt); if (Math.floor(this.p.hp / 10) !== Math.floor((this.p.hp - D.heal * dt) / 10)) this.say('HEALING  HP ' + Math.round(this.p.hp)); }
   }
@@ -1378,12 +1385,12 @@ export class Game {
     if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null, true);
     else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push, kv: k.kv || undefined, m: 1 });   // m: a punch or kick (only those hurt a hand-to-hand boss)
   }
-  hurt(amt, o = null, at = null) {
+  hurt(amt, o = null, at = null, melee = false) {
     if (!this.p.alive || this.mode !== 'mission') return;
     const bp = this.swordBlocks(o, at);
     if (bp) { this.sfx.play('impact_3', bp, 0.9); this.input.haptic(this.swordHand, 0.8, 40); const pf = this.take('puff', 0.15); if (pf) pf.o.setPositionWorld(bp); this.blocked = (this.blocked || 0) + 1; return; }   // West Pipes: the blade took it
     if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }
-    if (this.hero.runProof && this.abil.sprinting) { this.sfx.play('impact_3', this.headWorld(), 0.4); return; }   // Jean-Claude Dam running: untouchable
+    if (this.hero.runProof && this.abil.sprinting && !melee) { this.sfx.play('impact_3', this.headWorld(), 0.4); return; }   // Jean-Claude Dam running: bullets and blasts miss him (a punch still lands - Jordan, 15 Dec)
     if (this.abil.stopping) { this.sfx.play('impact_3', this.headWorld(), 0.35); return; }   // Neo's bullet time: they stop short of him   // GP-T800: bullets ping off (not Castor wearing his face)
     if (this.hero.bleed && !this.morphFrom && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);

@@ -141,14 +141,17 @@ await g.enterMission(2); step(2);
     for (let k = 1; k <= 3; k++) { pose.R.p = toLocal(M.addScaled(vp, pv, 0.45 - 0.15 * k)); step(1); }
     press(SR, 1, false); press(SR, 0, false); step(3);
     assert(v.state === 'dead' && v.kv && g.dpCool > 19 && !g.dpArmed, 'one death punch: dead, sent flying, 20 s to come back'); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2); }
-  // DANCE: no button - dance and the music starts by itself (everyone hears it, the terrorists come looking); dancing heals,
-  // standing still doesn't; still for 3 s and the music stops
+  // DANCE: hold the left hand up in the air for 3 s and the music starts (everyone hears it, the terrorists come looking);
+  // dancing heals, standing still doesn't; still for 3 s and the music stops
   { let heardN = 0; const heard0 = g.mission.heard.bind(g.mission); g.mission.heard = (...a) => { heardN++; return heard0(...a); };
     const still = () => { pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; };
     const dance = (sec) => { for (let k = 0; k < 72 * sec; k++) { const t = k / 72, s2 = Math.sin(t * 2 * Math.PI * 2); pose.head = { p: [0, 1.7 + 0.06 * s2, 0], q: [0, 0, 0, 1] }; pose.L = { p: [-0.25 + 0.08 * s2, 1.3 + 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; pose.R = { p: [0.25 - 0.08 * s2, 1.3 - 0.1 * s2, -0.3], q: [0, 0, 0, 1] }; step(1); } };
     g.danceCool = 0; g.p.hp = 50; still(); step(72 * 2); assert(!(g.danceT > 0) && g.p.hp === 50, 'standing still: no music, no healing (' + g.p.hp + ')');
-    dance(0.6); assert(!(g.danceT > 0), 'a moment of moving is not yet a dance');
-    dance(3); assert(g.danceT > 0 && g.dancers.has('me'), 'dancing: the music starts by itself');
+    dance(3); assert(!(g.danceT > 0), 'dancing alone does not start the music (a fist fight would)');
+    const up = () => { pose.L = { p: [-0.2, 2.05, -0.1], q: [0, 0, 0, 1] }; };   // left hand up in the air, above the head
+    up(); step(72 * 1.5); assert(!(g.danceT > 0) && !g.dpArmed, 'left hand up 1.5 s: not yet (and no death punch charging)');
+    up(); step(72 * 1.7); assert(g.danceT > 0 && g.dancers.has('me'), 'left hand up 3 s: the music starts');
+    dance(3);
     assert(g.p.hp > 56, 'dancing heals: ' + g.p.hp.toFixed(1)); assert(heardN >= 2, 'the terrorists hear the music (a noise a second): ' + heardN); g.mission.heard = heard0;
     still(); step(72 * 4); assert(!(g.danceT > 0) && !g.dancers.has('me'), 'still for 3 s: the music stops'); g.p.hp = 100; step(2); }
   // NO GUNS: Jean-Claude Dam fights with fists and feet only - no rifle or pistol, ever

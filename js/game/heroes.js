@@ -17,9 +17,9 @@ export const HEROES = {
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
     noGuns: true,   // fists and feet only (15 Dec, Jordan: no guns at all; was dpGuns, guns earned by death-punch kills)
     deathPunch: { charge: 3, cool: 20, fling: 7, lift: 2.5 },            // hand over the shoulder `charge` s arms it; the next punch kills; `cool` s
-    dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7, start: 1.5, stop: 3 },   // dance (head m/s, hands m/s) for `start` s: the music
-    // starts by itself (`time` s at most), dancing heals `heal`/s; still for `stop` s, it stops; `cool` s before it can start again
-    runProof: true,   // nothing hurts him while he runs (Jordan, 15 Dec)
+    dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7, raise: 3, stop: 3 },   // left hand held up in the air `raise` s: the music
+    // (`time` s at most); dancing (head m/s, hands m/s) heals `heal`/s; still for `stop` s, it stops; `cool` s before it can start again
+    runProof: true,   // bullets and blasts miss him while he runs; punches still land (Jordan, 15 Dec)
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
   rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150, killAmmo: 1,   // killAmmo: rounds back into the MG a kill   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
@@ -107,8 +107,8 @@ export function heroMoves(id) {
   if (h.dart) out.push(['DARTS', `hold one hand's grip: a laser runs along that forearm from the wrist (line up elbow and wrist), a red dot where it lands; that hand's trigger fires (2 to the body or 1 to the head kills). ${h.dart.shots} darts on each arm, then ${h.dart.reload} s for that arm to reload`, 'CLICK']);
   if (h.grab) out.push(['HUMAN SHIELD', 'grip a terrorist by the chest with an empty hand (no trigger): hold him in front of you and his friends shoot him. Let go while swinging: he flies and bowls over every terrorist he hits', 'H']);
   if (h.deathPunch) out.push(['DEATH PUNCH', `hold a hand up over your shoulder for ${h.deathPunch.charge} s: its next punch kills outright and sends him flying. ${h.deathPunch.cool} s to come back`, 'J']);
-  if (h.dance) out.push(['DANCE', `just start dancing - head and both hands moving: the music starts by itself (everyone hears it, the terrorists too: they come looking), and while you dance you heal ${h.dance.heal} a second. Stop for ${h.dance.stop} s and the music stops`, '']);
-  if (h.runProof) out.push(['UNTOUCHABLE RUNNER', 'nothing hurts you while you run', ''])
+  if (h.dance) out.push(['DANCE', `hold your left hand up in the air for ${h.dance.raise} s: the music starts (everyone hears it, the terrorists too: they come looking). Dance - head and both hands moving - and you heal ${h.dance.heal} a second. Stop for ${h.dance.stop} s and the music stops`, '']);
+  if (h.runProof) out.push(['UNTOUCHABLE RUNNER', 'bullets and blasts miss you while you run (punches still land)', ''])
   if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
     : ['PUNCH', 'make a fist (grip + trigger) and swing it into a terrorist: 3 punches drop him', 'G']);
   if (h.kick) out.push(['KICK', 'pull the trigger of the hand without a gun' + (h.punch && h.punch.dmg < 100 ? '; 2 punches then a kick finishes him' : ''), 'F']);
