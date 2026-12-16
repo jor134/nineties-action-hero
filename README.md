@@ -15,6 +15,11 @@ served by a **Cloudflare Worker**, installable as a web app.
   camp of five huts on stilts. Free four hostages (bamboo cages in the yard, locked rooms in the HQ or barracks), plant C4 on the
   ammo dump and the radio mast, then lead everyone to the helicopter landing zone. Get spotted while the radio stands and they call
   for backup (it sets off 25 s later unless the mast goes down). Map: `tools/jungle_make.py`.
+- **Mission 04: The Prison** (in progress: DEV > MAP IN PROGRESS) – a rogue Marine general has seized a round Bentham prison,
+  planted bombs and armed the prisoners. In at the ground-floor door, across the hall and up six floors of galleries round an open
+  well (each floor's stairs on the far side from the last), cut a bomb low, mid and high, free two captured guards, climb the
+  ladder through the roof hatch and fight the general hand to hand on the roof walkway: knock him over the parapet. The chopper
+  hovers off the roof. Map: `tools/prison_make.py`; prisoners: `tools/prisoner_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 
@@ -127,6 +132,8 @@ python3 tools/cars_lo.py 600   # the far cars (all levels; the city bakes them i
 VOX=40 python3 tools/prop_lo.py static/assets/models/rifle_lo.glb static/assets/models/rifle_far.glb   # the terrorists' far rifle (voxels)
 python3 tools/hero_pack.py static/assets/models/gunman.glb static/assets/models/lo/gunman.glb 3000 512 seam   # the light gunman
 python3 tools/city_make.py "<kit>/Exports/glTF (Godot)" "<kit>/Textures" <breachline>/assets-src/club-kit.glb && node tools/map_preview.mjs   # (stage 3 set pieces: tools/city_sets.py)
+# the prison (Mission 04): the Sketchfab model's glb, then the prisoners (orange copies of the terrorists)
+python3 tools/prison_make.py panopticon_a_round_prison.glb && python3 tools/prisoner_make.py && node tools/map_preview.mjs
 python3 tools/bomb_import.py bomb.glb static/assets/models/bomb.glb   # the bomb (heedongq, CC BY 4.0)
 python3 tools/lift_import.py <breachline>/public/models/lift/elevator.glb static/assets/models/lift.glb   # the tower's lifts (ART_LOLL, CC BY 4.0)
 # the city's hostages, You Can't Hide's public/models/civ/<model>.glb (quest-store branch): rigged and packed

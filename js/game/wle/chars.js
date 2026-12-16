@@ -35,6 +35,11 @@ export const RIGS = {
   thug: { file: 'assets/models/thug.glb', k: 1.8 / 185.155, roles: { hips: 'hip', spine: 'chest', neck: 'neck', head: 'head', upL: 'larm', foreL: 'lelbow', handL: 'lwrist', upR: 'rarm', foreR: 'relbow', handR: 'rwrist', thighL: 'lleg', shinL: 'lknee', footL: 'lankle', thighR: 'rleg', shinR: 'rknee', footR: 'rankle' } },
   gunman: { file: 'assets/models/gunman.glb', k: 1.78 / 0.019466, roles: { hips: 'roothips', spine: 'spineupper1', neck: 'headnecklower', head: 'headneckupper', upL: 'armleftshoulder2', foreL: 'armleftelbow', handL: 'armleftwrist', upR: 'armrightshoulder2', foreR: 'armrightelbow', handR: 'armrightwrist', thighL: 'legleftthigh', shinL: 'legleftknee', footL: 'legleftankle', thighR: 'legrightthigh', shinR: 'legrightknee', footR: 'legrightankle' } },
 };
+// the prison's armed prisoners (Mission 04): the terrorists in orange jumpsuits (tools/prisoner_make.py), loaded with that map only
+RIGS.pris_thug = Object.assign({}, RIGS.thug, { file: 'assets/models/pris_thug.glb' });
+RIGS.pris_gunman = Object.assign({}, RIGS.gunman, { file: 'assets/models/pris_gunman.glb' });
+RIGS.hero_pris_thug = Object.assign({}, RIGS.hero_thug, { file: 'assets/models/hero_pris_thug.glb' });
+RIGS.hero_pris_gunman = Object.assign({}, RIGS.hero_gunman, { file: 'assets/models/hero_pris_gunman.glb' });
 // the rifle model ("Assault rifle M4A1" by bobeer): centimetres, muzzle along +Z. Our gun frame: origin at the pistol grip, barrel along -Z.
 // Gun frames as in You Can't Hide: muzzle toward -Z, +Y up through the sights, origin at the top of the pistol grip (where the web
 // of the hand sits). The rifle is You Can't Hide's own M4 file in its own frame (gun = (-x, y, -z) * 0.01 + (0, 0, -0.143)) with the

@@ -24,6 +24,7 @@ import { DynRes } from './dynres.js';
 const CAR_NEAR = 35;   // metres: full cars within this of you
 const BLD_NEAR = 30;   // metres from a building's centre: its full 3D model within, its picture box beyond
 import { LEVELS } from './levels/index.js';   // every mission's map: add a new one there (docs/MAKING_MAPS.md)
+import { planBoxes } from './mapplan.js';
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
@@ -208,6 +209,7 @@ export class Game {
   }
   dropMap() {
     if (!this.mapLevel) return;
+    this.dropPrefabs(this.mapModels || []); this.mapModels = [];
     for (const t of this.mapTex || []) { try { t.destroy(); } catch (e) { /* already gone */ } }
     for (const k of this.mapKeys || []) { const pf = this.prefabs[k]; delete this.prefabs[k]; try { if (pf && pf.destroy) pf.destroy(); } catch (e) { /* older runtime */ } }
     for (const f of this.mapFiles || []) if (this.loadedFiles) this.loadedFiles.delete(f);   // the atlas readout: no longer loaded
@@ -269,10 +271,12 @@ export class Game {
       if (!this.prefabs['map_' + level]) this.prefabs['map_' + level] = await this.engine.loadGLTF(D.terrain);
       if (D.bld && !this.prefabs['bld_' + level]) this.prefabs['bld_' + level] = await this.engine.loadGLTF(D.bld);
       for (const pr of D.props || []) if (!this.prefabs['prop_' + pr.model]) this.prefabs['prop_' + pr.model] = await this.engine.loadGLTF(pr.file);   // a level's own models (the tower's lifts)
-      this.mapFiles = [D.terrain, D.bld, ...(D.props || []).map(pr => pr.file)].filter(Boolean);
+      for (const [k, f] of Object.entries(D.models || {})) if (!this.prefabs[k]) this.prefabs[k] = await this.engine.loadGLTF(f);   // a level's own people (the prison's prisoners): freed with the map
+      this.mapModels = Object.keys(D.models || {});
+      this.mapFiles = [D.terrain, D.bld, ...(D.props || []).map(pr => pr.file), ...Object.values(D.models || {})].filter(Boolean);
       this.mapLevel = level; this.mapKeys = ['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)];
     } catch (e) {   // a map that fails to load must not leave the part that did load in the atlas (it starved the next map of textures)
-      console.error(e); this.dropPrefabs(['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)]);
+      console.error(e); this.dropPrefabs(['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model), ...Object.keys(D.models || {})]);
       this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return;
     }
     this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
@@ -839,7 +843,7 @@ export class Game {
   // the map board beside the pause menu (pause menu > MAP & OBJECTIVES); redrawn twice a second while it's up
   mapData() {
     const m = this.mission, L = this.levelDef || DAM, W = this.world; if (!m || !W) return null;
-    const boxes = W.boxes.filter(b => b.tag !== 'edge' && (b.max[1] - b.min[1]) > 0.4 || (b.walk && b.max[1] > 0.6));
+    const boxes = this.planCache && this.planCache.w === W && this.planCache.n === W.boxes.length ? this.planCache.boxes : (this.planCache = { w: W, n: W.boxes.length, boxes: planBoxes(W.boxes) }).boxes;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const grow = (x, z) => { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); };
     for (const b of boxes) { grow(b.min[0], b.min[2]); grow(b.max[0], b.max[2]); } for (const p of [m.def.lz, ...(L.start || []), ...m.hostages.map(h => h.pos), ...m.charges.map(c => c.pos)]) if (p) grow(p[0], p[2]);
     const tg = m.def.charges, word = m.def.chargeWord || 'CHARGES', done = c => !c.armed || c.boomed;
@@ -2000,9 +2004,9 @@ export class Game {
       if (v.wires) v.wires.forEach((W, w) => setActive(W.mid, !c.cut[w]));
     });
     // extraction chopper
-    if (this.heli) {
+    if (this.heli) {   // def.heliAt: where it hovers when the LZ has no room to land (the prison's roof walkway)
       const show = m.phase === PHASE.EXTRACT || m.phase === PHASE.WON; setActive(this.heli, show);
-      if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6)); }
+      if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.heliAt || m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6)); }
     }
   }
   // the hostages' voices (You Can't Hide's): a plea when you come near, sobbing while they wait, the cuffs coming off and a relieved

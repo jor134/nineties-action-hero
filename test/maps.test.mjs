@@ -18,7 +18,7 @@ for (const [key, LV] of Object.entries(LEVELS)) {
   assert(D.id === key, `${tag}: its id is "${D.id}", but it is registered as "${key}" (they must match)`);
   for (const f of ['title', 'time', 'terrain', 'height', 'start', 'lz', 'enemies', 'ways', 'brief']) assert(D[f] !== undefined, `${tag}: missing "${f}"`);
   assert(LV.name && typeof LV.build === 'function', `${tag}: needs a name and a build function in levels/index.js`);
-  for (const f of [D.terrain, D.height, D.bld, ...(D.props || []).map(p => p.file)].filter(Boolean)) assert(existsSync(at(f)), `${tag}: file missing: static/${f}`);
+  for (const f of [D.terrain, D.height, D.bld, ...(D.props || []).map(p => p.file), ...Object.values(D.models || {})].filter(Boolean)) assert(existsSync(at(f)), `${tag}: file missing: static/${f}`);
   assert(existsSync(at(`assets/maps/${key}.json`)), `${tag}: no map preview yet: run node tools/map_preview.mjs`);
   // ---- built, on a few seeds (objectives and hostages are picked at random each run) ----
   const hf = new Heightfield(new Uint8Array(readFileSync(at(D.height))));
@@ -64,7 +64,7 @@ assert(!missing.length, `models not counted in the texture atlas yet: ${missing.
 // a map's textures are freed when you leave it (game.js dropMap), so the atlas holds everything else plus ONE map at a time
 // (texels.json counts the atlas's 64 px tiles and borders; 10% more is kept spare for packing, as measured on the runtime)
 const mapFiles = new Set(), perMap = {};
-for (const [k, LV] of Object.entries(LEVELS)) { const D = LV.L, fs = [D.terrain, D.bld, ...(D.props || []).map(p => p.file)].filter(Boolean); fs.forEach(f => mapFiles.add(f)); perMap[k] = fs.reduce((a, f) => a + cost(T[f] || 0), 0); }
+for (const [k, LV] of Object.entries(LEVELS)) { const D = LV.L, fs = [D.terrain, D.bld, ...(D.props || []).map(p => p.file), ...Object.values(D.models || {})].filter(Boolean); fs.forEach(f => mapFiles.add(f)); perMap[k] = fs.reduce((a, f) => a + cost(T[f] || 0), 0); }
 const always = Object.entries(T).filter(([f]) => !mapFiles.has(f)).reduce((a, [, v]) => a + cost(v), 0);
 const [worst, worstT] = Object.entries(perMap).sort((a, b) => b[1] - a[1])[0], room = ATLAS / 1.1 - always;
 for (const [k, t] of Object.entries(perMap)) assert(t <= room, `map ${k} needs ${(t / 1e6).toFixed(1)} M atlas texels but only ${(room / 1e6).toFixed(1)} M are free for a map (the rest: heroes, guns, terrorists). Shrink its textures (tools/slim_textures.py)`);

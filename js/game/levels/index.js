@@ -7,9 +7,11 @@
 import { DAM, buildDam } from './dam.js';
 import { JUNGLE, buildJungle } from './jungle.js';
 import { CITY, buildCity } from './city.js';
+import { PRISON, buildPrison } from './prison.js';
 
 export const LEVELS = {
   dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },
   jungle: { L: JUNGLE, build: buildJungle, name: 'THE JUNGLE BASE' },
   city: { L: CITY, build: buildCity, lamps: true, name: 'DOWNTOWN' },
+  prison: { L: PRISON, build: buildPrison, name: 'THE PRISON', dev: true },
 };

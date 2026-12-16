@@ -4,6 +4,19 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **The Prison, first build** *(16 Dec)*: under DEV > MAP IN PROGRESS (not in MISSIONS yet). Play it through in the headset: the
+  door, the hall, the five stairs (each on the far side), the galleries' fights across the well, the bombs (one low, mid, high),
+  the two captured guards walking out, the ladder in the top floor's south cell, the general on the roof walkway and the parapet
+  knock-off, the chopper hovering off the roof. Light under the roof (more ambient light than outdoors: too dark or too flat?).
+  Say when it can go into MISSIONS (remove `dev: true` in levels/index.js).
+- **The general's model** *(16 Dec)*: Jordan is rigging "General Ross" in Mixamo and will send it; until then the general is the
+  Downtown boss's model. Then: tools/fbx_import.py or the Mixamo glb, `RIGS.general`, `model: 'general'` in levels/prison.js.
+  The model is a fan model of Marvel's General Ross: for the store, give him our own name and check his look isn't Marvel's.
+- **The prison model's licence** *(16 Dec)*: "Panopticon: A Round Prison" is Sketchfab Standard (not CC). Using it in a game is
+  allowed, but the game serves its maps as downloadable .glb files; ours uses only its wall, bars and arcade, merged into our map
+  and retextured. Decide before the store release: keep it (ask the author to be safe) or rebuild those three parts ourselves.
+- **Prison: offered, not done** *(16 Dec)*: a night version (floodlights on, lamps lit); bridges from the galleries to the
+  inspection tower; the tower's inside as a control room; prisoners coming up the stairs behind you (a backup wave).
 - **15 Dec, round 3**: John Mcellans carries two silver pistols (the gold pistols' gun with a steel texture), no rifle: 14 spare
   rounds to start, 10 more off every kill, a holstered pistol refills from them (SPARE on the wrist); the hostage's HOLD GRIP label
   sits over his head; the wrist panel is on the inside of the left wrist (palm up to read it). Check all three in the headset.

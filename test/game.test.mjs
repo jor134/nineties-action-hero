@@ -409,6 +409,17 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(!used.length, 'nothing in the scene still uses a freed texture: ' + used.slice(0, 5).join(', '));
   await G.enterMission(6, 'city'); step(G, 2); assert(G.mapTex.size > 0 && [...G.mapTex].every(t => !t.destroyed), 'and back to the city: loaded fresh');
 }
+// the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; the general's ring arena; the chopper hovers
+{
+  const G = g; await G.enterMission(8, 'prison'); step(G, 3);
+  assert.equal(G.levelId, 'prison'); assert(G.prefabs.pris_thug && G.prefabs.lo_pris_gunman && G.prefabs.hero_pris_thug, 'the prisoners loaded with the map');
+  assert(G.mission.enemies.filter(e => /^pris_/.test(e.model)).length > 30 && G.enemyChars.some(c => c), 'prisoners on every floor');
+  assert(G.world.boxes.some(b => b.ring) && G.world.boxes.some(b => b.obb), 'its round walls and turned walls');
+  const d = G.mapData(); assert(d && d.boxes.length > 200, 'the pause map draws the round building');
+  G.mission.phase = PHASE.EXTRACT; G.mission.extractT = 8; step(G, 1); const hp = G.heli && G.heli.getPositionWorld(); assert(!hp || Math.abs(hp[2] - G.mission.def.heliAt[2]) < 0.1, 'the chopper hovers off the roof');
+  G.mission.phase = PHASE.PLAY;
+  const pk = G.prefabs.pris_thug; G.enterDojo(); step(G, 2); assert(!G.prefabs.pris_thug && !G.prefabs.map_prison && !G.mapLevel, 'leaving: the prisoners and the map freed');
+}
 // the dojo's music: plays in the dojo (quietly), ducks while someone dances, stops when a mission starts
 { const G = g, calls = []; let gainNow = null, stopped = 0;
   const sl = G.sfx.load, sb = G.sfx.bgLoop; G.sfx.load = async n => { calls.push(...n); }; G.sfx.bgLoop = (n, v) => { gainNow = v; return { stop() { stopped++; }, gain(x) { gainNow = x; } }; };

@@ -5,7 +5,7 @@
 //   - a death: starts a moment into the death clip with the fall's speed, takes the shot's push, settles and sleeps.
 //   - held: one point (the chest) pinned to a hand (Jean-Claude Dam's human shield); let go and the body flies on at the hand's speed.
 // At most RAG_MAX bodies move at once (sleeping ones cost nothing but their pose); past that a death keeps its clip.
-import { STEP_UP } from './world.js';
+import { STEP_UP, shapeHas } from './world.js';
 export const HIPS = 0, CHEST = 1, HEAD = 2, UPL = 3, FOREL = 4, HANDL = 5, UPR = 6, FORER = 7, HANDR = 8, THL = 9, SHL = 10, FTL = 11, THR = 12, SHR = 13, FTR = 14;
 export const N = 15;
 // the character's role for each point (chars.js b[...])
@@ -79,7 +79,7 @@ export class Rag {
       const bad = knee ? (dd < 0 ? dd : 0) : (dd > 0.03 ? dd - 0.03 : 0); if (bad) { P[bo] -= F[0] * bad; P[bo + 1] -= F[1] * bad; P[bo + 2] -= F[2] * bad; }
     }
   }
-  solidAt(x, y, z, r) { for (const b of this.boxes) if (x > b.min[0] - r && x < b.max[0] + r && z > b.min[2] - r && z < b.max[2] + r && y > b.min[1] + 0.05 && y < b.max[1]) return b; return null; }
+  solidAt(x, y, z, r) { for (const b of this.boxes) if (x > b.min[0] - r && x < b.max[0] + r && z > b.min[2] - r && z < b.max[2] + r && y > b.min[1] + 0.05 && y < b.max[1] && (!(b.ring || b.obb) || shapeHas(b, x, z, r))) return b; return null; }
   collide() {
     const P = this.P, Q = this.Q, w = this.world; let touch = 0;
     for (let i = 0; i < N; i++) {

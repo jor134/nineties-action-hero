@@ -119,3 +119,10 @@ fights are. Objectives must be reachable by every hero (not only the one who cra
 - Credit every asset in `CREDITS.md` and describe the mission in `README.md` (with its make command).
 - Don't change other maps, `mission.js`, `game.js` or the heroes for a map. If the map needs a new kind of objective or a new
   mechanic, stop and ask: tell them it needs Jordan's OK, because it changes shared code he's also working on.
+
+## Round buildings (the prison)
+Colliders aren't only boxes: `world.addRing(c, r0, r1, y0, y1, gaps)` is a round wall or floor (an annulus, r0 0 for a disc) with
+doorways (gaps: [start, width] radians), and `world.addObb(c, half, angle, y0, y1)` is a box turned in plan (radial walls, stairs that
+run toward the middle). `tools/prison_make.py` writes them as `RINGS` and `OBBS` in its layout file; `levels/prison.js` adds them.
+A boss's arena can be round too: `arena: { ring: { c, r0, r1 }, y0, y1, top }` (the knock-off edge is its outer circle).
+A level's own people (the prison's orange prisoners) go in its `models` list: loaded with the map, freed with it.
