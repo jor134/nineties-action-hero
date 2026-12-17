@@ -420,6 +420,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
 }
 // the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; the general's ring arena; the chopper hovers
 {
+  { g.pick({ id: 'main' }); g.pick({ id: 'missions' }); assert(g.menu.items.some(it => it.id === 'mis:prison'), 'the prison is in MISSIONS (16 Dec)'); g.pick({ id: 'main' }); }
   const G = g; await G.enterMission(8, 'prison'); step(G, 3);
   assert.equal(G.levelId, 'prison'); assert(G.prefabs.pris_thug && G.prefabs.lo_pris_gunman && G.prefabs.hero_pris_thug, 'the prisoners loaded with the map');
   assert(G.mission.enemies.filter(e => /^pris_/.test(e.model)).length > 30 && G.enemyChars.some(c => c), 'prisoners on every floor');

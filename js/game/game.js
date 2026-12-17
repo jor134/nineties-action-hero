@@ -546,7 +546,7 @@ export class Game {
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
-      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE DAM, THE JUNGLE, DOWNTOWN' },
+      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE DAM, THE JUNGLE, DOWNTOWN, THE PRISON' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'dev', label: 'DEV', note: 'EDITORS AND RIGGING' },
     ]); M.draw(); this.hidePreview();

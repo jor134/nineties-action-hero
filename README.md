@@ -15,7 +15,7 @@ served by a **Cloudflare Worker**, installable as a web app.
   camp of five huts on stilts. Free four hostages (bamboo cages in the yard, locked rooms in the HQ or barracks), plant C4 on the
   ammo dump and the radio mast, then lead everyone to the helicopter landing zone. Get spotted while the radio stands and they call
   for backup (it sets off 25 s later unless the mast goes down). Map: `tools/jungle_make.py`.
-- **Mission 04: The Prison** (in progress: DEV > MAP IN PROGRESS) – a rogue Marine general has seized a round Bentham prison,
+- **Mission 04: The Prison** – a rogue Marine general has seized a round Bentham prison,
   planted bombs and armed the prisoners. In at the ground-floor door, across the hall and up six floors of galleries round an open
   well (each floor's stairs on the far side from the last), cut a bomb low, mid and high, free two captured guards, climb the
   ladder through the roof hatch and fight the general hand to hand on the roof walkway: knock him over the parapet. The chopper

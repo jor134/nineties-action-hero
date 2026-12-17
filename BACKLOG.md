@@ -23,7 +23,7 @@ this list (newest first within each section), then remove items as they're done 
   door, the hall, the five stairs (each on the far side), the galleries' fights across the well, the bombs (one low, mid, high),
   the two captured guards walking out, the ladder in the top floor's south cell, the general on the roof walkway and the parapet
   knock-off, the chopper hovering off the roof. Light under the roof (more ambient light than outdoors: too dark or too flat?).
-  Say when it can go into MISSIONS (remove `dev: true` in levels/index.js).
+  In MISSIONS since 16 Dec (Jordan).
 - **The general's name and look** *(16 Dec)*: General Ross is in (Jordan's Mixamo rig, on the roof). He's a fan model of Marvel's
   General Ross: before the store release, give him our own name (he's "THE GENERAL" in the game) and check nothing reads as Marvel's.
 - **Prison round 3** *(16 Dec)*: the galleries have a wall on the well side now (floor to ceiling, a doorway onto each bridge):
@@ -74,9 +74,6 @@ this list (newest first within each section), then remove items as they're done 
 - **Jean-Claude Dam's new moves, in the headset** *(9 Dec)*:
   - Dance healing too stingy or too easy? (head and hand speed thresholds are a guess)
   - Human shield too strong? (it soaks every shot from the front) Fix offered: some shots get past him.
-- **Jean-Claude Dam's new model** *(9 Dec)*:
-  soften the hair texture's stripes? headband thinner/thicker/other colour? (3.6 cm, deep red now)
-- **Hero cards:** if the earlier cards had a different look, send one and `tools/hero_card.py` will match it. *(9 Dec)*
 - **Downtown checks not reported back yet:** glass in the office tower lobby and upstairs (a442359), the night look (darker
   ground, more street lamps), the message banner 2 m ahead, GP-T800's solar charge, DEV > PEDESTALS. *(Dec)*
 
