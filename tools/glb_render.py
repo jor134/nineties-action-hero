@@ -40,11 +40,14 @@ def load(path):
             a = p['attributes']; P = acc(a['POSITION']).astype(float) @ M[:3, :3].T + M[:3, 3]
             U = acc(a['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in a else np.zeros((len(P), 2))
             I = acc(p['indices']).reshape(-1, 3)
-            tris.append((P[I], U[I], tex(p.get('material', 0)) if 'material' in p else np.array([200, 200, 200.])))
+            tris.append((P[I], U[I], tex(p.get('material', 0)) if 'material' in p else np.array([200, 200, 200.]), J['materials'][p['material']].get('name', '') if 'material' in p else ''))
     return tris
 
 def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
-    img = np.full((H, W, 3), [205, 215, 225], float); zb = np.full((H, W), np.inf)
+    # NIGHT=1: a dark sky, everything dimmed but the lights ('glow' materials); see-through 'fcar-haloN-rrggbb' shells blended over
+    import re
+    NIGHT = os.environ.get('NIGHT'); img = np.full((H, W, 3), [18, 22, 34] if NIGHT else [205, 215, 225], float); zb = np.full((H, W), np.inf)
+    tris = sorted(tris, key=lambda t: t[3].startswith('fcar-halo'))
     eye, target = np.array(eye, float), np.array(target, float)
     if top is None:
         f = target - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f); fl = (W / 2) / np.tan(np.radians(fov) / 2)
@@ -61,7 +64,9 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
             P, U = np.concatenate([P[~big], nP]), np.concatenate([U[~big], nU])
         return P, U
     SUB = float(os.environ.get('SUBDIV', 0))
-    for P, U, tx in tris:
+    for P, U, tx, mname in tris:
+        hm = re.match(r'fcar-halo(\d)-([0-9a-f]{6})', mname); ha = [0, 0.35, 0.16, 0.07][int(hm.group(1))] if hm else 0
+        glow = 'glow' in mname
         if top is None and SUB: P, U = split(P, U, SUB)
         if top is None:
             d = P - eye; Z = d @ f; X = d @ r; Y = d @ u
@@ -83,12 +88,14 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
             ins = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
             zp = 1 / (w0 / Zk[0] + w1 / Zk[1] + w2 / Zk[2]); sub = zb[y0:y1 + 1, x0:x1 + 1]; m = ins & (zp < sub)
             if not m.any(): continue
+            if hm:
+                hc = np.array([int(hm.group(2)[i:i + 2], 16) for i in (0, 2, 4)], float); img[y0:y1 + 1, x0:x1 + 1][m] = img[y0:y1 + 1, x0:x1 + 1][m] * (1 - ha) + hc * ha; continue
             sub[m] = zp[m]
             if tx.ndim == 3:
                 uu = (w0 * U[k, 0, 0] / Zk[0] + w1 * U[k, 1, 0] / Zk[1] + w2 * U[k, 2, 0] / Zk[2]) * zp; vv = (w0 * U[k, 0, 1] / Zk[0] + w1 * U[k, 1, 1] / Zk[1] + w2 * U[k, 2, 1] / Zk[2]) * zp
                 col = tx[((vv[m] % 1) * 255).astype(int), ((uu[m] % 1) * 255).astype(int)]
             else: col = tx
-            img[y0:y1 + 1, x0:x1 + 1][m] = col * sh[k]
+            img[y0:y1 + 1, x0:x1 + 1][m] = col * (1.0 if glow else sh[k] * (0.3 if NIGHT else 1))
     Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out)
 
 if __name__ == '__main__':

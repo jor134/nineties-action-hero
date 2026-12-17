@@ -4,6 +4,9 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Future City: glow on the cars' head and tail lights** *(17 Dec)*: three see-through layers in each light's own shape (2.5, 6 and
+  12 cm round it), fainter outward, on its outer face; the lights themselves at full brightness. The far cars get the widest layer
+  only. Check by day and night: strong enough? (The layers are flat on the light's face: from straight side-on they thin out.)
 - **Battlefield mission, stage 4: play it in the headset** *(17 Dec)*: now in MISSIONS after Future City (out of DEV); finishing
   it opens GP-T800 (no longer Future City). Check: GP-T800's fight - his power (his bar, and % POWER on the objectives) runs out
   in ~70 s of shade (+20 s a player), each clean hit costs 1.5%; below 60% he walks to a shaft of sun (hall west, middle room),

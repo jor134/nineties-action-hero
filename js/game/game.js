@@ -398,14 +398,24 @@ export class Game {
       'fcar-paint': [0.8, 90], 'fcar-gloss': [0.95, 110], 'fcar-pal': [0.3, 24] }, done = new Set();
     const walk = o => {
       for (const m of o.getComponents('mesh')) {
-        const mt = m.material, n = mt && mt.name; if (!n || done.has(mt)) continue; done.add(mt);
+        const mt = m.material, n = mt && mt.name;
+        // the glow round the cars' head and tail lights (tools/fcar_make.py halos): three see-through shells, each fainter
+        const h = n && /^fcar-halo(\d)-([0-9a-f]{6})/.exec(n);
+        if (h) { const M = this.haloMat(h[1], h[2]); if (M) m.material = M; continue; }
+        if (!n || done.has(mt)) continue; done.add(mt);
         const k = /^(fcar|fc)-(glow-[0-9a-f]{6}|[a-z]+)/.exec(n); if (!k) continue;
-        if (k[2].startsWith('glow-')) { const h = k[2].slice(5); Gfx.set(mt, 'emissiveColor', [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255 * 0.85).concat(1)); Gfx.gloss(mt, 0.4, 32); }
+        if (k[2].startsWith('glow-')) { const h = k[2].slice(5), f = k[1] === 'fcar' ? 1 : 0.85; Gfx.set(mt, 'emissiveColor', [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255 * f).concat(1)); Gfx.gloss(mt, 0.4, 32); }
         else { const g = S[k[1] + '-' + k[2]]; if (g) Gfx.gloss(mt, g[0], g[1]); }
       }
       o.children.forEach(walk);
     };
     walk(root);
+  }
+  haloMat(layer, hex) {
+    const key = layer + hex; this.haloMats = this.haloMats || {}; if (key in this.haloMats) return this.haloMats[key];
+    const M = this.gfx.newMat(['Phong Ghost']), a = [0, 0.5, 0.26, 0.12][+layer] || 0.12, c = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    if (M) { Gfx.set(M, 'diffuseColor', [...c, a]); Gfx.set(M, 'ambientColor', [...c, a]); Gfx.set(M, 'emissiveColor', [...c, a]); Gfx.set(M, 'specularColor', [0, 0, 0, a]); }
+    return (this.haloMats[key] = M);
   }
   glossMap(root) {
     const G = { window: [0.9, 96], metal: [0.6, 48], water: [0.75, 72], water_far: [0.7, 64], wall: [0.22, 22], fence: [0.28, 24], orange: [0.35, 30], teal: [0.35, 30], purple: [0.35, 30],

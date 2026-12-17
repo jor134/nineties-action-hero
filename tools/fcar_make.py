@@ -85,7 +85,7 @@ def simplified(total):
     n_all = sum(len(t) for v in parts.values() for t in v); out = {}
     for m, L in parts.items():
         T = np.concatenate(L); share = max(24, int(total * len(T) / n_all))
-        out[m] = T if len(T) < 120 else qem(T, share)
+        out[m] = T if len(T) < 120 or (m in LIGHTS and total > 2000) else qem(T, share)   # (the full car keeps its head and tail lights whole: they glow)
     out = faced(out)
     return out
 def both(S):
@@ -104,7 +104,50 @@ def put(cell, col): r, cc = divmod(cell, PN); PAL[r * PC:(r + 1) * PC, cc * PC:(
 for m, i in CELLS.items(): put(i, mcol(m))
 for p, i in PAINT_CELL.items(): put(i, PAINT[p])
 def uv(cell): r, cc = divmod(cell, PN); return ((cc + 0.5) / PN, (r + 0.5) / PN)
+LIGHTS = {'Material.002': 'ff1a0d', 'Material.003': 'f2f6ff'}   # the tail-light bar (red, at the back) and the headlights (white, at the nose)
+# glow round them (17 Dec, Jordan): see-through cards over each light, facing out of the car's back (tail) or nose (head), bent to
+# follow the light round the car's corners - three of them, each bigger and fainter, so the light fades out into the dark. Drawn
+# with the blended 'Phong Ghost' pipeline in game (game.js fcShine / haloMat: 'fcar-haloN-rrggbb'). (m: margin round the light,
+# off: how far out from it)
+HALO = [(0.025, 0.01), (0.06, 0.018), (0.12, 0.026)]
+def halos(S, layers=(0, 1, 2), full=True):
+    """the light's own shape seen from behind (tail) or in front (head), grown by each margin (2 cm cells), laid on its outer face"""
+    import cv2
+    out = dict(S); R = 0.02
+    for m, col in LIGHTS.items():
+        T = np.concatenate(parts[m]); P = T.reshape(-1, 3); back = P[:, 2].mean() < 0; sgn = -1 if back else 1
+        pad = max(h[0] for h in HALO) + 2 * R; x0, y0 = P[:, 0].min() - pad, P[:, 1].min() - pad
+        nx, ny = int((P[:, 0].max() + pad - x0) / R) + 1, int((P[:, 1].max() + pad - y0) / R) + 1
+        mask = np.zeros((ny, nx), np.uint8); zmap = np.full((ny, nx), np.nan)
+        for t in T:   # fill the light's outline, noting its outermost z in each cell
+            pts = np.round((t[:, :2] - [x0, y0]) / R * 8).astype(np.int32)
+            cv2.fillConvexPoly(mask, pts, 1, cv2.LINE_8, 3)
+            for v in t:
+                cx, cy = int((v[0] - x0) / R), int((v[1] - y0) / R); z0 = zmap[cy, cx]
+                zmap[cy, cx] = v[2] if np.isnan(z0) else (min(z0, v[2]) if back else max(z0, v[2]))
+        # the outer face's z everywhere: from the nearest cell that has one (along the light, it wraps round the corners)
+        have = ~np.isnan(zmap); yy, xx = np.nonzero(have)
+        _, lab = cv2.distanceTransformWithLabels((~have).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        zl = np.zeros(lab.max() + 1); zl[lab[yy, xx]] = zmap[yy, xx]; zfull = zl[lab]
+        for L in layers:
+            mg, off = HALO[L]; k = 2 * int(round(mg / R)) + 1
+            grown = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+            tri = []
+            for r in range(ny):   # one quad per run of cells along a row (split every 10 cells: the face curves)
+                c = 0
+                while c < nx:
+                    if not grown[r, c]: c += 1; continue
+                    e = c
+                    while e + 1 < nx and grown[r, e + 1] and e - c < 9: e += 1
+                    xa, xb, ya, yb = x0 + c * R, x0 + (e + 1) * R, y0 + r * R, y0 + (r + 1) * R
+                    za, zb = zfull[r, c] + sgn * off, zfull[r, e] + sgn * off
+                    A, B, C, D = [xa, ya, za], [xb, ya, zb], [xb, yb, zb], [xa, yb, za]
+                    tri += [[A, B, C], [A, C, D]] if not back else [[A, C, B], [A, D, C]]   # facing out of the car
+                    c = e + 1
+            out['halo%d:%s' % (L + 1, m)] = np.array(tri, float)
+    return out
 def mclass(m):
+    if m.startswith('halo'): h, base = m.split(':'); return h + '-' + LIGHTS[base]
     """'paint' (the body), 'gloss' (its glass), 'glow-rrggbb' (its lights), 'pal' (the rest)"""
     if m == BODY: return 'paint'
     mm = next(x for x in J['materials'] if x['name'] == m); e = mm.get('emissiveFactor')
@@ -113,8 +156,8 @@ def mclass(m):
 def mesh(S, paint, cls=None):
     P, U = [], []
     for m, T in S.items():
-        if cls is not None and mclass(m) != cls: continue
-        P.append(T); U.append(np.tile(uv(PAINT_CELL[paint] if m == BODY else CELLS[m]), (len(T), 3, 1)))
+        if (mclass(m) != cls) if cls is not None else m.startswith('halo'): continue
+        P.append(T); U.append(np.tile(uv(PAINT_CELL[paint] if m == BODY else CELLS[m.split(':')[-1]]), (len(T), 3, 1)))
     T = np.concatenate(P); U = np.concatenate(U)
     fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); fa = np.linalg.norm(fn, axis=1); ok = fa > 1e-12; T, U, fn, fa = T[ok], U[ok], fn[ok] / fa[ok, None], fa[ok]
     Pf = T.reshape(-1, 3); cn = np.repeat(fn, 3, 0)
@@ -132,7 +175,7 @@ def write(path, S, split=True):
         if typ == 'VEC3': a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
         accs.append(a); return len(accs) - 1
     b2 = io.BytesIO(); Image.fromarray(PAL).save(b2, 'PNG'); img = view(b2.getvalue()); tris = 0
-    classes = sorted({mclass(m) for m in S}) if split else [None]; MAT = {c: i for i, c in enumerate(classes)}
+    classes = sorted({mclass(m) for m in S}) if split else [None] + sorted({mclass(m) for m in S if m.startswith('halo')}); MAT = {c: i for i, c in enumerate(classes)}
     for p in PAINT:
         prims = []; tris = 0
         for c in classes:
@@ -148,6 +191,6 @@ def write(path, S, split=True):
     js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
     print(path, len(blob) // 1024, 'KB,', tris, 'triangles a car')
-write('static/assets/models/fcars.glb', both(simplified(HI)))
-write('static/assets/models/fcars_lo.glb', simplified(LO), split=False)   # one draw a car
+write('static/assets/models/fcars.glb', halos(both(simplified(HI))))
+write('static/assets/models/fcars_lo.glb', halos(simplified(LO), (2,), full=False), split=False)   # one draw a car, and one for the glow round its lights
 print('size (w, h, l):', [round(float(x), 2) for x in size], 'hover', HOVER)
