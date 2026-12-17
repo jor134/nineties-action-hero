@@ -9,7 +9,8 @@
 # flat plane, its raised parts (lights, signs, the metro entrances) kept. Every flat colour of the model sits in one small palette
 # texture, so a tower is a few draws, not forty.
 # Writes:
-#   static/assets/futurecity.glb          the map
+#   static/assets/futurecity.glb          the map (ground, streets, the towers' far versions, our pavilions, the lift and deck)
+#   static/assets/futurecity_near_a.glb, _near_b.glb   the towers' full models (two files: a Worker serves 25 MiB at most)
 #   static/assets/futurecity_height.bin   the ground (flat; HFLD, as dam_height.bin)
 #   js/game/levels/futurecity_layout.js   colliders (turned boxes along the towers' walls, boxes) and named points
 # usage: python3 tools/futurecity_make.py future_city.glb
@@ -475,7 +476,7 @@ for (a, b) in [((GX0, GZ0), (GX1, GZ0)), ((GX1, GZ0), (GX1, GZ1)), ((GX1, GZ1), 
     COLL_OBB.append([mid[0], mid[1], L / 2 + 0.3, 0.15, math.atan2(dr[1], dr[0]), 0, 6, 'edge', False, True, False])
 
 # ---------------------------------------------------------------- write the glb
-def write_glb(path):
+def write_glb(path, keep=lambda node: True):
     blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []; MATI = {}
     def view(data, target=None):
         while len(blob) % 4: blob.append(0)
@@ -493,6 +494,7 @@ def write_glb(path):
         MATI[name] = len(mats) - 1; return MATI[name]
     total = 0; stats = {}
     for (mat, node), parts in sorted(OUT.items()):
+        if not keep(node): continue
         off = 0; Vs, Ns, Us, Is = [], [], [], []
         for V, N, U, I in parts: Vs.append(V); Ns.append(N); Us.append(U); Is.append(I + off); off += len(V)
         V = np.concatenate(Vs).astype(np.float32); N = np.concatenate(Ns).astype(np.float32); U = np.concatenate(Us).astype(np.float32); I = np.concatenate(Is)
@@ -510,10 +512,17 @@ def write_glb(path):
     G['buffers'] = [{'byteLength': len(blob)}]
     js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
-    texel = sum(im.size[0] * im.size[1] for im, _ in PICS.values())
+    texel = sum(PICS[k][0].size[0] * PICS[k][0].size[1] for k in MATI)
     print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
     print('  by part', {k: v for k, v in sorted(stats.items())})
-write_glb('static/assets/futurecity.glb')
+# Cloudflare serves files of up to 25 MiB: the towers' full models go in two files of their own, placed by the level as props
+NEAR_A = ('lm', 'b1', 'b6', 'b8', 'b9')
+is_near = lambda n: n.startswith('fc-near-')
+write_glb('static/assets/futurecity.glb', lambda n: not is_near(n))
+write_glb('static/assets/futurecity_near_a.glb', lambda n: is_near(n) and n.split('-')[2] in NEAR_A)
+write_glb('static/assets/futurecity_near_b.glb', lambda n: is_near(n) and n.split('-')[2] not in NEAR_A)
+for f in ('futurecity.glb', 'futurecity_near_a.glb', 'futurecity_near_b.glb'):
+    mb = os.path.getsize(os.path.join(ROOT, 'static/assets', f)) / 2 ** 20; assert mb < 24, f'{f}: {mb:.1f} MiB, over the 25 MiB a Worker serves'
 
 # ---------------------------------------------------------------- height field (flat), layout
 HCELL = 1.0; HX = (-104.0, 104.0); HZ = (-90.0, 96.0)

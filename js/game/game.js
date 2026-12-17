@@ -315,9 +315,9 @@ export class Game {
     }
     // a level's towers in two levels of detail (Future City: tools/futurecity_make.py): its nodes 'fc-near-<id>-...' within lodNear metres
     // of the tower's walls (D.lodBoxes[id]: x0, z0, x1, z1), 'fc-far-<id>-...' (the baked blocks) beyond
-    if (D.lodBoxes && this.mapRoot) {
+    if (D.lodBoxes) {
       const r = D.lodNear || BLD_NEAR, walkL = o => { const m = /^fc-(near|far)-(\w+?)-/.exec(o.name || ''); if (m && D.lodBoxes[m[2]]) { this.lods.push({ o, box: D.lodBoxes[m[2]], near: m[1] === 'near', r }); return; } o.children.forEach(walkL); };
-      walkL(this.mapRoot);
+      walkL(this.levelRoot);   // the map and its props (the full models are in files of their own)
     }
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);

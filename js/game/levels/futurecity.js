@@ -11,6 +11,8 @@ export const FUTURECITY = {
   id: 'futurecity', title: 'MISSION 05: FUTURE CITY', time: 1800,
   terrain: 'assets/futurecity.glb', height: 'assets/futurecity_height.bin',
   lodBoxes: P.lodBoxes, lodNear: P.lodNear,
+  // the towers' full models: two files of their own (a Worker serves 25 MiB at most), placed where they are made
+  props: [{ model: 'fc_near_a', file: 'assets/futurecity_near_a.glb', pos: [0, 0, 0], yaw: 0 }, { model: 'fc_near_b', file: 'assets/futurecity_near_b.glb', pos: [0, 0, 0], yaw: 0 }],
   sky: [0.62, 0.72, 0.85, 1], fog: 0.004, ambient: [0.4, 0.4, 0.44, 1], sun: { dir: [-0.4, -0.8, 0.35] },
   start: [[-88, 0, -2], [-88, 0, 0], [-88, 0, 2]], startYaw: -Math.PI / 2,
   lz: [DECK.pad[0] + 4, DECK.y, DECK.pad[2]], heliAt: [DECK.pad[0], DECK.y + 2.5, DECK.pad[2]],
