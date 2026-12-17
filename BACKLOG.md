@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Battlefield sky seam, pedestal defaults, progress reset** *(17 Dec)*: the black line up the sky was where the painted skyline
+  wraps (the texture atlas bled its neighbour in at the image's edge): the dome now stays 2 texels in from it. Pedestals default to
+  FULL, 2 at once, within 5 m. Mission 6 stayed open after UNLOCK EVERYTHING went off because Future City was finished while it was
+  on (a finish always counts): DEV > RESET MY PROGRESS now wipes this player's progress (the Worker's copy too) to test as new.
 - **Hit smoke instead of the beige cube** *(17 Dec)*: where a shot lands (or a blade blocks), a puff of soft grey see-through smoke
   that faces you, spreads, drifts up and fades (0.6 s); none right in your own eyes. A C4 blast throws a big cloud instead of a
   5 m beige cube. Also: store installs go straight into VR at launch. Check: the smoke reads as smoke.

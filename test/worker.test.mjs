@@ -6,6 +6,7 @@ const req = (m, b) => new Request('https://x/api/progress/abc', { method: m, hea
 assert.deepEqual((await (await st.fetch(req('GET'))).json()).done, []);
 assert.deepEqual((await (await st.fetch(req('PUT', JSON.stringify({ done: ['jungle', 'BAD!'] })))).json()).done, ['jungle']);
 assert.deepEqual((await (await st.fetch(req('PUT', JSON.stringify({ done: ['dam'] })))).json()).done, ['dam', 'jungle']);
+assert.deepEqual((await (await st.fetch(req('DELETE'))).json()).done, [], 'reset (DEV > RESET MY PROGRESS)');
 // the DEV lock: the right PIN opens it, a wrong one doesn't (and waits); no secret set: locked
 const dev = (pin, env) => W.fetch(new Request('https://x/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }), env);
 assert.equal((await (await dev('2468', { DEV_PIN: '2468' })).json()).ok, true);

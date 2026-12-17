@@ -61,7 +61,7 @@ export class Game {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
-    this.opts.ped = Object.assign({ tier: 'mid', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // the dojo's hero pedestals (DEV > PEDESTALS)
+    this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // (default FULL, 2 at once, within 5 m: Jordan, 17 Dec)   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
     this.prog = new Progress(store.get('progress', null)); this.prog.all = !!store.get('unlockAll', false); this.syncProgress().then(() => this.linkAccount());
@@ -601,7 +601,7 @@ export class Game {
     if (this.levelId !== lv || this.levelRoot !== root || !this.skyTex) return;
     const g = new Geo(), N = B.segs, per = N / B.repeat, R = B.r, ring = B.rows.map(([e, row]) => [e * Math.PI / 180, 1 - row / B.H]);   // (canvases upload bottom row first: v up)
     for (let k = 0; k < N; k++) {
-      const a0 = k / N * 2 * Math.PI, a1 = (k + 1) / N * 2 * Math.PI, u0 = (k % per) / per, u1 = (k % per + 1) / per;
+      const a0 = k / N * 2 * Math.PI, a1 = (k + 1) / N * 2 * Math.PI, ui = 2 / 2048, U = u => ui + u * (1 - 2 * ui), u0 = U((k % per) / per), u1 = U((k % per + 1) / per);   // (inset 2 texels: at the wrap the atlas bled its neighbour in - a black seam up the sky, 17 Dec)
       for (let j = 0; j < ring.length - 1; j++) {
         const [e0, v0] = ring[j], [e1, v1] = ring[j + 1], P = (a, e) => [R * Math.cos(e) * Math.sin(a), R * Math.sin(e), R * Math.cos(e) * Math.cos(a)];
         g.quad(P(a1, e0), P(a0, e0), P(a0, e1), P(a1, e1), 1, [u1, v0, u0, v0, u0, v1, u1, v1]);   // (facing in)
@@ -803,6 +803,7 @@ export class Game {
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
+      { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
       { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -912,6 +913,9 @@ export class Game {
     else if (id[0] === 'p' && /^p\d$/.test(id) && this.menu.page === 'devlock') { if (this.devPin.length < 12) this.devPin += id.slice(1); this.menuDevLock(); }
     else if (id === 'pback') { this.devPin = this.devPin.slice(0, -1); this.menuDevLock(); }
     else if (id === 'pok') this.devUnlock();
+    else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
+      if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
+      if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
     else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); this.menuMain(); }
     else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
     else if (id === 'cancel') this.menuLobby();

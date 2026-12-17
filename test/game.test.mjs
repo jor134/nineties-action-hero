@@ -62,7 +62,7 @@ g.pick({ id: 'credits' }); assert(g.menu.page === 'credits' && g.menu.items.some
 // DEV > PEDESTALS: the pedestals' detail (light / mid / full), how many at once, how near; the texture atlas readout
 { for (let k = 0; k < 100 && !Object.keys(g.prefabs).some(k => k.startsWith('mid_') && g.prefabs[k]); k++) await new Promise(r => setTimeout(r, 20));
   g.pick({ id: 'dev' }); g.pick({ id: 'ped' }); assert(g.menu.page === 'ped' && g.menu.info[0].startsWith('TEXTURE ATLAS'), 'the pedestals page');
-  assert(g.displays.some(D => D.hi && D.hiPf === g.prefabs['mid_' + D.hi.kind]), 'near pedestals show the 30k copy by default');
+  assert(g.opts.ped.tier === 'full' && g.opts.ped.near === 2 && g.opts.ped.dist === 5, 'pedestals default: FULL, 2 at once, within 5 m (17 Dec)');
   const d0 = g.opts.ped.dist; g.pick({ id: 'ped:dist' }); assert(g.opts.ped.dist !== d0, 'distance changes'); g.pick({ id: 'ped:near' });
   g.opts.ped.tier = 'full'; await g.pedChange('tier'); assert(g.opts.ped.tier === 'lo' && g.displays.every(D => !D.hi), 'light: no detailed copies');
   await g.pedChange('tier'); assert(g.opts.ped.tier === 'mid' && g.displays.some(D => D.hi), 'back to mid');

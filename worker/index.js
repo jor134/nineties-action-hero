@@ -131,9 +131,10 @@ export class Store {
   async fetch(req) {
     const cors = { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
     if (req.headers.get('x-kind') === 'progress') {   // a player's finished missions: anyone may read or write their own id (nothing to steal: unlocks)
-      if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'access-control-allow-methods': 'GET, PUT', 'access-control-allow-headers': 'content-type' } });
+      if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, DELETE', 'access-control-allow-headers': 'content-type' } });
       const cur = (await this.state.storage.get('progress')) || { v: 1, done: [] };
       if (req.method === 'GET') return new Response(JSON.stringify(cur), { headers: cors });
+      if (req.method === 'DELETE') { const doc = { v: 1, done: [], at: Date.now() }; await this.state.storage.put('progress', doc); return new Response(JSON.stringify(doc), { headers: cors }); }   // DEV > RESET MY PROGRESS
       if (req.method !== 'PUT') return new Response('{"error":"method"}', { status: 405, headers: cors });
       let body; try { const t = await req.text(); if (t.length > 4000) throw 0; body = JSON.parse(t); } catch (e) { return new Response('{"error":"bad body"}', { status: 400, headers: cors }); }
       const done = [...new Set([...(cur.done || []), ...((body && Array.isArray(body.done) ? body.done : []).filter(x => /^[a-z0-9_]{1,24}$/.test(String(x))))])].slice(0, 64).sort();   // merged: never lost by an old headset
