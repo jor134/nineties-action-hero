@@ -447,7 +447,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   N.p.hp = 20; N.onEvent({ t: 'kill', e: foe, by: 'someone-else' }); assert.equal(N.p.hp, 20, 'a friend\'s kill: nothing');
   N.enterDojo(); step(N, 2); globalThis.fetch = f0; void was; void chest;
 }
-// the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; the general's ring arena; the chopper hovers
+// the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; Castor's ring arena; the chopper hovers
 {
   { g.pick({ id: 'main' }); g.pick({ id: 'missions' }); assert(g.menu.items.some(it => it.id === 'mis:prison'), 'the prison is in MISSIONS (16 Dec)'); g.pick({ id: 'main' }); }
   const G = g; await G.enterMission(8, 'prison'); step(G, 3);

@@ -4,6 +4,9 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **The Prison's boss is now Castor Trays** *(17 Dec)*: the general is gone (his model and credit removed); Castor waits on the
+  roof walkway, same fight (knock him over the parapet; he hangs, tries twice to climb back, falls). Beating the Prison still
+  unlocks him. Check: he looks right as the boss (no guns), the ledge hang and fall on his model.
 - **GP-T800's fingers: try a fist in the headset** *(17 Dec)*: his finger joints were up to 1.7 cm from where the metal pieces
   meet, so closing the hand pulled the pieces apart; each joint now sits where its piece meets the one before (tools/t800_hands.py,
   all three copies of him). The thumb's first two pieces were stuck to the hand: the pieces lying along it now move with it, but
@@ -41,7 +44,7 @@ this list (newest first within each section), then remove items as they're done 
   out; the night version; frame rate with the crew.
 - **Prison fixes to check in the headset** *(17 Dec)*: gallery and roof-walkway floors now solid (they were drawn only from
   below); the gallery wall 30 cm thick; the frame rate (was 52-70 fps: one shadow cascade, prisoners behind walls not drawn);
-  the ladder to the roof climbed with your hands; the general hanging off the roof pulls himself up twice, slips and falls to the
+  the ladder to the roof climbed with your hands; the boss hanging off the roof pulls himself up twice, slips and falls to the
   yard (or kick him off).
 - **Future City, stage 1: walk it in the headset** *(17 Dec)*: DEV > MAP IN PROGRESS > FUTURE CITY (a dozen terrorists, no
   objectives yet). Check: how long it takes to load (45 MB in three files, the biggest map yet); the frame rate at the landmark's
@@ -77,8 +80,6 @@ this list (newest first within each section), then remove items as they're done 
   the two captured guards walking out, the ladder in the top floor's south cell, the general on the roof walkway and the parapet
   knock-off, the chopper hovering off the roof. Light under the roof (more ambient light than outdoors: too dark or too flat?).
   In MISSIONS since 16 Dec (Jordan).
-- **The general's name and look** *(16 Dec)*: General Ross is in (Jordan's Mixamo rig, on the roof). He's a fan model of Marvel's
-  General Ross: before the store release, give him our own name (he's "THE GENERAL" in the game) and check nothing reads as Marvel's.
 - **Prison round 3** *(16 Dec)*: the galleries have a wall on the well side now (floor to ceiling, a doorway onto each bridge):
   you fight only the floor you're on; the outer wall seen from inside the cells, the window bars, the tower and every round wall
   are solid from both sides (they were wound the wrong way or had only one face). Check in the headset; the hall can still be

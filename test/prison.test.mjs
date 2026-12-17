@@ -1,6 +1,6 @@
 // Headless checks of the prison (Mission 04): the whole way on foot from the entrance up every floor's stairs, the ladder onto the
 // roof, every bomb and guard slot within reach, the guards' ways out walkable, the terrorists clear of the walls, the round walls
-// and railings holding, sight across the well, and the general on the roof: knocked against the parapet he goes over.
+// and railings holding, sight across the well, and Castor Trays on the roof: knocked against the parapet he goes over.
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
@@ -42,7 +42,7 @@ p = walk(p, [...arc(a, 90, 10.9, LV[5]), pol3(90, 12.6, LV[5]), P.hatch.down], '
 const link = PRISON.links[0]; assert(Math.abs(p[0] - link.a[0]) < link.half[0] && Math.abs(p[2] - link.a[2]) < link.half[1] && Math.abs(p[1] - link.a[1]) < link.h, 'at the ladder\'s foot');
 p = link.b.slice(); assert(Math.abs(world.ground(p[0], p[2], p[1] + 0.5) - P.deck) < 0.05, 'the ladder comes out on the roof walkway');
 p = walk(p, [...arc(84, 270, 15.2, P.deck)], 'round the roof walkway');
-console.log('walked the entrance -> 5 floors of stairs -> the ladder -> round the roof to the general, feet', p.map(v => v.toFixed(2)));
+console.log('walked the entrance -> 5 floors of stairs -> the ladder -> round the roof to Castor, feet', p.map(v => v.toFixed(2)));
 p = walk(P.hatch.up.slice(), [P.lz], 'roof to the LZ');
 
 // ---- the bridges: from a gallery across the well, through the tower's room, out the far side; the control room's panel in reach
@@ -81,7 +81,7 @@ assert(!world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(0, 10.9, LV[1] + 1.6)), 'not 
 
 // ---- everyone placed clear; bombs and guards in reach; every guard's way out walkable on every slot
 for (const [i, e] of L.def.enemies.entries()) {
-  if (e.boss) { assert(Math.abs(e.pos[1] - P.deck) < 0.01, 'the general on the roof'); continue; }
+  if (e.boss) { assert(Math.abs(e.pos[1] - P.deck) < 0.01, 'Castor Trays on the roof'); continue; }
   const g = world.ground(e.pos[0], e.pos[2], e.pos[1] + 0.3);
   assert(Math.abs(g - e.pos[1]) < 0.3 && !world.blockedAt(e.pos[0], e.pos[2], g, 0.25, 1.7), `enemy ${i} (${e.model}) placed ${e.pos.map(v => v.toFixed(2))} (ground ${g})`);
 }
@@ -93,7 +93,7 @@ for (const s of PRISON.bombSlots) {
 for (const s of PRISON.hostageSlots) { const path = wayDown(s.lv, s.a + 2); const q = walk(pol3(s.a + 2, 14.6, LV[s.lv]), path, `guard from floor ${s.lv} at ${s.a}`); assert(distXZ(q, [0, 0, 24]) < 0.4 && q[1] === 0, 'out in the yard'); }
 console.log('every guard slot walks out; every bomb slot in reach');
 
-// ---- the general: on the roof walkway, hand to hand; pushed into the parapet he goes over the edge and hangs
+// ---- Castor Trays (the boss): on the roof walkway, hand to hand; pushed into the parapet he goes over the edge and hangs
 {
   const m = new Mission(L.def, world, 5), g = m.enemies.find(e => e.boss); assert(g && g.boss.arena.ring, 'a round arena');
   const near = (aD, r) => ({ id: 'a', feet: pol3(aD, r, P.deck), head: pol3(aD, r, P.deck + 1.6), alive: true });

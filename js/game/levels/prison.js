@@ -1,14 +1,15 @@
-// Mission 04: THE PRISON. A rogue U.S. Marine general has seized a round Bentham prison: he planted bombs, opened every cell and
+// Mission 04: THE PRISON. Castor Trays has seized a round Bentham prison: he planted bombs, opened every cell and
 // gave the prisoners guns. You go in at the ground-floor entrance and fight up through it floor by floor - each floor's stairs are
 // on the far side from the last, so you cross every gallery half way round under fire from across the well - defuse the bombs,
-// free the guards they took, climb the ladder from the top floor onto the roof and face the general hand to hand on the roof's
+// free the guards they took, climb the ladder from the top floor onto the roof and face Castor hand to hand on the roof's
 // walkway. Knock him against the knee-high parapet and over he goes (mission.js LEDGE, a round arena). The chopper picks you up
 // off the roof.
 // Also: bridges from every gallery across the well to the inspection tower (rooms on every floor); the tower's control room
 // (floor 3) to take back - until you do, being spotted gets the lower block opened and a wave of prisoners comes up the stairs
 // after you (mission.js backup + hunt); and a night version (floodlights, lamps round the galleries).
 // Map, colliders and named points: tools/prison_make.py (static/assets/prison.glb, prison_height.bin, levels/prison_layout.js).
-// The prisoners: the terrorists in orange (tools/prisoner_make.py). The general: General Ross, Mixamo-rigged (chars.js RIGS.general).
+// The prisoners: the terrorists in orange (tools/prisoner_make.py). The boss: Castor Trays, the hero's own model (17 Dec, Jordan: he
+// replaces the general - he's the villain until you beat him, and beating him unlocks him, progress.js).
 import { rng } from '../math.js';
 import { COLLIDERS, RINGS, OBBS, P } from './prison_layout.js';
 import { BOSS_MELEE } from './dam.js';
@@ -42,7 +43,7 @@ export const PRISON = {
   terrain: 'assets/prison.glb', height: 'assets/prison_height.bin',
   models: { pris_thug: 'assets/models/pris_thug.glb', pris_gunman: 'assets/models/pris_gunman.glb', lo_pris_thug: 'assets/models/lo/pris_thug.glb',
     lo_pris_gunman: 'assets/models/lo/pris_gunman.glb', hero_pris_thug: 'assets/models/hero_pris_thug.glb', hero_pris_gunman: 'assets/models/hero_pris_gunman.glb',
-    general: 'assets/models/general.glb', lo_general: 'assets/models/lo/general.glb' },
+    hero_noir: 'assets/models/hero_noir.glb' },   // (his light copy is already loaded for the dojo's pedestals)
   // a clear afternoon; more ambient light than outdoors elsewhere (the galleries are under a roof, lit by the skylights and windows)
   sky: [0.6, 0.7, 0.82, 1], fog: 0.006, ambient: [0.42, 0.42, 0.45, 1], sun: { dir: [-0.35, -0.85, 0.4] },
   // the host's NIGHT: dark blue sky and haze, a weak moon; the floodlights in the yard, the lamps round the galleries and in the tower
@@ -55,12 +56,12 @@ export const PRISON = {
   start: P.start, startYaw: 0, lz: P.lz, heliAt: P.heli,
   hostageCount: 2, sight: 40,
   ways: { nodes: { LZ: [P.lz[0], P.lz[2]] }, links: '' },   // (the freed guards' ways out are made by wayDown: every floor's stairs)
-  chargeWord: 'BOMBS', brief: 'FIGHT UP FLOOR BY FLOOR: CUT THE BOMBS, FREE THE GUARDS, TAKE THE CONTROL ROOM - THE GENERAL IS ON THE ROOF',
+  chargeWord: 'BOMBS', brief: 'FIGHT UP FLOOR BY FLOOR: CUT THE BOMBS, FREE THE GUARDS, TAKE THE CONTROL ROOM - CASTOR TRAYS IS ON THE ROOF',
   bombMsg: 'THE BOMB WENT OFF - THE PRISON IS RUBBLE', timeoutMsg: 'THE BOMBS WENT OFF',
   // spotted while he still holds the control room: he opens the lower block and its prisoners come up the stairs after you
   backup: { delay: 45, callMsg: 'HE\'S OPENING THE LOWER BLOCK - TAKE THE CONTROL ROOM IN THE TOWER (FLOOR 3)', goMsg: 'THE LOWER BLOCK IS OPEN - THEY\'RE COMING UP THE STAIRS' },
   control: { pos: P.control.pos, yaw: P.control.yaw, label: 'CONTROL ROOM - TAKE CONTROL', lockMsg: 'CONTROL ROOM TAKEN - THE CELL BLOCKS ARE LOCKED DOWN' },
-  hvtNag: 'THE GENERAL IS ON THE ROOF - LADDER IN THE TOP FLOOR\'S SOUTH CELL', hvtDown: 'THE GENERAL IS DOWN - CHOPPER INBOUND, ON THE ROOF', hvtTask: 'TAKE DOWN THE GENERAL',
+  hvtNag: 'CASTOR TRAYS IS ON THE ROOF - LADDER IN THE TOP FLOOR\'S SOUTH CELL', hvtDown: 'CASTOR IS DOWN - CHOPPER INBOUND, ON THE ROOF', hvtTask: 'TAKE DOWN CASTOR TRAYS',
   winMsg: 'THE PRISON IS BACK IN OUR HANDS', winLossMsg: 'PRISON RETAKEN - A GUARD WAS LOST',
   // the ladder up through the roof hatch (top floor, south cell): any hero, both ways
   // in the headset you climb it yourself, hand over hand (game.js climbTick); on a desktop it's a link as before
@@ -95,12 +96,12 @@ export const PRISON = {
     facing(3, 270, 1.3, inward(270) + Math.PI, 'pris_gunman', { accuracy: 0.45 }), facing(3, 30, 1.6, outward(30), 'pris_thug'), facing(3, 150, 1.6, outward(150), 'pris_gunman'),
     // the lower block's prisoners: locked in until he opens it (backup), then up the stairs after you, floor by floor to the top
     ...[[-1.2, 0], [0, 0.8], [1.2, 0], [-0.6, 1.8], [0.6, 1.8], [0, 2.8]].map(([x, z], i) => ({ pos: [x, 27 + z], yaw: 0, model: PRIS[i % 2], reserve: true, hunt: WAY_UP.map(q => q.slice()) })),
-    // the general: on the roof's walkway, north side; hand to hand (no guns up there): the whole walkway is his arena
-    { pos: pol(270, 15.2, DECK), yaw: inward(270) + Math.PI / 2, model: 'general', hp: 600, hvt: true, hearing: 20, name: 'THE GENERAL',
+    // Castor Trays: on the roof's walkway, north side; hand to hand (no guns up there): the whole walkway is his arena
+    { pos: pol(270, 15.2, DECK), yaw: inward(270) + Math.PI / 2, model: 'hero_noir', hp: 600, hvt: true, hearing: 20, name: 'CASTOR TRAYS',
       boss: { arena: { ring: { c: [0, 0], r0: R.step, r1: R.outer - 0.42 }, y0: DECK - 1, y1: DECK + 2.5, top: P.parapet }, hp: 600, perPlayer: 300, edges: true }, melee: BOSS_MELEE },
   ],
 };
-PRISON.areas = [{ label: 'ENTRANCE', pos: pol3(90, 20), align: 'left' }, { label: 'THE HALL AND 5 GALLERIES', pos: pol3(200, 7) }, { label: 'ROOF: THE GENERAL', pos: pol3(270, 17), align: 'right' }];
+PRISON.areas = [{ label: 'ENTRANCE', pos: pol3(90, 20), align: 'left' }, { label: 'THE HALL AND 5 GALLERIES', pos: pol3(200, 7) }, { label: 'ROOF: CASTOR TRAYS', pos: pol3(270, 17), align: 'right' }];
 PRISON.route = [P.start[1], pol3(90, 14), pol3(140, 10.5), pol3(200, 10.5), pol3(262, 11.2)];
 
 // the way out for a freed guard on floor lv at angle a: out of the cell, round each gallery to its stair down, down it, ... across the

@@ -1,4 +1,4 @@
-# Mission 04: THE PRISON. A round Bentham panopticon taken over by a rogue Marine general: he planted bombs, opened every cell and
+# Mission 04: THE PRISON. A round Bentham panopticon taken over by Castor Trays (a rogue general until 17 Dec): he planted bombs, opened every cell and
 # armed the prisoners. You go in at the ground-floor entrance and fight up floor by floor to the roof, where he waits.
 # The building's shell comes from "Panopticon: A Round Prison" by Myles Zhang (Sketchfab, Standard licence): its outer wall (with
 # its windows and their bars) and its arcade of cell fronts. The model is an architectural cutaway, half a building: each half is
@@ -452,7 +452,7 @@ for i, y in enumerate(LV):
         ring(R_RAIL - 0.08, R_IN + 0.1, CEIL, CEIL + 0.3, tag='ceiling', walk=False)
     # the outer wall's inside, whitewashed up to the next floor (the model's face is brick: ours covers the cells' end walls)
     # (the cells' back wall is the model's inner face: textured brick, that's right for a prison)
-    # each cell: a bunk against its west wall and a slop bucket; the gates stand open (the general let them all out)
+    # each cell: a bunk against its west wall and a slop bucket; the gates stand open (Castor let them all out)
     for k in range(24):
         a = k * BAY
         if in_gap(a, g) or (i == 0 and a in (S_BAY, N_BAY)) or (a in (S_BAY, N_BAY) and any(abs(a - stair_bay(j)) < 1 and j == i for j in range(5))): continue

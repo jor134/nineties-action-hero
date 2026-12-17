@@ -19,10 +19,10 @@ served by a **Cloudflare Worker**, installable as a web app.
   Mcellans and Ethan Prey to start; the Jungle opens Apex, the Dam Jean-Claude Dam, Downtown West Pipes, the Prison Castor Trays, Future City Key Neo, the Battlefield GP-T800.
   In co-op the host's open missions decide; heroes are each player's own. Saved on the headset and the Worker
   (`/api/progress/<id>`, a random id made on the headset). DEV > UNLOCK EVERYTHING opens it all on that headset (testing).
-- **Mission 04: The Prison** – a rogue Marine general has seized a round Bentham prison,
+- **Mission 04: The Prison** – Castor Trays has seized a round Bentham prison,
   planted bombs and armed the prisoners. In at the ground-floor door, across the hall and up six floors of galleries round an open
   well (each floor's stairs on the far side from the last), cut a bomb low, mid and high, free two captured guards, climb the
-  ladder through the roof hatch and fight the general hand to hand on the roof walkway: knock him over the parapet. The chopper
+  ladder through the roof hatch and fight Castor Trays hand to hand on the roof walkway: knock him over the parapet (beating him unlocks him). The chopper
   hovers off the roof. Bridges cross the well to the inspection tower; take its control room (floor 3) or, once you're spotted,
   the lower block's prisoners come up the stairs after you. By day or night. Map: `tools/prison_make.py`; prisoners: `tools/prisoner_make.py`.
 - **Mission 05: Future City** (after the Prison; finishing it opens Key Neo) – a compact downtown of the future held by a crew in
