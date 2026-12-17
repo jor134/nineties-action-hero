@@ -26,7 +26,7 @@ export class Enemy {
 export const MELEE = { reach: 1.0, wind: 0.6, dmg: 15, cool: 1.6 };
 // a rooftop boss over the edge: hangs `catch` s for someone to grab him; a holder has `hold` s to pull him up before going over too.
 // hang: his hands' height below the parapet top; out: how far outside the edge he hangs
-export const GRAB_HOLD = 10;   // seconds a grabbed terrorist (or the dojo's sparring partner) stays in your grip before he breaks loose (16 Dec, Jordan)
+export const GRAB_HOLD = 5;    // seconds a grabbed terrorist (or the dojo's sparring partner) stays in your grip before he breaks loose (16 Dec, Jordan: 10 s, then 5)
 export const LEDGE = { near: 0.65, catch: 3, hold: 8, reach: 1.3, hang: 0.15, out: 0.5 };
 // a ledge side's outward direction: a box arena's 0-3 (-x, +x, -z, +z), a round arena's 4 and up (RING_SIDES round the circle)
 export const RING_SIDES = 64;

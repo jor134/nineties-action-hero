@@ -587,6 +587,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.setHero('mcclane'); await g.enterMission(4); g.setHero('mcclane'); step(2); const Mm = g.mission, me = g.net.id || 'me';
   assert(g.hero.name === 'JOHN MCELLANS' && !g.hasSlot('rifle') && g.hasSlot('pistol') && g.dual && g.guns.pistol.def.name === 'SILVER .50' && g.dual.G.def.name === 'SILVER .50', 'John Mcellans: two silver pistols, no rifle');
   assert.equal(g.pool, 14, 'spare rounds to start');
+  { const { WEAPONS: W } = await import('../js/game/weapons.js'); assert(W.silver.dmg === W.pistol.dmg && W.silver.headMul === W.pistol.headMul && W.silver.dmg < 100, 'his silver pistols hit like everyone\'s sidearm (no one-shot kills, 16 Dec)'); }
   for (const o of Mm.enemies) o.state = 'off';
   const kill = () => { const i = Mm.enemies.findIndex(o => o.state === 'off' && !o.hvt); Mm.enemies[i].state = 'idle'; Mm.hitEnemy(i, 'head', 500, me); step(2); };
   kill(); assert(!g.hasSlot('rifle') && g.pool === 24, 'every kill: 10 pistol rounds, no rifle (' + g.pool + ')');
@@ -622,7 +623,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.enterDojo(); g.setHero('jcvd'); step(2); g.crouched = false; press(SL, 5); step(1); press(SL, 5, false); step(1); assert(!g.crouched, 'other heroes have no crouch');
 }
 // grab practice in the dojo: grip the sparring partner by the chest, it hangs from your hand; swing and let go and it flies (a point);
-// grab it again and hold on: 10 s and it breaks loose
+// grab it again and hold on: 5 s (GRAB_HOLD) and it breaks loose
 {
   g.enterDojo(); g.setHero('jcvd'); step(3); g.splitT = null; const S = g.spar; S.reset(); const P = S.partner; step(1);
   g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.p.yaw = 0; g.placeRig(); step(2);
@@ -635,7 +636,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   step(72 * 2); { const hd = g.sparChar.b.head.getPositionWorld([0, 0, 0]), hip = g.sparChar.b.hips.getPositionWorld([0, 0, 0]); assert(!g.sparRag.rag && hd[1] - P.pos[1] > 1.4 && hip[1] - P.pos[1] > 0.75, 'back on its feet, standing up straight (not walking at you folded on the floor): head ' + (hd[1] - P.pos[1]).toFixed(2)); }
   g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
   pose.R = { p: toLocal(chest()), q: [0, 0, 0, 1] }; step(2); press(SR, 1); step(2); assert(P.held, 'gripped again');
-  step(72 * 10.2); assert(!P.held && !g.grab, 'held on 10 s: it broke loose'); press(SR, 1, false); step(2);
+  step(72 * 5.2); assert(!P.held && !g.grab, 'held on 5 s: it broke loose'); press(SR, 1, false); step(2);
 }
 // dynamic resolution: late frames shrink each eye's drawn area, steady ones grow it back; the scale reaches the engine's views
 {
