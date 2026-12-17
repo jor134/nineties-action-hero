@@ -103,6 +103,11 @@ this list (newest first within each section), then remove items as they're done 
 - **Bigger texture atlas (16384 px):** ~1 GB of texture memory on a Quest; not tried. Map freeing solved the budget instead.
 
 ## Before the store release
+- **Quest APK (17 Dec)**: Meta app "Walkaway Explosion" created (App ID 1802225711300215), package
+  com.jordanbreccia.ninetiesactionhero, release key made (alias ninetiesactionhero; Jordan keeps the key files).
+  `android/twa-manifest.json` + `.github/workflows/quest-apk.yml` build it; `/.well-known/assetlinks.json` (Worker) proves
+  the app owns the site so it opens in VR. **Jordan**: add the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets,
+  run Actions > Quest APK, upload the APK to an ALPHA channel, check it starts straight in VR.
 - **Decided (17 Dec)**: price US$14.99. The Prison and Future City models (Sketchfab Standard) stay: they're heavily modified.
   The heroes' likenesses: submit and see what Meta's review says.
 - **The account save needs Meta's User ID grant**: the game asks Horizon OS for the signed-in player (store installs only) and

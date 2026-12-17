@@ -17,3 +17,12 @@ const h2 = w.ray([0, 1.5, 0], [Math.SQRT1_2, 0, Math.SQRT1_2], 30); ok(h2 && Mat
 p = [3, 0, 4]; p = w.move(p, 2, 2); ok((p[0] - 5) + (p[2] - 5) < 0, 'the turned wall stops you ' + p);
 const h3 = w.ray([0, 2, 9], [0, 1, 0], 5); ok(h3 && Math.abs(h3.t - 0.8) < 0.01, 'from under the gallery up into it');
 console.log('world shapes ok:', a.length);
+// the dojo range targets are person silhouettes: hits count on the figure only
+{
+  const { inSilhouette, Geo, SILHOUETTE } = await import('../js/game/geo.js');
+  const { strict: A } = await import('node:assert');
+  for (const [x, y] of [[0, 0.3], [0, 0.75], [0.2, 0.4], [0, 0.62], [-0.24, 0.05]]) A(inSilhouette(x, y), `on the figure ${x},${y}`);
+  for (const [x, y] of [[0.2, 0.75], [-0.27, 0.58], [0, 0.9], [0.3, 0.2], [0, -0.01]]) A(!inSilhouette(x, y), `off the figure ${x},${y}`);
+  const m = new Geo().silhouette(0.02).finish(); A(m.vertexCount > 100 && m.uv.length === m.vertexCount * 2, 'silhouette mesh with uv');
+  A.equal(SILHOUETTE.w, 0.56); A.equal(SILHOUETTE.h, 0.85);
+}

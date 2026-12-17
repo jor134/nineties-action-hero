@@ -59,8 +59,56 @@ export class Geo {
     for (let k = 0; k < seg; k++) { const a = b + 2 * k; this.i.push(a, a + 1, a + 3, a, a + 3, a + 2); }
     return this;
   }
+  // the dojo range target: a police-range person silhouette (SILHOUETTE below) cut out as a flat board, depth thick,
+  // standing on y = 0 and facing +z; uv covers its bounding box, so a texture painted with paintSilhouette lines up
+  silhouette(depth = 0.02) {
+    const { w, h } = SILHOUETTE, z = depth / 2;
+    for (const poly of SILHOUETTE.parts) {
+      const uv = ([x, y]) => [(x + w / 2) / w, 1 - y / h];
+      for (const [zz, nz] of [[z, 1], [-z, -1]]) {   // front and back faces: a fan over each convex part
+        const b = this.count;
+        for (const q of poly) { this.p.push(q[0], q[1], zz); this.n.push(0, 0, nz); this.t.push(...uv(q)); }
+        for (let k = 1; k < poly.length - 1; k++) nz > 0 ? this.i.push(b, b + k, b + k + 1) : this.i.push(b, b + k + 1, b + k);
+      }
+      for (let k = 0; k < poly.length; k++) { const a = poly[k], c = poly[(k + 1) % poly.length];   // the cut edge
+        this.quad([a[0], a[1], z], [a[0], a[1], -z], [c[0], c[1], -z], [c[0], c[1], z], 1, [...uv(a), ...uv(a), ...uv(c), ...uv(c)]); }
+    }
+    return this;
+  }
   finish() {
     const vc = this.count;
     return { vertexCount: vc, pos: new Float32Array(this.p), nrm: new Float32Array(this.n), uv: new Float32Array(this.t), idx: vc > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i) };
   }
+}
+
+// The range silhouette (Jordan: "make the targets an outline of a person"), 0.56 m wide and 0.85 m tall like the old board:
+// head, neck and a shoulders-to-hips torso, each a convex outline (counter-clockwise seen from the front)
+const ellipse = (cx, cy, rx, ry, n = 20) => Array.from({ length: n }, (_, k) => { const a = k / n * Math.PI * 2; return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+export const SILHOUETTE = {
+  w: 0.56, h: 0.85,
+  head: { cx: 0, cy: 0.745, rx: 0.085, ry: 0.105 },
+  parts: [
+    [[-0.25, 0], [0.25, 0], [0.28, 0.47], [0.24, 0.545], [0.11, 0.6], [-0.11, 0.6], [-0.24, 0.545], [-0.28, 0.47]],   // torso
+    [[-0.045, 0.58], [0.045, 0.58], [0.05, 0.67], [-0.05, 0.67]],   // neck
+    ellipse(0, 0.745, 0.085, 0.105),   // head
+  ],
+};
+// is the point (x, y) on the board (board space: x across from its centre, y up from its foot)?
+export function inSilhouette(x, y) {
+  return SILHOUETTE.parts.some(poly => poly.every((a, k) => { const c = poly[(k + 1) % poly.length]; return (c[0] - a[0]) * (y - a[1]) - (c[1] - a[1]) * (x - a[0]) >= 0; }));
+}
+// paints the target face onto a canvas the silhouette's uv covers: a thin buff edge, the black figure, buff scoring rings
+// on the chest and a head box (the old square board's print, now in the shape of the board)
+export function paintSilhouette(g, size) {
+  const { w, h } = SILHOUETTE, X = x => (x + w / 2) / w * size, Y = y => (1 - y / h) * size;
+  g.fillStyle = '#d8cfb0'; g.fillRect(0, 0, size, size);
+  const inset = 0.012;   // the buff edge: the figure printed a little inside the cut
+  g.fillStyle = '#1b1b1b';
+  for (const poly of SILHOUETTE.parts) {
+    const cx = poly.reduce((s, q) => s + q[0], 0) / poly.length, cy = poly.reduce((s, q) => s + q[1], 0) / poly.length;
+    g.beginPath(); poly.forEach((q, k) => { const dx = q[0] - cx, dy = q[1] - cy, d = Math.hypot(dx, dy) || 1, px = q[0] - dx / d * inset, py = q[1] - dy / d * inset; k ? g.lineTo(X(px), Y(py)) : g.moveTo(X(px), Y(py)); }); g.closePath(); g.fill();
+  }
+  g.strokeStyle = '#d8cfb0'; g.lineWidth = Math.max(2, size / 128);
+  for (const r of [0.045, 0.09, 0.135]) { g.beginPath(); g.ellipse(X(0), Y(0.38), r / w * size, r / h * size, 0, 0, 7); g.stroke(); }
+  const H = SILHOUETTE.head; g.strokeRect(X(-0.045), Y(H.cy + 0.045), 0.09 / w * size, 0.09 / h * size);
 }

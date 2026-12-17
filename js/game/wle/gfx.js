@@ -1,6 +1,7 @@
 // Thin layer over Wonderland Engine for things built in code: meshes from Geo, materials by colour or texture,
 // canvas textures, objects. Pipelines come from the project's default set (Phong Opaque, Phong Opaque Textured, Flat ...).
 import { MeshAttribute, MeshIndexType } from '@wonderlandengine/api';
+import { paintSilhouette } from '../geo.js';
 
 const warned = new Set();
 // Object3D.active only switches the object's own components; this does the whole subtree
@@ -122,10 +123,7 @@ export function paint(kind, size = 256) {
     if (kind === 'trim' || kind === 'carpaint') { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, size * 0.7, size, 2); }
     for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(60,55,50,0.5)'; g.fillRect(r(0, size), r(0, size), r(2, 6), r(1, 3)); }   // chips
   } else if (kind === 'target') {
-    fill('#d8cfb0'); g.fillStyle = '#1b1b1b';
-    g.beginPath(); g.arc(size / 2, size * 0.2, size * 0.12, 0, 7); g.fill();   // head
-    g.fillRect(size * 0.3, size * 0.34, size * 0.4, size * 0.62); g.fillRect(size * 0.2, size * 0.4, size * 0.6, size * 0.25);
-    g.strokeStyle = '#d8cfb0'; g.lineWidth = 3; for (const k of [0.08, 0.16, 0.24]) { g.beginPath(); g.arc(size / 2, size * 0.55, size * k, 0, 7); g.stroke(); }
+    paintSilhouette(g, size);   // the range target's person silhouette (geo.js)
   }
   return c;
 }

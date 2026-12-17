@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#000">
+<canvas id="c" width="1200" height="700"></canvas>
+<script type="module">
+// picture of the dojo range targets for approval: the silhouette cut (geo.js SILHOUETTE) with its print (paintSilhouette)
+import { SILHOUETTE, paintSilhouette } from '../js/game/geo.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const bg = g.createLinearGradient(0, 0, 0, 700); bg.addColorStop(0, '#3a2c22'); bg.addColorStop(0.62, '#5a4636'); bg.addColorStop(0.62, '#7a6a4a'); bg.addColorStop(1, '#4e432f'); g.fillStyle = bg; g.fillRect(0, 0, 1200, 700);
+const tex = document.createElement('canvas'); tex.width = tex.height = 256; paintSilhouette(tex.getContext('2d'), 256);
+const { w, h } = SILHOUETTE;
+function target(cx, foot, s) {   // s: pixels per metre
+  const X = x => cx + x * s, Y = y => foot - (0.5 + y) * s;
+  g.fillStyle = '#1b1715'; g.fillRect(X(-0.02), Y(0) , 0.04 * s, 0.5 * s);   // post
+  g.save(); g.beginPath();
+  for (const poly of SILHOUETTE.parts) { poly.forEach((q, k) => k ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.closePath(); }
+  g.clip('nonzero'); g.drawImage(tex, X(-w / 2), Y(h), w * s, h * s); g.restore();
+}
+target(280, 620, 380); target(640, 560, 300); target(950, 520, 240);
+document.title = 'done';
+</script></body></html>

@@ -13,6 +13,10 @@
 
 const MAX_PLAYERS = 3;
 
+export const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'],
+  target: { namespace: 'android_app', package_name: 'com.jordanbreccia.ninetiesactionhero',
+    sha256_cert_fingerprints: ['21:A4:54:8D:14:45:81:71:98:24:07:B7:0F:AA:C0:97:2C:05:8B:46:64:1C:AC:5B:11:A6:4F:1C:F8:71:FE:D9'] } }];
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -22,6 +26,9 @@ export default {
       const id = env.ROOMS.idFromName(m[1]), r = new Request(req); r.headers.set('x-room', m[1]);
       return env.ROOMS.get(id).fetch(r);
     }
+    // Digital Asset Links: proves the Quest app (com.jordanbreccia.ninetiesactionhero, signed with the release key) owns this site,
+    // so the app opens it full-screen in VR instead of in a browser tab
+    if (url.pathname === '/.well-known/assetlinks.json') return Response.json(ASSET_LINKS);
     if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
     // the DEV menu's lock (17 Dec, Jordan): the headset sends the PIN typed on its keypad; the Worker checks it against the secret

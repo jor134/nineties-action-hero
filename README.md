@@ -181,3 +181,11 @@ The dojo's hero pedestals show a light copy (10k triangles, 512 px, `models/lo/`
 shared texture atlas until the game restarts) or none. Also how many at once and how near. The page shows the texture atlas in use
 (`static/assets/texels.json`, made by `python3 tools/texel_table.py`; run it after changing models). Build the mid copies with
 `python3 tools/hero_pack.py static/assets/models/<hero>.glb static/assets/models/mid/<hero>.glb 30000 512 seam`.
+
+## Quest app (APK)
+The store app is a thin Meta Bubblewrap wrapper (Trusted Web Activity) that opens this site in immersive VR, so game updates
+need no new APK. `android/twa-manifest.json` holds the app settings (package com.jordanbreccia.ninetiesactionhero, Meta App ID,
+launcher name "Walkaway Explosion", key fingerprint); GitHub Actions > **Quest APK** builds and signs it with the release key from
+the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets. Rebuild only when the manifest changes, and bump appVersionCode and
+appVersion first. The Worker serves `/.well-known/assetlinks.json` with the same package and fingerprint: without it the app opens
+in a browser tab instead of VR. Losing the release key means the store app can never be updated.

@@ -13,4 +13,10 @@ assert.equal((await (await dev('2468', { DEV_PIN: '2468' })).json()).ok, true);
 const t0 = Date.now(), bad = await dev('1111', { DEV_PIN: '2468' }); assert(bad.status === 403 && Date.now() - t0 >= 900, 'wrong PIN: refused after a wait');
 assert.equal((await (await dev('9999', { HANDS_PIN: '9999' })).json()).ok, true, 'falls back to the uploader PIN');
 assert.equal((await dev('', {})).status, 403, 'no secret: locked');
+// the Quest app's ownership file: package and key fingerprint match the APK config, or the app opens in a browser tab, not VR
+import { readFileSync } from 'node:fs';
+const twa = JSON.parse(readFileSync(new URL('../android/twa-manifest.json', import.meta.url)));
+const al = await (await W.fetch(new Request('https://x/.well-known/assetlinks.json'), {})).json();
+assert.equal(al[0].target.package_name, twa.packageId);
+assert.deepEqual(al[0].target.sha256_cert_fingerprints, [twa.fingerprints[0].value]);
 console.log('ok');

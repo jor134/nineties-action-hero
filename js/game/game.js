@@ -9,7 +9,7 @@ import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
 import { AnimSet } from './anim.js';
 import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SILVER, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
-import { Geo } from './geo.js';
+import { Geo, inSilhouette } from './geo.js';
 import { World, Heightfield } from './world.js';
 import { Mission, Drill, PHASE, WIRES, MELEE, LEDGE, GRAB_HOLD } from './mission.js';
 import { Rag, ragsBusy, CHEST as RAG_CHEST, HEAD as RAG_HEAD } from './ragdoll.js';
@@ -258,7 +258,8 @@ export class Game {
       for (let k = 0; k < 4; k++) { const c = new Geo(); c.box([-0.015, 0, -0.015], [0.015, 6 - y - 0.78, 0.015], 1); const o = this.gfx.draw(fr, c, dk, 'ring-howto-chain'); o.setPositionWorld([RING.x + (k & 1 ? d : -d), y + 0.78, RING.z + (k & 2 ? d : -d)]); } }
     this.ringBoard = new TextPanel(this.gfx, this.levelRoot, 3.2, 0.5, 1024, 'ring-board', 'ring-board'); this.ringBoard.place([RING.x, 4.4, RING.z - RING.half - 1.5], Math.PI);
     // pop-up targets and the mover
-    const tg = new Geo().box([-0.28, 0, -0.01], [0.28, 0.85, 0.01], 1), post = new Geo().box([-0.02, -0.5, -0.02], [0.02, 0, 0.02], 1);
+    const tg = new Geo().silhouette(0.02),   // a person-shaped board (Jordan), not a square
+      post = new Geo().box([-0.02, -0.5, -0.02], [0.02, 0, 0.02], 1);
     const tgMesh = this.gfx.mesh(tg.finish()), postMesh = this.gfx.mesh(post.finish());
     this.targets = [...DOJO.targets, [DOJO.mover.x0, DOJO.mover.z]].map(([x, z], i) => {
       const o = this.gfx.node(this.levelRoot, 'target'); o.setPositionWorld([x, 0.5, z]);
@@ -2037,7 +2038,8 @@ export class Game {
     if (this.mode === 'dojo' && this.targets) this.targets.forEach((tg, i) => {
       if (tg.rise < 0.6) return; const p = tg.o.getPositionWorld([0, 0, 0]);
       if (Math.abs(d[2]) < 1e-6) return; const t = (p[2] - o[2]) / d[2]; if (t <= 0) return; const x = o[0] + d[0] * t - p[0], y = o[1] + d[1] * t - p[1];
-      if (Math.abs(x) < 0.28 && y > 0 && y < 0.85 && near({ t })) best = { t, kind: 'target', id: i };
+      if (inSilhouette(x, y) && near({ t }))   // only the figure counts: past the shoulder or beside the head is a miss
+        best = { t, kind: 'target', id: i };
     });
     return best;
   }

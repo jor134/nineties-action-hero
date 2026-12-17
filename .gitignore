@@ -20,3 +20,9 @@ deploy/locale/
 # Wonderland Editor window layout (per machine)
 .editor/
 __pycache__/
+
+# Quest APK: the signing key and Bubblewrap's generated Android project never go in the repo
+*.keystore
+*.jks
+android/*
+!android/twa-manifest.json
