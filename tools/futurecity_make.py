@@ -384,7 +384,9 @@ def pavilion(name, cx, cz, w=18.0, d=12.0, floors=3, open_side='pz', door_sides=
     FL = [k * FL_H for k in range(floors)]; ROOF = floors * FL_H
     # stair core: two lanes along z in the west end; flight up +z in lane A, landing, back -z in lane B
     LW = 1.2; sa0 = x0 + 0.3; sb0 = sa0 + LW; S0 = z0 + 1.4; STEPS = 9; TR = 0.3; RISE = FL_H / (2 * STEPS); LAND = 1.4
-    open_x = (sa0 - 0.05, sb0 + LW + 0.05); open_z = (S0 - 0.05, S0 + STEPS * TR + LAND + 0.05)
+    # the hole in each slab over the stairs: a hair inside them, so the slab meets the top step (17 Dec: a 5 cm gap there was a
+    # drop the walker refused, and nobody got past the first floor)
+    open_x = (sa0 + 0.02, sb0 + LW - 0.02); open_z = (S0 + 0.02, S0 + STEPS * TR + LAND - 0.02)
     pts = {'floors': FL, 'roof': ROOF, 'box': [x0, z0, x1, z1]}
     for k, y in enumerate(FL + [ROOF]):
         t = 0.3
