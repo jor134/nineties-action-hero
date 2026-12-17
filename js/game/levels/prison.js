@@ -49,6 +49,9 @@ export const PRISON = {
   // light up (game.js cityLights: the four nearest are real lights). A little more ambient than Downtown's night: it's indoors
   night: { sky: [0.02, 0.025, 0.055, 1], fog: 0.016, ambient: [0.11, 0.11, 0.14, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.08, set: true } },
   lamps: P.lamps, intLamps: P.intLamps,
+  // the frame rate (17 Dec, 52-70 fps and stuttering): one shadow cascade covers the building; a prisoner behind the gallery walls
+  // (on another floor) isn't drawn or posed (game.js hideUnseen)
+  sunShadow: { range: 45, cascades: 1 }, hideUnseen: true,
   start: P.start, startYaw: 0, lz: P.lz, heliAt: P.heli,
   hostageCount: 2, sight: 40,
   ways: { nodes: { LZ: [P.lz[0], P.lz[2]] }, links: '' },   // (the freed guards' ways out are made by wayDown: every floor's stairs)

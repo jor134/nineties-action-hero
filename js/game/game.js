@@ -325,7 +325,7 @@ export class Game {
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
-    this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true);
+    this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true, D.sunShadow);
     this.mission = new Mission(L.def, this.world, seed);
     for (const g of Object.values(this.guns)) g.reset();
     // terrorists with rifles, hostages
@@ -557,10 +557,12 @@ export class Game {
   // Sun shadows. The scene's shadow range was 40 m: anything outside it casts no shadow, so the turbine hall's 24 m-high roof let the
   // sun light the walls inside ("bleeding"). Outdoors the range covers the whole building around you, split into cascades so the
   // shadows near you stay sharp. (Thicker walls wouldn't help: nothing beyond the range was casting at all.)
-  sunShadows(on) {
+  // A level can ask for less (D.sunShadow { range, cascades }): the prison is one round building, one cascade covers it, and every
+  // cascade draws the whole scene again for the shadow map.
+  sunShadows(on, o = null) {
     const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;
-    l.shadows = on;
-    if (on) { try { l.shadowRange = SUN_SHADOW.range; l.cascadeCount = SUN_SHADOW.cascades; } catch (e) { console.warn('sun shadow settings', e); } }
+    l.shadows = on; const S = Object.assign({}, SUN_SHADOW, o || {});
+    if (on) { try { l.shadowRange = S.range; l.cascadeCount = S.cascades; } catch (e) { console.warn('sun shadow settings', e); } }
   }
   spawn(starts, yaw, i = 0) {
     const s = starts[i % starts.length]; this.p.feet = s.slice(); this.p.body = s.slice(); this.p.yaw = yaw; this.p.hp = this.startHp; this.bleeding = false; this.power = this.hero.power ? this.hero.power.time : null; this.p.alive = true; this.p.pitch = 0;
@@ -2071,7 +2073,14 @@ export class Game {
     // terrorists
     const head = this.headWorld();
     m.enemies.forEach((e, i) => {
-      const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos), far = d > 70; if (c) c.lod(d);
+      const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos); let far = d > 70; if (c) c.lod(d);
+      // a level of walls between floors (D.hideUnseen, the prison): one you can't see isn't drawn or posed. Checked a few times a
+      // second each (staggered); close by, or while he falls, always shown
+      if (this.levelDef && this.levelDef.hideUnseen && !far) {
+        ec.seeT = (ec.seeT || (i % 8) * 0.04) - dt;
+        if (ec.seeT <= 0) { ec.seeT = 0.3; const q = e.pos; ec.unseen = d > 6 && !this.world.los(head, [q[0], q[1] + 1.5, q[2]]) && !this.world.los(head, [q[0], q[1] + 0.4, q[2]]); }
+        if (ec.unseen && !(e.state === 'dead' && (e.deadT || 0) < 4) && !e.held && !e.boss) far = true;
+      }
       if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
       if (e.captured && c) { this.showGun(ec, false); c.kneel(); c.handsOnHead(); return; }   // pulled back up off the ledge: on his knees

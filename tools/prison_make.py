@@ -126,8 +126,9 @@ def annulus(mat, r0, r1, y, a0, a1, up=True, t=2.0, seg_deg=3.0):
         U = [(p[0] / t, p[2] / t) for p in P]
         tris = [[P[0], P[2], P[1]], [P[0], P[3], P[2]]] if len(P) == 4 else [[P[0], P[2], P[1]]]
         uvs = [[U[0], U[2], U[1]], [U[0], U[3], U[2]]] if len(P) == 4 else [[U[0], U[2], U[1]]]
-        if not up: tris = [[a, c, b] for a, b, c in tris]; uvs = [[a, c, b] for a, b, c in uvs]
-        tri_add(mat, tris, uvs)
+        # its normal says which side is seen: write_glb turns each triangle to match (17 Dec: these were wound the wrong way, so
+        # every gallery floor was drawn only from below and you saw the ceilings under them)
+        ny = 1.0 if up else -1.0; tri_add(mat, tris, uvs, N=[[[0, ny, 0]] * 3] * len(tris))
 def cone(mat, r0, y0, r1, y1, a0=0, a1=360, t=2.0, seg_deg=3.0, out=True):
     """a sloped roof ring from (r0, y0) to (r1, y1); its face up-and-out (out) or down-and-in"""
     n = max(1, int(math.ceil((a1 - a0) / seg_deg)))
@@ -409,7 +410,7 @@ for i, y in enumerate(LV):
         # the gallery's wall on the well side, floor to ceiling (16 Dec, Jordan: was an iron railing, and every prisoner on every floor
         # shot you from across the well the moment you walked in): you fight only the floor you're on. A doorway onto each bridge
         bg = [(b, math.degrees(BRIDGE_W / R_RAIL)) for b in BRIDGES]; wt = (LV[i + 1] - 0.25) if i + 1 < len(LV) else CEIL; dh = y + 2.3
-        RW0, RW1 = R_RAIL - 0.12, R_RAIL + 0.03; vf = lambda yy, y=y: -(yy - y) / 3.0
+        RW0, RW1 = R_RAIL - 0.08, R_RAIL + 0.22; vf = lambda yy, y=y: -(yy - y) / 3.0   # 30 cm thick (17 Dec: was 15 and looked like a sheet)
         for a0, a1 in arcs_without(bg, -90, 270):
             cylwall('cell', RW0, y, dh, a0, a1, inward=True, t=3.0, vfix=vf); cylwall('cell', RW1, y, dh, a0, a1, t=3.0, vfix=vf)
         cylwall('cell', RW0, dh, wt, 0, 360, inward=True, t=3.0, vfix=vf); cylwall('cell', RW1, dh, wt, 0, 360, t=3.0, vfix=vf)
@@ -655,7 +656,7 @@ for (a, r, rot) in [(60, 7.0, 20), (120, 7.0, -30), (200, 7.2, 10), (240, 6.5, 6
 gp_ = pol(S_BAY, R_TOWER + 1.6); obox('concrete', [gp_[0], gp_[2]], [0.3, 1.4], S_BAY, 0, 1.1, t=1.0); obb([gp_[0], gp_[2]], [0.3, 1.4], S_BAY, 0, 1.1, tag='sandbags', walk=False)
 # cover on the galleries: laundry carts and mattresses the prisoners dragged out
 for i in range(1, 6):
-    for (a, r) in [(40 + i * 37, 10.12), (150 + i * 23, 10.12), (220 + i * 41, 10.12), (320 - i * 17, 10.12)]:   # against the railing: the gallery left free behind
+    for (a, r) in [(40 + i * 37, 10.4), (150 + i * 23, 10.4), (220 + i * 41, 10.4), (320 - i * 17, 10.4)]:   # against the wall: the gallery left free behind
         if in_gap(a, [(S_BAY, 20), (N_BAY, 20), (0, 18), (180, 18)]): a += 25
         p = pol(a, r); obox('blanket', [p[0], p[2]], [0.15, 0.6], a, LV[i], LV[i] + 1.0, t=1.0); obb([p[0], p[2]], [0.18, 0.6], a, LV[i], LV[i] + 1.0, tag='cover', walk=False)
 # hanging lamps in the hall (lit at night: dark bulbs by day)
