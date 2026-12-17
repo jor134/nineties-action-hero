@@ -7,6 +7,7 @@ globalThis.OffscreenCanvas = FakeCanvas;
 globalThis.fetch = async (u) => { const b = readFileSync(ROOT + '/static/' + u); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
 const { Game } = await import('../js/game/game.js');
 const M = await import('../js/game/math.js');
+const { RIGS: RIGS0 } = await import("../js/game/wle/chars.js");
 const engine = makeEngine(ROOT); const s = engine.scene;
 const player = s.addObject(null); player.name = 'Player';
 const g = new Game(engine, { player, cam: s.addObject(player), left: s.addObject(player), right: s.addObject(player) }); await g.boot();
@@ -22,7 +23,7 @@ const tf = x => ({ transform: { position: { x: x.p[0], y: x.p[1], z: x.p[2] }, o
 engine.xr = { session: { inputSources: [SL, SR] }, currentReferenceSpace: {}, frame: { getViewerPose: () => tf(pose.head), getPose: sp => tf(pose[sp.h]) } };
 const step = (n = 1) => { for (let i = 0; i < n; i++) g.tick(1 / 72); };
 if (process.env.HANDS) { const { loadHands } = await import('../js/game/hands.js'); loadHands(JSON.parse(readFileSync(process.env.HANDS, 'utf8')).heroes, {}); }   // HANDS=imports/hands.json: the server's hand settings
-if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); }   // HERO=neo: pose that hero (after the background loading)
+if (process.env.HERO) { await g.heroesLoaded; g.setHero(process.env.HERO); for (let k = 0; k < 40 && g.body.inst.name !== (RIGS0[g.hero.rig] || {}).file?.split("/").pop(); k++) { await new Promise(r => setTimeout(r, 250)); g.tick(1 / 72); if (k === 20) g.setHero(process.env.HERO); } }   // HERO=neo: pose that hero (after the background loading)
 g.dpGunsFound = true;   // Jean-Claude Dam earns his guns in a mission (heroes.js dpGuns): posing a gun here, he has it
 if (process.env.DISGUISE) { await g.heroesLoaded; g.abil.dg = process.env.DISGUISE; g.makeBody(); }   // DISGUISE=thug: Ethan Prey dressed as that terrorist
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
@@ -68,7 +69,7 @@ const mat = o => { const w = o.wT(); return { t: w.t, r: w.r, s: w.s }; };
 function dump(rootObj, file) {
   const d = readFileSync(ROOT + '/static/' + file), L = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + L).toString()), out = {};
   const kids = o => o.children;
-  const walk = (i, o) => { out[i] = mat(o); const n = j.nodes[i], ch = kids(o); (n.children || []).forEach((c, k) => walk(c, ch[k])); };
+  const walk = (i, o) => { if (!o) return; out[i] = mat(o); const n = j.nodes[i], ch = kids(o); (n.children || []).forEach((c, k) => walk(c, ch[k])); };
   const roots = j.scenes[j.scene || 0].nodes, top = kids(rootObj);
   roots.forEach((r, k) => walk(r, top[k]));
   return { file, nodes: out };
@@ -77,6 +78,7 @@ const gun = g.gunObj[g.gunId || 'rifle'], gunInst = gun.children.find(c => c.chi
 // the gun model's glTF instance root: the object made by instantiate (named after the file)
 const findInst = (o, name) => { if ((o.name || '') === name) return o; for (const c of o.children) { const r = findInst(c, name); if (r) return r; } return null; };
 const gFile = g.gunSpec(g.gunId || 'rifle').file, gInst = g.gunId ? findInst(gun, gFile.split('/').pop()) : null;   // the hero's long gun (Rambo: mg.glb)
+if (process.env.DBG) { const I = g.body.inst; console.log("inst", I && I.name, I && I.children.map(c => c.name + ":" + c.children.length)); }
 const out = { hero: dump(g.body.inst, (f => process.env.LO ? f.replace('models/', 'models/lo/') : f)((await import('../js/game/wle/chars.js')).RIGS[g.body.kind].file)), gun: gInst ? dump(gInst, gFile) : null,
   head: g.headWorld ? g.headWorld() : [0, 1.7, -3], twoHand: !!g.support, gunId: g.gunId, gun2: g.dual && g.dual.out ? dump(findInst(g.dual.obj, gFile.split('/').pop()), gFile) : null };
 void gunInst;

@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **GP-T800's fingers: try a fist in the headset** *(17 Dec)*: his finger joints were up to 1.7 cm from where the metal pieces
+  meet, so closing the hand pulled the pieces apart; each joint now sits where its piece meets the one before (tools/t800_hands.py,
+  all three copies of him). The thumb's first two pieces were stuck to the hand: the pieces lying along it now move with it, but
+  some of it is one piece with the palm and may still not bend fully. Check: a fist, a gun grip, the thumb.
 - **Battlefield sound, bomb tables; the ability bars moved up** *(17 Dec)*: the war music (Epic War) with the battle sounds
   (Modern War) under it, both looping all over the map (the music off with the MUSIC setting). I took Epic War for the music and
   Modern War for the effects (it's the quieter, burstier one) - swap if it's the other way round. The radio tower and the ammo
