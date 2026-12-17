@@ -14,7 +14,7 @@ from PIL import Image
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); TOOLS = os.path.dirname(os.path.abspath(__file__))
 TMP = '/tmp/fcar_make'; os.makedirs(TMP, exist_ok=True)
 if not os.path.exists(TMP + '/qem'): subprocess.run(['gcc', '-O2', '-o', TMP + '/qem', TOOLS + '/qem.c', '-lm'], check=True)
-LEN = 3.4; HOVER = 0.35; HI, LO = 6500, 900   # (the full car is lined inside too: about 12,500 drawn)
+LEN = 3.4; HOVER = 0.35; HI, LO = 11000, 900   # (the full car is drawn both ways: about 22,000 drawn - 17 Dec, Jordan still saw holes)
 d = open(sys.argv[1], 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); B = d[20 + jl + 8:]
 def acc(i):
     a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
@@ -58,6 +58,7 @@ def mcol(name):
     m = next(x for x in J['materials'] if x['name'] == name); c = np.array(m['pbrMetallicRoughness'].get('baseColorFactor', [.8, .8, .8, 1])[:3])
     e = m.get('emissiveFactor')
     if e and max(e) > 0.05: c = np.maximum(c, np.array(e))
+    if name == 'Material.001': c = np.array([0.05, 0.085, 0.11])   # the glass: smoked blue, not the pack's pure black (in the headset it read as a hole)
     return c
 BODY = 'Material'
 def qem(T, tgt):
@@ -87,6 +88,10 @@ def simplified(total):
         out[m] = T if len(T) < 120 else qem(T, share)
     out = faced(out)
     return out
+def both(S):
+    """the full car: every triangle drawn both ways, in its own colour. The pack is a hollow, double-sided shell and no facing guess
+    is right for every triangle - the old dark lining showed as a black hole wherever one was guessed wrong"""
+    return {m: np.concatenate([np.asarray(T), np.asarray(T)[:, ::-1]]) for m, T in S.items()}
 def lined(S):
     """the full car's shell drawn from inside too, dark (seen through its vents and wheel arches: the pack's body is a hollow shell)"""
     out = dict(S); inner = np.asarray(S[BODY])[:, ::-1]   # the body only: the rest are small parts on its outside
@@ -143,6 +148,6 @@ def write(path, S, split=True):
     js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
     print(path, len(blob) // 1024, 'KB,', tris, 'triangles a car')
-write('static/assets/models/fcars.glb', lined(simplified(HI)))
+write('static/assets/models/fcars.glb', both(simplified(HI)))
 write('static/assets/models/fcars_lo.glb', simplified(LO), split=False)   # one draw a car
 print('size (w, h, l):', [round(float(x), 2) for x in size], 'hover', HOVER)

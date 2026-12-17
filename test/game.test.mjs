@@ -469,6 +469,11 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const N = G.mission.enemies.find(e => e.boss); assert(N && N.model === 'neo' && G.enemyChars[N.id], 'Key Neo is drawn');
   N.air = { ph: 'circle', t: 0, T: 0, Tmax: 99, ang: 0, swoopT: 99, from: N.pos.slice() }; N.pos[1] += 4; step(G, 3);
   N.punchT = 0.4; step(G, 2); N.air = null; N.pos[1] = N.boss.arena.floor; N.punchT = 0; step(G, 2);
+  // Key Neo comes down onto what's under him (17 Dec: he always came down to the street): over a balcony, he lands on it
+  { const O = (await import('../js/game/levels/futurecity_layout.js')).P.ours, b = Object.values(O).find(o => o.balconies).balconies[1];
+    G.setHero('neo'); step(G, 2); G.p.body = [b[0], 0, b[2]]; G.p.feet = G.p.body.slice(); G.p.air = b[1] + 1.2; G.p.vy = 0; step(G, 72);
+    assert(Math.abs(G.p.body[1] - b[1]) < 0.05 && Math.abs(G.p.air) < 0.01, 'landed on the balcony: ' + G.p.body[1].toFixed(2) + ' / ' + b[1]);
+    G.p.body = [b[0], b[1], b[2]]; G.p.air = 0; step(G, 2); assert(Math.abs(G.p.body[1] - b[1]) < 0.05, 'and stays there'); G.setHero('jcvd'); step(G, 2); }
   await G.enterMission(11, 'futurecity', true); step(G, 2); assert(G.night && G.cityLamps && G.cityLamps.pos.length >= 20, 'by night: the street lights and the pavilions');
   G.enterDojo(); step(G, 2); assert(!G.prefabs.fut_thug && !G.prefabs.fcars, 'leaving: freed');
 }

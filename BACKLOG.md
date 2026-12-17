@@ -8,6 +8,10 @@ this list (newest first within each section), then remove items as they're done 
   square: does it feel like 25 minutes?), the trenches (1.5 m deep, ramps out every ~30 m), the ruins (some with a half upper
   floor up a rubble heap), the radio tower, ammo depot, POW camp, the bunker (sun through its two roof holes onto the floor),
   the skyline of ruins, the ash-brown haze, frame rate.
+- **Future City: Neo on the balconies, and the cars** *(17 Dec, 2nd)*: flying (and any fall) now moves you at your real height and
+  sets you down on whatever floor is under you - a balcony, a pavilion roof, the sky deck - instead of the street below. Hover cars:
+  every face drawn both ways (no facing guess can leave a hole), 11,000 source triangles (was 6,500), and the glass is smoked blue
+  instead of the pack's pure black, which read as holes. Check in the headset: land on a balcony, walk in; look over a car up close.
 - **Future City mission, stage 2: play it in the headset** *(17 Dec)*: now in MISSIONS after the Prison. Check: Key Neo's fight
   (opens in the air ~6 s, swoops every ~3 s for 15, lands for you to land 3 clean hits, 3 rounds: too easy, too long?); the crew's
   numbers (~50) and where they stand; the bombs on the balconies (Neo flying in, the others up the stairs); the hostages walking

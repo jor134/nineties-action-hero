@@ -989,8 +989,25 @@ export class Game {
     if (flying) {
       const F = this.hero.fly, f3 = qrot(this.headQuat(), [0, 0, -1]), stickF = xr ? -moveStick[1] : (I.key('KeyW') ? 1 : 0) - (I.key('KeyS') ? 1 : 0);
       sp = F.speed; P_.vy = 0; P_.air = clamp(P_.air + f3[1] * stickF * F.speed * dt + (P_.air < 0.4 ? 1.5 * dt : 0), 0, this.mode === 'dojo' ? 3.4 : 9);   // a little lift off the ground
-    } else if (P_.air > 0 && !this.climb) { P_.vy -= 9.8 * dt; P_.air += P_.vy * dt; if (P_.air <= 0) { P_.air = 0; P_.vy = 0; this.sfx.play(['step_concrete_1', 'step_concrete_2'], this.p.body, 0.6); } }
-    if (l > 1e-3 && !this.climb) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k, 0.25, H); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
+    } else if (P_.air > 0 && !this.climb) { P_.vy -= 9.8 * dt; P_.air += P_.vy * dt; }   // (coming down: the landing is worked out below, on the floor under you)
+    const aloft = ((P_.air || 0) !== 0 || flying) && !this.climb;
+    if (l > 1e-3 && !this.climb && !aloft) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k, 0.25, H); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
+    // in the air (Key Neo flying, or falling): you move at your real height - walls there stop you, a floor's edge below doesn't -
+    // and whatever floor is under you is where you come down: a balcony, a roof, a deck (17 Dec, Jordan: he couldn't land on the
+    // pavilions' balconies - the air was counted from the street under him, so he always came down to the street)
+    if (aloft) {
+      let F = this.p.body[1] + P_.air, [x, , z] = this.p.body;
+      if (l > 1e-3) {
+        const k = sp * dt * Math.min(1, l) / l, n = Math.max(1, Math.ceil(Math.hypot(mx * k, mz * k) / 0.2));
+        for (let i = 0; i < n; i++) for (const [ddx, ddz] of [[mx * k / n, mz * k / n], [mx * k / n, 0], [0, mz * k / n]]) {
+          if (!ddx && !ddz) continue; if (this.world.blockedAt(x + ddx, z + ddz, F, 0.25, H)) continue; x += ddx; z += ddz; break;
+        }
+      }
+      const g = this.world.ground(x, z, F), gy = Number.isFinite(g) ? g : this.p.body[1];
+      this.p.feet[0] += x - this.p.body[0]; this.p.feet[2] += z - this.p.body[2];
+      if (F <= gy + 0.001) { this.p.body = [x, gy, z]; P_.air = 0; P_.vy = 0; if (!flying) this.sfx.play(['step_concrete_1', 'step_concrete_2'], this.p.body, 0.6); }
+      else { this.p.body = [x, gy, z]; P_.air = F - gy; }
+    }
     this.p.feet[1] = this.p.body[1];
     if (this.p.stepAcc > 0.62) { this.p.stepAcc = 0; this.sfx.play(this.mode === 'dojo' ? ['step_wood_1', 'step_wood_2', 'step_wood_3', 'step_wood_4'] : ['step_concrete_1', 'step_concrete_2', 'step_concrete_3', 'step_concrete_4'], this.p.body, 0.35); }
     // turning around the head
