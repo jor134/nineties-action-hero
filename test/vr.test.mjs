@@ -133,14 +133,25 @@ await g.enterMission(2); step(2);
     for (let k = 1; k <= 4; k++) { pose.L.p = toLocal(M.addScaled(g.hand(g.input.L).pos, pd, -0.12)); step(1); }
     press(SL, 1, false); step(1); assert(!g.grab && e.thrown, 'thrown: ' + JSON.stringify(e.thrown && e.thrown.v));
     step(120); assert(!e.thrown && tgt.hp < thp && tgt.stun > 0 && e.hp < 100, 'he flew into his friend: both down (' + tgt.hp + ', ' + e.hp + ')'); }
-  // DEATH PUNCH: a hand held up over the shoulder for 3 s arms it; the next punch kills, and it's 20 s before it can be armed again
+  // THE SPLITS: off-hand Y: down into the splits (view drops, legs out sideways) and back up; the next punch is the DEATH PUNCH (kills);
+  // untouchable for 15 s; 20 s before the next. (No wrist button any more: the dance starts with the left hand held up.)
   { step(240); const v = g.mission.enemies.find(x => x.alive && x.stun <= 0); v.stun = 0; v.hp = 100; const f2 = M.forward(g.headYaw()); v.pos = [g.p.body[0] + f2[0] * 1.0, g.p.body[1], g.p.body[2] + f2[2] * 1.0];
-    pose.R = { p: [0.15, 1.85, 0.08], q: [0, 0, 0, 1] }; step(72 * 2); assert(!g.dpArmed, 'not yet: 2 s'); step(72 * 1.2); assert(g.dpArmed === 'R', 'armed after 3 s over the shoulder');
+    assert(!g.cloakBtn || !g.cloakBtn.active, 'no button on his wrist');
+    const head0 = g.headWorld()[1]; press(SL, 5); step(1); press(SL, 5, false);
+    assert(g.dpArmed === 'any' && g.invulnT > 14.9 && g.dpCool > 19.9, 'Y: the splits - death punch ready, untouchable');
+    step(Math.round(72 * 0.5)); const low = g.headWorld()[1];
+    const th = g.body.b.thighL.getPositionWorld([0, 0, 0]), ftL = g.body.b.footL.getPositionWorld([0, 0, 0]), ftR = g.body.b.footR.getPositionWorld([0, 0, 0]);
+    assert(head0 - low > 0.75 && M.dist(ftL, ftR) > 1.3 && Math.abs(ftL[1] - ftR[1]) < 0.25 && th[1] - g.p.body[1] < 0.45, 'down in the splits: view ' + (head0 - low).toFixed(2) + ' m lower, feet ' + M.dist(ftL, ftR).toFixed(2) + ' m apart, hips ' + (th[1] - g.p.body[1]).toFixed(2) + ' m up');
+    step(72 * 1.2); assert(Math.abs(g.headWorld()[1] - head0) < 0.02, 'and back up');
+    const hp0 = g.p.hp; g.hurt(40, null, null, true); g.hurt(40); assert(g.p.hp === hp0, 'untouchable: fists and bullets');
+    press(SL, 5); step(1); press(SL, 5, false); assert(g.splitT === null || g.splitT === undefined, 'not again for 20 s');
     const vp = [v.pos[0], v.pos[1] + 1.3, v.pos[2]], pv = M.norm([g.headWorld()[0] - vp[0], 0, g.headWorld()[2] - vp[2]]);
     pose.R.p = toLocal(M.addScaled(vp, pv, 0.45)); step(2); press(SR, 1); press(SR, 0); step(1);
     for (let k = 1; k <= 3; k++) { pose.R.p = toLocal(M.addScaled(vp, pv, 0.45 - 0.15 * k)); step(1); }
     press(SR, 1, false); press(SR, 0, false); step(3);
-    assert(v.state === 'dead' && v.kv && g.dpCool > 19 && !g.dpArmed, 'one death punch: dead, sent flying, 20 s to come back'); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2); }
+    assert(v.state === 'dead' && v.kv && !g.dpArmed, 'one death punch: dead, sent flying');
+    step(72 * 14); assert(!(g.invulnT > 0), 'untouchable for 15 s, then not'); g.hurt(10); assert(g.p.hp < hp0, 'hurt again'); g.p.hp = 100;
+    pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2); }
   // DANCE: hold the left hand up in the air for 3 s and the music starts (everyone hears it, the terrorists come looking);
   // dancing heals, standing still doesn't; still for 3 s and the music stops
   { let heardN = 0; const heard0 = g.mission.heard.bind(g.mission); g.mission.heard = (...a) => { heardN++; return heard0(...a); };
@@ -149,7 +160,7 @@ await g.enterMission(2); step(2);
     g.danceCool = 0; g.p.hp = 50; still(); step(72 * 2); assert(!(g.danceT > 0) && g.p.hp === 50, 'standing still: no music, no healing (' + g.p.hp + ')');
     dance(3); assert(!(g.danceT > 0), 'dancing alone does not start the music (a fist fight would)');
     const up = () => { pose.L = { p: [-0.2, 2.05, -0.1], q: [0, 0, 0, 1] }; };   // left hand up in the air, above the head
-    up(); step(72 * 1.5); assert(!(g.danceT > 0) && !g.dpArmed, 'left hand up 1.5 s: not yet (and no death punch charging)');
+    up(); step(72 * 1.5); assert(!(g.danceT > 0) && !g.dpArmed, 'left hand up 1.5 s: not yet');
     up(); step(72 * 1.7); assert(g.danceT > 0 && g.dancers.has('me'), 'left hand up 3 s: the music starts');
     dance(3);
     assert(g.p.hp > 56, 'dancing heals: ' + g.p.hp.toFixed(1)); assert(heardN >= 2, 'the terrorists hear the music (a noise a second): ' + heardN); g.mission.heard = heard0;

@@ -87,7 +87,9 @@ export const CITY = {
     { pos: [-113, 0], yaw: E, model: 'gunman' }, { pos: [-120.5, 4.8, Y.deck], yaw: E, model: 'gunman', bomber: 3, accuracy: 0.45 }, { pos: [-88, -38], yaw: E, model: 'thug' },
   ],
   // their bombs and hostages, with the way out to the street
-  setBombs: [{ pos: [-49.15, 0.6, 36.5], yaw: W, zone: 'club' }, { pos: [50.15, 0.8, 111], yaw: E, zone: 'station' }, { pos: [-118.5, Y.deck, 4.8], yaw: W, zone: 'marina' }],   // right at the stage's edge and the table's near edge (its front 3 cm in: Jordan couldn't reach them 0.4-0.55 m in); the wires face (sin yaw, 0, cos yaw): toward you as you come in
+  setBombs: [{ pos: [-49.15, 0.6, 36.5], yaw: W, zone: 'club' }, { pos: [50.15, 0.8, 111], yaw: E, zone: 'station' }, { pos: [-118.5, Y.deck, 4.8], yaw: W, zone: 'marina' },
+    // the old boss office on the top floor (16 Dec, Jordan): John Mcellans drops in through the vent and disarms it unseen. No wires: hold grip
+    { pos: [25.45, TOP, -104.5], yaw: E, zone: 'office', quiet: true }],   // right at the stage's edge and the table's near edge (its front 3 cm in: Jordan couldn't reach them 0.4-0.55 m in); the wires face (sin yaw, 0, cos yaw): toward you as you come in
   setHostages: [
     ...[[-41.5, 31], [-39, 34.5], [-41.5, 38]].map(([x, z], i) => ({ pos: [x, 0, z], yaw: E, zone: 'club', model: CIV[(i + 1) % 5], path: xyz([[-41.5 + (z - 34.5) * 0, 33], [-28, 33], [-19, 33], [-12, 33], [-8, 33]]).slice(1), end: [-7.5, 0, 38] })),
     ...[['cop_m', 30, 96], ['cop_f', 30, 100]].map(([model, x, z]) => ({ pos: [x, 0, z], yaw: W, zone: 'station', model, path: xyz([[x, 97.5], [21.5, 97.5], [21.5, 104.5], [13, 104.5], [12.5, 98], [8, 98]]), end: [7.5, 0, 92] })),
@@ -114,8 +116,8 @@ export function buildCity(world, seed = 1) {
   const def = {
     time: L.time, lz: [LZ[0], LZ[1] + 0.03, LZ[2]], sight: L.sight, hvtNag: L.hvtNag, sneakY: L.sneakY, winMsg: L.winMsg, winLossMsg: L.winLossMsg, chargeWord: L.chargeWord,
     enemies: [...L.enemies, ...guards, ...bomber, ...L.sets].map(e => ({ ...e, pos: place(e.pos), patrol: e.patrol && e.patrol.map(place) })),
-    charges: [...bombs.map(c => ({ pos: [c.pos[0], gnd(c.pos[0], c.pos[2]) + 0.16, c.pos[2]], yaw: c.yaw, zone: c.zone })), ...L.setBombs.map(c => ({ pos: [c.pos[0], c.pos[1] + 0.16, c.pos[2]], yaw: c.yaw, zone: c.zone }))]
-      .map(c => ({ ...c, wires: true, right: Math.floor(r() * 3) })),
+    charges: [...bombs.map(c => ({ pos: [c.pos[0], gnd(c.pos[0], c.pos[2]) + 0.16, c.pos[2]], yaw: c.yaw, zone: c.zone })), ...L.setBombs.map(c => ({ pos: [c.pos[0], c.pos[1] + 0.16, c.pos[2]], yaw: c.yaw, zone: c.zone, quiet: c.quiet }))]
+      .map(c => ({ ...c, wires: !c.quiet, right: Math.floor(r() * 3) })),
     hostages: [...hostages.map(h => ({ pos: [h.pos[0], gnd(h.pos[0], h.pos[2]), h.pos[2]], yaw: h.yaw, zone: 'street', path: wayOut(h.node, (x, z) => gnd(x, z), ways), end: PLAZA, model: CIV[Math.floor(r() * 5)] })),
       ...L.setHostages.map(h => ({ ...h, pos: h.pos.slice(), path: h.path.map(q => [q[0], q[1] || gnd(q[0], q[2]), q[2]]), end: h.end.slice() })),
       ...L.towerHostages.map(h => ({ pos: [h.pos[0], h.pos[2], h.pos[1]], yaw: h.yaw, zone: 'tower', path: UP_AND_OUT.map(q => q.slice()), model: h.model }))],

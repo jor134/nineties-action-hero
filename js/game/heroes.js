@@ -8,7 +8,7 @@
 // punches and then a kick on the same terrorist is a combo that finishes him. Pure logic here so the tests run it without the engine.
 export const HEROES = {
   jcvd: {
-    name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"', rig: 'hero_jcdam',   // display name (rename before a store release), model
+    name: 'JEAN-CLAUDE DAM', tag: '"SPLITS THE GROIN"', rig: 'hero_jcdam',   // display name (rename before a store release), model
     sprint: { mult: 2.6, time: 6, recharge: 8, minStart: 0.25 },     // x walk speed, seconds of burst from full, seconds to refill, meter to start
     // (15 Dec, Jordan: faster and longer, was 2.1x for 2.5 s; and untouchable while he runs - runProof)
     kick: { range: 1.9, cone: 0.5, dmg: 55, cool: 1.1, stun: 1.6, push: 1.2 },   // cone: cos of the half angle (60 degrees)
@@ -16,7 +16,8 @@ export const HEROES = {
     // `cool` s per hand; combo: two punches on one terrorist, then a kick within `combo` s, finishes him
     punch: { dmg: 34, speed: 1.6, reach: 0.32, cool: 0.35, stun: 0.5, push: 0.25, combo: 3 },
     noGuns: true,   // fists and feet only (15 Dec, Jordan: no guns at all; was dpGuns, guns earned by death-punch kills)
-    deathPunch: { charge: 3, cool: 20, fling: 7, lift: 2.5 },            // hand over the shoulder `charge` s arms it; the next punch kills; `cool` s
+    deathPunch: { splits: 1.4, invuln: 15, cool: 20, fling: 7, lift: 2.5 },   // tap off-hand B / Y: the splits (`splits` s, down and up);
+    // the next punch (either hand) kills; untouchable `invuln` s; `cool` s from the splits to the next (16 Dec, Jordan: was a hand held over the shoulder 3 s)
     dance: { time: 25, cool: 10, heal: 6, head: 0.25, hands: 0.7, raise: 3, stop: 3 },   // left hand held up in the air `raise` s: the music
     // (`time` s at most); dancing (head m/s, hands m/s) heals `heal`/s; still for `stop` s, it stops; `cool` s before it can start again
     runProof: true,   // bullets and blasts miss him while he runs; punches still land (Jordan, 15 Dec)
@@ -109,7 +110,7 @@ export function heroMoves(id) {
   if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);
   if (h.dart) out.push(['DARTS', `hold one hand's grip: a laser runs along that forearm from the wrist (line up elbow and wrist), a red dot where it lands; that hand's trigger fires (2 to the body or 1 to the head kills). ${h.dart.shots} darts on each arm, then ${h.dart.reload} s for that arm to reload`, 'CLICK']);
   if (h.grab) out.push(['HUMAN SHIELD', 'grip a terrorist by the chest with an empty hand (no trigger): hold him in front of you and his friends shoot him. Let go while swinging: he flies and bowls over every terrorist he hits', 'H']);
-  if (h.deathPunch) out.push(['DEATH PUNCH', `hold a hand up over your shoulder for ${h.deathPunch.charge} s: its next punch kills outright and sends him flying. ${h.deathPunch.cool} s to come back`, 'J']);
+  if (h.deathPunch) out.push(['THE SPLITS', `press Y (B for left-handed): you drop into the splits. Your next punch is the DEATH PUNCH (kills outright, sends him flying), and nothing can hurt you for ${h.deathPunch.invuln} s. ${h.deathPunch.cool} s to come back`, 'J']);
   if (h.dance) out.push(['DANCE', `hold your left hand up in the air for ${h.dance.raise} s: the music starts (everyone hears it, the terrorists too: they come looking). Dance - head and both hands moving - and you heal ${h.dance.heal} a second. Stop for ${h.dance.stop} s and the music stops`, '']);
   if (h.runProof) out.push(['UNTOUCHABLE RUNNER', 'bullets and blasts miss you while you run (punches still land)', ''])
   if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']

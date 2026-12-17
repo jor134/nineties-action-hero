@@ -489,6 +489,19 @@ export class Character {
   }
   // legs at rest (stateless): for poses that don't walk (dead, the dojo display)
   legs() { if (!this.L2) return; for (const s of ['L', 'R']) { const L = this.L2[s]; if (!L) continue; this.b['thigh' + s].setRotationLocal(L.rl[0]); this.b['shin' + s].setRotationLocal(L.rl[1]); this.b['foot' + s].setRotationLocal(L.rl[2]); } }
+  // THE SPLITS (Jean-Claude Dam's): both legs straight out sideways along the floor, knees up, blended in by w (0..1) from the
+  // pose the clips gave (call after animate). groundY: the floor; the body itself is lowered by the caller (the view drops)
+  splits(w, groundY) {
+    if (!this.ok || !this.L2 || !(w > 0)) return;
+    const R = this.holder.getRotationWorld([0, 0, 0, 1]), side = qrot(R, [1, 0, 0]), knee = norm(add([0, 1, 0], scale(qrot(R, [0, 0, 1]), 0.3)));
+    const hips = { L: this.b.thighL.getPositionWorld([0, 0, 0]), R: this.b.thighR.getPositionWorld([0, 0, 0]) };
+    for (const s of ['L', 'R']) {
+      const L = this.L2[s]; if (!L) continue; const [L1, L2] = L.len, hip = hips[s], ft = this.b['foot' + s].getPositionWorld([0, 0, 0]);
+      const away = Math.sign(dot(sub(hip, hips[s === 'L' ? 'R' : 'L']), side)) || (s === 'L' ? -1 : 1), out = scale(side, away * (L1 + L2) * 0.97);   // each leg out its own side
+      const tgt = [hip[0] + out[0], Math.max(groundY + 0.07, hip[1] - 0.05), hip[2] + out[2]];
+      this.legTo(s, add(scale(ft, 1 - w), scale(tgt, w)), knee);
+    }
+  }
   kneel() {
     if (!this.ok) return;
     const f = forward(this.yaw);

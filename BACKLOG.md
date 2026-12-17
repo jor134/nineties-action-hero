@@ -4,6 +4,14 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Jean-Claude Dam's splits** *(16 Dec)*: off-hand Y (B left-handed) drops you into the splits (the view down to the floor and back
+  up in about 1.4 s; your legs and your friends' view of you do the splits); then your next punch, either hand, is the death punch,
+  and nothing hurts you for 15 s; 20 s from the splits to the next. The wrist button is gone (the dance starts with the left hand
+  up). Check: is the drop to the floor comfortable (it can be just the body, without the view moving), and is 15 s too strong?
+  Tagline now "SPLITS THE GROIN". Confirmed 16 Dec: dance, bullet-proof run, dojo music, 16384 atlas, grabbing.
+- **Downtown's office bomb** *(16 Dec)*: a fifth bomb, always in the old boss office on the top floor (east wall, by the door):
+  John Mcellans drops in from the vent and holds grip 3 s to disarm it (no wires), out of the guards' sight. Others reach it by the
+  lift and the office door. Check in the headset.
 - **The Prison, first build** *(16 Dec)*: under DEV > MAP IN PROGRESS (not in MISSIONS yet). Play it through in the headset: the
   door, the hall, the five stairs (each on the far side), the galleries' fights across the well, the bombs (one low, mid, high),
   the two captured guards walking out, the ladder in the top floor's south cell, the general on the roof walkway and the parapet
@@ -23,18 +31,8 @@ this list (newest first within each section), then remove items as they're done 
 - **15 Dec, round 3**: John Mcellans carries two silver pistols (the gold pistols' gun with a steel texture), no rifle: 14 spare
   rounds to start, 10 more off every kill, a holstered pistol refills from them (SPARE on the wrist); the hostage's HOLD GRIP label
   sits over his head; the wrist panel is on the inside of the left wrist (palm up to read it). Check all three in the headset.
-- **Jean-Claude Dam, 15 Dec**: no guns at all (fists and feet; was earn-your-guns); bullets and blasts miss him while he runs,
-  punches still land; runs 2.6x for 6 s (was 2.1x for 2.5 s), 8 s to refill; the music starts by holding his left hand up in the
-  air (above his head) for 3 s (still 3 s: it stops); the death punch now charges only at shoulder-to-head height, so the two
-  don't mix. Check both in the headset.
 - **Menu button (left controller), 15 Dec**: the menu in front of you with your hero's moves beside it, in the dojo and in a
   mission (paused); again, both go (in the dojo the menu goes back on its stand). Keyboard keys dropped from the moves lists and cards.
-- **Dojo music** *(15 Dec)*: the trailer's synthwave track loops quietly in the dojo, turned down while someone dances, off in
-  missions; SETTINGS > DOJO MUSIC turns it off or on (kept on the headset). Check the level (too loud over the voices and tips?).
-- **The texture atlas is 16384 px now** *(13 Dec, Jordan's call)*: 268 M texels, was 67 M; about 4x the graphics memory reserved.
-  Check in the headset: the game starts, a whole session (dojo, Downtown, the Dam, two players, hero switches) without a crash,
-  and the Quest's memory numbers. If it crashes: set NinetiesActionHero.wlp textureAtlasSize and game.js ATLAS_M back to 8192
-  (one commit), but only while no map needs more than ~19 M. Quest 2 players: unknown if it fits their memory.
 - **Downtown fixes** *(11 Dec)*: the club and station bombs now sit 3 cm in from the stage's and table's edge (were 0.4-0.55 m in),
   and a VR hand reaches a bomb within 0.6 m (was 0.45), a wire within 0.18 m (was 0.12); the street markings (crosswalks,
   arrows) draw see-through over the road (their gaps were black); the tower's curtain wall has a bolder sky-reflecting
@@ -57,21 +55,15 @@ this list (newest first within each section), then remove items as they're done 
     from behind (a friend's flank). Check: does it feel 3x longer, and is the BLOCKED knock and tip clear?
   - Downtown's roof (parapet lower: confirmed 10 Dec): knee-high parapet, knock him into it and he goes over; grab his hands (grip) within 3 s, pull up and back
     (about a metre of pulling) to capture him, or let go; 8 s and you go over. Desktop: H to grab, hold S to pull.
-  - the vent route (Downtown, not the Dam) still drops into the corner office, which is now empty (the boss is on the roof): keep
-    it, or change it? Not seen yet (10 Dec).
-- **Grab in the dojo:** the HOW TO FIGHT sign over the ring teaches the grab, but grabbing only works on terrorists in a mission,
-  not on the sparring dummy. Offered: make the sparring dummy grabbable (shield / throw practice). *(9 Dec)*
 - **The HOW TO FIGHT sign** lowered 11 Dec (Jordan: lower): its bottom edge now 2.2 m over the ring mat (was 2.57 m), just
   over the heads. Check from inside the ring.
 - **Texture freeing:** play the Dam, then Downtown, then the Jungle, then the Dam again in one session: every map's textures
   should be intact (before 9 Dec, a session playing every mission could overflow the atlas). *(9 Dec)*
 - **Jean-Claude Dam's new moves, in the headset** *(9 Dec)*:
-  - Death punch arming by accident (hand near the shoulder 3 s, e.g. adjusting the headset)? Fix offered: require a closed fist.
   - Dance healing too stingy or too easy? (head and hand speed thresholds are a guess)
   - Human shield too strong? (it soaks every shot from the front) Fix offered: some shots get past him.
 - **Jean-Claude Dam's new model** *(9 Dec)*:
   soften the hair texture's stripes? headband thinner/thicker/other colour? (3.6 cm, deep red now)
-- **Jean-Claude Dam's tagline** is still "THE SPLITS FROM THE SPILLWAY" (from the Dam): a new one for the beach version? *(9 Dec)*
 - **Hero cards:** if the earlier cards had a different look, send one and `tools/hero_card.py` will match it. *(9 Dec)*
 - **Downtown checks not reported back yet:** glass in the office tower lobby and upstairs (a442359), the night look (darker
   ground, more street lamps), the message banner 2 m ahead, GP-T800's solar charge, DEV > PEDESTALS. *(Dec)*

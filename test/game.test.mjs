@@ -244,7 +244,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
   assert.equal(C.levelId, 'city'); assert(!C.night && !C.cityLamps, 'by day: no street lights');
   for (let k = 0; k < 10; k++) C.tick(1 / 72);
-  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 4 && C.mission.hostages.length === 10, 'terrorists, four bombs, ten hostages (street, club, police HQ, marina, tower)');
+  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 5 && C.mission.hostages.length === 10, 'terrorists, five bombs (one in the old boss office), ten hostages (street, club, police HQ, marina, tower)');
   // the tower: the boss on the top floor, the helipad LZ on the roof, the street hostages make for the plaza
   { const M = C.mission, D = C.levelDef, boss = M.enemies.find(e => e.hvt);
     assert(boss && boss.pos[1] > 122 && boss.boss && boss.boss.edges && M.def.lz[1] > 122, 'the boss is on the roof (hand to hand, the edges a drop) and the chopper lands there');
@@ -329,7 +329,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     let q = [-90, 0, 10]; for (let k = 0; k < 200; k++) q = W.move(q, -0.1, 0, 0.25, 1.7); assert(q[0] > -97.5, 'the quay edge: no walking on water ' + q[0]);
     q = [-98, 0, 0]; for (let k = 0; k < 300; k++) q = W.move(q, -0.1, 0, 0.25, 1.7); assert(q[0] < -120 && Math.abs(q[1]) < 0.01, 'out along a pier: ' + q.map(v => v.toFixed(1)));
     const kinds = C.hostageChars.map(c => c && c.kind); assert(kinds.includes('cop_m') && kinds.includes('civ_f1') && kinds.filter(k => k && k.startsWith('civ')).length >= 6, 'You Can\'t Hide\'s civilians and police are the hostages: ' + kinds);
-    assert(M.charges.every(c => c.wires) && M.enemies.filter(e => e.bomber !== null).length === 4 && C.charges.every(v => v.bomb && v.wires.length === 3), 'four bombs with three wires each, four bombers');
+    assert(M.charges.filter(c => c.wires).length === 4 && M.enemies.filter(e => e.bomber !== null).length === 4 && C.charges.filter(v => v.wires).every(v => v.bomb && v.wires.length === 3) && C.charges.every(v => v.bomb), 'four bombs with three wires each, four bombers (and the office bomb: hold grip)');
   }
 
   const pools = () => { const out = []; const w = o => { if ((o.name || '').startsWith('ct-pool-')) out.push(o); o.children.forEach(w); }; w(C.mapRoot); return out; };
@@ -408,6 +408,15 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const used = []; for (const o of G.engine.scene.all) { if (o.destroyed) continue; for (const m of o.getComponents('mesh')) { const t = m.material && m.material.params && m.material.params.diffuseTexture; if (t && t.destroyed) used.push(o.name); } }
   assert(!used.length, 'nothing in the scene still uses a freed texture: ' + used.slice(0, 5).join(', '));
   await G.enterMission(6, 'city'); step(G, 2); assert(G.mapTex.size > 0 && [...G.mapTex].every(t => !t.destroyed), 'and back to the city: loaded fresh');
+  // the old boss office's bomb (16 Dec): there every run, no wires (hold grip), in reach from where John Mcellans drops out of the vent,
+  // and none of the top floor's guards can see it
+  { const { P: CP } = await import('../js/game/levels/city_layout.js'), M_ = G.mission, i = M_.def.charges.findIndex(c => c.zone === 'office'), c = M_.charges[i];
+    assert(i >= 0 && !c.wires && G.charges[i] && G.charges[i].bomb, 'a bomb in the old boss office, hold grip to disarm');
+    const W = G.world; let p = W.move(CP.vent.office.slice(), 0, 0); for (const q of [[CP.vent.office[0], CP.vent.office[2] + 4.5], [c.pos[0] - 0.7, c.pos[2]]]) for (let k = 0; k < 300 && Math.hypot(p[0] - q[0], p[2] - q[1]) > 0.2; k++) { const dx = q[0] - p[0], dz = q[1] - p[2], l = Math.hypot(dx, dz); p = W.move(p, dx / l * 0.05, dz / l * 0.05); }   // round his desk
+    assert(Math.hypot(p[0] - c.pos[0], p[2] - c.pos[2]) < 0.9 && Math.abs(p[1] - CP.top) < 0.05, 'from the vent drop to the bomb: ' + p.map(v => v.toFixed(2)));
+    const seen = M_.enemies.filter(e => e.alive && !e.boss && Math.abs(e.pos[1] - CP.top) < 1 && W.los([e.pos[0], e.pos[1] + 1.6, e.pos[2]], [c.pos[0], c.pos[1] + 0.3, c.pos[2]]));
+    assert(!seen.length, 'no guard sees the office bomb: ' + seen.map(e => e.pos.map(v => v.toFixed(1))).join(' | '));
+    for (let t = 0; t < 3.2; t += 0.1) M_.work('disarm', i, G.net.id || 'me', 0.1); assert(!c.armed, 'held 3 s: disarmed'); }
 }
 // the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; the general's ring arena; the chopper hovers
 {

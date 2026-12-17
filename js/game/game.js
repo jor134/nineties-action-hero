@@ -30,13 +30,16 @@ const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero 
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// how far into the splits t s after they start (0..1): down over 0.3 s, held, back up over the last 0.35 s of len (Jean-Claude Dam)
+const splitsAmount = (t, len = 1.4) => { if (t === null || t === undefined || !(len > 0) || t < 0 || t > len) return 0; const k = t < 0.3 ? t / 0.3 : t > len - 0.35 ? (len - t) / 0.35 : 1; return k * k * (3 - 2 * k); };
 const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
 import { add, sub, scale, addScaled, norm, cross, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng, segSeg } from './math.js';
 
-export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"THE SPLITS FROM THE SPILLWAY"' };   // one place to rename the hero before a store release
+export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"SPLITS THE GROIN"' };   // one place to rename the hero before a store release
 const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
+const SPLIT_DROP = 0.85;   // Jean-Claude Dam's splits: how far his view drops (to the floor and back up: viewDrop)
 const CROUCH_H = 0.75, CROUCH_DROP = 0.8;   // John Mcellans crouched: how tall he is to walls and ceilings, and how far his view drops (the vents are 0.9 m high)
 // You Can't Hide's rig: where the rifle, the pistol and the magazine pouch sit, from the head (-z forward, x to the gun side)
 const HOLSTER = { rifle: [0.0, -0.76, -0.2], pistol: [0.24, -0.72, 0.02], pouch: [-0.2, -0.62, -0.16], back: [0.15, -0.14, 0.17] };   // back: West Pipes' sword hilt, over the gun-side shoulder
@@ -730,6 +733,7 @@ export class Game {
     N.on('spar-r', m => { if (m.to !== N.id || this.mode !== 'dojo') return; if (m.blocked) { this.say('BLOCKED'); this.sfx.play('impact_3', null, 0.6); return; } this.pvp.you++; this.pvpCheck(); });
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null, !!m.m); });
     N.on('dance', m => this.remoteDance(m.f, !!m.on));
+    N.on('splits', m => { const r = this.remotes.get(m.f); if (r) r.splitT = 0; });   // a friend's splits (Jean-Claude Dam): his model drops into them
     N.on('kick', m => { const r = this.remotes.get(m.f); if (r && r.show && r.show.c && r.show.c.kickLeg) r.show.c.kickLeg(); });   // a friend's karate kick: his model kicks
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p, !!m.s, m.f); });
@@ -824,7 +828,7 @@ export class Game {
   setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
     if (!HEROES[id] || id === this.heroId) return false;
     if (!morph) { this.morphFrom = null; this.morphT = 0; this.morphCool = 0; }
-    if (this.danceT > 0) { this.danceT = 0; this.danceSend(false); } if (this.grab) this.letGo([0, 0, 0]); this.dpArmed = null; this.dpHold = 0;   // Jean-Claude Dam's music, hold and armed fist end with him
+    if (this.danceT > 0) { this.danceT = 0; this.danceSend(false); } if (this.grab) this.letGo([0, 0, 0]); this.dpArmed = null; this.dpHold = 0; this.splitT = null; this.invulnT = 0;   // Jean-Claude Dam's music, hold and armed fist end with him
     const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.startHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
     if (morph) return true;
     this.pool = this.hero.pool || 0;   // John Mcellans' spare pistol rounds
@@ -884,7 +888,9 @@ export class Game {
   get offHand() { return this.gunSide === 'R' ? this.input.L : this.input.R; }
   rootQuat() { return qyaw(this.p.yaw); }
   // tracking space -> world: the play space stands on your feet, lifted by a kick's hop and by flight (the rig is placed the same way)
-  toWorld(local) { const w = add(this.p.feet, qrot(this.rootQuat(), local)); w[1] += this.hopY() + (this.p.air || 0) - (this.crouched ? CROUCH_DROP : 0); return w; }   // crouched (John Mcellans): the whole play space lower
+  // how far the play space is lowered: John Mcellans crouched; Jean-Claude Dam in the splits (down 0.3 s, held, back up 0.35 s)
+  viewDrop() { return (this.crouched ? CROUCH_DROP : 0) + SPLIT_DROP * splitsAmount(this.splitT, this.hero.deathPunch && this.hero.deathPunch.splits); }
+  toWorld(local) { const w = add(this.p.feet, qrot(this.rootQuat(), local)); w[1] += this.hopY() + (this.p.air || 0) - this.viewDrop(); return w; }   // crouched (John Mcellans): the whole play space lower
   headLocal() { return this.input.xr ? this.input.head.pos : [0, DESK_EYE, 0]; }
   headWorld() { return this.toWorld(this.headLocal()); }
   headQuat() { return this.input.xr ? qmul(this.rootQuat(), this.input.head.quat) : qmul(qyaw(this.p.yaw), qaxis([1, 0, 0], this.p.pitch)); }
@@ -901,7 +907,7 @@ export class Game {
   // height of the kick's hop this frame (up to 15 cm, a smooth arc over the kick)
   hopY() { return this.hopT > 0 ? 0.15 * Math.sin(Math.PI * (1 - this.hopT / KICK_T)) : 0; }
   placeRig(teleport = false) {
-    const hy = this.hopY() + (this.p.air || 0) - (this.crouched ? CROUCH_DROP : 0); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
+    const hy = this.hopY() + (this.p.air || 0) - this.viewDrop(); this.rig.player.setPositionWorld(hy ? [this.p.feet[0], this.p.feet[1] + hy, this.p.feet[2]] : this.p.feet); this.rig.player.setRotationWorld(this.rootQuat());
     if (this.rig.cam) { this.rig.cam.setPositionLocal([0, DESK_EYE, 0]); this.rig.cam.setRotationLocal(qaxis([1, 0, 0], this.p.pitch)); }
     void teleport;
   }
@@ -993,10 +999,10 @@ export class Game {
       const vel = qrot(qyaw(this.p.yaw), scale(sub(h.pos, last), 1 / dt));
       const W = this.hand(h), fist = add(W.pos, qrot(W.quat, [0, 0, -0.06]));
       const k = this.abil.punch(side, fist, vel, this.strikeTargets());
-      if (k && this.dpArmed === side) this.deathPunch(k, vel);
+      if (k && (this.dpArmed === side || this.dpArmed === 'any')) this.deathPunch(k, vel);
       if (k) { I.haptic(h, 1, 50); this.landStrike(k, 'impact_' + (1 + (k.combo % 4))); }
     }
-    if (this.hero.dart || this.hero.cloak || this.hero.disguise || this.hero.dance) this.predator(dt);
+    if (this.hero.dart || this.hero.cloak || this.hero.disguise) this.predator(dt);   // (Jean-Claude Dam's dance has no wrist button: it starts with his left hand held up)
     if (this.hero.grab) this.grabTick(dt);
     this.ledgeTick(dt);
     if (this.hero.deathPunch) this.deathPunchTick(dt);
@@ -1322,23 +1328,33 @@ export class Game {
     }
     return false;
   }
-  // DEATH PUNCH: hold a hand up over your shoulder for 3 s and it's armed (desktop J): that hand's next punch kills outright and sends
-  // the body flying. Then 20 s before it can be armed again.
+  // THE SPLITS (Jean-Claude Dam): tap the off-hand B / Y (as John Mcellans crouches; desktop J) and he drops into the splits (the
+  // view down to the floor and back up, his body in the splits: Character.splits; his friends see it too): his next punch, either
+  // hand, is the DEATH PUNCH (kills outright, sends the body flying), and he's untouchable for `invuln` s (nothing hurts him: bullets,
+  // blasts, fists). `cool` s from the splits before the next. Unused, the death punch goes when the untouchable time runs out.
   deathPunchTick(dt) {
     if (this.dpVictim && (this.dpVictim.t -= dt) <= 0) this.dpVictim = null;   // a kill within 3 s of the death punch landing is his (it may come back from the host)
     const I = this.input, D = this.hero.deathPunch; this.dpCool = Math.max(0, (this.dpCool || 0) - dt);
-    if (!this.p.alive || this.dpArmed || this.dpCool > 0) { this.dpHold = 0; return; }
-    if (!I.xr) { if (I.keyPressed('KeyJ')) this.armDeathPunch('R'); return; }
-    const hw = this.headWorld(), y = this.headYaw(), f = forward(y), rt = right(y); let side = null;
-    for (const s2 of ['L', 'R']) { const h = this.hand(I[s2]).pos, d = sub(h, hw); if (d[1] > -0.12 && d[1] < DANCE_UP && dot3(d, f) < 0.08 && Math.abs(dot3(d, rt)) < 0.45 && Math.hypot(d[0], d[2]) < 0.5) side = s2; }
-    if (!side || (this.dpSide && side !== this.dpSide)) { this.dpHold = 0; this.dpSide = side; return; }
-    this.dpSide = side; this.dpHold = (this.dpHold || 0) + dt; if (Math.floor(this.dpHold * 3) !== Math.floor((this.dpHold - dt) * 3)) I.haptic(I[side], 0.2 + this.dpHold * 0.2, 30);
-    if (this.dpHold >= D.charge) this.armDeathPunch(side);
+    if (this.splitT !== null && this.splitT !== undefined && (this.splitT += dt) > D.splits) this.splitT = null;
+    if (this.invulnT > 0) {
+      const was = this.invulnT; this.invulnT = Math.max(0, this.invulnT - dt);
+      if (was > 5 && this.invulnT <= 5) this.say('UNTOUCHABLE: 5 S LEFT');
+      if (!this.invulnT) { this.say(this.dpArmed ? 'UNTOUCHABLE OVER - THE DEATH PUNCH WENT UNUSED' : 'UNTOUCHABLE OVER'); this.dpArmed = null; }
+    }
+    if (!this.p.alive) return;
+    if (!(I.xr ? I.pressed(this.offHand, 'b') : I.keyPressed('KeyJ'))) return;
+    if (this.dpCool > 0) { this.sfx.play('click', this.headWorld(), 0.4); this.say('THE SPLITS IN ' + Math.ceil(this.dpCool) + ' S'); return; }
+    this.doSplits();
   }
-  armDeathPunch(side) { this.dpArmed = side; this.dpHold = 0; this.sfx.play('power_1', this.headWorld(), 0.6); this.say('DEATH PUNCH READY'); if (this.input.xr) this.input.haptic(this.input[side], 1, 120); }
+  doSplits() {
+    const D = this.hero.deathPunch; this.splitT = 0; this.dpArmed = 'any'; this.invulnT = D.invuln; this.dpCool = D.cool;
+    this.sfx.play('power_1', this.headWorld(), 0.8); this.say('THE SPLITS - DEATH PUNCH READY - UNTOUCHABLE ' + D.invuln + ' S');
+    if (this.input.xr) { this.input.haptic(this.input.L, 1, 120); this.input.haptic(this.input.R, 1, 120); }
+    if (this.net.online) this.net.send({ t: 'splits' });
+  }
   deathPunch(k, vel) {
     const D = this.hero.deathPunch, h = Math.hypot(vel[0], vel[2]) || 1;
-    k.dmg = 1000; k.kv = [vel[0] / h * D.fling, D.lift, vel[2] / h * D.fling]; k.stun = 0; if (k.target && k.target.id !== undefined) this.dpVictim = { id: k.target.id, t: 3 }; this.dpArmed = null; this.dpCool = D.cool; this.say('DEATH PUNCH');
+    k.dmg = 1000; k.kv = [vel[0] / h * D.fling, D.lift, vel[2] / h * D.fling]; k.stun = 0; if (k.target && k.target.id !== undefined) this.dpVictim = { id: k.target.id, t: 3 }; this.dpArmed = null; this.say('DEATH PUNCH');
   }
   // DANCE (Jean-Claude Dam): hold your left hand up in the air (above your head) for 3 s and the music starts for everyone (the
   // terrorists near you hear it and come looking); while you dance - head and both hands moving - you heal; still 3 s, it stops.
@@ -1396,6 +1412,7 @@ export class Game {
   }
   hurt(amt, o = null, at = null, melee = false) {
     if (!this.p.alive || this.mode !== 'mission') return;
+    if (this.invulnT > 0) return;   // Jean-Claude Dam after the splits: untouchable
     const bp = this.swordBlocks(o, at);
     if (bp) { this.sfx.play('impact_3', bp, 0.9); this.input.haptic(this.swordHand, 0.8, 40); const pf = this.take('puff', 0.15); if (pf) pf.o.setPositionWorld(bp); this.blocked = (this.blocked || 0) + 1; return; }   // West Pipes: the blade took it
     if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }
@@ -2027,6 +2044,7 @@ export class Game {
     // the floor you're standing on, or flying above: Neo's flight lifts it (the body stayed on the ground while the view flew)
     const h = this.headWorld(), air = this.p.air || 0, base = this.p.body[1] + this.hopY() + air, crouch = clamp(h[1] - base, 0.6, 1.75), y = this.bodyYaw = this.turnBody();
     this.body.place(addScaled([h[0], base - (1.7 - crouch) + this.opts.fit.up, h[2]], forward(y), -this.bodyBack()), y); this.body.animate(dt, base, { parts: 'legs', stride: 0.5, still: air > 0.05, air: air > 0.05, fly: air > 0.05 && !!this.abil.flying, aim: !!this.gunId });   // your own legs: the clips (or You Can't Hide's gait)
+    { const sw = splitsAmount(this.splitT, this.hero.deathPunch && this.hero.deathPunch.splits); if (sw > 0 && this.body.splits) this.body.splits(sw, base); }   // Jean-Claude Dam in the splits
     const gs = this.gunSide, os = gs === 'R' ? 'L' : 'R', gun = this.gunId ? this.gunObj[this.gunId] : null, spec = this.gunSpec();
     const GH = this.gunHand, OH = this.offHand, empty = h => ({ i: Math.max(0.05, h.trigger * 0.95), g: 0.08 + h.squeeze * 0.87, t: h.squeeze > 0.5 ? 0.55 : 0.1 });
     const offPose = this.offBlade ? { i: 0.9, g: 0.95, t: 0.85, grip: true } : this.dual && this.dual.out ? { i: 0.3 + 0.5 * OH.trigger, g: 0.95, t: 0.85, grip: true } : this.heldMag ? POSE.mag : this.rackG ? POSE.pinch : empty(OH);
@@ -2080,6 +2098,7 @@ export class Game {
       if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
+      if (r.splitT !== null && r.splitT !== undefined) { r.splitT += dt; const w = splitsAmount(r.splitT, HEROES.jcvd.deathPunch.splits); if (w > 0 && c.splits) c.splits(w, P.b[1]); else if (r.splitT > 2) r.splitT = null; }
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
       if (P.d) {   // his other hand's gun, where his game has it
