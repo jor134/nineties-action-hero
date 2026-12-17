@@ -62,7 +62,7 @@ export class Game {
     this.opts.ped = Object.assign({ tier: 'mid', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
-    this.prog = new Progress(store.get('progress', null)); this.prog.all = !!store.get('unlockAll', false); this.syncProgress();
+    this.prog = new Progress(store.get('progress', null)); this.prog.all = !!store.get('unlockAll', false); this.syncProgress().then(() => this.linkAccount());
     this.heroId = HEROES[store.get('hero')] ? store.get('hero') : START_HEROES[0];
     if (!this.prog.heroOpen(this.heroId)) this.heroId = START_HEROES[0];   // which hero you play (grip one on his pedestal in the dojo)
     this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
@@ -731,6 +731,22 @@ export class Game {
       if (r && r.ok) { this.prog.merge(await r.json()); store.set('progress', this.prog.data()); }
     } catch (e) { /* offline: the headset's copy stands, sent next time */ }
   }
+  // The player's own account (17 Dec, Jordan): installed from the Meta Horizon Store, the game asks Horizon OS who's signed in
+  // (the Digital Goods service's getLoggedInUserId: needs the app's Data Use Checkup to grant User ID) and keeps the save under
+  // that account ('meta<id>' on the Worker), so it follows the player to any headset. This headset's own save is merged into it
+  // first. In the browser, or with no grant, the headset's own id stays (as before). (Steam: its account id, once there's a
+  // Steam build.)
+  async linkAccount() {
+    const W = globalThis; if (typeof W.getDigitalGoodsService !== 'function') return;
+    try {
+      const svc = await W.getDigitalGoodsService('https://quest.meta.com/billing'), id = svc && svc.getLoggedInUserId ? String(await svc.getLoggedInUserId() || '') : '';
+      if (!/^[0-9]{4,32}$/.test(id) || /^0+$/.test(id)) return;
+      const acct = 'meta' + id.padStart(12, '0'); if (this.pid === acct) return;
+      if (store.get('acct') && store.get('acct') !== acct) { this.prog = new Progress(null); this.prog.all = !!store.get('unlockAll', false); }   // someone else signed in on this headset: not the last player's unlocks
+      this.pid = acct; store.set('acct', acct); await this.syncProgress(true);   // (PUT merges on the Worker: this headset's unlocks join the account's)
+      if (this.mode === 'dojo') { this.platesRefresh && this.platesRefresh(); this.menuRefresh(); }
+    } catch (e) { /* no store install / no grant: the headset's own save */ }
+  }
   // a mission won (everyone in the room who finishes it): what it opened
   progressWin(level) {
     const got = this.prog.complete(level); this.syncProgress(true);
@@ -785,6 +801,7 @@ export class Game {
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
+      { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
   }
@@ -829,6 +846,18 @@ export class Game {
     else { const [key, dv] = { fwd: ['d', -0.02], back: ['d', 0.02], up: ['up', 0.02], down: ['up', -0.02], nfwd: ['gear', 0.02], nback: ['gear', -0.02], gup: ['gup', 0.02], gdown: ['gup', -0.02] }[k]; F[key] = Math.round(clamp(F[key] + dv, -0.2, 0.3) * 100) / 100; }
     store.set('fit', F);
   }
+  // DEV is locked to the game's creators (17 Dec, Jordan): a keypad for the PIN, checked by the Worker (/api/dev); right once and
+  // this headset keeps DEV open (DEV > LOCK DEV closes it again)
+  menuDevLock() {
+    const M = this.menu; M.page = 'devlock'; M.title = 'DEV: CREATORS ONLY'; M.sub = 'PIN: ' + (this.devPin ? '*'.repeat(this.devPin.length) : '_');
+    M.setItems([...'1234567890'.split('').map(c => ({ id: 'p' + c, label: c, cell: true })), { id: 'pback', label: '<', cell: true }, { id: 'pok', label: 'OK', cell: true }, { id: 'cancel', label: 'X', cell: true }]); M.draw();
+  }
+  async devUnlock() {
+    const pin = this.devPin; this.menu.status = 'CHECKING...'; this.menuDevLock(); let ok = false;
+    try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); ok = !!(r && r.ok && (await r.json()).ok); } catch (e) { /* offline: stays locked */ }
+    if (this.menu.page !== 'devlock') return;
+    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; this.menuDev(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
+  }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
     M.setItems([...CODE_CHARS.split('').map(c => ({ id: 'k' + c, label: c, cell: true })), { id: 'back', label: '<', cell: true }, { id: 'cancel', label: 'X', cell: true }]); M.draw();
@@ -854,7 +883,7 @@ export class Game {
     else if (id === 'lobby') this.menuLobby();
     else if (id === 'missions') this.menuMissions();
     else if (id === 'settings') this.menuSettings();
-    else if (id === 'dev') this.menuDev();
+    else if (id === 'dev') { if (this.devOk || store.get('devOk', false)) this.menuDev(); else { this.devPin = ''; this.menu.status = ''; this.menuDevLock(); } }   // (locked: the creator's PIN first)
     else if (id === 'ped') this.menuPed();
     else if (id.startsWith('ped:')) this.pedChange(id.slice(4));
     else if (id.startsWith('mis:')) this.menuMission(id.slice(4));
@@ -866,6 +895,11 @@ export class Game {
     else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
     else if (id[0] === 'k' && this.menu.page === 'join') { this.joinCode += id.slice(1); if (this.joinCode.length >= 4) { this.net.connect(this.joinCode, this.hero.name, this.heroId); this.menu.status = 'JOINING ' + this.joinCode + '...'; this.menuLobby(); } else this.menuJoin(); }
     else if (id === 'back') { this.joinCode = this.joinCode.slice(0, -1); this.menuJoin(); }
+    else if (id[0] === 'p' && /^p\d$/.test(id) && this.menu.page === 'devlock') { if (this.devPin.length < 12) this.devPin += id.slice(1); this.menuDevLock(); }
+    else if (id === 'pback') { this.devPin = this.devPin.slice(0, -1); this.menuDevLock(); }
+    else if (id === 'pok') this.devUnlock();
+    else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); this.menuMain(); }
+    else if (id === 'cancel' && this.menu.page === 'devlock') { this.menu.page = 'main'; this.menuRefresh(); }
     else if (id === 'cancel') this.menuLobby();
     else if (id === 'fit') this.menuFit();
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuSettings(); else { this.fitStep(k); this.menuFit(); } }

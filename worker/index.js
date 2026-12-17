@@ -24,6 +24,16 @@ export default {
     }
     if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
+    // the DEV menu's lock (17 Dec, Jordan): the headset sends the PIN typed on its keypad; the Worker checks it against the secret
+    // DEV_PIN (or, without it, the uploader's HANDS_PIN). A wrong PIN waits a second before answering (no fast guessing)
+    if (url.pathname === '/api/dev' && req.method === 'POST') {
+      const want = env.DEV_PIN || env.HANDS_PIN, h = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+      if (!want) return new Response('{"ok":false,"error":"no DEV_PIN or HANDS_PIN secret on the Worker"}', { status: 403, headers: h });
+      let pin = ''; try { pin = String((await req.json()).pin || ''); } catch (e) { /* no body */ }
+      const enc = new TextEncoder(), x = enc.encode(pin), y = enc.encode(String(want)); let diff = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+      if (diff) { await new Promise(r => setTimeout(r, 1000)); return new Response('{"ok":false}', { status: 403, headers: h }); }
+      return new Response('{"ok":true}', { headers: h });
+    }
     // a player's progression (js/game/progress.js): which missions they've finished. One Store object per player id (made on the headset)
     const pg = url.pathname.match(/^\/api\/progress\/([a-z0-9]{16,40})$/);
     if (pg) return env.STORE.get(env.STORE.idFromName('progress:' + pg[1])).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-kind': 'progress' } }));

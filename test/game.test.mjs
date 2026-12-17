@@ -45,6 +45,17 @@ const shootAt = (g, p, frames = 3) => { lookAt(g, p); g.input.mouse.locked = tru
 // ---- dojo ----
 const g = await newGame();
 assert.equal(g.mode, 'dojo'); assert(g.display && g.display.ok, 'hero rig found in hero.glb');
+// DEV is locked to the creators (17 Dec): a PIN keypad, checked by the Worker; a wrong PIN stays locked, the right one opens DEV
+{ const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => u === '/api/dev' ? { ok: JSON.parse(o.body).pin === '2468', json: async () => ({ ok: JSON.parse(o.body).pin === '2468' }) } : f0(u, o);
+  g.pick({ id: 'dev' }); assert(g.menu.page === 'devlock', 'DEV asks for the PIN');
+  for (const c of '1111') g.pick({ id: 'p' + c }); await g.devUnlock(); assert(g.menu.page === 'devlock' && g.menu.status === 'WRONG PIN', 'wrong PIN: still locked');
+  for (const c of '2468') g.pick({ id: 'p' + c }); await g.devUnlock(); assert(g.menu.page === 'dev', 'right PIN: DEV opens');
+  globalThis.fetch = f0; }
+// the player's Meta account: installed from the store, the save moves to 'meta<id>' (this headset's merged into it)
+{ const f0 = globalThis.fetch, sent = []; globalThis.fetch = async (u, o) => /^\/api\/progress\//.test(u) ? (sent.push([u, o && o.method]), { ok: true, json: async () => ({ v: 1, done: ['jungle'] }) }) : f0(u, o);
+  globalThis.getDigitalGoodsService = async () => ({ getLoggedInUserId: async () => '27411390212345678' });
+  await g.linkAccount(); assert(g.pid === 'meta27411390212345678' && sent.some(([u, m]) => u === '/api/progress/meta27411390212345678' && m === 'PUT'), 'save moved onto the Meta account');
+  delete globalThis.getDigitalGoodsService; globalThis.fetch = f0; }
 // DEV > PEDESTALS: the pedestals' detail (light / mid / full), how many at once, how near; the texture atlas readout
 { for (let k = 0; k < 100 && !Object.keys(g.prefabs).some(k => k.startsWith('mid_') && g.prefabs[k]); k++) await new Promise(r => setTimeout(r, 20));
   g.pick({ id: 'dev' }); g.pick({ id: 'ped' }); assert(g.menu.page === 'ped' && g.menu.info[0].startsWith('TEXTURE ATLAS'), 'the pedestals page');

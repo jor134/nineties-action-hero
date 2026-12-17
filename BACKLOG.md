@@ -51,15 +51,10 @@ this list (newest first within each section), then remove items as they're done 
   foot and on the sky deck (the landmark's full model is 133 k triangles); whether the towers' switch at 30 m from their walls is
   noticeable; the five glass pavilions' stairs; the glass lift on the landmark's west face up to the sky deck (stand in it 1.5 s); the 51 hover cars (full within 35 m, light
   beyond, as Downtown's), whether 3 m wide is right and whether their colours read (no glow on their lights yet).
-- **Future City model's licence** *(17 Dec)*: "Future City" by golukumar is Sketchfab Standard (not CC), like the prison: check
-  the terms allow it in a paid game before the store release.
 - **Castor Trays: kills heal** *(17 Dec)*: +15 health a kill, up to his 50 (in any face). Check the balance in the headset.
-- **Progression's save ID** *(16 Dec)*: the save is on the Worker under a random id made on the headset, so a cleared browser or a
-  new headset starts over (the Worker keeps the old save, but nothing links the new headset to it). The fix for the store builds:
-  the player's Meta or Steam account id once the game runs on those (or a save code to type in). Decide when the store build is set up.
 - **Progression, in the headset** *(16 Dec)*: new player: only the Jungle open (others greyed with what opens them), Ramon / John /
   Ethan on their pedestals, the rest say LOCKED and what opens them; DEV > UNLOCK EVERYTHING opens it all. Missions renumbered:
-  01 the Jungle, 02 the Dam. Note: DEV is in the main menu for everyone: hide it (or the unlock switch) before release.
+  01 the Jungle, 02 the Dam. DEV is now behind the creators' PIN (17 Dec).
 - **John Mcellans's silver pistols hit like a sidearm** *(16 Dec)*: 25 a body shot, 4x to the head (were 100: a body shot killed).
   Still 6 + 1 rounds a pistol and 10 spare rounds a kill: about 4 body shots a kill now, so he reloads (holsters) a lot more.
   Offered: a bigger magazine (17, like the sidearm). Check in the headset.
@@ -86,9 +81,6 @@ this list (newest first within each section), then remove items as they're done 
   seen into from the bridges (they cross the open middle).
 - **Getting up after a throw** *(16 Dec)*: the sparring partner (and a thrown terrorist) stands back up straight when he gets up
   (he walked at you folded on the floor). Check in the dojo.
-- **The prison model's licence** *(16 Dec)*: "Panopticon: A Round Prison" is Sketchfab Standard (not CC). Using it in a game is
-  allowed, but the game serves its maps as downloadable .glb files; ours uses only its wall, bars and arcade, merged into our map
-  and retextured. Decide before the store release: keep it (ask the author to be safe) or rebuild those three parts ourselves.
 - **Prison round 2, in the headset** *(16 Dec)*: bridges from every gallery (east and west) through the tower's rooms; the
   control room on floor 3 (hold grip on the master panel on its north side: no more prisoners once it's yours); spotted before
   that, a 45 s warning, then six prisoners from the lower block run up the stairs after you (they keep climbing until they're on
@@ -142,4 +134,13 @@ this list (newest first within each section), then remove items as they're done 
 - **Bigger texture atlas (16384 px):** ~1 GB of texture memory on a Quest; not tried. Map freeing solved the budget instead.
 
 ## Before the store release
-- Rename the hero display name (`HERO` constant in `game.js`).
+- **Decided (17 Dec)**: price US$14.99. The Prison and Future City models (Sketchfab Standard) stay: they're heavily modified.
+  The heroes' likenesses: submit and see what Meta's review says.
+- **The account save needs Meta's User ID grant**: the game asks Horizon OS for the signed-in player (store installs only) and
+  keeps the save on that account - but only once the app's Data Use Checkup in the Meta developer dashboard grants User ID
+  (Requirements > Data Use Checkup). Until then (and in the browser) the save stays per headset. Steam: its account id once
+  there's a Steam build.
+- **DEV's PIN**: the DEV menu asks for a PIN, checked by the Worker against the secret DEV_PIN - or, without it, the uploader's
+  HANDS_PIN. Set DEV_PIN in Cloudflare (Worker > Settings > Variables and Secrets) to give it its own.
+- **Hero names**: Jordan to pick from the cheeky name options (17 Dec); the names live in js/game/heroes.js (the `HERO` constant in
+  game.js is a leftover, used nowhere).

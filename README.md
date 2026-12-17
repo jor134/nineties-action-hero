@@ -18,7 +18,8 @@ served by a **Cloudflare Worker**, installable as a web app.
 - **Progression** (`js/game/progress.js`): the Jungle first; it opens the Dam and Downtown; both open the Prison, then Future City, then the Battlefield. Ramon, John
   Mcellans and Ethan Prey to start; the Jungle opens Apex, the Dam Jean-Claude Dam, Downtown West Pipes, the Prison Castor Trays, Future City Key Neo, the Battlefield GP-T800.
   In co-op the host's open missions decide; heroes are each player's own. Saved on the headset and the Worker
-  (`/api/progress/<id>`, a random id made on the headset). DEV > UNLOCK EVERYTHING opens it all on that headset (testing).
+  (`/api/progress/<id>`, a random id made on the headset). DEV (behind the creators' PIN: the Worker secret DEV_PIN, or HANDS_PIN) > UNLOCK EVERYTHING opens it all on that headset (testing).
+  Installed from the Meta store, the save follows the player's Meta account ('meta<id>': needs the Data Use Checkup's User ID grant).
 - **Mission 04: The Prison** – Castor Trays has seized a round Bentham prison,
   planted bombs and armed the prisoners. In at the ground-floor door, across the hall and up six floors of galleries round an open
   well (each floor's stairs on the far side from the last), cut a bomb low, mid and high, free two captured guards, climb the
