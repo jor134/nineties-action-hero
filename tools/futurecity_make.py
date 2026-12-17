@@ -339,6 +339,129 @@ for bp in BENCHES:   # each a long concrete bench (the model's were 26 k triangl
         emit_split('pal', 'fc-street', *pal_soup('conc1', outward(np.array([[V[a], V[b], V[c]] for a, b, c in F], float), [cx, (y0 + y1) / 2, cz])))
     COLL_BOX.append([cx - ex, 0, cz - ez, cx + ex, 0.5, cz + ez, 'bench', True, True, True])
 
+# ---------------------------------------------------------------- our own buildings: glass pavilions, the landmark's lift and sky deck
+COL3 = lambda a, b, tag='wall', walk=True, solid=True, shoot=True: COLL_BOX.append([min(a[0], b[0]), min(a[1], b[1]), min(a[2], b[2]), max(a[0], b[0]), max(a[1], b[1]), max(a[2], b[2]), tag, walk, solid, shoot])
+def pbox(mat, a, b, node='fc-ours', skip=(), col=None):
+    """a box in a palette colour (faces out), optionally its collider (col: tag)"""
+    x0, y0, z0 = a; x1, y1, z1 = b
+    V = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]
+    F = {'bottom': [(0, 2, 1), (0, 3, 2)], 'top': [(4, 5, 6), (4, 6, 7)], 'nz': [(0, 1, 5), (0, 5, 4)], 'px': [(1, 2, 6), (1, 6, 5)], 'pz': [(2, 3, 7), (2, 7, 6)], 'nx': [(3, 0, 4), (3, 4, 7)]}
+    T = [[V[i], V[j], V[k]] for f, L in F.items() if f not in skip for i, j, k in L]
+    if T: emit_split('pal', node, *pal_soup(mat, outward(T, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2])))
+    if col: COL3(a, b, col)
+def pane(mat, a, b, node='fc-ours'):
+    """a thin vertical panel seen from both sides: a box 6 cm thick"""
+    pbox(mat, a, b, node)
+OURS = {}   # named points of our buildings
+FL_H = 3.6
+def pavilion(name, cx, cz, w=18.0, d=12.0, floors=3, open_side='pz', door_sides=('nz', 'pz'), seed=0):
+    """a glass pavilion: floors at 0, 3.6, 7.2..., a switchback stair in its west end, glass walls, doors on the ground floor and on
+    every upper floor a wide opening onto a balcony on open_side (where a flier gets in); the roof flat (a flier can land there)"""
+    rng = np.random.default_rng(seed); x0, x1, z0, z1 = cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2; node = f'fc-ours-{name}'
+    FL = [k * FL_H for k in range(floors)]; ROOF = floors * FL_H
+    # stair core: two lanes along z in the west end; flight up +z in lane A, landing, back -z in lane B
+    LW = 1.2; sa0 = x0 + 0.3; sb0 = sa0 + LW; S0 = z0 + 1.4; STEPS = 9; TR = 0.3; RISE = FL_H / (2 * STEPS); LAND = 1.4
+    open_x = (sa0 - 0.05, sb0 + LW + 0.05); open_z = (S0 - 0.05, S0 + STEPS * TR + LAND + 0.05)
+    pts = {'floors': FL, 'roof': ROOF, 'box': [x0, z0, x1, z1]}
+    for k, y in enumerate(FL + [ROOF]):
+        t = 0.3
+        if k == 0:
+            pbox('conc', [x0, -0.02, z0], [x1, 0.02, z1], node)   # the ground floor's floor
+        else:
+            # the slab, with a hole over the stairs below (except the roof: closed)
+            if k < floors:
+                parts = [([x0, z0], [x1, open_z[0]]), ([x0, open_z[1]], [x1, z1]), ([open_x[1], open_z[0]], [x1, open_z[1]]), ([x0, open_z[0]], [open_x[0], open_z[1]])]
+            else: parts = [([x0, z0], [x1, z1])]
+            for (a, b) in parts:
+                if b[0] - a[0] < 0.05 or b[1] - a[1] < 0.05: continue
+                pbox('conc' if k < floors else 'conc1', [a[0], y - t, a[1]], [b[0], y, b[1]], node, col='floor')
+        if k == floors:   # the roof's parapet: knee high
+            for (a, b) in (([x0, z0], [x1, z0 + 0.25]), ([x0, z1 - 0.25], [x1, z1]), ([x0, z0], [x0 + 0.25, z1]), ([x1 - 0.25, z0], [x1, z1])):
+                pbox('conc1', [a[0], y, a[1]], [b[0], y + 0.6, b[1]], node, col='parapet')
+            continue
+        # glass walls of this storey, with the openings
+        top = y + FL_H - 0.3
+        sides = {'nz': ((x0, z0), (x1, z0)), 'pz': ((x0, z1), (x1, z1)), 'nx': ((x0, z0), (x0, z1)), 'px': ((x1, z0), (x1, z1))}
+        for sd, (a, b) in sides.items():
+            L = math.hypot(b[0] - a[0], b[1] - a[1]); gaps = []
+            if k == 0 and sd in door_sides: gaps = [(L / 2 + 2, 3.0)]
+            if k > 0 and sd == open_side: gaps = [(L / 2 + 2, 6.0)]
+            cuts = [0.0]
+            for c, gw in gaps: cuts += [c - gw / 2, c + gw / 2]
+            cuts.append(L); segs = [(cuts[i], cuts[i + 1]) for i in range(0, len(cuts), 2)]
+            ax = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            for s0, s1 in segs:
+                if s1 - s0 < 0.1: continue
+                p0 = (a[0] + ax[0] * s0, a[1] + ax[1] * s0); p1 = (a[0] + ax[0] * s1, a[1] + ax[1] * s1)
+                lo = [min(p0[0], p1[0]) - 0.04, y, min(p0[1], p1[1]) - 0.04]; hi = [max(p0[0], p1[0]) + 0.04, top, max(p0[1], p1[1]) + 0.04]
+                pbox('glass_3', lo, hi, node, col='glass')
+                for f in np.arange(s0, s1 + 0.01, 3.0):   # mullions
+                    q = (a[0] + ax[0] * f, a[1] + ax[1] * f); pbox('metal_chr', [q[0] - 0.08, y, q[1] - 0.08], [q[0] + 0.08, top, q[1] + 0.08], node)
+            for c, gw in gaps:   # a header over each opening
+                q0 = (a[0] + ax[0] * (c - gw / 2), a[1] + ax[1] * (c - gw / 2)); q1 = (a[0] + ax[0] * (c + gw / 2), a[1] + ax[1] * (c + gw / 2))
+                pbox('conc1', [min(q0[0], q1[0]) - 0.1, top - 0.5 if k == 0 else top - 0.3, min(q0[1], q1[1]) - 0.1], [max(q0[0], q1[0]) + 0.1, top + 0.3, max(q0[1], q1[1]) + 0.1], node)
+            if k > 0 and sd == open_side:   # the balcony outside the opening: 2 m deep, a rail at 1.1 m
+                c, gw = gaps[0]; q0 = np.array(a) + np.array(ax) * (c - gw / 2 - 1); q1 = np.array(a) + np.array(ax) * (c + gw / 2 + 1)
+                out = {'nz': (0, -1), 'pz': (0, 1), 'nx': (-1, 0), 'px': (1, 0)}[sd]; o2 = np.array(out) * 2.0
+                lo = np.minimum(q0, q1 + o2); hi = np.maximum(q0, q1 + o2)
+                pbox('conc1', [lo[0], y - 0.3, lo[1]], [hi[0], y, hi[1]], node, col='floor')
+                e0 = q0 + o2; e1 = q1 + o2; lo = np.minimum(e0, e1) - 0.05; hi = np.maximum(e0, e1) + 0.05
+                pbox('glass_2', [lo[0], y, lo[1]], [hi[0], y + 1.0, hi[1]], node, col='rail'); pbox('metal_chr', [lo[0], y + 1.0, lo[1]], [hi[0], y + 1.08, hi[1]], node)
+                for e in (q0, q1):
+                    f0 = np.minimum(e, e + o2) - 0.05; f1 = np.maximum(e, e + o2) + 0.05
+                    pbox('glass_2', [f0[0], y, f0[1]], [f1[0], y + 1.0, f1[1]], node, col='rail')
+                pts.setdefault('balconies', []).append([float((q0[0] + q1[0]) / 2 + o2[0] / 2), y, float((q0[1] + q1[1]) / 2 + o2[1] / 2)])
+        # columns at the corners
+        for (qx, qz) in ((x0, z0), (x1, z0), (x0, z1), (x1, z1)): pbox('conc1', [qx - 0.3, y, qz - 0.3], [qx + 0.3, y + FL_H, qz + 0.3], node, col='column')
+        # the stairs up from this storey (not from the top one)
+        if k < floors - 1:
+            for j in range(STEPS):
+                ya = y + (j + 1) * RISE
+                pbox('Material_010', [sa0, ya - 0.25, S0 + j * TR], [sa0 + LW, ya, S0 + (j + 1) * TR], node, col='stairs')
+            pbox('Material_010', [sa0, y + STEPS * RISE - 0.25, S0 + STEPS * TR], [sb0 + LW, y + STEPS * RISE, S0 + STEPS * TR + LAND], node, col='stairs')
+            for j in range(STEPS):
+                ya = y + STEPS * RISE + (j + 1) * RISE; zz = S0 + STEPS * TR - (j + 1) * TR
+                pbox('Material_010', [sb0, ya - 0.25, zz], [sb0 + LW, ya, zz + TR], node, col='stairs')
+            pbox('metal_chr', [sb0 - 0.04, y, S0], [sb0 + 0.04, y + FL_H, S0 + STEPS * TR], node, col='rail')   # between the lanes
+        # cover: desks and partitions, off the stairs and the way in
+        for _ in range(6):
+            for _try in range(20):
+                ox = rng.uniform(open_x[1] + 1.5, x1 - 2.0); oz = rng.uniform(z0 + 1.5, z1 - 1.5)
+                if k == 0 and abs(ox - (x0 + w / 2 + 2)) < 2.5: continue
+                if k > 0 and abs(ox - (x0 + w / 2 + 2)) < 4 and ((open_side == 'pz' and oz > z1 - 3.5) or (open_side == 'nz' and oz < z0 + 3.5)): continue
+                break
+            if rng.random() < 0.6:
+                pbox('Material_008', [ox - 0.8, y, oz - 0.4], [ox + 0.8, y + 0.75, oz + 0.4], node, col='desk')
+            else:
+                pbox('light_b', [ox - 1.0, y, oz - 0.06], [ox + 1.0, y + 1.5, oz + 0.06], node, col='partition')
+    pts['door'] = [x0 + w / 2 + 2, 0, z1 + 1.0] if 'pz' in door_sides else [x0 + w / 2 + 2, 0, z0 - 1.0]
+    pts['inside'] = [[x0 + w / 2 + 2, y, cz] for y in FL]
+    pts['stairs'] = [sa0 + LW / 2, S0 - 0.5]
+    OURS[name] = pts
+PAV = [('nw', -72.0, -64.0, 'pz', 1), ('sw', -66.0, 68.0, 'nz', 2), ('mn', 6.0, -71.0, 'pz', 3), ('ms', 23.0, 68.0, 'nz', 4), ('se', 70.0, 72.0, 'nz', 5)]
+for nm, cx, cz, side, sd in PAV: pavilion(nm, cx, cz, open_side=side, seed=sd)
+# the landmark: a glass lift up its west face to a sky deck over its top (the boss fight and the chopper)
+DECK_Y = 80.6; DECK = (49.5, -31.0, 68.5, -9.0)    # x0, z0, x1, z1
+pbox('conc1', [DECK[0], DECK_Y - 0.8, DECK[1]], [DECK[2], DECK_Y, DECK[3]], 'fc-ours-deck', col='floor')
+for (a, b) in (([DECK[0], DECK[1]], [DECK[2], DECK[1] + 0.3]), ([DECK[0], DECK[3] - 0.3], [DECK[2], DECK[3]]), ([DECK[0], DECK[1]], [DECK[0] + 0.3, DECK[3]]), ([DECK[2] - 0.3, DECK[1]], [DECK[2], DECK[3]])):
+    pbox('glass_2', [a[0], DECK_Y, a[1]], [b[0], DECK_Y + 0.5, b[1]], 'fc-ours-deck', col='parapet')
+for (ux, uz) in ((DECK[0] + 2, DECK[1] + 2), (DECK[2] - 2, DECK[1] + 2), (DECK[0] + 2, DECK[3] - 2), (DECK[2] - 2, DECK[3] - 2)):   # legs onto the tower's crown
+    pbox('metal_chr', [ux - 0.4, DECK_Y - 12, uz - 0.4], [ux + 0.4, DECK_Y - 0.8, uz + 0.4], 'fc-ours-deck')
+HP = ((DECK[0] + DECK[2]) / 2, (DECK[1] + DECK[3]) / 2)   # the helipad's H
+for (a, b) in (((-2.5, -3), (-1.7, 3)), ((1.7, -3), (2.5, 3)), ((-1.7, -0.4), (1.7, 0.4))):
+    pbox('light_a1', [HP[0] + a[0], DECK_Y, HP[1] + a[1]], [HP[0] + b[0], DECK_Y + 0.02, HP[1] + b[1]], 'fc-ours-deck')
+LIFT_X = 46.5; LIFT_Z = -20.0; LW2 = 1.6
+for yy in (0.0, DECK_Y - 0.8):   # the car's two stops: a glass shaft between, a lobby box at the bottom
+    pass
+for (dx, dz) in ((-LW2, -LW2), (LW2, -LW2), (-LW2, LW2), (LW2, LW2)): pbox('metal_chr', [LIFT_X + dx - 0.12, 0, LIFT_Z + dz - 0.12], [LIFT_X + dx + 0.12, DECK_Y + 2.5, LIFT_Z + dz + 0.12], 'fc-ours-lift')
+for yy in np.arange(3.0, DECK_Y, 6.0): pbox('metal_chr', [LIFT_X - LW2, yy, LIFT_Z - LW2], [LIFT_X + LW2, yy + 0.15, LIFT_Z + LW2], 'fc-ours-lift', skip=('top', 'bottom'))
+pbox('conc1', [LIFT_X - LW2 - 0.3, DECK_Y + 2.5, LIFT_Z - LW2 - 0.3], [LIFT_X + LW2 + 0.3, DECK_Y + 3.0, LIFT_Z + LW2 + 0.3], 'fc-ours-lift')
+pbox('conc1', [LIFT_X + LW2, DECK_Y - 0.8, LIFT_Z - 1.2], [DECK[0], DECK_Y, LIFT_Z + 1.2], 'fc-ours-lift', col='floor')   # a bridge from the shaft to the deck
+pbox('light_a1', [LIFT_X - 1.2, 0.0, LIFT_Z - 1.2], [LIFT_X + 1.2, 0.05, LIFT_Z + 1.2], 'fc-ours-lift')
+COL3([LIFT_X - LW2, 0, LIFT_Z + LW2 - 0.1], [LIFT_X + LW2, 2.6, LIFT_Z + LW2 + 0.1], 'liftwall'); COL3([LIFT_X - LW2, 0, LIFT_Z - LW2 - 0.1], [LIFT_X + LW2, 2.6, LIFT_Z - LW2 + 0.1], 'liftwall')
+OURS['deck'] = {'y': DECK_Y, 'box': list(DECK), 'pad': [HP[0], DECK_Y, HP[1]]}
+OURS['lift'] = {'down': [LIFT_X, 0.0, LIFT_Z], 'up': [LIFT_X, DECK_Y, LIFT_Z], 'half': [1.2, 1.2]}
+
 # the slab's edge: a waist-high glass railing all round (and a wall you can't climb or shoot through... you can shoot over it)
 RAIL_H = 1.1
 for (a, b) in [((GX0, GZ0), (GX1, GZ0)), ((GX1, GZ0), (GX1, GZ1)), ((GX1, GZ1), (GX0, GZ1)), ((GX0, GZ1), (GX0, GZ0))]:
@@ -405,7 +528,7 @@ def jsv(v):
     if isinstance(v, (int, np.integer)): return str(int(v))
     if isinstance(v, (float, np.floating)): s = repr(r3(v)); return s[:-2] if s.endswith('.0') else s
     return json.dumps(v)
-PTS = {'slab': [GX0, GZ0, GX1, GZ1], 'lodNear': LOD_NEAR, 'lodBoxes': {b: [r3(x) for x in F['box']] for b, F in sorted(FAR.items())},
+PTS = {'ours': OURS, 'slab': [GX0, GZ0, GX1, GZ1], 'lodNear': LOD_NEAR, 'lodBoxes': {b: [r3(x) for x in F['box']] for b, F in sorted(FAR.items())},
        'tops': {b: r3(F['top']) for b, F in sorted(FAR.items())}}
 with open(os.path.join(ROOT, 'js/game/levels/futurecity_layout.js'), 'w') as f:
     f.write('// Generated by tools/futurecity_make.py: do not edit. Colliders and named points of the future city (metres; x east, z south, y up).\n'

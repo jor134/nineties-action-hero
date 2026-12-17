@@ -313,6 +313,12 @@ export class Game {
         for (const p of pics[pb] || []) this.lods.push({ o: p, x: cx, z: cz, near: false, r: BLD_NEAR });
       }
     }
+    // a level's towers in two levels of detail (Future City: tools/futurecity_make.py): its nodes 'fc-near-<id>-...' within lodNear metres
+    // of the tower's walls (D.lodBoxes[id]: x0, z0, x1, z1), 'fc-far-<id>-...' (the baked blocks) beyond
+    if (D.lodBoxes && this.mapRoot) {
+      const r = D.lodNear || BLD_NEAR, walkL = o => { const m = /^fc-(near|far)-(\w+?)-/.exec(o.name || ''); if (m && D.lodBoxes[m[2]]) { this.lods.push({ o, box: D.lodBoxes[m[2]], near: m[1] === 'near', r }); return; } o.children.forEach(walkL); };
+      walkL(this.mapRoot);
+    }
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
@@ -458,7 +464,7 @@ export class Game {
     if (!this.lods || !this.lods.length || !this.p) return; this.lodT -= dt; if (this.lodT > 0) return; this.lodT = 0.3;
     const f = this.p.feet || this.p.body || [0, 0, 0];
     for (const l of this.lods) {
-      const r = l.r || CAR_NEAR, d2 = (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = l.inside = d2 < (l.inside ? (r + 4) * (r + 4) : r * r);   // 4 m of slack once inside: no flicker at the edge (a near / far pair stays in step)
+      const r = l.r || CAR_NEAR, b = l.box, d2 = b ? Math.max(b[0] - f[0], 0, f[0] - b[2]) ** 2 + Math.max(b[1] - f[2], 0, f[2] - b[3]) ** 2 : (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = l.inside = d2 < (l.inside ? (r + 4) * (r + 4) : r * r);   // 4 m of slack once inside: no flicker at the edge (a near / far pair stays in step)
       const on = l.near ? inside : !inside; if (on !== l.on) { l.on = on; setActive(l.o, on); }
     }
   }

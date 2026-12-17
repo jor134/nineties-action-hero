@@ -6,7 +6,7 @@ import { LEVELS } from '../js/game/levels/index.js';
 
 const P = new Progress();
 assert.deepEqual(START_HEROES, ['rambo', 'mcclane', 'cruise'], 'Ramon, John Mcellans and Ethan Prey to start');
-assert(Object.keys(MISSIONS).every(id => LEVELS[id]) && Object.keys(LEVELS).every(id => MISSIONS[id]), 'every mission in the progression, and only those');
+assert(Object.keys(MISSIONS).every(id => LEVELS[id]) && Object.keys(LEVELS).every(id => MISSIONS[id] || LEVELS[id].dev), 'every mission in the progression, and only those (maps in progress aside)');
 assert(P.mapOpen('jungle') && !P.mapOpen('dam') && !P.mapOpen('city') && !P.mapOpen('prison'), 'only the Jungle at first');
 assert.deepEqual([...P.openHeroes()].sort(), ['cruise', 'mcclane', 'rambo']);
 let got = P.complete('jungle'); assert.deepEqual(got.maps.sort(), ['DOWNTOWN', 'THE DAM']); assert.deepEqual(got.heroes, ['predator']);
