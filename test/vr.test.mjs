@@ -621,6 +621,21 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // nobody else crouches
   g.enterDojo(); g.setHero('jcvd'); step(2); g.crouched = false; press(SL, 5); step(1); press(SL, 5, false); step(1); assert(!g.crouched, 'other heroes have no crouch');
 }
+// grab practice in the dojo: grip the sparring partner by the chest, it hangs from your hand; swing and let go and it flies (a point);
+// grab it again and hold on: 10 s and it breaks loose
+{
+  g.enterDojo(); g.setHero('jcvd'); step(3); g.splitT = null; const S = g.spar; S.reset(); const P = S.partner; step(1);
+  g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.p.yaw = 0; g.placeRig(); step(2);
+  const chest = () => [P.pos[0], P.pos[1] + 1.3, P.pos[2]];
+  pose.R = { p: toLocal(chest()), q: [0, 0, 0, 1] }; step(2); press(SR, 1); step(2);
+  assert(P.held && g.grab && g.grab.spar, 'gripped the sparring partner');
+  for (let k = 1; k <= 6; k++) { pose.R.p = toLocal(M.add(chest(), [0.06 * k, 0, 0])); step(1); }
+  press(SR, 1, false); step(1); assert(!P.held && P.fly, 'swung and let go: it flies');
+  step(72 * 2.5); assert(!P.fly && S.score.you >= 1, 'it landed: a point to you (' + S.score.you + ')');
+  step(72 * 2); g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
+  pose.R = { p: toLocal(chest()), q: [0, 0, 0, 1] }; step(2); press(SR, 1); step(2); assert(P.held, 'gripped again');
+  step(72 * 10.2); assert(!P.held && !g.grab, 'held on 10 s: it broke loose'); press(SR, 1, false); step(2);
+}
 // dynamic resolution: late frames shrink each eye's drawn area, steady ones grow it back; the scale reaches the engine's views
 {
   const { DynRes } = await import('../js/game/dynres.js');

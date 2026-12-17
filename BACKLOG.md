@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Grab practice and the grab's 10 s** *(16 Dec)*: grip the dojo's sparring partner by the chest like a terrorist: it hangs from your
+  hand; swing and let go and it flies (stopped by the ropes) and a landed throw is a point to you; slower, it drops dazed. Every grab
+  (the partner and terrorists) breaks loose after 10 s: "HE'S BREAKING LOOSE - 3 S" and a shake in that hand 3 s before, then he's
+  on his feet and after you. Check both in the headset (is 10 s right?).
 - **Jean-Claude Dam's splits** *(16 Dec)*: off-hand Y (B left-handed) drops you into the splits (the view down to the floor and back
   up in about 1.4 s; your legs and your friends' view of you do the splits); then your next punch, either hand, is the death punch,
   and nothing hurts you for 15 s; 20 s from the splits to the next. The wrist button is gone (the dance starts with the left hand

@@ -11,7 +11,7 @@ import { AnimSet } from './anim.js';
 import { Character, RIGS, RIFLE, MG, SHOTGUN, PISTOL, SPISTOL, SUPP_FILE, KNIFE, DEAGLE, SILVER, SWORD, SMG, GRIP_AT, POSE, gunModel, gunPoint, gunDir } from './wle/chars.js';
 import { Geo } from './geo.js';
 import { World, Heightfield } from './world.js';
-import { Mission, Drill, PHASE, WIRES, MELEE, LEDGE } from './mission.js';
+import { Mission, Drill, PHASE, WIRES, MELEE, LEDGE, GRAB_HOLD } from './mission.js';
 import { Rag, ragsBusy, CHEST as RAG_CHEST, HEAD as RAG_HEAD } from './ragdoll.js';
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
@@ -1281,9 +1281,10 @@ export class Game {
   // he hits; slower, he drops. Desktop: H grabs the nearest in front, H again throws him ahead.
   grabTick(dt) {
     const I = this.input, m = this.mission, G = this.grab; this.grabLast = this.grabLast || {};
+    if (this.mode === 'dojo' && this.spar && this.p.alive) return this.sparGrabTick(dt);
     if (this.mode !== 'mission' || !m || !this.p.alive) { if (G) this.letGo([0, 0, 0]); return; }
     if (G) {
-      const e = m.enemies[G.id]; G.t += dt;
+      const e = m.enemies[G.id]; G.t += dt; this.grabWarn(G, dt);
       if (!e || (G.t > 1 && e.held !== (this.net.id || 'me') && !(this.net.isHost || !this.net.online ? false : true))) { this.grab = null; return; }
       const hp = I.xr ? this.hand(I[G.side]).pos : addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.55);
       if (G.last && dt > 0) { const v = scale(sub(hp, G.last), 1 / dt); G.v = G.v ? G.v.map((x, k) => x + (v[k] - x) * Math.min(1, dt * 18)) : v; }
@@ -1300,12 +1301,39 @@ export class Game {
       const e = near(this.hand(h).pos); if (e) { this.takeHold(e, side); I.haptic(h, 0.8, 60); break; }
     } else if (I.keyPressed('KeyH')) { const e = near(addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.6)); if (e) this.takeHold(e, 'R'); }
   }
+  // 3 s before a grabbed man breaks loose (GRAB_HOLD s, the host's call: mission.js heldTick): the warning, a shake in that hand
+  grabWarn(G, dt) { if (G.t - dt < GRAB_HOLD - 3 && G.t >= GRAB_HOLD - 3) { this.say('HE\'S BREAKING LOOSE - 3 S'); if (this.input.xr) this.input.haptic(this.input[G.side], 0.7, 200); } }
+  // the dojo's sparring partner: grab it like a terrorist (practice for the human shield and the throw); it hangs from your hand, breaks
+  // loose after GRAB_HOLD s; let go while swinging and it flies (a point to you when it lands), slower and it drops (spar.js)
+  sparGrabTick(dt) {
+    const I = this.input, S = this.spar, P = S.partner, G = this.grab;
+    if (G) {
+      if (!G.spar) { this.grab = null; return; }
+      G.t += dt; this.grabWarn(G, dt);
+      if (!P.held) { this.grab = null; return; }   // it broke loose (tickSpar says so)
+      const hp = I.xr ? this.hand(I[G.side]).pos : addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.55);
+      if (G.last && dt > 0) { const v = scale(sub(hp, G.last), 1 / dt); G.v = G.v ? G.v.map((x, k) => x + (v[k] - x) * Math.min(1, dt * 18)) : v; }
+      G.last = hp.slice(); G.pos = hp; S.holdAt(hp);
+      const rel = I.xr ? I[G.side].squeeze < 0.35 : I.keyPressed('KeyH');
+      if (rel) this.letGo(I.xr ? scale(G.v || [0, 0, 0], 1.35) : add(scale(forward(this.headYaw()), 9), [0, 2.5, 0]));
+      return;
+    }
+    if (P.held || P.fly || S.over > 0) return;
+    const chest = [P.pos[0], P.pos[1] + 1.3, P.pos[2]], take = side => { if (!S.grab()) return; this.grab = { spar: true, side, t: 0, last: null, v: null }; this.sfx.play('impact_1', chest, 0.7); this.say('GOT IT - ' + GRAB_HOLD + ' S BEFORE IT BREAKS LOOSE'); };
+    if (I.xr) for (const side of ['L', 'R']) {
+      const h = I[side], was = this.grabLast[side] || 0; this.grabLast[side] = h.squeeze;
+      const busy = h === this.gunHand ? !!this.gunId : !!(this.heldMag || this.support || this.rackG || (this.dual && this.dual.out) || this.offBlade);
+      if (busy || was >= 0.5 || h.squeeze < 0.5 || h.trigger > 0.4) continue;
+      if (dist(this.hand(h).pos, chest) < 0.55) { take(side); I.haptic(h, 0.8, 60); break; }
+    } else if (I.keyPressed('KeyH') && dist(addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.6), chest) < 1.6) take('R');
+  }
   takeHold(e, side) {
-    this.grab = { id: e.id, side, t: 0, last: null, v: null }; this.sfx.play('impact_1', add(e.pos, [0, 1.3, 0]), 0.7); this.say('GOT HIM - A HUMAN SHIELD');
+    this.grab = { id: e.id, side, t: 0, last: null, v: null }; this.sfx.play('impact_1', add(e.pos, [0, 1.3, 0]), 0.7); this.say('GOT HIM - A HUMAN SHIELD - ' + GRAB_HOLD + ' S');
     if (this.net.isHost || !this.net.online) this.mission.work('grab', e.id, this.net.id || 'me', 0); else this.net.send({ t: 'work', k: 'grab', id: e.id, dt: 0 });
   }
   letGo(v) {
     const G = this.grab; if (!G) return; this.grab = null; const vv = v.map(x => Math.round(x * 100) / 100);
+    if (G.spar) { if (this.spar) this.spar.release(vv, G.pos ? G.pos[1] : 1.35); if (Math.hypot(v[0], v[2]) >= SPAR.throwV) this.say('THROWN'); return; }
     if (this.net.isHost || !this.net.online) this.mission.work('throw', G.id, this.net.id || 'me', vv); else this.net.send({ t: 'work', k: 'throw', id: G.id, dt: vv });
     if (Math.hypot(v[0], v[2]) >= 2.5) this.say('THROWN');
   }
@@ -1848,6 +1876,7 @@ export class Game {
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
     else if (e.t === 'thrown') { const ec = this.enemyChars && this.enemyChars[e.e]; if (ec && ec.rag) { ec.rag.setPin(null); ec.rag.launch(e.v); } if (m && m.enemies[e.e] && !this.net.isHost) m.enemies[e.e].held = null; }
     else if (e.t === 'grab') { if (m && m.enemies[e.e]) m.enemies[e.e].held = e.by; }
+    else if (e.t === 'loose') { if (m && m.enemies[e.e]) m.enemies[e.e].held = null; if (e.by === (this.net.id || 'me')) { if (this.grab && this.grab.id === e.e) this.grab = null; this.say('HE BROKE LOOSE'); this.sfx.play('impact_2', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 0.8); } }   // GRAB_HOLD s in your grip
     else if (e.t === 'snip') this.sfx.play('snip_1', m && m.charges[e.id] ? m.charges[e.id].pos : null, 1);
     else if (e.t === 'freed') { this.sfx.play('unlock', m && m.hostages[e.id].pos); if (this.hero.unkillable && e.by === (this.net.id || 'me') && this.p.alive && this.p.hp < this.maxHp) { this.p.hp = this.maxHp; this.say('BACK ON YOUR FEET'); } }
     else if (e.t === 'boom' && m) {   // planted C4 went off: the blast, a big flash, the target gone (tickMission hides it), close by hurts
@@ -1950,8 +1979,16 @@ export class Game {
       if (e.t === 'swing') this.sfx.play('ui_1', S.partner.pos, 0.25);
       else if (e.t === 'hitYou') { this.sfx.play('impact_3', this.headWorld(), 0.9); this.input.haptic(this.input.L, 1, 90); this.input.haptic(this.input.R, 1, 90); }
       else if (e.t === 'round') this.say(S.label());
+      else if (e.t === 'loose') { if (this.grab && this.grab.spar) this.grab = null; this.say('IT BROKE LOOSE'); this.sfx.play('impact_2', S.partner.pos, 0.6); }
+      else if (e.t === 'thrown') { this.sfx.play('impact_3', S.partner.pos, 0.9); this.say(S.over > 0 ? S.label() : 'THROWN - A POINT TO YOU   ' + S.label()); }
     }
     const P = S.partner, c = this.sparChar;
+    // held or thrown: a ragdoll hanging by the chest from your hand (as a grabbed terrorist: heldRag), flying when let go, then up again
+    if (c && (P.held || P.fly || this.sparRag && this.sparRag.rag)) {
+      const sh = this.sparRag = this.sparRag || { rag: null }, me = this.net.id || 'me';
+      const e = { held: P.held ? me : null, alive: true, thrown: P.fly, thrownC: null, stun: P.stun, down: false, pos: P.pos, yaw: P.yaw };
+      if (this.heldRag(e, sh, c, dt)) return;
+    }
     if (c) {
       c.place(P.pos, P.yaw); c.animate(dt, RING.h, { parts: 'legs', aim: false });
       // guard up; the punching hand drives at your head through the wind-up and strike; staggered: arms drop a little

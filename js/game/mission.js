@@ -26,6 +26,7 @@ export class Enemy {
 export const MELEE = { reach: 1.0, wind: 0.6, dmg: 15, cool: 1.6 };
 // a rooftop boss over the edge: hangs `catch` s for someone to grab him; a holder has `hold` s to pull him up before going over too.
 // hang: his hands' height below the parapet top; out: how far outside the edge he hangs
+export const GRAB_HOLD = 10;   // seconds a grabbed terrorist (or the dojo's sparring partner) stays in your grip before he breaks loose (16 Dec, Jordan)
 export const LEDGE = { near: 0.65, catch: 3, hold: 8, reach: 1.3, hang: 0.15, out: 0.5 };
 // a ledge side's outward direction: a box arena's 0-3 (-x, +x, -z, +z), a round arena's 4 and up (RING_SIDES round the circle)
 export const RING_SIDES = 64;
@@ -163,7 +164,7 @@ export class Mission {
   think(e, dt, players) {
     if (e.state === 'dead') { e.deadT += dt; return; }
     if (e.state === 'off') return;
-    if (e.held) { this.heldTick(e, players); return; }   // in Jean-Claude Dam's grip: a human shield
+    if (e.held) { this.heldTick(e, players, dt); return; }   // in Jean-Claude Dam's grip: a human shield
     if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     if (e.boss) { this.bossTick(e, dt, players); if (e.moving) e.walkPhase += dt * 7; return; }
@@ -236,9 +237,11 @@ export class Mission {
     this.events.push({ t: 'eshot', e: e.id, o, to: aim, hit: hit ? p.id : null, dmg: hit ? 6 + Math.floor(this.r() * 5) : 0 });
   }
   // held: he hangs from the holder's hand (players[].hand: where it is); the holder gone or down drops him
-  heldTick(e, players) {
+  heldTick(e, players, dt = 0) {
     const p = players.find(q => q.id === e.held && q.alive);
     if (!p || !p.hand) { e.held = null; e.stun = 0.8; this.events.push({ t: 'thrown', e: e.id, v: [0, 0, 0], by: null }); return; }
+    // GRAB_HOLD s and he breaks loose: on his feet, facing whoever held him, ready to fight
+    if ((e.heldT = (e.heldT || 0) + dt) >= GRAB_HOLD) { const by = e.held; e.held = null; e.heldT = 0; e.stun = 0.3; e.state = 'alert'; e.react = 0.6; e.yaw = yawOf(norm(sub([p.feet[0], 0, p.feet[2]], [e.pos[0], 0, e.pos[2]]))); e.pos[1] = this.world.ground(e.pos[0], e.pos[2], e.pos[1] + 1) || e.pos[1]; this.events.push({ t: 'loose', e: e.id, by }); return; }
     const g = this.world.ground(p.hand[0], p.hand[2], p.hand[1]); e.pos = [p.hand[0], Math.max(g, p.hand[1] - 1.35), p.hand[2]]; e.moving = false;
   }
   // thrown: he flies on (gravity), knocking down every terrorist he meets; a wall stops him; he lands hurt and dazed
@@ -302,7 +305,7 @@ export class Mission {
     }
     if (kind === 'grab') {   // Jean-Claude Dam takes a terrorist by the collar (id: which); he holds him until he lets go (throw)
       const e = this.enemies[id]; if (!e || !e.alive || e.held || e.thrown || e.state === 'off' || e.boss) return null;   // the boss can't be picked up
-      e.held = by; e.moving = false; e.state = 'alert'; this.events.push({ t: 'grab', e: id, by }); return 1;
+      e.held = by; e.heldT = 0; e.moving = false; e.state = 'alert'; this.events.push({ t: 'grab', e: id, by }); return 1;
     }
     if (kind === 'throw') {  // ...and lets go: dt carries the hand's velocity [x, y, z] (m/s); slow: dropped at his feet
       const e = this.enemies[id]; if (!e || e.held !== by) return null; e.held = null; const v = Array.isArray(dt) ? dt.map(x => clamp(x, -14, 14)) : [0, 0, 0];

@@ -247,4 +247,21 @@ assert.equal(dr.state, 'done'); assert.equal(dr.hits, 10); console.log('drill sc
   assert(M.phase === PHASE.LOST && M.reason === 'THE BOMB WENT OFF', 'two wrong wires: it goes off');
   const s = M.snapshot(), M2 = new Mission(L.def, W, 5); M2.applySnapshot(s); assert(M2.charges[1].clue && !M2.charges[1].armed && M2.charges[2].wrong === 2, 'wire state reaches the clients');
 }
+// a grabbed terrorist breaks loose after GRAB_HOLD (10) s, on his feet and after you; the dojo's sparring partner too, and a throw scores
+{
+  const { GRAB_HOLD } = await import('../js/game/mission.js'), { Sparring } = await import('../js/game/spar.js');
+  const w = new World({ hf: new Heightfield(new Uint8Array(readFileSync(new URL('../static/assets/dam_height.bin', import.meta.url)))) }), L = buildDam(w, 3), M = new Mission(L.def, w, 3);
+  const e = M.enemies.find(x => x.alive && !x.boss && !x.hvt), hand = [e.pos[0] + 0.5, e.pos[1] + 1.35, e.pos[2]], pl = { id: 'me', feet: [e.pos[0] + 0.9, e.pos[1], e.pos[2]], head: [e.pos[0] + 0.9, e.pos[1] + 1.6, e.pos[2]], hand, alive: true };
+  assert.equal(M.work('grab', e.id, 'me', 0), 1); let loose = null;
+  for (let t = 0; t < GRAB_HOLD - 0.2; t += 0.1) for (const ev of M.update(0.1, [pl])) if (ev.t === 'loose') loose = t;
+  assert(e.held === 'me' && loose === null, 'held for nearly 10 s');
+  for (let t = 0; t < 0.5; t += 0.1) for (const ev of M.update(0.1, [pl])) if (ev.t === 'loose') loose = ev;
+  assert(loose && loose.by === 'me' && !e.held && e.state === 'alert', 'after 10 s he breaks loose, alert');
+  const S = new Sparring({ x: 0, z: 0, half: 3, h: 0.3 }), P = S.partner; P.pos = [0, 0.3, 0];
+  assert(S.grab() && P.held, 'the sparring partner can be grabbed');
+  let ev = []; for (let t = 0; t < GRAB_HOLD + 0.2; t += 0.1) ev.push(...S.update(0.1, { head: [0.8, 1.9, 0], body: [0.8, 0.3, 0] }));
+  assert(!P.held && ev.some(x => x.t === 'loose'), 'and breaks loose after 10 s');
+  P.stun = 0; S.grab(); S.release([4, 1.5, 0], 1.6); ev = []; for (let t = 0; t < 2.5; t += 0.05) ev.push(...S.update(0.05, { head: [0.8, 1.9, 0], body: [0.8, 0.3, 0] }));
+  assert(ev.some(x => x.t === 'thrown') && S.score.you === 1 && P.pos[0] > 0.8 && Math.abs(P.pos[0]) <= 2.6, 'thrown: it flies (stopped by the ropes), a point to you: ' + P.pos[0].toFixed(2));
+}
 console.log('ok');
