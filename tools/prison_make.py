@@ -43,6 +43,7 @@ BRIDGES = (0.0, 180.0)                   # bridges from every gallery across the
 BRIDGE_W = 1.5                           # their width (m)
 R_TW = 2.92                              # the tower's inside face (its rooms)
 TOWER_DOOR = (1.1, 2.2)                  # its doorways: width, height
+HATCH_HOLE = (90.0, 15.0, 0.45, 0.5)     # the roof hatch's opening: (bay degrees, radius, radial half, tangential half m)
 CONTROL_LV = 3                           # the tower's room on this floor is the control room (levels/prison.js: take it back)
 def arcs_without(gaps, a0=0.0, a1=360.0):
     """the arcs of a0..a1 (degrees) outside the gaps [(centre, width)]"""
@@ -146,6 +147,13 @@ def cone(mat, r0, y0, r1, y1, a0=0, a1=360, t=2.0, seg_deg=3.0, out=True):
 COL, RINGS, OBBS = [], [], []
 r3 = lambda v: round(float(v), 3)
 def col(mn, mx, tag='wall', walk=True, solid=True, shoot=True): COL.append([*map(r3, mn), *map(r3, mx), tag, walk, solid, shoot])
+def annulus_holed(mat, r0, r1, y, up=True, t=2.0):
+    """the full ring, less the roof hatch's hole (HATCH_HOLE: centre degrees, radius, radial half, tangential half m) - a real
+    opening: from the top floor you look up through it at the sky (17 Dec, Jordan)"""
+    a, rc, hr, ht = HATCH_HOLE; w = math.degrees(ht / rc)
+    annulus(mat, r0, r1, y, a + w, a - w + 360, up=up, t=t)
+    for q0, q1 in ((r0, rc - hr), (rc + hr, r1)):
+        if q1 > q0 + 1e-3: annulus(mat, q0, q1, y, a - w, a + w, up=up, t=t, seg_deg=w)
 def ring(r0, r1, y0, y1, gaps=None, tag='wall', walk=True, solid=True, shoot=True):
     """gaps: [(centre degrees, width degrees)]: stored as [start radians, width radians] (world.js addRing)"""
     g = [[r3(((c - w / 2) % 360) * D2R), r3(w * D2R)] for c, w in (gaps or [])]
@@ -448,7 +456,7 @@ for i, y in enumerate(LV):
         obb([c_[0], c_[2]], [(r1 - r0) / 2, 0.12], a, y, top - 0.25, walk=False)
     # the cells' ceilings (the floor above's underside is drawn with it); the top floor's
     if i + 1 == len(LV):
-        annulus('cell', R_RAIL - 0.08, R_IN, CEIL, 0, 360, up=False, t=3.0)
+        annulus_holed('cell', R_RAIL - 0.08, R_IN, CEIL, up=False, t=3.0)
         ring(R_RAIL - 0.08, R_IN + 0.1, CEIL, CEIL + 0.3, tag='ceiling', walk=False)
     # the outer wall's inside, whitewashed up to the next floor (the model's face is brick: ours covers the cells' end walls)
     # (the cells' back wall is the model's inner face: textured brick, that's right for a prison)
@@ -558,12 +566,16 @@ cylwall('brick', R_TOWER, CEIL, TOWER_TOP, 0, 360, t=1.8)
 ring(0, R_TOWER + 0.06, CEIL, TOWER_TOP, tag='wall', walk=False)
 
 # ---------------------------------------------------------------- the roof: walkway, the low wall up to the slate, slate, the lantern
-annulus('lead', R_STEP, R_OUT - 0.42, DECK, 0, 360, t=2.0)
+annulus_holed('lead', R_STEP, R_OUT - 0.42, DECK, t=2.0)
 ring(R_STEP - 0.1, R_OUT + 0.15, 18.8, DECK, gaps=[(S_BAY, math.degrees(0.9 / HATCH_R))], tag='roof')
 # the hatch's hole: the walkway each side of it, the frame and the open lid
 for r0, r1 in ((R_STEP - 0.1, HATCH_R - 0.45), (HATCH_R + 0.45, R_OUT + 0.15)):
     cc = pol(S_BAY, (r0 + r1) / 2); obb([cc[0], cc[2]], [(r1 - r0) / 2, 0.5], S_BAY, 18.8, DECK, tag='roof')
-hc = pol(S_BAY, HATCH_R); obox('iron', [hc[0], hc[2]], [0.5, 0.5], S_BAY, DECK, DECK + 0.12, t=0.5, skip=('top',))
+hc = pol(S_BAY, HATCH_R); obox('iron', [hc[0], hc[2]], [0.5, 0.55], S_BAY, DECK, DECK + 0.12, t=0.5, skip=('top', 'bottom'))   # the frame: a rim round the hole
+# the shaft through the roof, from the top floor's ceiling up to the walkway: four walls lining the hole
+_rd, _tg = np.array(pol(S_BAY, 1.0)), np.array(pol(S_BAY + 90, 1.0))
+for _c, _h in ((np.array(hc) + _tg * 0.53, [0.48, 0.03]), (np.array(hc) - _tg * 0.53, [0.48, 0.03]), (np.array(hc) + _rd * 0.48, [0.03, 0.53]), (np.array(hc) - _rd * 0.48, [0.03, 0.53])):
+    obox('concrete', [_c[0], _c[2]], _h, S_BAY, CEIL, DECK, t=1.0, skip=('top', 'bottom'))
 lid = pol(S_BAY, HATCH_R - 0.52); obox('iron', [lid[0], lid[2]], [0.03, 0.45], S_BAY, DECK + 0.12, DECK + 1.0, t=0.5)
 ring(R_OUT - 0.42, R_OUT + 0.15, DECK, DECK + PARA, tag='parapet', walk=False)
 ring(R_STEP - 0.2, R_STEP, DECK, DECK + 1.8, tag='wall', walk=False)

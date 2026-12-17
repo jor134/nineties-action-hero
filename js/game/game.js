@@ -2442,7 +2442,7 @@ export class Game {
       const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power && !this.morphFrom ? this.power : null) : [];
       const MB = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).morph; if (MB && rows.length !== undefined && this.p.alive && (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr) rows.push({ label: 'FACE', icon: 'face', color: '#b26bff', frac: this.morphFrom ? this.morphT / MB.time : 1 - (this.morphCool || 0) / MB.recharge, state: this.morphFrom ? 'on' : this.morphCool > 0 ? 'wait' : 'ready' });
       const show = rows.length > 1 || (rows.length === 1 && rows[0].state !== 'ready'); this.hudBars.show(show);
-      if (show) { const q = this.headQuat(), h = this.headWorld(); const hb = this.hudBars.rowH * Math.min(rows.length, 7); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.6 - hb / 2, -0.62]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.75))); this.hudBars.draw(rows); }   // (17 Dec, Jordan: well up, out of your line of sight - glance up to read it)
+      if (show) { const q = this.headQuat(), h = this.headWorld(); const hb = this.hudBars.rowH * Math.min(rows.length, 7); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.43 - hb / 2, -0.8]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.48))); this.hudBars.draw(rows); }   // (17 Dec, Jordan: at ~28 degrees up, near the top of your view - 45 was out of it: it moves with your head, so looking up never reached it)
     }
     // wrist display over the left forearm (desktop: low left of the view)
     // VR: on the inside of the left wrist (15 Dec, Jordan: it sat on top, by the thumb): turn the palm up and read it, its face out

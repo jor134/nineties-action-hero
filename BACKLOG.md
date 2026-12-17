@@ -4,6 +4,8 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Prison: the roof hatch is a real opening** *(17 Dec)*: a hole through the top floor's ceiling and the roof walkway over the
+  ladder, lined with a concrete shaft, the frame a rim round it: look up the ladder and see the sky. Check it from below and above.
 - **The Prison's boss is now Castor Trays** *(17 Dec)*: the general is gone (his model and credit removed); Castor waits on the
   roof walkway, same fight (knock him over the parapet; he hangs, tries twice to climb back, falls). Beating the Prison still
   unlocks him. Check: he looks right as the boss (no guns), the ledge hang and fall on his model.
@@ -15,8 +17,8 @@ this list (newest first within each section), then remove items as they're done 
   (Modern War) under it, both looping all over the map (the music off with the MUSIC setting). I took Epic War for the music and
   Modern War for the effects (it's the quieter, burstier one) - swap if it's the other way round. The radio tower and the ammo
   depot each have a table with the city's bomb on it: hold grip on the bomb, 12 s, boom. The cool-down bars at the top of
-  your view (the dark strip that shows while sprinting) now sit well up - ~45 degrees - and tilt to face you: glance up to read
-  them. Check: levels; the tables easy to find; the bars out of the way but still readable.
+  your view (the dark strip that shows while sprinting) sit higher: ~28 degrees up (they were at ~21; 45 put them out of view
+  altogether - they move with your head). Check: levels; the tables easy to find; the bars out of the way but still readable.
 - **Battlefield: red sky, painted skyline under bombardment, real tanks and trucks** *(17 Dec)*: the beige boxes are gone; the
   whole sky is a painted dome (burning red, a ruined city in two layers, smoke columns, fires) with missiles and carpet bombing
   hitting the city every 1.5-5 s (flash, fireball, smoke; a far-off boom), and nine buildings always burning: a flickering
