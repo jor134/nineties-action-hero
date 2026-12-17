@@ -36,7 +36,8 @@ export const HEROES = {
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run (power: walking burns 2x, running 4x - game.js)
   // the face thief: unarmed and fragile (50 health), but the button on his left wrist turns him into a random hero for 20 s - their
   // look, guns and abilities (his own 50 health) - then 20 s before he can do it again
-  noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, primary: 'none', sidearm: 'deagle', dual: true, hp: 50,   // dual: a gold pistol on each hip, one for each hand
+  noir: { name: 'CASTOR TRAYS', tag: '"IT\'S LIKE LOOKING IN THE MIRROR"', rig: 'hero_noir', base: true, primary: 'none', sidearm: 'deagle', dual: true, hp: 50, killHeal: 15,   // killHeal: health back for each kill, up to his 50 (17 Dec, Jordan)
+      // dual: a gold pistol on each hip, one for each hand
     morph: { time: 20, recharge: 20 } },
   // the spy: the button on his left wrist turns him into one of the map's terrorists (to them, to his friends and in his own arms)
   // until a terrorist gets within `see` m of him or he kills one, then `cool` s until he can again; his suppressed pistol is heard
@@ -94,6 +95,7 @@ export function heroMoves(id) {
   if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading, every kill feeds a round back in (up to 150) - empty: the knife; free hand on the wooden handle on top', '']);
   if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder with either hand and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
   if (h.sidearm === 'smg') out.push(['SMG', 'on your hip like the pistol, magazines in the pouch: 50 rounds, full auto. With the SMG in one hand, reach over your shoulder with the other and grip: sword and SMG together. Put the sword back to reload', '']);
+  if (h.killHeal) out.push(['KILLS HEAL HIM', `${h.killHeal} health back for every kill, up to his ${h.hp || 100} (in any face)`, '']);
   if (h.regen) out.push(['HEALING', `${h.regen.amount || 1} health back every ${h.regen.every} s, up to ${h.hp || 100}`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);

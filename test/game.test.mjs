@@ -437,6 +437,11 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   await N.enterMission(4, 'jungle'); step(N, 2); N.onEvent({ t: 'won', msg: 'TEST' }); await new Promise(r => setTimeout(r, 0));
   assert(N.prog.mapOpen('dam') && N.prog.mapOpen('city') && N.prog.heroOpen('predator') && !N.prog.heroOpen('neo'), 'the Jungle won: the Dam, Downtown and Apex open');
   assert(sent.some(([u, m, b]) => m === 'PUT' && u === '/api/progress/' + N.pid && JSON.parse(b).done.includes('jungle')), 'saved to the Worker under this headset\'s id');
+  // Castor Trays: 15 health back for every kill, up to his 50, in any face (17 Dec)
+  N.setHero('noir'); step(N, 2); const me = N.net.id || 'me', foe = N.mission.enemies.find(e => e.alive).id;
+  N.p.hp = 20; N.onEvent({ t: 'kill', e: foe, by: me }); assert.equal(N.p.hp, 35, 'a kill: +15');
+  N.p.hp = 45; N.onEvent({ t: 'kill', e: foe, by: me }); assert.equal(N.p.hp, 50, 'never past his 50');
+  N.p.hp = 20; N.onEvent({ t: 'kill', e: foe, by: 'someone-else' }); assert.equal(N.p.hp, 20, 'a friend\'s kill: nothing');
   N.enterDojo(); step(N, 2); globalThis.fetch = f0; void was; void chest;
 }
 // the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; the general's ring arena; the chopper hovers

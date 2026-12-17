@@ -4,6 +4,7 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Castor Trays: kills heal** *(17 Dec)*: +15 health a kill, up to his 50 (in any face). Check the balance in the headset.
 - **Progression's save ID** *(16 Dec)*: the save is on the Worker under a random id made on the headset, so a cleared browser or a
   new headset starts over (the Worker keeps the old save, but nothing links the new headset to it). The fix for the store builds:
   the player's Meta or Steam account id once the game runs on those (or a save code to type in). Decide when the store build is set up.
