@@ -1,0 +1,416 @@
+# Mission 05: FUTURE CITY. The map: "Future City" by golukumar (Sketchfab, Standard licence), scaled up 28 times to a compact
+# downtown of ten towers (the tallest 80 m, the curved landmark among them), its streets, plazas, tube bridge and street furniture.
+#   Plan: x east, z south, y up, metres; the model's own origin (its plazas run x -97..97, z -83..94).
+# Every tower has two levels of detail (game.js lodTick, the level's lodBoxes): its own model within LOD_NEAR metres of its walls
+# ('fc-near-<id>-...'), and beyond that a few blocks of the same outline with its facades baked onto them as pictures
+# ('fc-far-<id>-...', drawn here from the model: the walls looked at square on, the roofs from above). The model's 1.28 M triangles
+# would be far too many to draw at once on the headset; any three towers at a time are fine. The landmark's own model (466 k) is
+# simplified (tools/qem.c) to about 130 k; the park benches (26 k each) are replaced; the ground's surface is a baked picture on a
+# flat plane, its raised parts (lights, signs, the metro entrances) kept. Every flat colour of the model sits in one small palette
+# texture, so a tower is a few draws, not forty.
+# Writes:
+#   static/assets/futurecity.glb          the map
+#   static/assets/futurecity_height.bin   the ground (flat; HFLD, as dam_height.bin)
+#   js/game/levels/futurecity_layout.js   colliders (turned boxes along the towers' walls, boxes) and named points
+# usage: python3 tools/futurecity_make.py future_city.glb
+import sys, io, json, struct, math, os, re, subprocess
+import numpy as np
+import cv2
+from PIL import Image
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+SRC = sys.argv[1]
+S = 28.0                     # the model's metres to ours ("compact": 196 m across)
+LOD_NEAR = 30.0              # metres from a tower's walls to its full model (Jordan, 17 Dec)
+FAR_PXM = 8.0                # the baked facades: pixels per metre
+TMP = '/tmp/fc_make'; os.makedirs(TMP, exist_ok=True)
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+for exe, src in (('qem', 'qem.c'), ('ortho_bake', 'ortho_bake.c')):
+    if not os.path.exists(os.path.join(TMP, exe)): subprocess.run(['gcc', '-O2', '-o', os.path.join(TMP, exe), os.path.join(TOOLS, src), '-lm'], check=True)
+
+# ---------------------------------------------------------------- the source: indexed primitives in world space, by top group
+d = open(SRC, 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); B = d[20 + jl + 8:]
+def acc(i):
+    a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+    dt = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}[a['componentType']]; sz = np.dtype(dt).itemsize
+    o = v.get('byteOffset', 0) + a.get('byteOffset', 0); st = v.get('byteStride', 0)
+    if st and st != n * sz: return np.frombuffer(B, np.uint8, st * a['count'], o).reshape(-1, st)[:, :n * sz].copy().view(dt).reshape(-1, n)
+    return np.frombuffer(B, dt, a['count'] * n, o).reshape(-1, n).copy()
+def q2m(q):
+    x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+NODES = J['nodes']; PAR = {c: i for i, n in enumerate(NODES) for c in n.get('children', [])}
+def wm(i):
+    n = NODES[i]; M = np.eye(4)
+    if 'matrix' in n: M = np.array(n['matrix']).reshape(4, 4).T
+    else: M[:3, :3] = q2m(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0])
+    return wm(PAR[i]) @ M if i in PAR else M
+ROOTN = [i for i, n in enumerate(NODES) if n.get('name') == 'GLTF_SceneRootNode_6'][0]
+TOP = {}
+def walk(i, t):
+    TOP[i] = t
+    for c in NODES[i].get('children', []): walk(c, t)
+for c in NODES[ROOTN]['children']: walk(c, NODES[c].get('name', '?'))
+MATS = J['materials']
+class Prim:
+    def __init__(s, mat, V, N, I): s.mat, s.V, s.N, s.I = mat, V, N, I
+    def tris(s): return s.V[s.I]
+SRCG = {}
+for i, n in enumerate(NODES):
+    if 'mesh' not in n: continue
+    M = wm(i); R = M[:3, :3]; Rn = np.linalg.inv(R).T
+    for p in J['meshes'][n['mesh']]['primitives']:
+        if p.get('mode', 4) != 4 or 'indices' not in p: continue
+        V = (acc(p['attributes']['POSITION']).astype(float) @ R.T + M[:3, 3]) * S
+        N = acc(p['attributes']['NORMAL']).astype(float) @ Rn.T; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
+        I = acc(p['indices']).reshape(-1, 3).astype(np.int64)
+        if np.linalg.det(R) < 0: I = I[:, ::-1]
+        SRCG.setdefault(TOP.get(i, '?'), []).append(Prim(MATS[p['material']]['name'], V, N, I))
+
+def bid_of(top):
+    m = re.match(r'Building_(\d)_', top)
+    if m: return 'b' + m.group(1)
+    if top.startswith('building_11'): return 'lm'
+    if top.startswith(('frame05', 'Object137', 'Object138', 'glass05', 'Cylinder47', 'Box488', 'Line249', 'Line250', 'Line251', 'Line252')): return 'b9'
+    return None
+GROUND_TOPS = ('Pavements', 'Base_2', 'Arrows', 'Markings', 'markings', 'Object117', 'Object118')
+BLDS = {}; GROUND = []; PROPS = []; BENCHES = []
+for top, prims in SRCG.items():
+    b = bid_of(top)
+    if b: BLDS.setdefault(b, []).extend(prims)
+    elif 'bench' in top: BENCHES.append(np.concatenate([p.tris().reshape(-1, 3) for p in prims]))
+    elif top.startswith(GROUND_TOPS): GROUND.extend(prims)
+    else: PROPS.append((top, prims))
+
+# ---------------------------------------------------------------- colours: one palette texture for every flat colour
+def mat_color(name):
+    m = next(x for x in MATS if x['name'] == name); c = np.array(m.get('pbrMetallicRoughness', {}).get('baseColorFactor', [.8, .8, .8, 1])[:3], float)
+    e = m.get('emissiveFactor')
+    if e and max(e) > 0.05: c = np.maximum(c, np.array(e) * 0.85)      # signs, lamps: their glow as their colour
+    if name.startswith('glass'): c = np.maximum(c, [0.05, 0.075, 0.09])  # glass drawn opaque (no blending on the headset)
+    return c
+PAL_N = 8; PAL_C = 16                    # 8 x 8 cells of 16 px: a 128 px texture
+PAL = {}; PAL_IMG = np.zeros((PAL_N * PAL_C, PAL_N * PAL_C, 3), np.uint8)
+def pal_uv(name):
+    if name not in PAL:
+        k = len(PAL); assert k < PAL_N * PAL_N; PAL[name] = k
+        r, c = divmod(k, PAL_N); PAL_IMG[r * PAL_C:(r + 1) * PAL_C, c * PAL_C:(c + 1) * PAL_C] = np.clip(mat_color(name) ** (1 / 2.2) * 255, 0, 255)
+    r, c = divmod(PAL[name], PAL_N); return ((c + 0.5) / PAL_N, (r + 0.5) / PAL_N)
+# palette colours are stored as sRGB (the model's factors are linear)
+
+# ---------------------------------------------------------------- output: indexed meshes by (material, node name)
+OUT = {}   # (material, node) -> list of (V, N, U, I)
+def emit(mat, node, V, N, U, I): OUT.setdefault((mat, node), []).append((np.asarray(V, np.float32), np.asarray(N, np.float32), np.asarray(U, np.float32), np.asarray(I, np.int64)))
+def emit_soup(mat, node, T, U=None, crease=35.0):
+    """triangles (n, 3, 3) -> indexed, welded where the faces meet at less than `crease` degrees (smooth there, hard edges kept)"""
+    T = np.asarray(T, float); n = len(T)
+    if not n: return
+    fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); fa = np.linalg.norm(fn, axis=1); ok = fa > 1e-10; T, fn, fa = T[ok], fn[ok], fa[ok]
+    fn /= fa[:, None]; n = len(T)
+    if U is None: U = np.zeros((n, 3, 2))
+    else: U = np.asarray(U, float)[ok]
+    P = T.reshape(-1, 3); key = np.round(P / 1e-3).astype(np.int64); _, pid = np.unique(key, axis=0, return_inverse=True); pid = pid.ravel()
+    # group corners by position, then by normal (a 64-way direction bucket); smooth within, hard across
+    cn = np.repeat(fn, 3, 0); dirk = np.round(cn * 2).astype(np.int64)   # coarse: faces within ~30 degrees share a bucket
+    k2 = np.c_[pid, dirk, np.round(U.reshape(-1, 2) * 4096).astype(np.int64)]
+    _, vid, inv = np.unique(k2, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+    Nacc = np.zeros((len(vid), 3)); np.add.at(Nacc, inv, cn * np.repeat(fa, 3)[:, None]); Nacc /= np.linalg.norm(Nacc, axis=1, keepdims=True) + 1e-12
+    emit(mat, node, P[vid], Nacc, U.reshape(-1, 2)[vid], inv.reshape(-1, 3))
+def emit_prim(node, p, uv=None):
+    U = np.tile(pal_uv(p.mat), (len(p.V), 1)) if uv is None else uv
+    emit('pal', node, p.V, p.N, U, p.I)
+
+def qem_soup(T, ratio):
+    V, inv = np.unique(np.round(T.reshape(-1, 3), 4), axis=0, return_inverse=True); I = inv.reshape(-1, 3).astype(np.int32)
+    I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
+    if len(I) < 300 or ratio >= 1: return V[I]
+    with open(TMP + '/qi.bin', 'wb') as f: f.write(struct.pack('<ii', len(V), len(I))); f.write(V.astype(np.float64).tobytes()); f.write(I.tobytes())
+    subprocess.run([TMP + '/qem', TMP + '/qi.bin', TMP + '/qo.bin', str(max(60, int(len(I) * ratio)))], check=True, capture_output=True)
+    q = open(TMP + '/qo.bin', 'rb').read(); nv, nt = struct.unpack('<ii', q[:8])
+    V2 = np.frombuffer(q, np.float64, nv * 3, 8).reshape(-1, 3); I2 = np.frombuffer(q, np.int32, nt * 3, 8 + nv * 24).reshape(-1, 3)
+    return V2[I2]
+
+def bake(T, cols, o, u, v, dd, px, W, H, dmin=-1e9, dmax=1e9):
+    """orthographic flat-colour picture of triangles T (tools/ortho_bake.c): RGB image, depth along dd"""
+    with open(TMP + '/bi.bin', 'wb') as f:
+        f.write(struct.pack('<i', len(T))); f.write(np.asarray(T, np.float32).tobytes()); f.write(np.asarray(cols, np.uint8).tobytes())
+        for a in (o, u, v, dd): f.write(np.asarray(a, np.float32).tobytes())
+        f.write(struct.pack('<fiiff', px, W, H, dmin, dmax))
+    subprocess.run([TMP + '/ortho_bake', TMP + '/bi.bin', TMP + '/bo.bin'], check=True)
+    r = open(TMP + '/bo.bin', 'rb').read()
+    return np.frombuffer(r, np.uint8, W * H * 3).reshape(H, W, 3).copy(), np.frombuffer(r, np.float32, W * H, W * H * 3).reshape(H, W).copy()
+def soup_cols(prims, light=None):
+    """every triangle's colour (sRGB bytes); light: shade by a direction (for pictures seen without the engine's light)"""
+    T = np.concatenate([p.tris() for p in prims]); C = np.concatenate([np.tile(mat_color(p.mat), (len(p.I), 1)) for p in prims])
+    if light is not None:
+        n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+        C = C * (0.7 + 0.3 * np.abs(n @ light))[:, None]
+    return T, np.clip(C ** (1 / 2.2) * 255, 0, 255).astype(np.uint8)
+
+# ---------------------------------------------------------------- the towers' far versions: stepped blocks, facades baked
+CELL = 0.5
+def rects(mask):
+    """greedy rectangles covering a boolean grid: [(r0, c0, r1, c1)] (end exclusive)"""
+    m = mask.copy(); out = []; H, W = m.shape
+    for r in range(H):
+        c = 0
+        while c < W:
+            if not m[r, c]: c += 1; continue
+            c1 = c
+            while c1 < W and m[r, c1]: c1 += 1
+            r1 = r + 1
+            while r1 < H and m[r1, c:c1].all(): r1 += 1
+            m[r:r1, c:c1] = False; out.append((r, c, r1, c1)); c = c1
+    return out
+def levels_of(h):
+    """the heights a tower's blocks step at: its roofs' heights, merged within 2.5 m, at most 9"""
+    v = np.round(h).astype(int); cnt = np.bincount(v - v.min()); hs = np.nonzero(cnt >= max(12, 0.01 * len(v)))[0] + v.min()
+    hs = sorted(set(hs.tolist()) | {int(round(h.max()))}); L = []
+    for x in hs:
+        if L and x - L[-1][-1] <= 2.5: L[-1].append(x)
+        else: L.append([x])
+    lv = [max(g) for g in L if max(g) >= 2.0]
+    while len(lv) > 9:   # drop the step that covers the fewest cells
+        sc = [(np.sum((h >= a - 1) & (h < (lv[i + 1] if i + 1 < len(lv) else 1e9) - 1)), i) for i, a in enumerate(lv[:-1])]
+        lv.pop(min(sc)[1])
+    return lv
+TILES = []      # pictures for the far atlas: (name, image)
+FAR = {}        # bid -> {'walls': [(p0, p1, y0, y1, tile)], 'roofs': [(x0, z0, x1, z1, y, roof tile, image box)], 'box': ...}
+COLL_OBB, COLL_BOX = [], []
+def far_tower(bid, prims):
+    T, C = soup_cols(prims)
+    mn, mx = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); x0, z0 = mn[0] - 2, mn[2] - 2; x1, z1 = mx[0] + 2, mx[2] + 2; ytop = mx[1] + 5
+    W, H = int(math.ceil((x1 - x0) / CELL)), int(math.ceil((z1 - z0) / CELL))
+    _, Z = bake(T, C, (x0, ytop, z0 + H * CELL), (1, 0, 0), (0, 0, -1), (0, -1, 0), CELL, W, H)
+    h = np.where(Z > 1e29, -99, ytop - Z)
+    cellxz = lambda r, c: (x0 + c * CELL, z0 + r * CELL)            # a cell's corner (row r = z, col c = x)
+    bm = h > 1.5
+    lv = levels_of(h[bm]); F = {'walls': [], 'roofs': [], 'levels': lv}
+    q = np.full(h.shape, -1)
+    for k, L in enumerate(lv): q[bm & (h >= L - 1.0)] = k
+    q[bm & (q < 0)] = 0
+    k_open = np.ones((3, 3), np.uint8)
+    masks = []
+    for k in range(len(lv)):
+        m = (q >= k).astype(np.uint8); m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_CLOSE, k_open), cv2.MORPH_OPEN, k_open); masks.append(m)
+    for k, L in enumerate(lv):
+        y0 = lv[k - 1] if k else 0.0; m = masks[k]
+        cs, _ = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+        for c in cs:
+            if cv2.contourArea(c) < 6: continue
+            a = cv2.approxPolyDP(c, 1.6, True).reshape(-1, 2)
+            if len(a) < 3: continue
+            pts = [np.array(cellxz(r + 0.5, cc + 0.5)) for cc, r in a]
+            for i in range(len(pts)):
+                p0, p1 = pts[i], pts[(i + 1) % len(pts)]; e = p1 - p0; Lw = float(np.linalg.norm(e))
+                if Lw < 0.3: continue
+                dr = e / Lw; nrm = np.array([dr[1], -dr[0]]); mid = (p0 + p1) / 2
+                def inside(p):
+                    cc = int((p[0] - x0) / CELL); rr = int((p[1] - z0) / CELL)
+                    return 0 <= rr < m.shape[0] and 0 <= cc < m.shape[1] and m[rr, cc]
+                if inside(mid + nrm * 0.8) and not inside(mid - nrm * 0.8): nrm = -nrm
+                # the wall's picture: looking at it square on from 2 m outside, 6 m deep
+                Wp, Hp = max(2, int(math.ceil(Lw * FAR_PXM))), max(2, int(math.ceil((L - y0) * FAR_PXM)))
+                o = np.array([p0[0] + nrm[0] * 2, y0, p0[1] + nrm[1] * 2]); img, dz = bake(T, C, o, (dr[0], 0, dr[1]), (0, 1, 0), (-nrm[0], 0, -nrm[1]), 1 / FAR_PXM, Wp, Hp, 0, 8)
+                hole = dz > 1e29; deep = np.clip((dz - 2.0) / 5.0, 0, 0.45); img = (img * (1 - deep[..., None])).astype(np.uint8)
+                img[hole] = (46, 52, 58)
+                TILES.append((f'{bid}w{len(TILES)}', img)); F['walls'].append((p0, p1, y0, L, len(TILES) - 1, nrm))
+                c_ = mid - nrm * 0.15
+                COLL_OBB.append([c_[0], c_[1], Lw / 2 + 0.1, 0.15, math.atan2(dr[1], dr[0]), y0, L, 'wall', False, True, True])
+    # roofs: from above, a picture of the whole tower; each step's roof is the cells at that step and no higher
+    Wr, Hr = int(math.ceil((x1 - x0) * FAR_PXM)), int(math.ceil((z1 - z0) * FAR_PXM))
+    rimg, _ = bake(T, C, (x0, ytop, z0 + Hr / FAR_PXM), (1, 0, 0), (0, 0, -1), (0, -1, 0), 1 / FAR_PXM, Wr, Hr)
+    TILES.append((f'{bid}roof', rimg)); rt = len(TILES) - 1
+    for k, L in enumerate(lv):
+        top = masks[k].astype(bool) & ~(masks[k + 1].astype(bool) if k + 1 < len(lv) else np.zeros(masks[k].shape, bool))
+        for r0, c0, r1, c1 in rects(top):
+            a = cellxz(r0, c0); b = cellxz(r1, c1)
+            F['roofs'].append((a[0], a[1], b[0], b[1], L, rt, (x0, z0, Wr / FAR_PXM, Hr / FAR_PXM)))
+            if L <= 16: COLL_BOX.append([a[0], L - 0.5, a[1], b[0], L, b[1], 'roof', True, True, True])
+    F['box'] = [float(mn[0]), float(mn[2]), float(mx[0]), float(mx[2])]; F['top'] = float(mx[1])
+    FAR[bid] = F
+    print(f'  {bid}: levels {lv}, {len(F["walls"])} walls, {len(F["roofs"])} roof pieces', flush=True)
+
+def pack(tiles, width=4096, pad=2):
+    """shelf packing, tallest first: {index: (x, y)}, height used"""
+    order = sorted(range(len(tiles)), key=lambda i: -tiles[i][1].shape[0]); pos = {}; x = y = sh = 0
+    for i in order:
+        h, w = tiles[i][1].shape[:2]
+        if w + pad > width: raise SystemExit(f'tile {tiles[i][0]} too wide ({w})')
+        if x + w + pad > width: y += sh + pad; x = 0; sh = 0
+        pos[i] = (x, y); x += w + pad; sh = max(sh, h)
+    return pos, y + sh
+
+# ---------------------------------------------------------------- build everything
+CHUNK = 66.0   # the ground and street furniture in 3 x 3 pieces (the headset skips what's behind you)
+def chunk_of(x, z): return f'{int(np.clip((x + 100) // CHUNK, 0, 2))}{int(np.clip((z + 100) // CHUNK, 0, 2))}'
+def emit_split(mat, base, T, U=None):
+    """a soup cut into the chunks its triangles' centres are in"""
+    T = np.asarray(T); c = T.mean(1); ks = np.array([chunk_of(x, z) for x, _, z in c])
+    for k in sorted(set(ks)): emit_soup(mat, f'{base}-{k}', T[ks == k], None if U is None else np.asarray(U)[ks == k])
+def outward(T, c):
+    """triangles turned to face away from point c"""
+    T = np.array(T, float); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); f = ((T.mean(1) - c) * n).sum(1) < 0; T[f] = T[f][:, ::-1]; return T
+def pal_soup(mat_name, T): return T, np.tile(pal_uv(mat_name), (len(T), 3, 1))
+
+print('towers, far:', flush=True)
+LM_FAR_RATIO = 0.09
+for bid in sorted(BLDS):
+    if bid != 'lm': far_tower(bid, BLDS[bid])
+# the landmark is curved all over: its far version is its own model simplified hard, not blocks
+lmT = {}
+for p in BLDS['lm']: lmT.setdefault(p.mat, []).append(p.tris())
+lmmn = np.concatenate([p.V for p in BLDS['lm']]).min(0); lmmx = np.concatenate([p.V for p in BLDS['lm']]).max(0)
+FAR['lm'] = {'box': [float(lmmn[0]), float(lmmn[2]), float(lmmx[0]), float(lmmx[2])], 'top': float(lmmx[1]), 'walls': [], 'roofs': []}
+for m, L in lmT.items():
+    T = np.concatenate(L); T2 = qem_soup(T, LM_FAR_RATIO if len(T) > 3000 else 0.3)
+    emit_soup('pal', 'fc-far-lm', *pal_soup(m, T2))
+pos, AH = pack(TILES); AH = 1 << int(math.ceil(math.log2(max(AH, 64)))); AW = 4096
+ATLAS = np.zeros((AH, AW, 3), np.uint8) + 40
+for i, (nm, im) in enumerate(TILES):
+    x, y = pos[i]; h, w = im.shape[:2]; ATLAS[y:y + h, x:x + w] = im
+    ATLAS[y:y + h, max(0, x - 1)] = im[:, 0]; ATLAS[y:y + h, min(AW - 1, x + w)] = im[:, -1]; ATLAS[max(0, y - 1), x:x + w] = im[0]; ATLAS[min(AH - 1, y + h), x:x + w] = im[-1]
+def tile_uv(i, fu, fv):
+    """fu, fv in 0..1 across tile i (fv 0 at its top row)"""
+    x, y = pos[i]; h, w = TILES[i][1].shape[:2]
+    return ((x + 0.5 + fu * (w - 1)) / AW, (y + 0.5 + fv * (h - 1)) / AH)
+print(f'far atlas {AW} x {AH}', flush=True)
+for bid, F in FAR.items():
+    if bid == 'lm': continue
+    T, U = [], []
+    for p0, p1, y0, y1, ti, nrm in F['walls']:
+        a = [p0[0], y0, p0[1]]; b = [p1[0], y0, p1[1]]; c = [p1[0], y1, p1[1]]; dd = [p0[0], y1, p0[1]]
+        ua, ub, uc, ud = tile_uv(ti, 0, 1), tile_uv(ti, 1, 1), tile_uv(ti, 1, 0), tile_uv(ti, 0, 0)
+        tw, uw = [[a, c, b], [a, dd, c]], [[ua, uc, ub], [ua, ud, uc]]
+        if np.cross(np.subtract(c, a), np.subtract(b, a)) @ [nrm[0], 0, nrm[1]] < 0: tw = [[x, z, y] for x, y, z in tw]; uw = [[x, z, y] for x, y, z in uw]
+        T += tw; U += uw
+    for xa, za, xb, zb, y, ti, (rx, rz, rw, rh) in F['roofs']:
+        f = lambda x, z: tile_uv(ti, (x - rx) / rw, (z - rz) / rh)
+        P = [[xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb]]; Q = [f(xa, za), f(xb, za), f(xb, zb), f(xa, zb)]
+        T += [[P[0], P[2], P[1]], [P[0], P[3], P[2]]]; U += [[Q[0], Q[2], Q[1]], [Q[0], Q[3], Q[2]]]
+    T = np.array(T, float); U = np.array(U, float)
+    # outward: walls' normals away from the tower's middle line of that wall's level; roofs up
+    emit_soup('far', f'fc-far-{bid}', T, U)
+
+print('towers, near:', flush=True)
+LM_NEAR = {'material_0': 0.2, 'Material_008': 0.2, '3___Default': 0.3, '2___Default_b': 0.3, '7___Default': 0.5}
+for bid in sorted(BLDS):
+    if bid == 'lm':
+        for m, L in lmT.items():
+            r = LM_NEAR.get(m, 1.0); T2 = np.concatenate(L) if r >= 1 else qem_soup(np.concatenate(L), r)
+            emit_soup('pal', 'fc-near-lm', *pal_soup(m, T2))
+    else:
+        for p in BLDS[bid]: emit_prim(f'fc-near-{bid}', p)
+
+print('ground, street furniture:', flush=True)
+GX0, GX1, GZ0, GZ1 = -97.0, 97.0, -83.0, 89.0      # the plazas' slab (its edge drops 2.3 m: a railing keeps you on it)
+GPXM = 6.0
+gT, gC = soup_cols(GROUND)
+GW, GH = int((GX1 - GX0) * GPXM), int((GZ1 - GZ0) * GPXM)
+gimg, gz = bake(gT, gC, (GX0, 0.4, GZ1), (1, 0, 0), (0, 0, -1), (0, -1, 0), 1 / GPXM, GW, GH, 0, 0.75)
+pave = np.median(gimg[gz < 1e29].reshape(-1, 3), 0).astype(np.uint8); gimg[gz > 1e29] = pave    # the sunken channels filled in
+GROUND_IMG = gimg
+n = 6
+for i in range(n):
+    for j in range(n):
+        xa, xb = GX0 + (GX1 - GX0) * i / n, GX0 + (GX1 - GX0) * (i + 1) / n; za, zb = GZ0 + (GZ1 - GZ0) * j / n, GZ0 + (GZ1 - GZ0) * (j + 1) / n
+        uv = lambda x, z: ((x - GX0) / (GX1 - GX0), (z - GZ0) / (GZ1 - GZ0))
+        P = [[xa, 0, za], [xb, 0, za], [xb, 0, zb], [xa, 0, zb]]
+        emit_soup('ground', f'fc-ground-{chunk_of((xa + xb) / 2, (za + zb) / 2)}', [[P[0], P[2], P[1]], [P[0], P[3], P[2]]], [[uv(xa, za), uv(xb, zb), uv(xb, za)], [uv(xa, za), uv(xa, zb), uv(xb, zb)]])
+# the slab's edge: a kerb you see over the drop
+GROUND_RAISED = {'9___Defaultds': 0.35, 'conc1': 0.35}
+for p in GROUND:
+    T = p.tris(); hi = T[:, :, 1].max(1) > 0.35
+    if not hi.any(): continue
+    T = T[hi]; T = qem_soup(T, GROUND_RAISED.get(p.mat, 1.0)) if p.mat in GROUND_RAISED else T
+    emit_split('pal', 'fc-street', *pal_soup(p.mat, T))
+for top, prims in PROPS:
+    for p in prims:
+        T = p.tris(); r = 0.3 if top.startswith('Canopy') else 1.0
+        if r < 1: T = qem_soup(T, r)
+        emit_split('pal', 'fc-street', *pal_soup(p.mat, T))
+for bp in BENCHES:   # each a long concrete bench (the model's were 26 k triangles each)
+    mn, mx = bp.min(0), bp.max(0); cx, cz = (mn[0] + mx[0]) / 2, (mn[2] + mx[2]) / 2; ax = mx[0] - mn[0] >= mx[2] - mn[2]
+    hl = ((mx[0] - mn[0]) if ax else (mx[2] - mn[2])) / 2; hw = 0.3
+    ex, ez = (hl, hw) if ax else (hw, hl)
+    for (y0, y1, sx, sz) in ((0, 0.42, 0.9, 0.7), (0.42, 0.5, 1.0, 1.0)):
+        a0, a1, b0, b1 = cx - ex * sx, cx + ex * sx, cz - ez * sz, cz + ez * sz
+        V = [[a0, y0, b0], [a1, y0, b0], [a1, y0, b1], [a0, y0, b1], [a0, y1, b0], [a1, y1, b0], [a1, y1, b1], [a0, y1, b1]]
+        F = [(4, 6, 5), (4, 7, 6), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
+        emit_split('pal', 'fc-street', *pal_soup('conc1', outward(np.array([[V[a], V[b], V[c]] for a, b, c in F], float), [cx, (y0 + y1) / 2, cz])))
+    COLL_BOX.append([cx - ex, 0, cz - ez, cx + ex, 0.5, cz + ez, 'bench', True, True, True])
+
+# the slab's edge: a waist-high glass railing all round (and a wall you can't climb or shoot through... you can shoot over it)
+RAIL_H = 1.1
+for (a, b) in [((GX0, GZ0), (GX1, GZ0)), ((GX1, GZ0), (GX1, GZ1)), ((GX1, GZ1), (GX0, GZ1)), ((GX0, GZ1), (GX0, GZ0))]:
+    a, b = np.array(a), np.array(b); e = b - a; L = np.linalg.norm(e); dr = e / L; mid = (a + b) / 2
+    P = [[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], RAIL_H, b[1]], [a[0], RAIL_H, a[1]]]
+    for c in (np.array([mid[0], 0.5, mid[1]]) * 0.9, np.array([mid[0], 0.5, mid[1]]) * 1.1):   # both faces
+        emit_split('pal', 'fc-street', *pal_soup('glass_2', outward([[P[0], P[1], P[2]], [P[0], P[2], P[3]]], c)))
+    Q = [[a[0], RAIL_H, a[1]], [b[0], RAIL_H, b[1]], [b[0], RAIL_H + 0.06, b[1]], [a[0], RAIL_H + 0.06, a[1]]]
+    for c in (np.array([mid[0], RAIL_H, mid[1]]) * 0.9, np.array([mid[0], RAIL_H, mid[1]]) * 1.1):
+        emit_split('pal', 'fc-street', *pal_soup('metal_chr', outward([[Q[0], Q[1], Q[2]], [Q[0], Q[2], Q[3]]], c)))
+    COLL_OBB.append([mid[0], mid[1], L / 2 + 0.3, 0.15, math.atan2(dr[1], dr[0]), 0, 6, 'edge', False, True, False])
+
+# ---------------------------------------------------------------- write the glb
+def write_glb(path):
+    blob = bytearray(); views, accs, meshes, nodes, mats, imgs, texs = [], [], [], [], [], [], []; MATI = {}
+    def view(data, target=None):
+        while len(blob) % 4: blob.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data), **({'target': target} if target else {})}); blob.extend(data); return len(views) - 1
+    def put(arr, typ, comp=5126, target=34962):
+        a = {'bufferView': view(arr.tobytes(), target), 'componentType': comp, 'count': (len(arr) if typ != 'SCALAR' else arr.size), 'type': typ}
+        if typ == 'VEC3': a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
+        accs.append(a); return len(accs) - 1
+    PICS = {'pal': (Image.fromarray(PAL_IMG), 'PNG'), 'far': (Image.fromarray(ATLAS), 'JPEG'), 'ground': (Image.fromarray(GROUND_IMG), 'JPEG')}
+    def material(name):
+        if name in MATI: return MATI[name]
+        im, fmt = PICS[name]; b2 = io.BytesIO(); im.save(b2, fmt, **({'quality': 88} if fmt == 'JPEG' else {}))
+        imgs.append({'bufferView': view(b2.getvalue()), 'mimeType': 'image/' + fmt.lower()}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
+        mats.append({'name': 'fc-' + name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0, 'roughnessFactor': 0.8}})
+        MATI[name] = len(mats) - 1; return MATI[name]
+    total = 0; stats = {}
+    for (mat, node), parts in sorted(OUT.items()):
+        off = 0; Vs, Ns, Us, Is = [], [], [], []
+        for V, N, U, I in parts: Vs.append(V); Ns.append(N); Us.append(U); Is.append(I + off); off += len(V)
+        V = np.concatenate(Vs).astype(np.float32); N = np.concatenate(Ns).astype(np.float32); U = np.concatenate(Us).astype(np.float32); I = np.concatenate(Is)
+        if not len(I): continue
+        k = 0; TRI = 20000
+        for s in range(0, len(I), TRI):
+            Is_ = I[s:s + TRI]; used, li = np.unique(Is_, return_inverse=True)
+            prim = {'attributes': {'POSITION': put(V[used], 'VEC3'), 'NORMAL': put(N[used], 'VEC3'), 'TEXCOORD_0': put(U[used], 'VEC2')},
+                    'indices': put(li.reshape(-1).astype(np.uint16), 'SCALAR', 5123, 34963), 'material': material(mat)}
+            meshes.append({'primitives': [prim]}); nodes.append({'name': f'{node}-{mat}-{k}', 'mesh': len(meshes) - 1}); k += 1
+        total += len(I); grp = node.split('-')[1] + ('-' + node.split('-')[2] if node.startswith(('fc-near', 'fc-far')) else ''); stats[grp] = stats.get(grp, 0) + len(I)
+    G = {'asset': {'version': '2.0', 'generator': 'tools/futurecity_make.py', 'extras': {'source': '"Future City" by golukumar (Sketchfab Standard licence), scaled, simplified and baked in tools/futurecity_make.py'}},
+         'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': mats, 'textures': texs, 'images': imgs, 'samplers': [{}], 'accessors': accs, 'bufferViews': views}
+    while len(blob) % 4: blob.append(0)
+    G['buffers'] = [{'byteLength': len(blob)}]
+    js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
+    texel = sum(im.size[0] * im.size[1] for im, _ in PICS.values())
+    print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
+    print('  by part', {k: v for k, v in sorted(stats.items())})
+write_glb('static/assets/futurecity.glb')
+
+# ---------------------------------------------------------------- height field (flat), layout
+HCELL = 1.0; HX = (-104.0, 104.0); HZ = (-90.0, 96.0)
+hx = np.arange(HX[0], HX[1] + HCELL, HCELL); hz = np.arange(HZ[0], HZ[1] + HCELL, HCELL)
+hf = np.zeros((len(hz), len(hx)), np.int16)
+open(os.path.join(ROOT, 'static/assets/futurecity_height.bin'), 'wb').write(b'HFLD' + struct.pack('<ffff', HX[0], HZ[0], HCELL, 0.01) + struct.pack('<ii', len(hx), len(hz)) + hf.tobytes())
+r3 = lambda v: round(float(v), 3)
+def jsv(v):
+    if isinstance(v, dict): return '{ ' + ', '.join(f'{k}: {jsv(x)}' for k, x in v.items()) + ' }'
+    if isinstance(v, (list, tuple)): return '[' + ', '.join(jsv(x) for x in v) + ']'
+    if isinstance(v, (bool, np.bool_)): return 'true' if v else 'false'
+    if isinstance(v, (int, np.integer)): return str(int(v))
+    if isinstance(v, (float, np.floating)): s = repr(r3(v)); return s[:-2] if s.endswith('.0') else s
+    return json.dumps(v)
+PTS = {'slab': [GX0, GZ0, GX1, GZ1], 'lodNear': LOD_NEAR, 'lodBoxes': {b: [r3(x) for x in F['box']] for b, F in sorted(FAR.items())},
+       'tops': {b: r3(F['top']) for b, F in sorted(FAR.items())}}
+with open(os.path.join(ROOT, 'js/game/levels/futurecity_layout.js'), 'w') as f:
+    f.write('// Generated by tools/futurecity_make.py: do not edit. Colliders and named points of the future city (metres; x east, z south, y up).\n'
+            '//   COLLIDERS [x0, y0, z0, x1, y1, z1, tag, walk, solid, shoot]   OBBS [x, z, half along, half across, angle (radians), y0, y1, tag, walk, solid, shoot] (world.js addObb)\n')
+    f.write('export const COLLIDERS = [\n' + ',\n'.join('  ' + jsv([*map(r3, c[:6]), *c[6:]]) for c in COLL_BOX) + '];\n')
+    f.write('export const OBBS = [\n' + ',\n'.join('  ' + jsv([*map(r3, c[:7]), *c[7:]]) for c in COLL_OBB) + '];\n')
+    f.write('export const P = {\n' + ',\n'.join(f'  {k}: {jsv(v)}' for k, v in PTS.items()) + '};\n')
+print('layout:', len(COLL_BOX), 'boxes,', len(COLL_OBB), 'turned boxes')
