@@ -4,6 +4,12 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Progression's save ID** *(16 Dec)*: the save is on the Worker under a random id made on the headset, so a cleared browser or a
+  new headset starts over (the Worker keeps the old save, but nothing links the new headset to it). The fix for the store builds:
+  the player's Meta or Steam account id once the game runs on those (or a save code to type in). Decide when the store build is set up.
+- **Progression, in the headset** *(16 Dec)*: new player: only the Jungle open (others greyed with what opens them), Ramon / John /
+  Ethan on their pedestals, the rest say LOCKED and what opens them; DEV > UNLOCK EVERYTHING opens it all. Missions renumbered:
+  01 the Jungle, 02 the Dam. Note: DEV is in the main menu for everyone: hide it (or the unlock switch) before release.
 - **John Mcellans's silver pistols hit like a sidearm** *(16 Dec)*: 25 a body shot, 4x to the head (were 100: a body shot killed).
   Still 6 + 1 rounds a pistol and 10 spare rounds a kill: about 4 body shots a kill now, so he reloads (holsters) a lot more.
   Offered: a bigger magazine (17, like the sidearm). Check in the headset.

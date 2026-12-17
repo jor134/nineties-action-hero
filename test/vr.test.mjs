@@ -18,7 +18,7 @@ const { HANDSET } = await import('../js/game/hands.js'); const HANDS = () => HAN
 
 const engine = makeEngine(ROOT); const s = engine.scene;
 const player = s.addObject(null); player.name = 'Player';
-const g = new Game(engine, { player, cam: s.addObject(player), left: s.addObject(player), right: s.addObject(player) }); await g.boot();
+const g = new Game(engine, { player, cam: s.addObject(player), left: s.addObject(player), right: s.addObject(player) }); g.heroId = 'jcvd'; g.prog.all = true; await g.boot();
 // fake XR: poses in tracking space (relative to the Player object)
 const pose = { head: { p: [0, 1.7, 0], q: [0, 0, 0, 1] }, L: { p: [-0.2, 1.2, -0.3], q: [0, 0, 0, 1] }, R: { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] } };
 const btn = () => Array.from({ length: 7 }, () => ({ pressed: false, value: 0 }));
@@ -637,6 +637,17 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
   pose.R = { p: toLocal(chest()), q: [0, 0, 0, 1] }; step(2); press(SR, 1); step(2); assert(P.held, 'gripped again');
   step(72 * 5.2); assert(!P.held && !g.grab, 'held on 5 s: it broke loose'); press(SR, 1, false); step(2);
+}
+// a locked hero (progress.js): gripping him on his pedestal doesn't change your hero; an open one does
+{
+  g.enterDojo(); g.setHero('rambo'); step(3); g.prog.all = false; const done0 = new Set(g.prog.done); g.prog.done.clear(); g.platesRefresh();
+  const grip = D => { g.p.body = g.world.move([D.slot.pos[0], g.p.body[1], D.slot.pos[2]], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
+    pose.R = { p: toLocal([D.slot.pos[0], 1.55, D.slot.pos[2]]), q: [0, 0, 0, 1] }; step(2); press(SR, 1); step(2); press(SR, 1, false); step(2); };
+  const L = g.displays.find(d => !g.prog.heroOpen(d.slot.id)), O = g.displays.find(d => d.slot.id === 'mcclane');
+  assert(L && O, 'pedestals for a locked hero and John Mcellans');
+  if (L) { grip(L); assert.equal(g.heroId, 'rambo', 'a locked hero can\'t be picked: ' + L.slot.id); }
+  if (O) { grip(O); assert.equal(g.heroId, 'mcclane', 'an open one can'); }
+  g.prog.all = true; for (const d of done0) g.prog.done.add(d); g.platesRefresh(); g.setHero('jcvd'); step(2); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2);
 }
 // dynamic resolution: late frames shrink each eye's drawn area, steady ones grow it back; the scale reaches the engine's views
 {

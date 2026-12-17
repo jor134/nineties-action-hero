@@ -12,7 +12,7 @@ const PI = Math.PI, E = -PI / 2, W = PI / 2, S = PI, N = 0;   // facing for peop
 const F1 = 1.4, F2 = 4.3, TW = 4.5;                           // hut floors, watchtower platforms
 
 export const JUNGLE = {
-  id: 'jungle', title: 'MISSION 02: THE JUNGLE BASE', time: 1500,
+  id: 'jungle', title: 'MISSION 01: THE JUNGLE BASE', time: 1500,
   terrain: 'assets/jungle.glb', height: 'assets/jungle_height.bin',
   // dusk: the sun low in the west, orange and dim, an orange sky; the haze in the sky's colour (set: the sun's colour and strength are applied)
   sky: [0.78, 0.38, 0.16, 1], fog: 0.009, sun: { dir: [-0.92, -0.2, 0.25], color: [1, 0.5, 0.22], intensity: 0.75, set: true },

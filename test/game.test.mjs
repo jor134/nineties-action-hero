@@ -36,7 +36,7 @@ const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js')
 async function newGame() {
   const engine = makeEngine(ROOT); const s = engine.scene;
   const player = s.addObject(null); player.name = 'Player'; { const sun = s.addObject(null); sun.name = 'Sun'; sun.addComponent('light', { shadows: false, shadowRange: 40 }); } const cam = s.addObject(player); cam.name = 'NonVrCamera';
-  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); await g.boot(); g.guns.rifle.mode = 'auto'; return g;   // the rifle starts on semi; these runs hold the trigger
+  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); g.heroId = 'jcvd'; g.prog.all = true; await g.boot(); g.guns.rifle.mode = 'auto'; return g;   // the rifle starts on semi; these runs hold the trigger. (These tests start as Jean-Claude Dam with everything open: DEV > UNLOCK EVERYTHING)
 }
 const step = (g, n = 1, dt = 1 / 72) => { for (let i = 0; i < n; i++) g.tick(dt); };
 const lookAt = (g, p) => { const h = g.headWorld(), d = norm(sub(p, h)); g.p.yaw = yawOf(norm([d[0], 0, d[2]])); g.p.pitch = Math.asin(d[1]); g.placeRig(); };
@@ -417,6 +417,27 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     const seen = M_.enemies.filter(e => e.alive && !e.boss && Math.abs(e.pos[1] - CP.top) < 1 && W.los([e.pos[0], e.pos[1] + 1.6, e.pos[2]], [c.pos[0], c.pos[1] + 0.3, c.pos[2]]));
     assert(!seen.length, 'no guard sees the office bomb: ' + seen.map(e => e.pos.map(v => v.toFixed(1))).join(' | '));
     for (let t = 0; t < 3.2; t += 0.1) M_.work('disarm', i, G.net.id || 'me', 0.1); assert(!c.armed, 'held 3 s: disarmed'); }
+}
+// progression: a new player has the Jungle and three heroes; locked missions greyed, a locked hero's pedestal says what opens him;
+// DEV > UNLOCK EVERYTHING opens it all; winning a mission opens the next and sends the save to the Worker
+{
+  const sent = [], f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).startsWith('/api/progress/')) { sent.push([String(u), o && o.method, o && o.body]); return { ok: true, json: async () => (o && o.body ? JSON.parse(o.body) : { v: 1, done: [] }) }; } return f0(u, o); };
+  const N = await newGame(); N.prog.all = false; N.prog.done.clear(); N.enterDojo(); step(N, 3);
+  N.pick({ id: 'main' }); N.pick({ id: 'missions' });
+  const it = id => N.menu.items.find(x => x.id === 'mis:' + id);
+  assert(!it('jungle').disabled && it('dam').disabled && it('city').disabled && it('prison').disabled && /FINISH THE DAM AND DOWNTOWN/.test(it('prison').note), 'only the Jungle open: ' + it('prison').note);
+  assert.equal(N.menu.items[1].id, 'mis:jungle', 'the Jungle listed first');
+  N.pick({ id: 'go:dam' }); assert.notEqual(N.levelId, 'dam', 'a locked mission won\'t start');
+  const D = N.displays.find(d => !N.prog.heroOpen(d.slot.id)), pl = D && N.plates.get(D.slot.id); assert(D && pl, 'a locked hero\'s pedestal and plate');
+  assert(/LOCKED: FINISH THE (JUNGLE|DAM|PRISON)|LOCKED: FINISH DOWNTOWN/.test(pl.lines), 'his plate says what opens him: ' + pl.lines);
+  const was = N.heroId, chest = null;
+  N.pick({ id: 'main' }); N.pick({ id: 'dev' }); N.pick({ id: 'unlockall' }); assert(N.prog.all && N.prog.mapOpen('prison') && N.prog.heroOpen('neo'), 'DEV: unlock everything');
+  assert(!/LOCKED/.test(N.plates.get(D.slot.id).lines), 'his plate unlocked too');
+  N.pick({ id: 'unlockall' }); assert(!N.prog.all && !N.prog.heroOpen('neo') && /LOCKED/.test(N.plates.get(D.slot.id).lines), 'and off');
+  await N.enterMission(4, 'jungle'); step(N, 2); N.onEvent({ t: 'won', msg: 'TEST' }); await new Promise(r => setTimeout(r, 0));
+  assert(N.prog.mapOpen('dam') && N.prog.mapOpen('city') && N.prog.heroOpen('predator') && !N.prog.heroOpen('neo'), 'the Jungle won: the Dam, Downtown and Apex open');
+  assert(sent.some(([u, m, b]) => m === 'PUT' && u === '/api/progress/' + N.pid && JSON.parse(b).done.includes('jungle')), 'saved to the Worker under this headset\'s id');
+  N.enterDojo(); step(N, 2); globalThis.fetch = f0; void was; void chest;
 }
 // the prison: its prisoners (orange copies of the terrorists) come with the map and go with it; the general's ring arena; the chopper hovers
 {

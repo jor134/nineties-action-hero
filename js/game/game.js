@@ -25,6 +25,7 @@ const CAR_NEAR = 35;   // metres: full cars within this of you
 const BLD_NEAR = 30;   // metres from a building's centre: its full 3D model within, its picture box beyond
 import { LEVELS } from './levels/index.js';   // every mission's map: add a new one there (docs/MAKING_MAPS.md)
 import { planBoxes } from './mapplan.js';
+import { Progress, START_HEROES } from './progress.js';
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
@@ -59,7 +60,11 @@ export class Game {
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.ped = Object.assign({ tier: 'mid', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // the dojo's hero pedestals (DEV > PEDESTALS)
-    this.heroId = HEROES[store.get('hero')] ? store.get('hero') : 'jcvd';   // which hero you play (grip one on his pedestal in the dojo)
+    // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
+    this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
+    this.prog = new Progress(store.get('progress', null)); this.prog.all = !!store.get('unlockAll', false); this.syncProgress();
+    this.heroId = HEROES[store.get('hero')] ? store.get('hero') : START_HEROES[0];
+    if (!this.prog.heroOpen(this.heroId)) this.heroId = START_HEROES[0];   // which hero you play (grip one on his pedestal in the dojo)
     this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();   // the hero's special abilities (heroes.js): sprint burst, kick, punches, flight
     this.p = { feet: [0, 0, 2.5], yaw: 0, pitch: 0, hp: 100, alive: true, body: [0, 0, 2.5], stepAcc: 0, revive: 0 };
     this.mode = 'boot'; this.level = null; this.world = new World({ floorY: 0 }); this.mission = null; this.drill = null;
@@ -234,7 +239,7 @@ export class Game {
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 1.9; l.color = [1, 0.9, 0.75]; } }   // 3 bleached the tatami, the guns and your hands white near the lamps
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
-    this.displays = []; this.addDisplays();
+    this.displays = []; this.plates = new Map(); this.addDisplays();
     this.display = this.displays[0] ? this.displays[0].c : null;
     for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign', 'wing-sign:' + w.side + ':' + w.title), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
       const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
@@ -546,7 +551,7 @@ export class Game {
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
-      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE DAM, THE JUNGLE, DOWNTOWN, THE PRISON' },
+      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE JUNGLE, THE DAM, DOWNTOWN, THE PRISON' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'dev', label: 'DEV', note: 'EDITORS AND RIGGING' },
     ]); M.draw(); this.hidePreview();
@@ -575,12 +580,28 @@ export class Game {
     }
     M.draw();
   }
+  // progression on the Worker: fetched once (merged in), sent after every mission finished
+  async syncProgress(put = false) {
+    store.set('progress', this.prog.data());
+    if (typeof fetch !== 'function' || !this.pid) return;
+    try {
+      const r = await fetch('/api/progress/' + this.pid, put ? { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(this.prog.data()) } : undefined);
+      if (r && r.ok) { this.prog.merge(await r.json()); store.set('progress', this.prog.data()); }
+    } catch (e) { /* offline: the headset's copy stands, sent next time */ }
+  }
+  // a mission won (everyone in the room who finishes it): what it opened
+  progressWin(level) {
+    const got = this.prog.complete(level); this.syncProgress(true);
+    const words = [...got.maps.map(n => 'MISSION OPEN: ' + n), ...got.heroes.map(h => 'NEW HERO: ' + ((HEROES[h] && HEROES[h].name) || h))];
+    if (words.length) setTimeout(() => this.say(words.join('   ')), 2500);
+    return got;
+  }
   menuMissions() {
     const M = this.menu, online = this.net.online, host = this.net.isHost; M.page = 'missions'; M.title = 'MISSIONS'; this.hidePreview();
     M.sub = online ? (host ? 'YOU ARE HOST: EVERYONE IN THE ROOM GOES WITH YOU' : 'THE HOST PICKS THE MISSION') : 'SOLO';
     M.setItems([
       { id: 'drill', label: 'TRAINING DRILL', note: this.opts.best !== null ? 'BEST ' + this.opts.best : 'HERE IN THE DOJO' },
-      ...Object.values(LEVELS).filter(LV => !LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: LV.L.title, note: Math.round(LV.L.time / 60) + ' MIN  -  MAP' })),   // maps still being built (dev: true) only under DEV
+      ...Object.values(LEVELS).filter(LV => !LV.dev).map(LV => { const open = this.prog.mapOpen(LV.L.id); return { id: 'mis:' + LV.L.id, label: LV.L.title, disabled: !open && !(online && !host), note: open ? Math.round(LV.L.time / 60) + ' MIN  -  MAP' : 'LOCKED: FINISH ' + this.prog.mapNeed(LV.L.id).join(' AND ') }; }),   // maps still being built (dev: true) only under DEV; locked ones greyed (the host's progress decides)
       { id: 'main', label: '< BACK' },
     ]); M.draw();
   }
@@ -620,6 +641,7 @@ export class Game {
     const M = this.menu; M.page = 'dev'; M.title = 'DEV'; M.sub = 'TOOLS FOR BUILDING THE GAME'; this.hidePreview();
     M.setItems([
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
+      { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -696,7 +718,7 @@ export class Game {
     else if (id.startsWith('mis:')) this.menuMission(id.slice(4));
     else if (id === 'quick') { this.menu.status = 'FINDING A ROOM...'; this.menu.draw(); this.net.quick().then(code => { if (this.net.online) return; this.net.connect(code || newCode(this.r), this.hero.name, this.heroId); this.menu.status = code ? 'JOINING ' + code + '...' : 'NO OPEN ROOM - OPENING ONE...'; this.menuLobby(); }); }
     else if (id === 'open') { if (this.net.online && this.net.isHost) { this.net.setOpen(!this.net.open); this.menuLobby(); } }
-    else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; const seed = 1 + ((this.r() * 1e6) | 0); const night = !!(LEVELS[lv] && LEVELS[lv].L.night && this.nightPick); if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv, night); }
+    else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; if (!this.prog.mapOpen(lv)) { this.say('LOCKED: FINISH ' + this.prog.mapNeed(lv).join(' AND ')); return; } const seed = 1 + ((this.r() * 1e6) | 0); const night = !!(LEVELS[lv] && LEVELS[lv].L.night && this.nightPick); if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv, night); }
     else if (id === 'host') { this.net.connect(newCode(this.r), this.hero.name, this.heroId); this.menu.status = 'CONNECTING...'; this.menuLobby(); }
     else if (id === 'leave') { this.net.close(); this.dropRemotes(); this.menuLobby(); }
     else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
@@ -705,6 +727,7 @@ export class Game {
     else if (id === 'cancel') this.menuLobby();
     else if (id === 'fit') this.menuFit();
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuSettings(); else { this.fitStep(k); this.menuFit(); } }
+    else if (id === 'unlockall') { this.prog.all = !this.prog.all; store.set('unlockAll', this.prog.all); this.platesRefresh(); this.menuDev(); }
     else if (id === 'music') { this.opts.music = !this.opts.music; store.set('music', this.opts.music);
       if (!this.opts.music && this.music && this.mode === 'dojo') { this.music.stop(); this.music = null; } else if (this.opts.music && this.mode === 'dojo') this.dojoMusic(); this.menuSettings(); }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuSettings(); }
@@ -763,7 +786,7 @@ export class Game {
       if (!D) {
         if (!lo && !hi) continue;
         const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 512, 'nameplate', 'nameplate:' + sl.id); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
-        plate.set([H.name || sl.id.toUpperCase(), H.tag || ''], { center: true }); plate.flush();
+        this.plates = this.plates || new Map(); this.plates.set(sl.id, plate); this.plateText(sl.id);
         D = { slot: sl, lo: null, hi: null, c: null, near: false }; this.displays.push(D);   // no rifle on display: the full rifle is 116k triangles
       }
       const make = pf => { const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw); c.setVisible(false); return c; };
@@ -825,6 +848,9 @@ export class Game {
     this.bodyRig = rig; this.body = new Character(this.gfx, pf, this.prefabs[rig] ? rig : 'hero'); this.body.hideHead(); this.body.stretchArms = true; this.needTune = true;
   }
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
+  // a pedestal's name plate: his name and tagline, or what opens him (locked)
+  plateText(id) { const p = this.plates && this.plates.get(id), H = HEROES[id] || {}; if (!p) return; p.set([H.name || id.toUpperCase(), this.prog.heroOpen(id) ? (H.tag || '') : 'LOCKED: FINISH ' + this.prog.heroFrom(id)], { center: true }); p.flush(); }
+  platesRefresh() { for (const id of (this.plates || new Map()).keys()) this.plateText(id); }
   setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
     if (!HEROES[id] || id === this.heroId) return false;
     if (!morph) { this.morphFrom = null; this.morphT = 0; this.morphCool = 0; }
@@ -1885,7 +1911,7 @@ export class Game {
       const fl = this.take('puff', 0.6); if (fl) { fl.o.setPositionWorld(add(e.pos, [0, 2, 0])); fl.o.setScalingLocal([60, 60, 60]); }
       const d = dist(this.p.body, e.pos); if (d < 12) { this.input.haptic(this.input.L, 1, 250); this.input.haptic(this.input.R, 1, 250); if (d < 6) this.hurt(Math.round(60 * (1 - d / 6))); }
     }
-    else if (e.t === 'won' || e.t === 'lost') { this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']); this.menuEnd(e.t === 'won', e.msg); }
+    else if (e.t === 'won' || e.t === 'lost') { if (e.t === 'won' && this.levelId) this.progressWin(this.levelId); this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']); this.menuEnd(e.t === 'won', e.msg); }
   }
 
   // ---------- frame ----------
@@ -1968,7 +1994,10 @@ export class Game {
     // grip a hero on his pedestal (an empty hand within reach of his chest) to become him
     for (const D of this.displays || []) {
       const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]];
-      for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) this.setHero(D.slot.id);
+      for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) {
+        if (!this.prog.heroOpen(D.slot.id)) { this.say('LOCKED: FINISH ' + this.prog.heroFrom(D.slot.id) + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); continue; }
+        this.setHero(D.slot.id);
+      }
     }
     this.tickSpar(dt);
   }

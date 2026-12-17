@@ -10,8 +10,8 @@ import { CITY, buildCity } from './city.js';
 import { PRISON, buildPrison } from './prison.js';
 
 export const LEVELS = {
-  dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },
-  jungle: { L: JUNGLE, build: buildJungle, name: 'THE JUNGLE BASE' },
+  jungle: { L: JUNGLE, build: buildJungle, name: 'THE JUNGLE BASE' },   // in the order they open (progress.js): the Jungle first,
+  dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },      // then the Dam and Downtown, then the Prison
   city: { L: CITY, build: buildCity, lamps: true, name: 'DOWNTOWN' },
   prison: { L: PRISON, build: buildPrison, lamps: true, name: 'THE PRISON' },
 };

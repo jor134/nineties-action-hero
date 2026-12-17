@@ -15,6 +15,10 @@ served by a **Cloudflare Worker**, installable as a web app.
   camp of five huts on stilts. Free four hostages (bamboo cages in the yard, locked rooms in the HQ or barracks), plant C4 on the
   ammo dump and the radio mast, then lead everyone to the helicopter landing zone. Get spotted while the radio stands and they call
   for backup (it sets off 25 s later unless the mast goes down). Map: `tools/jungle_make.py`.
+- **Progression** (`js/game/progress.js`): the Jungle first; it opens the Dam and Downtown; both open the Prison. Ramon, John
+  Mcellans and Ethan Prey to start; the Jungle opens Apex, the Dam Jean-Claude Dam, Downtown Castor Trays, the Prison the rest.
+  In co-op the host's open missions decide; heroes are each player's own. Saved on the headset and the Worker
+  (`/api/progress/<id>`, a random id made on the headset). DEV > UNLOCK EVERYTHING opens it all on that headset (testing).
 - **Mission 04: The Prison** – a rogue Marine general has seized a round Bentham prison,
   planted bombs and armed the prisoners. In at the ground-floor door, across the hall and up six floors of galleries round an open
   well (each floor's stairs on the far side from the last), cut a bomb low, mid and high, free two captured guards, climb the

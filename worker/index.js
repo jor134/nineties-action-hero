@@ -24,6 +24,9 @@ export default {
     }
     if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
+    // a player's progression (js/game/progress.js): which missions they've finished. One Store object per player id (made on the headset)
+    const pg = url.pathname.match(/^\/api\/progress\/([a-z0-9]{16,40})$/);
+    if (pg) return env.STORE.get(env.STORE.idFromName('progress:' + pg[1])).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-kind': 'progress' } }));
     const api = url.pathname.match(/^\/api\/(hands|rigs)$/);   // hands: the hand editor; rigs: joint placements from the rig room
     if (api) return env.STORE.get(env.STORE.idFromName(api[1])).fetch(new Request(req, { headers: { ...Object.fromEntries(req.headers), 'x-pin-ok': env.HANDS_PIN ? '1' : '0', 'x-pin': env.HANDS_PIN || '' } }));
     // Wonderland's page imports its engine API from /node_modules/..., but the asset uploader skips node_modules
@@ -117,6 +120,16 @@ export class Store {
   constructor(state) { this.state = state; }
   async fetch(req) {
     const cors = { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
+    if (req.headers.get('x-kind') === 'progress') {   // a player's finished missions: anyone may read or write their own id (nothing to steal: unlocks)
+      if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'access-control-allow-methods': 'GET, PUT', 'access-control-allow-headers': 'content-type' } });
+      const cur = (await this.state.storage.get('progress')) || { v: 1, done: [] };
+      if (req.method === 'GET') return new Response(JSON.stringify(cur), { headers: cors });
+      if (req.method !== 'PUT') return new Response('{"error":"method"}', { status: 405, headers: cors });
+      let body; try { const t = await req.text(); if (t.length > 4000) throw 0; body = JSON.parse(t); } catch (e) { return new Response('{"error":"bad body"}', { status: 400, headers: cors }); }
+      const done = [...new Set([...(cur.done || []), ...((body && Array.isArray(body.done) ? body.done : []).filter(x => /^[a-z0-9_]{1,24}$/.test(String(x))))])].slice(0, 64).sort();   // merged: never lost by an old headset
+      const doc = { v: 1, done, at: Date.now() }; await this.state.storage.put('progress', doc);
+      return new Response(JSON.stringify(doc), { headers: cors });
+    }
     const doc = (await this.state.storage.get('hands')) || { heroes: {}, rev: 0, at: 0 };
     if (req.method === 'GET') return new Response(JSON.stringify(doc), { headers: cors });
     if (req.method !== 'POST') return new Response('{"error":"method"}', { status: 405, headers: cors });
