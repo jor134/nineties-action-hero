@@ -418,6 +418,8 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const d = G.mapData(); assert(d && d.boxes.length > 200, 'the pause map draws the round building');
   G.mission.phase = PHASE.EXTRACT; G.mission.extractT = 8; step(G, 1); const hp = G.heli && G.heli.getPositionWorld(); assert(!hp || Math.abs(hp[2] - G.mission.def.heliAt[2]) < 0.1, 'the chopper hovers off the roof');
   G.mission.phase = PHASE.PLAY;
+  assert(G.mission.def.charges.some(c => c.lock) && G.charges.filter(c => c.bomb).length === 3, 'three bombs and the control room\'s panel (no bomb on it)');
+  await G.enterMission(9, 'prison', true); step(G, 2); assert(G.night && G.cityLamps && G.cityLamps.pos.length > 50, 'by night: floodlights, the galleries\' and the tower\'s lamps');
   const pk = G.prefabs.pris_thug; G.enterDojo(); step(G, 2); assert(!G.prefabs.pris_thug && !G.prefabs.map_prison && !G.mapLevel, 'leaving: the prisoners and the map freed');
 }
 // the dojo's music: plays in the dojo (quietly), ducks while someone dances, stops when a mission starts

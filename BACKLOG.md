@@ -15,8 +15,11 @@ this list (newest first within each section), then remove items as they're done 
 - **The prison model's licence** *(16 Dec)*: "Panopticon: A Round Prison" is Sketchfab Standard (not CC). Using it in a game is
   allowed, but the game serves its maps as downloadable .glb files; ours uses only its wall, bars and arcade, merged into our map
   and retextured. Decide before the store release: keep it (ask the author to be safe) or rebuild those three parts ourselves.
-- **Prison: offered, not done** *(16 Dec)*: a night version (floodlights on, lamps lit); bridges from the galleries to the
-  inspection tower; the tower's inside as a control room; prisoners coming up the stairs behind you (a backup wave).
+- **Prison round 2, in the headset** *(16 Dec)*: bridges from every gallery (east and west) through the tower's rooms; the
+  control room on floor 3 (hold grip on the master panel on its north side: no more prisoners once it's yours); spotted before
+  that, a 45 s warning, then six prisoners from the lower block run up the stairs after you (they keep climbing until they're on
+  your floor); the night version (floodlights, lamps round the galleries and in the tower: the 4 nearest are real lights).
+  57 prisoners plus the 6 is the most of any map: watch the frame rate on the Quest.
 - **15 Dec, round 3**: John Mcellans carries two silver pistols (the gold pistols' gun with a steel texture), no rifle: 14 spare
   rounds to start, 10 more off every kill, a holstered pistol refills from them (SPARE on the wrist); the hostage's HOLD GRIP label
   sits over his head; the wrist panel is on the inside of the left wrist (palm up to read it). Check all three in the headset.

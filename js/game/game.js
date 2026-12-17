@@ -322,9 +322,9 @@ export class Game {
     this.hostageChars = this.mission.hostages.map((h, i) => { const md = (this.mission.def.hostages[i] || {}).model, k = md && this.prefabs[md] ? md : this.prefabs.hostage ? 'hostage' : 'boss'; return this.prefabs[k] ? this.lodChar(k) : null; });
     this.hostageRag = [];
     this.hostageVo = this.mission.hostages.map(() => ({ cry: 4 + this.r() * 8, pled: false, dead: false, freed: false }));
-    this.charges = this.mission.charges.map(c => {
+    this.charges = this.mission.charges.map((c, i) => {
       const o = this.gfx.node(this.levelRoot, 'charge'); o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw));
-      if (!c.plant && this.prefabs.bomb) {   // the bomb (heedongq, CC BY 4.0): lying on the ground; the city's carry three wires to cut across its front
+      if (!c.plant && !(this.mission.def.charges[i] || {}).lock && this.prefabs.bomb) {   // the bomb (heedongq, CC BY 4.0): lying on the ground; the city's carry three wires to cut across its front
         o.setPositionWorld([c.pos[0], c.pos[1] - 0.16, c.pos[2]]); const b = this.engine.scene.instantiate(this.prefabs.bomb).root; b.parent = o;
         const led = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledR), ok = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledG); setActive(ok, false);
         const wires = c.wires ? WIRE_X.map((x, w) => {
@@ -431,6 +431,7 @@ export class Game {
       }
       if (n.startsWith('ct-glow')) for (const m of o.getComponents('mesh')) if (m.material) {   // neon signs, the club's screens and dance floor: lit day and night
         this.glowUnlit = this.glowUnlit || new Map(); if (!this.glowUnlit.has(m.material)) { const t = tex(m.material); this.glowUnlit.set(m.material, t ? this.gfx.screen(t) : null); } const u = this.glowUnlit.get(m.material); if (u) m.material = u; }
+      if (n.startsWith('pr-lamp-') || n.startsWith('pr-screen-')) for (const m of o.getComponents('mesh')) if (m.material) { const on = night || n.startsWith('pr-screen-'); Gfx.set(m.material, 'emissiveColor', on ? (n.startsWith('pr-screen-') ? [0.1, 0.45, 0.25, 1] : [1, 0.88, 0.6, 1]) : [0, 0, 0, 1]); }   // the prison's lamps (lit at night) and control-room screens
       if (!night) continue;
       for (const m of o.getComponents('mesh')) {
         if (n.startsWith('ct-bldg-') && unlitB) m.material = unlitB;
@@ -848,7 +849,9 @@ export class Game {
     for (const b of boxes) { grow(b.min[0], b.min[2]); grow(b.max[0], b.max[2]); } for (const p of [m.def.lz, ...(L.start || []), ...m.hostages.map(h => h.pos), ...m.charges.map(c => c.pos)]) if (p) grow(p[0], p[2]);
     const tg = m.def.charges, word = m.def.chargeWord || 'CHARGES', done = c => !c.armed || c.boomed;
     const objectives = [];
-    if (tg.some(c => c.label)) tg.forEach((c, i) => objectives.push({ text: (c.label || 'TARGET').replace(/ - PLANT C4$/, '') + ' - PLANT ' + word, done: done(m.charges[i]) }));
+    const locks = tg.map((c, i) => [c, i]).filter(([c]) => c.lock); for (const [c, i] of locks) objectives.push({ text: (c.label || 'CONTROL').replace(/ - .*$/, '') + ' - TAKE IT BACK', done: !m.charges[i].armed });   // a control panel (the prison's)
+    if (locks.length) { const b = m.charges.filter((c, i) => !tg[i].lock); objectives.push({ text: `DISARM THE BOMBS (${b.filter(c => !c.armed).length}/${b.length})`, done: b.every(c => !c.armed) }); }
+    else if (tg.some(c => c.label)) tg.forEach((c, i) => objectives.push({ text: (c.label || 'TARGET').replace(/ - PLANT C4$/, '') + ' - PLANT ' + word, done: done(m.charges[i]) }));
     else objectives.push({ text: `DISARM THE BOMBS (${m.charges.filter(c => !c.armed).length}/${m.charges.length})`, done: m.charges.every(c => !c.armed) });
     objectives.push({ text: `FREE THE HOSTAGES (${m.hostages.filter(h => h.freed || h.safe).length}/${m.hostages.length})`, done: m.hostages.every(h => h.freed || h.safe || h.dead) });
     const hvts = m.enemies.filter(e => e.hvt); if (hvts.length) objectives.push({ text: (m.def.hvtTask || 'KILL THE BUSINESSMAN') + (hvts.every(e => e.state === 'dead') ? '' : ` (${Math.max(0, Math.round(hvts[0].hp))} HP)`), done: hvts.every(e => e.state === 'dead') });

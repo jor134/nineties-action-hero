@@ -12,7 +12,7 @@ export class Enemy {
   constructor(id, d) {
     this.id = id; this.pos = d.pos.slice(); this.yaw = d.yaw || 0; this.hp = d.hp || 100; this.maxHp = this.hp; this.hvt = !!d.hvt; this.state = 'idle'; this.model = d.model || 'thug';   // hvt: a target the mission needs dead (the businessman)
     this.patrol = d.patrol || null; this.pi = 0; this.wait = 0; this.target = null; this.react = 0; this.cool = 0; this.burst = 0; this.lastSeen = null;
-    this.alertT = 0; this.deadT = 0; if (d.reserve) this.state = 'off'; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
+    this.alertT = 0; this.deadT = 0; if (d.reserve) this.state = 'off'; this.hunt = d.hunt || null; this.hi = 0; this.moving = false; this.walkPhase = 0; this.accuracy = d.accuracy || 0.4; this.hearing = d.hearing || 28;
     this.bomber = d.bomber ?? null;   // the city: carries the note that says which wire cuts his bomb (charge index)
     // a hand-to-hand boss: boss { arena: { x0, x1, z0, z1, y0, y1 }, hp, perPlayer }: no guns, fights only players in his arena,
     // only fists and feet hurt him; melee: his punch (MELEE's fields)
@@ -58,11 +58,11 @@ export class Mission {
     // spotted while the radio stands: they call for backup, which sets off unless the radio goes down first
     const B = this.def.backup;
     if (B && !this.called && !this.radioDown) {
-      if (!this.callT && !wasAlert && this.enemies.some(e => e.state === 'alert')) { this.callT = B.delay; this.events.push({ t: 'say', msg: 'THEY ARE RADIOING FOR BACKUP - TAKE OUT THE RADIO' }); }
+      if (!this.callT && !wasAlert && this.enemies.some(e => e.state === 'alert')) { this.callT = B.delay; this.events.push({ t: 'say', msg: B.callMsg || 'THEY ARE RADIOING FOR BACKUP - TAKE OUT THE RADIO' }); }
       if (this.callT > 0 && (this.callT -= dt) <= 0) {
         this.called = true; this.callT = 0; const p = living[0];
         for (const e of this.enemies) if (e.state === 'off') { e.state = 'alert'; e.lastSeen = p ? p.feet.slice() : (e.patrol ? e.patrol[e.patrol.length - 1].slice() : e.pos.slice()); e.react = 1; }
-        this.events.push({ t: 'say', msg: 'ENEMY BACKUP INBOUND FROM THE NORTH' });
+        this.events.push({ t: 'say', msg: B.goMsg || 'ENEMY BACKUP INBOUND FROM THE NORTH' });
       }
     }
     // released hostages walk out along the exit path to the landing zone
@@ -201,8 +201,10 @@ export class Mission {
     if (e.state === 'alert' && e.lastSeen) {
       const want = yawOf(norm(sub(e.lastSeen, e.pos))); const dy = wrapAngle(want - e.yaw); e.yaw += clamp(dy, -TURN * dt, TURN * dt);
       e.react -= dt;
-      if (best && e.react <= 0 && Math.abs(dy) < 0.35 && e.cool <= 0) this.shoot(e, best, bd);
-      if (!best && distXZ(e.pos, e.lastSeen) > 2.5 && e.patrol) this.walk(e, e.lastSeen, dt, RUN * 0.6);   // go and look
+      const rush = e.hunt && e.hi < e.hunt.length && (!best || Math.abs(best.feet[1] - e.pos[1]) > 2);   // backup on its way up: keeps climbing until it's on your floor
+      if (best && !rush && e.react <= 0 && Math.abs(dy) < 0.35 && e.cool <= 0) this.shoot(e, best, bd);
+      if (rush) { const q = e.hunt[e.hi]; if (distXZ(e.pos, q) < 0.5 && Math.abs(e.pos[1] - q[1]) < 1.2) e.hi++; else this.walk(e, q, dt, RUN * 0.7); }   // backup with a way to follow (the prison's: up the stairs after you)
+      else if (!best && distXZ(e.pos, e.lastSeen) > 2.5 && e.patrol) this.walk(e, e.lastSeen, dt, RUN * 0.6);   // go and look
     } else if (e.patrol) {
       if (e.wait > 0) e.wait -= dt;
       else { const wp = e.patrol[e.pi]; if (distXZ(e.pos, wp) < 0.4) { e.pi = (e.pi + 1) % e.patrol.length; e.wait = 1.5 + this.r() * 2; } else this.walk(e, wp, dt, WALK); }
@@ -326,6 +328,7 @@ export class Mission {
       if (c.prog >= 1) {
         c.armed = false; c.prog = 1; this.events.push({ t: 'disarmed', id, by });
         if (c.plant) { c.fuse = 12; this.events.push({ t: 'say', msg: 'C4 PLANTED - 12 SECONDS - GET CLEAR' }); }
+        else if (this.def.charges[id].lock) { this.radioDown = true; this.callT = 0; this.events.push({ t: 'say', msg: this.def.charges[id].lockMsg || 'CONTROL TAKEN - NO BACKUP' }); }   // a control panel to take (the prison's): no backup once it's yours
         else this.events.push({ t: 'say', msg: `CHARGE ${id + 1} DISARMED` });
       }
       return c.prog;

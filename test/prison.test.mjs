@@ -45,6 +45,23 @@ p = walk(p, [...arc(84, 270, 15.2, P.deck)], 'round the roof walkway');
 console.log('walked the entrance -> 5 floors of stairs -> the ladder -> round the roof to the general, feet', p.map(v => v.toFixed(2)));
 p = walk(P.hatch.up.slice(), [P.lz], 'roof to the LZ');
 
+// ---- the bridges: from a gallery across the well, through the tower's room, out the far side; the control room's panel in reach
+for (const lv of [1, 2, 3, 4, 5]) { const q = walk(pol3(0, 10.9, LV[lv]), [pol3(0, 9.0, LV[lv]), pol3(0, 4.0, LV[lv]), [0, LV[lv], 0], pol3(180, 4.0, LV[lv]), pol3(180, 9.0, LV[lv]), pol3(180, 10.9, LV[lv])], 'across the bridges, floor ' + lv); assert(Math.abs(q[1] - LV[lv]) < 0.05, 'same floor across'); }
+assert(world.move(pol3(0, 6, LV[2]), 0, 3)[2] < 0.9, 'the bridge\'s railing holds');
+{ const C = L.def.charges.find(c => c.lock), st = P.control.stand, g = world.ground(st[0], st[2], st[1] + 0.3); walk(pol3(0, 10.9, LV[3]), [pol3(0, 4, LV[3]), st], 'into the control room');
+  assert(Math.abs(g - LV[3]) < 0.05 && distXZ(C.pos, st) < 1.3 && C.pos[1] - g > 0.6 && C.pos[1] - g < 1.4, 'the master panel within reach, at waist height'); }
+// ---- spotted while he holds the control room: the lower block opens, its prisoners come up the stairs; taking the room stops it
+{
+  const m = new Mission(L.def, world, 5), pl = { id: 'a', feet: pol3(90, 10.9, LV[3]), head: pol3(90, 10.9, LV[3] + 1.6), alive: true }, said = [];
+  assert(m.enemies.filter(e => e.state === 'off').length === 6, 'six held back');
+  m.update(0.1, [pl]); m.enemies.find(e => e.alive && !e.boss).state = 'alert'; m.callT = 1;   // spotted: the call goes out
+  for (let t = 0; t < 120; t += 0.1) for (const ev of m.update(0.1, [pl])) if (ev.t === 'say') said.push(ev.msg);
+  const up = m.enemies.filter(e => e.hunt && e.alive);
+  assert(said.some(x => /COMING UP THE STAIRS/.test(x)) && up.length === 6 && up.some(e => e.pos[1] >= LV[1] - 0.05), 'they came up the stairs: ' + up.map(e => e.pos[1].toFixed(1)).join(' ') + ' | ' + said.join(' | '));
+  const m2 = new Mission(L.def, world, 5), ci = L.def.charges.findIndex(c => c.lock); for (let t = 0; t < 3.2; t += 0.1) m2.work('disarm', ci, 'a', 0.1);
+  m2.update(0.1, [pl]); m2.enemies.find(e => e.alive && !e.boss).state = 'alert'; for (let t = 0; t < 80; t += 0.1) m2.update(0.1, [pl]);
+  assert(!m2.charges[ci].armed && m2.enemies.filter(e => e.state === 'off').length === 6, 'control taken: no wave');
+}
 // ---- walls and drops hold
 assert(world.move([0, LV[2], 10.9], 0, -3)[2] > 9.7, 'the railing stops you falling into the well');
 assert(Math.hypot(...[0, 2].map(k => world.move(pol3(45, 15.5, 0), 4 * Math.cos(45 * D2R), 4 * Math.sin(45 * D2R))[k])) < 16.4, 'the outer wall holds');
@@ -55,7 +72,8 @@ assert(world.move(pol3(7.5, 14, LV[1]), -0.5 * Math.sin(7.5 * D2R) * 6, 0.5 * Ma
 assert(world.move([0, 0, 21.5], 0, -12)[2] < 12, 'in through the front door'); assert(world.move(pol3(60, 20, 0), -2, -2), 'the yard');
 // sight: across the well from gallery to gallery (over the railings), but not through the outer wall or the tower
 assert(world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(110, 10.9, LV[2] + 1.6)), 'you see across the well');
-assert(!world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(180, 10.9, LV[2] + 1.6)), 'not through the tower');
+assert(!world.los(pol3(30, 10.9, LV[2] + 1.6), pol3(210, 10.9, LV[2] + 1.6)), 'not through the tower\'s wall');
+assert(world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(180, 10.9, LV[2] + 1.6)), 'but straight through its two doors, along the bridges');
 assert(!world.los(pol3(0, 14, LV[1] + 1.6), pol3(0, 22, LV[1] + 1.6)), 'not out through the wall');
 assert(!world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(0, 10.9, LV[1] + 1.6)), 'not through a floor');
 
@@ -65,7 +83,7 @@ for (const [i, e] of L.def.enemies.entries()) {
   const g = world.ground(e.pos[0], e.pos[2], e.pos[1] + 0.3);
   assert(Math.abs(g - e.pos[1]) < 0.3 && !world.blockedAt(e.pos[0], e.pos[2], g, 0.25, 1.7), `enemy ${i} (${e.model}) placed ${e.pos.map(v => v.toFixed(2))} (ground ${g})`);
 }
-for (let sd = 1; sd <= 30; sd++) { const b = buildPrison(new World({ hf }), sd).def; assert(b.charges.length === 3 && b.hostages.length === 2 && b.hostages[0].zone !== b.hostages[1].zone, 'seed ' + sd); }
+for (let sd = 1; sd <= 30; sd++) { const b = buildPrison(new World({ hf }), sd).def; assert(b.charges.length === 4 && b.charges.filter(c => c.lock).length === 1 && b.hostages.length === 2 && b.hostages[0].zone !== b.hostages[1].zone, 'seed ' + sd); }
 for (const s of PRISON.bombSlots) {
   const c = pol3(s.a, 12.55, LV[s.lv]), st = pol3(s.a, 11.3, LV[s.lv]), g = world.ground(st[0], st[2], LV[s.lv] + 0.3);
   assert(Math.abs(g - LV[s.lv]) < 0.05 && !world.blockedAt(st[0], st[2], g, 0.25, 1.7) && distXZ(c, st) < 1.4 && world.los([st[0], g + 1.4, st[2]], [c[0], c[1] + 0.3, c[2]]), `bomb slot ${s.zone} floor ${s.lv} at ${s.a}: you can kneel at it`);

@@ -4,6 +4,9 @@
 // free the guards they took, climb the ladder from the top floor onto the roof and face the general hand to hand on the roof's
 // walkway. Knock him against the knee-high parapet and over he goes (mission.js LEDGE, a round arena). The chopper picks you up
 // off the roof.
+// Also: bridges from every gallery across the well to the inspection tower (rooms on every floor); the tower's control room
+// (floor 3) to take back - until you do, being spotted gets the lower block opened and a wave of prisoners comes up the stairs
+// after you (mission.js backup + hunt); and a night version (floodlights, lamps round the galleries).
 // Map, colliders and named points: tools/prison_make.py (static/assets/prison.glb, prison_height.bin, levels/prison_layout.js).
 // The prisoners: the terrorists in orange (tools/prisoner_make.py). The general: a stand-in (the Downtown boss's model) until
 // Jordan's Mixamo-rigged General Ross arrives.
@@ -25,6 +28,13 @@ const ENTRANCE_OUT = [0, 0, 24];                                                
 const at = (lv, a, r = RG, model = PRIS[Math.round(a) % 2], extra = {}) => ({ pos: pol(a, r, LV[lv]), yaw: r < 9.5 ? outward(a) : inward(a), model, ...extra });
 const facing = (lv, a, r, look, model, extra = {}) => ({ pos: pol(a, r, LV[lv]), yaw: look, model, ...extra });
 
+// the stairs all the way up: in at the front door, round the hall to the north stair, each floor round to its next stair, to the
+// top floor's south cell (the ladder): the backup wave's way up after you
+const WAY_UP = (() => {
+  const path = [[0, 0, 22], pol3(90, 18, 0), pol3(90, 13, 0), pol3(90, 10.4, 0), ...arc(90, 270, 10.4, 0)]; let cur = 270;
+  for (let i = 0; i < 5; i++) { const b = stairBay(i), S = P.stairs[i]; path.push(...arc(cur, b, i ? RG : 10.4, LV[i]), S[0], S[1], S[2], S[3], pol3(b, RG, LV[i + 1])); cur = b; }
+  path.push(...arc(cur, 90, RG, LV[5])); return path;
+})();
 export const PRISON = {
   id: 'prison', title: 'MISSION 04: THE PRISON', time: 1800,
   terrain: 'assets/prison.glb', height: 'assets/prison_height.bin',
@@ -32,11 +42,18 @@ export const PRISON = {
     lo_pris_gunman: 'assets/models/lo/pris_gunman.glb', hero_pris_thug: 'assets/models/hero_pris_thug.glb', hero_pris_gunman: 'assets/models/hero_pris_gunman.glb' },
   // a clear afternoon; more ambient light than outdoors elsewhere (the galleries are under a roof, lit by the skylights and windows)
   sky: [0.6, 0.7, 0.82, 1], fog: 0.006, ambient: [0.42, 0.42, 0.45, 1], sun: { dir: [-0.35, -0.85, 0.4] },
+  // the host's NIGHT: dark blue sky and haze, a weak moon; the floodlights in the yard, the lamps round the galleries and in the tower
+  // light up (game.js cityLights: the four nearest are real lights). A little more ambient than Downtown's night: it's indoors
+  night: { sky: [0.02, 0.025, 0.055, 1], fog: 0.016, ambient: [0.11, 0.11, 0.14, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.08, set: true } },
+  lamps: P.lamps, intLamps: P.intLamps,
   start: P.start, startYaw: 0, lz: P.lz, heliAt: P.heli,
   hostageCount: 2, sight: 40,
   ways: { nodes: { LZ: [P.lz[0], P.lz[2]] }, links: '' },   // (the freed guards' ways out are made by wayDown: every floor's stairs)
-  chargeWord: 'BOMBS', brief: 'FIGHT UP FLOOR BY FLOOR: CUT THE BOMBS, FREE THE GUARDS - THE GENERAL IS ON THE ROOF',
+  chargeWord: 'BOMBS', brief: 'FIGHT UP FLOOR BY FLOOR: CUT THE BOMBS, FREE THE GUARDS, TAKE THE CONTROL ROOM - THE GENERAL IS ON THE ROOF',
   bombMsg: 'THE BOMB WENT OFF - THE PRISON IS RUBBLE', timeoutMsg: 'THE BOMBS WENT OFF',
+  // spotted while he still holds the control room: he opens the lower block and its prisoners come up the stairs after you
+  backup: { delay: 45, callMsg: 'HE\'S OPENING THE LOWER BLOCK - TAKE THE CONTROL ROOM IN THE TOWER (FLOOR 3)', goMsg: 'THE LOWER BLOCK IS OPEN - THEY\'RE COMING UP THE STAIRS' },
+  control: { pos: P.control.pos, yaw: P.control.yaw, label: 'CONTROL ROOM - TAKE CONTROL', lockMsg: 'CONTROL ROOM TAKEN - THE CELL BLOCKS ARE LOCKED DOWN' },
   hvtNag: 'THE GENERAL IS ON THE ROOF - LADDER IN THE TOP FLOOR\'S SOUTH CELL', hvtDown: 'THE GENERAL IS DOWN - CHOPPER INBOUND, ON THE ROOF', hvtTask: 'TAKE DOWN THE GENERAL',
   winMsg: 'THE PRISON IS BACK IN OUR HANDS', winLossMsg: 'PRISON RETAKEN - A GUARD WAS LOST',
   // the ladder up through the roof hatch (top floor, south cell): any hero, both ways
@@ -65,6 +82,11 @@ export const PRISON = {
     at(4, 135, RG), at(4, 195, RG), at(4, 240, RG), at(4, 30, RG), at(4, 330, RG), at(4, 165, 14),
     // floor 5 (north to the south cell's ladder): his last guard
     at(5, 300, RG), at(5, 330, RG), at(5, 30, RG), at(5, 60, RG), at(5, 180, RG), at(5, 225, RG), at(5, 105, 14, 'pris_gunman'),
+    // the inspection tower: a guard in some of its rooms; the control room held by three (one at the master panel)
+    at(1, 60, 1.4, 'pris_thug'), at(2, 45, 1.6, 'pris_gunman'), at(4, 135, 1.6, 'pris_thug'),
+    facing(3, 270, 1.3, inward(270) + Math.PI, 'pris_gunman', { accuracy: 0.45 }), facing(3, 30, 1.6, outward(30), 'pris_thug'), facing(3, 150, 1.6, outward(150), 'pris_gunman'),
+    // the lower block's prisoners: locked in until he opens it (backup), then up the stairs after you, floor by floor to the top
+    ...[[-1.2, 0], [0, 0.8], [1.2, 0], [-0.6, 1.8], [0.6, 1.8], [0, 2.8]].map(([x, z], i) => ({ pos: [x, 27 + z], yaw: 0, model: PRIS[i % 2], reserve: true, hunt: WAY_UP.map(q => q.slice()) })),
     // the general: on the roof's walkway, north side; hand to hand (no guns up there): the whole walkway is his arena
     { pos: pol(270, 15.2, DECK), yaw: inward(270) + Math.PI / 2, model: 'boss', hp: 600, hvt: true, hearing: 20, name: 'THE GENERAL',
       boss: { arena: { ring: { c: [0, 0], r0: R.step, r1: R.outer - 0.42 }, y0: DECK - 1, y1: DECK + 2.5, top: P.parapet }, hp: 600, perPlayer: 300, edges: true }, melee: BOSS_MELEE },
@@ -100,10 +122,11 @@ export function buildPrison(world, seed = 1) {
   const guards = hostages.map(h => ({ pos: pol(h.a - 4.5, 13.2, LV[h.lv]), yaw: inward(h.a - 4.5) + Math.PI, model: 'pris_thug' }));
   const place = p => [p[0], p[2] || 0, p[1]];
   const def = {
-    time: L.time, lz: [L.lz[0], L.lz[1] + 0.03, L.lz[2]], heliAt: L.heliAt, sight: L.sight, hvtNag: L.hvtNag, hvtDown: L.hvtDown, hvtTask: L.hvtTask,
+    time: L.time, lz: [L.lz[0], L.lz[1] + 0.03, L.lz[2]], heliAt: L.heliAt, backup: L.backup, sight: L.sight, hvtNag: L.hvtNag, hvtDown: L.hvtDown, hvtTask: L.hvtTask,
     winMsg: L.winMsg, winLossMsg: L.winLossMsg, chargeWord: L.chargeWord, bombMsg: L.bombMsg, timeoutMsg: L.timeoutMsg,
     enemies: [...L.enemies, ...bombers, ...guards].map(e => ({ ...e, pos: place(e.pos), patrol: e.patrol && e.patrol.map(place) })),
-    charges: bombs.map(b => { const p = pol3(b.a, 12.55, LV[b.lv] + 0.16); return { pos: p, yaw: Math.atan2(-Math.cos(b.a * D2R), -Math.sin(b.a * D2R)), zone: b.zone, wires: true, right: Math.floor(r() * 3) }; }),
+    charges: [...bombs.map(b => { const p = pol3(b.a, 12.55, LV[b.lv] + 0.16); return { pos: p, yaw: Math.atan2(-Math.cos(b.a * D2R), -Math.sin(b.a * D2R)), zone: b.zone, wires: true, right: Math.floor(r() * 3) }; }),
+      { pos: L.control.pos.slice(), yaw: L.control.yaw, zone: 'control', lock: true, label: L.control.label, lockMsg: L.control.lockMsg }],   // the control room's master panel: hold grip to take it
     hostages: hostages.map((h, i) => ({ pos: pol3(h.a + 2, 14.6, LV[h.lv]), yaw: inward(h.a + 2), zone: 'floor ' + h.lv, path: wayDown(h.lv, h.a + 2), end: ENTRANCE_OUT.slice(), model: i ? 'cop_f' : 'cop_m' })),
   };
   const start = L.start.map(p => [p[0], 0, p[2]]);

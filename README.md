@@ -19,7 +19,8 @@ served by a **Cloudflare Worker**, installable as a web app.
   planted bombs and armed the prisoners. In at the ground-floor door, across the hall and up six floors of galleries round an open
   well (each floor's stairs on the far side from the last), cut a bomb low, mid and high, free two captured guards, climb the
   ladder through the roof hatch and fight the general hand to hand on the roof walkway: knock him over the parapet. The chopper
-  hovers off the roof. Map: `tools/prison_make.py`; prisoners: `tools/prisoner_make.py`.
+  hovers off the roof. Bridges cross the well to the inspection tower; take its control room (floor 3) or, once you're spotted,
+  the lower block's prisoners come up the stairs after you. By day or night. Map: `tools/prison_make.py`; prisoners: `tools/prisoner_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 
