@@ -217,7 +217,7 @@ export class Game {
   }
   dropMap() {
     if (!this.mapLevel) return;
-    this.dropPrefabs(this.mapModels || []); this.mapModels = [];
+    this.dropPrefabs((this.mapModels || []).filter(k => k !== this.hero.rig && k !== this.bodyRig)); this.mapModels = [];   // (the Battlefield's GP-T800 is your own hero if you're playing him: he stays)
     for (const t of this.mapTex || []) { try { t.destroy(); } catch (e) { /* already gone */ } }
     for (const k of this.mapKeys || []) { const pf = this.prefabs[k]; delete this.prefabs[k]; try { if (pf && pf.destroy) pf.destroy(); } catch (e) { /* older runtime */ } }
     for (const f of this.mapFiles || []) if (this.loadedFiles) this.loadedFiles.delete(f);   // the atlas readout: no longer loaded
@@ -912,7 +912,7 @@ export class Game {
     else if (tg.some(c => c.label)) tg.forEach((c, i) => objectives.push({ text: (c.label || 'TARGET').replace(/ - PLANT C4$/, '') + ' - PLANT ' + word, done: done(m.charges[i]) }));
     else objectives.push({ text: `DISARM THE BOMBS (${m.charges.filter(c => !c.armed).length}/${m.charges.length})`, done: m.charges.every(c => !c.armed) });
     objectives.push({ text: `FREE THE HOSTAGES (${m.hostages.filter(h => h.freed || h.safe).length}/${m.hostages.length})`, done: m.hostages.every(h => h.freed || h.safe || h.dead) });
-    const hvts = m.enemies.filter(e => e.hvt); if (hvts.length) objectives.push({ text: (m.def.hvtTask || 'KILL THE BUSINESSMAN') + (hvts.every(e => e.state === 'dead') ? '' : ` (${Math.max(0, Math.round(hvts[0].hp))} HP)`), done: hvts.every(e => e.state === 'dead') });
+    const hvts = m.enemies.filter(e => e.hvt); if (hvts.length) objectives.push({ text: (m.def.hvtTask || 'KILL THE BUSINESSMAN') + (hvts.every(e => e.state === 'dead') ? '' : m.def.hvtPower ? ` (${Math.max(0, Math.round(hvts[0].hp / hvts[0].maxHp * 100))}% POWER)` : ` (${Math.max(0, Math.round(hvts[0].hp))} HP)`), done: hvts.every(e => e.state === 'dead') });
     objectives.push({ text: 'GET EVERYONE TO THE LZ', done: m.phase === 'won' });
     const short = c => (c.label || '').split(' ').slice(0, 2).join(' ');
     return { title: (L.title || 'MISSION') + '  -  MAP', bounds: [x0 - 5, z0 - 5, x1 + 5, z1 + 5], boxes, road: (L.road || (L.points && L.points.road)) || null, lz: m.def.lz,

@@ -17,5 +17,5 @@ export const LEVELS = {
   city: { L: CITY, build: buildCity, lamps: true, name: 'DOWNTOWN' },
   prison: { L: PRISON, build: buildPrison, lamps: true, name: 'THE PRISON' },
   futurecity: { L: FUTURECITY, build: buildFuturecity, lamps: true, name: 'FUTURE CITY' },
-  battlefield: { L: BATTLEFIELD, build: buildBattlefield, name: 'THE FUTURE BATTLEFIELD', dev: true },
+  battlefield: { L: BATTLEFIELD, build: buildBattlefield, name: 'THE FUTURE BATTLEFIELD' },
 };

@@ -4,10 +4,14 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
-- **Battlefield, stage 3: walk it in the headset** *(17 Dec)*: DEV > MAP IN PROGRESS > THE FUTURE BATTLEFIELD. Check: size (~300 m
-  square: does it feel like 25 minutes?), the trenches (1.5 m deep, ramps out every ~30 m), the ruins (some with a half upper
-  floor up a rubble heap), the radio tower, ammo depot, POW camp, the bunker (sun through its two roof holes onto the floor),
-  the skyline of ruins, the ash-brown haze, frame rate.
+- **Battlefield mission, stage 4: play it in the headset** *(17 Dec)*: now in MISSIONS after Future City (out of DEV); finishing
+  it opens GP-T800 (no longer Future City). Check: GP-T800's fight - his power (his bar, and % POWER on the objectives) runs out
+  in ~70 s of shade (+20 s a player), each clean hit costs 1.5%; below 60% he walks to a shaft of sun (hall west, middle room),
+  recharges (full in 25 s) with his guard down; a clean hit there knocks him 2.5 m out and dazes him 1.2 s. One player, kept
+  out of the sun: ~95 s. Can you see the sun shafts on the bunker floor clearly enough to know where he's going? (If not: a dusty
+  light beam through each hole.) Also: the crew (~60, plus a backup squad of 6 from the north while the radio stands); the four
+  POWs (cages and huts) walking out of the gate; C4 on the tower and depot; the walk from the bunker to the LZ (~230 m: too far?);
+  frame rate with the crew. Also the map itself (stage 3's list): the trenches, ruins, skyline, haze.
 - **Future City: Neo on the balconies, and the cars** *(17 Dec, 2nd)*: flying (and any fall) now moves you at your real height and
   sets you down on whatever floor is under you - a balcony, a pavilion roof, the sky deck - instead of the street below. Hover cars:
   every face drawn both ways (no facing guess can leave a hole), 11,000 source triangles (was 6,500), and the glass is smoked blue
@@ -15,7 +19,7 @@ this list (newest first within each section), then remove items as they're done 
 - **Future City mission, stage 2: play it in the headset** *(17 Dec)*: now in MISSIONS after the Prison. Check: Key Neo's fight
   (opens in the air ~6 s, swoops every ~3 s for 15, lands for you to land 3 clean hits, 3 rounds: too easy, too long?); the crew's
   numbers (~50) and where they stand; the bombs on the balconies (Neo flying in, the others up the stairs); the hostages walking
-  out; the night version; frame rate with the crew. GP-T800 opens with Future City until the Battlefield exists.
+  out; the night version; frame rate with the crew.
 - **Prison fixes to check in the headset** *(17 Dec)*: gallery and roof-walkway floors now solid (they were drawn only from
   below); the gallery wall 30 cm thick; the frame rate (was 52-70 fps: one shadow cascade, prisoners behind walls not drawn);
   the ladder to the roof climbed with your hands; the general hanging off the roof pulls himself up twice, slips and falls to the

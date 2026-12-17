@@ -129,7 +129,44 @@ export class Mission {
     let best = null, bd = 1e9; for (const p of here) { const d = distXZ(p.feet, e.pos); if (d < bd) { bd = d; best = p; } }
     e.target = best.id; e.lastSeen = best.head.slice();
     if (this.meleeTick(e, dt, best, players)) return;
-    const ML = e.melee || MELEE; if (bd > ML.reach * 0.8) this.walk(e, best.feet, dt, RUN * 0.7); else e.yaw = yawOf(norm(sub(best.head, e.pos)));
+    const ML = e.melee || MELEE;
+    if (e.boss.sun && e.seek) {   // low on power: to the nearest shaft of sun (punching whoever's in reach on the way), then stand in it
+      if (e.sunlit) { e.yaw = yawOf(norm(sub(best.head, e.pos))); return; }
+      const sp = this.sunSpot(e); this.walk(e, this.bossGoal(e, sp.at), dt, RUN * 0.75); return;
+    }
+    if (bd > ML.reach * 0.8) this.walk(e, this.bossGoal(e, best.feet), dt, RUN * 0.7); else e.yaw = yawOf(norm(sub(best.head, e.pos)));
+  }
+  // GP-T800 (boss.sun, the Battlefield's bunker; Jordan, 17 Dec): fists and feet don't hurt him - his power does. It runs down
+  // while he's in the shade (`shade` s from full, `perPlayer` s more for each of you past the first; each clean hit costs `hitCost`)
+  // and fills in `full` s standing in the sun. Below `seek` he heads for the nearest shaft of sun under the bunker's roof holes
+  // (`spots`, worked out from the sun's direction) and stays in it until he's back to `leave`; standing in it he drops his guard,
+  // and a clean hit knocks him out of the light (`knock` m, dazed `stun` s). Out of power, he shuts down. His bar is his power.
+  // In the sun: a clear line from his chest toward the sun (`toward`), the same test as the hero's own recharge (game.js inSun).
+  sunLit(e) { const S = e.boss.sun, c = [e.pos[0], e.pos[1] + 1.2, e.pos[2]]; return !!this.world.los(c, [c[0] + S.toward[0] * 80, c[1] + S.toward[1] * 80, c[2] + S.toward[2] * 80]); }
+  sunSpot(e) { let b = null, bd = 1e9; for (const sp of e.boss.sun.spots) { const d = distXZ(sp.at, e.pos); if (d < bd) { bd = d; b = sp; } } return b; }
+  sunPower(e, dt) {
+    const S = e.boss.sun;
+    if (e.drainT === undefined) { const n = Math.max(1, (this.players || []).filter(p => p.alive).length); if (e.pow === undefined) e.pow = 1; e.drainT = S.shade + (S.perPlayer || 0) * (n - 1); e.seek = !!e.seek; e.sunlit = false; }
+    const lit = this.sunLit(e);
+    if (lit && !e.sunlit && e.seek && (this.time < (this.sunSaid || 1e9) - 10)) { this.sunSaid = this.time; this.events.push({ t: 'say', msg: S.chargeMsg || 'HE\'S RECHARGING IN THE SUN - KNOCK HIM OUT OF THE LIGHT' }); }
+    if (lit !== e.sunlit) this.events.push({ t: 'tsun', e: e.id, on: lit });
+    e.sunlit = lit;
+    e.pow = lit ? Math.min(1, e.pow + dt / S.full) : e.pow - dt / e.drainT;
+    if (!e.seek && e.pow < S.seek) e.seek = true; else if (e.seek && e.pow >= S.leave) e.seek = false;
+    e.hp = Math.max(1, Math.round(e.maxHp * e.pow));
+    if (e.pow > 0) return false;
+    const by = e.lastBy || 'power'; e.hp = 0; e.pow = 0; e.dk = deathKind(e.pos, e.yaw, null, false); e.state = 'dead'; e.deadT = 0; this.kills++;
+    this.events.push({ t: 'kill', e: e.id, by }, { t: 'say', msg: S.downMsg || 'OUT OF POWER - HE\'S SHUT DOWN' }); return true;
+  }
+  // a boss's next step toward `to` through his arena's rooms (arena.rooms: [{ x0, x1, z0, z1, door, inPt }], door on the outer side
+  // of its doorway, inPt just inside): out of his own room by its doorway, into the target's by its - the bunker's rooms are boxes off one hall
+  bossGoal(e, to) {
+    const R = e.boss.arena.rooms; if (!R) return to;
+    const inR = (p, r) => p[0] > r.x0 && p[0] < r.x1 && p[2] > r.z0 && p[2] < r.z1, a = R.find(r => inR(e.pos, r)), b = R.find(r => inR(to, r));
+    if (a === b) return to;
+    if (a) return Math.abs(e.pos[0] - a.door[0]) > 0.4 ? a.inPt : a.door;
+    const dx = b.inPt[0] - b.door[0], dz = b.inPt[2] - b.door[2], k = ((e.pos[0] - b.door[0]) * dx + (e.pos[2] - b.door[2]) * dz) / (dx * dx + dz * dz);   // how far from the doorway in
+    return Math.abs((e.pos[0] - b.door[0]) * dz - (e.pos[2] - b.door[2]) * dx) / Math.hypot(dx, dz) > 0.4 || k < -0.3 ? b.door : b.inPt;
   }
   // A flying boss (boss.fly, Key Neo on Future City's sky deck; Jordan, 17 Dec): he can only be hurt standing on the deck. Every
   // `hits` clean punches or kicks (past his guard) he takes off: circles over the deck, swoops down on one of you with a punch,
@@ -222,6 +259,7 @@ export class Mission {
     if (e.state === 'off') return;
     if (e.held) { this.heldTick(e, players, dt); return; }   // in Jean-Claude Dam's grip: a human shield
     if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
+    if (e.boss && e.boss.sun && e.fightOn && this.sunPower(e, dt)) return;   // GP-T800: his power runs down in the shade (even dazed)
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     if (e.boss) { this.bossTick(e, dt, players); if (e.moving) e.walkPhase += dt * 7; return; }
     e.cool = Math.max(0, e.cool - dt);
@@ -323,7 +361,7 @@ export class Mission {
   // he winds up his own punch (the opening: hit him then) - or from behind, a friend's flank. Jordan wanted the fight ~3x longer:
   // the wind-up is about a third of his punch cycle (0.55 s of 1.75 s).
   bossGuards(e, by, dir) {
-    if (e.punchT > 0 || e.ledge) return false;
+    if (e.punchT > 0 || e.ledge || (e.boss && e.boss.sun && e.sunlit && e.seek)) return false;   // (GP-T800 drops his guard charging in the sun)
     const P = (this.players || []).find(p => p.id === by);
     let to = P ? sub(P.head || P.feet, e.pos) : dir ? [-dir[0], 0, -dir[2]] : null; if (!to) return true;
     to = [to[0], 0, to[2]]; const L = Math.hypot(to[0], to[2]); if (L < 1e-4) return true;
@@ -339,7 +377,14 @@ export class Mission {
       dmg = Math.min(dmg, 150); stun *= 0.3; push = drive ? drive.map(v => v * 0.6) : null; kv = null;
       if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
       if (this.overEdge(e, push)) return true;   // over the parapet: no damage now, he's hanging on
-      push = null;
+      push = null; e.lastBy = by;
+      if (e.boss.sun) {   // GP-T800: a clean hit costs him power; in the sun it knocks him out of the light and dazes him
+        const S = e.boss.sun; if (e.pow !== undefined) { e.pow = Math.max(0.002, e.pow - S.hitCost); e.hp = Math.max(1, Math.round(e.maxHp * e.pow)); }
+        e.state = 'alert';
+        if (e.sunlit) { const sp = this.sunSpot(e), P = (this.players || []).find(p => p.id === by); let d = P ? sub(e.pos, P.feet) : sub(e.pos, sp.at); d[1] = 0; const L = Math.hypot(d[0], d[2]) || 1;
+          e.pos = this.world.move(e.pos, d[0] / L * S.knock, d[2] / L * S.knock, 0.3, 1.7); e.stun = Math.max(e.stun || 0, S.stun); e.punchT = 0; this.events.push({ t: 'tknock', e: id, by }); }
+        return true;
+      }
       if (e.boss.fly) {   // a clean hit counts, not its damage: `hits` of them and he takes off; the last round's last and he's down
         const F = e.boss.fly; e.roundHits = (e.roundHits || 0) + 1; e.round = e.round || 0; e.state = 'alert';
         const done = e.round * F.hits + e.roundHits; e.hp = Math.max(1, Math.round(e.maxHp * (1 - done / (F.rounds * F.hits))));

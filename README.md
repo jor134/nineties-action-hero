@@ -15,8 +15,8 @@ served by a **Cloudflare Worker**, installable as a web app.
   camp of five huts on stilts. Free four hostages (bamboo cages in the yard, locked rooms in the HQ or barracks), plant C4 on the
   ammo dump and the radio mast, then lead everyone to the helicopter landing zone. Get spotted while the radio stands and they call
   for backup (it sets off 25 s later unless the mast goes down). Map: `tools/jungle_make.py`.
-- **Progression** (`js/game/progress.js`): the Jungle first; it opens the Dam and Downtown; both open the Prison. Ramon, John
-  Mcellans and Ethan Prey to start; the Jungle opens Apex, the Dam Jean-Claude Dam, Downtown West Pipes, the Prison the rest (GP-T800, Castor Trays, Key Neo).
+- **Progression** (`js/game/progress.js`): the Jungle first; it opens the Dam and Downtown; both open the Prison, then Future City, then the Battlefield. Ramon, John
+  Mcellans and Ethan Prey to start; the Jungle opens Apex, the Dam Jean-Claude Dam, Downtown West Pipes, the Prison Castor Trays, Future City Key Neo, the Battlefield GP-T800.
   In co-op the host's open missions decide; heroes are each player's own. Saved on the headset and the Worker
   (`/api/progress/<id>`, a random id made on the headset). DEV > UNLOCK EVERYTHING opens it all on that headset (testing).
 - **Mission 04: The Prison** – a rogue Marine general has seized a round Bentham prison,
@@ -31,6 +31,12 @@ served by a **Cloudflare Worker**, installable as a web app.
   lift up the landmark to the sky deck and Key Neo hand to hand: he can only be hurt on the deck; three clean hits and he takes
   off, swoops at you and lands again; the third time he's down. By day or night. The towers switch to their full models within
   30 m of you, the cars within 35 m. Map: `tools/futurecity_make.py`; crew: `tools/prisoner_make.py`; cars: `tools/fcar_make.py`.
+- **Mission 06: The Future Battlefield** (after Future City; finishing it opens GP-T800) – an open wasteland after the war, ~300 m
+  square, taken in any order: C4 on the radio tower and the ammo depot (while the tower stands, being spotted brings backup from
+  the north), four POWs to free from the wire camp's cages and huts, a crew in future armour in the trenches, ruins and behind the
+  pillboxes and wrecks. Then GP-T800 in the concrete bunker, fists only: hits don't hurt him, his power does. It runs down in the
+  shade; low, he heads for the shafts of sun under the roof's two holes to recharge with his guard down - knock him out of the
+  light. Out of power, he shuts down; the chopper's at the LZ (south-west). Map: `tools/battlefield_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 

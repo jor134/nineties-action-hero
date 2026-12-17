@@ -26,3 +26,42 @@ for (const path of P.trenches) {
 }
 assert(down >= 1, 'into a trench by a ramp');
 console.log('ok (trenches walked into: ' + down + ' of ' + P.trenches.length + ')');
+
+// ---- the mission (stage 4, 17 Dec) ----
+import { Mission } from '../js/game/mission.js';
+import { SUN_SPOTS, T800_SUN } from '../js/game/levels/battlefield.js';
+const W2 = new World({ hf, floorY: null }), R2 = buildBattlefield(W2, 3), D = R2.def;
+// everyone stands on something and clear of anything solid; the targets and four POWs are there
+for (const e of D.enemies) { assert(Number.isFinite(e.pos[1]) && !W2.blockedAt(e.pos[0], e.pos[2], e.pos[1], 0.3, 1.7), 'terrorist stuck in a wall at ' + e.pos.map(v => v.toFixed(1))); }
+assert(D.charges.length === 2 && D.charges.every(c => c.plant) && D.hostages.length === 4 && D.enemies.filter(e => e.hvt).length === 1, 'two targets, four POWs, GP-T800');
+assert(D.enemies.filter(e => e.reserve).length === 6, 'a backup squad');
+// the sun: through each roof hole onto his spot; the hall's middle and the rooms' far corners are in the shade
+const M0 = new Mission(D, W2, 1), T = M0.enemies.find(e => e.hvt), lit = p => { T.pos = p.slice(); return M0.sunLit(T); };
+for (const s of SUN_SPOTS) assert(lit(s.at), 'sun on his spot ' + s.at.map(v => v.toFixed(1)));
+for (const p of [[3, 0, -106], [-10.5, 0, -119.5], [10.5, 0, -119.5], [6, 0, -111]]) assert(!lit(p), 'shade at ' + p);
+assert(lit([0, 0, -95]), 'outside: sun');
+// the POWs: freed, every one walks out of the camp to the gate and waits south of it
+{ const M = new Mission(D, W2, 1); for (const h of M.hostages) h.freed = true;
+  for (let i = 0; i < 60 * 60; i++) M.step(1 / 60, []); M.hostages.forEach((h, i) => assert(h.safe, `POW ${i} (${D.hostages[i].zone}) stuck at ${h.pos.map(v => v.toFixed(1))}`)); }
+// GP-T800: you can't hurt him with a gun; left to recharge in the sun he never runs down; kept out of it he shuts down
+const fight = (hitInSun, secs) => {
+  const M = new Mission(D, W2, 1), e = M.enemies.find(q => q.hvt), id = M.enemies.indexOf(e); M.enemies.forEach(q => { if (!q.hvt) q.state = 'off'; });
+  M.charges.forEach(c => { c.armed = false; c.boomed = true; }); M.hostages.forEach(h => { h.freed = true; h.safe = true; });
+  const pl = { id: 'me', feet: [0, 0, -106], head: [0, 1.6, -106], alive: true }; let t = 0, inSun = 0, shotOk = true;
+  for (; t < secs && e.state !== 'dead'; t += 1 / 30) {
+    const f = [Math.sin(e.yaw), 0, Math.cos(e.yaw)];   // (stand just behind him: he's always within reach)
+    pl.feet = [e.pos[0] + f[0] * 0.9, e.pos[1], e.pos[2] + f[2] * 0.9]; pl.head = [pl.feet[0], pl.feet[1] + 1.6, pl.feet[2]];
+    M.update(1 / 30, [pl]); if (e.sunlit) inSun += 1 / 30;
+    if (Math.round(t * 30) % 45 === 0 && e.pow !== undefined) { const h0 = e.pow; M.hitEnemy(id, 'body', 40, 'me'); if (e.pow !== h0) shotOk = false; }
+    if (hitInSun && e.sunlit && e.seek && Math.round(t * 30) % 20 === 0) M.hitEnemy(id, 'body', 30, 'me', 0, null, null, true);
+  }
+  return { dead: e.state === 'dead', t, inSun, shotOk, pow: e.pow };
+};
+const idle = fight(false, 240); assert(idle.shotOk, 'bullets do nothing to him'); assert(!idle.dead && idle.inSun > 20, `left alone he keeps recharging (power ${idle.pow && idle.pow.toFixed(2)}, ${idle.inSun.toFixed(0)} s in the sun)`);
+const won = fight(true, 400); assert(won.dead, `kept out of the sun he shuts down (power ${won.pow && won.pow.toFixed(2)} after ${won.t.toFixed(0)} s)`);
+console.log(`ok (GP-T800: shut down after ${won.t.toFixed(0)} s, ${won.inSun.toFixed(1)} s of it in the sun)`);
+// low on power in the east room, he finds his way out of it and into the middle room's shaft of sun (the nearer one)
+{ const M = new Mission(D, W2, 1), e = M.enemies.find(q => q.hvt); M.enemies.forEach(q => { if (!q.hvt) q.state = 'off'; });
+  const pl = { id: 'me', feet: [10, 0, -106], head: [10, 1.6, -106], alive: true }; e.pos = [9.5, 0, -118.5];
+  M.update(1 / 30, [pl]); e.pow = 0.3; e.seek = true; let t = 0; for (; t < 30 && !e.sunlit; t += 1 / 30) M.update(1 / 30, [pl]);
+  assert(e.sunlit, `from the east room to the sun: stuck at ${e.pos.map(v => v.toFixed(2))}`); console.log(`ok (east room to the middle room's sun in ${t.toFixed(1)} s)`); }
