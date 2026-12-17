@@ -148,6 +148,8 @@ python3 tools/prison_make.py panopticon_a_round_prison.glb && python3 tools/pris
 # Future City (Mission 05): the Sketchfab model's glb (golukumar's "Future City")
 python3 tools/futurecity_make.py future_city.glb && python3 tools/texel_table.py && node tools/map_preview.mjs
 python3 tools/fcar_make.py whaler_future_cars_pack.glb   # its hover cars (Smileyhisart, CC BY 4.0)
+# the future battlefield (Mission 06): the Battlefield Pack's glb (Blenderust, CC BY 4.0)
+python3 tools/battlefield_make.py battlefield_pack.glb && python3 tools/texel_table.py && node tools/map_preview.mjs
 python3 tools/bomb_import.py bomb.glb static/assets/models/bomb.glb   # the bomb (heedongq, CC BY 4.0)
 python3 tools/lift_import.py <breachline>/public/models/lift/elevator.glb static/assets/models/lift.glb   # the tower's lifts (ART_LOLL, CC BY 4.0)
 # the city's hostages, You Can't Hide's public/models/civ/<model>.glb (quest-store branch): rigged and packed

@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Battlefield, stage 3: walk it in the headset** *(17 Dec)*: DEV > MAP IN PROGRESS > THE FUTURE BATTLEFIELD. Check: size (~300 m
+  square: does it feel like 25 minutes?), the trenches (1.5 m deep, ramps out every ~30 m), the ruins (some with a half upper
+  floor up a rubble heap), the radio tower, ammo depot, POW camp, the bunker (sun through its two roof holes onto the floor),
+  the skyline of ruins, the ash-brown haze, frame rate.
 - **Future City mission, stage 2: play it in the headset** *(17 Dec)*: now in MISSIONS after the Prison. Check: Key Neo's fight
   (opens in the air ~6 s, swoops every ~3 s for 15, lands for you to land 3 clean hits, 3 rounds: too easy, too long?); the crew's
   numbers (~50) and where they stand; the bombs on the balconies (Neo flying in, the others up the stairs); the hostages walking

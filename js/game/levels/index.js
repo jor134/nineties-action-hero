@@ -9,6 +9,7 @@ import { JUNGLE, buildJungle } from './jungle.js';
 import { CITY, buildCity } from './city.js';
 import { PRISON, buildPrison } from './prison.js';
 import { FUTURECITY, buildFuturecity } from './futurecity.js';
+import { BATTLEFIELD, buildBattlefield } from './battlefield.js';
 
 export const LEVELS = {
   jungle: { L: JUNGLE, build: buildJungle, name: 'THE JUNGLE BASE' },   // in the order they open (progress.js): the Jungle first,
@@ -16,4 +17,5 @@ export const LEVELS = {
   city: { L: CITY, build: buildCity, lamps: true, name: 'DOWNTOWN' },
   prison: { L: PRISON, build: buildPrison, lamps: true, name: 'THE PRISON' },
   futurecity: { L: FUTURECITY, build: buildFuturecity, lamps: true, name: 'FUTURE CITY' },
+  battlefield: { L: BATTLEFIELD, build: buildBattlefield, name: 'THE FUTURE BATTLEFIELD', dev: true },
 };
