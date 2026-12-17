@@ -74,5 +74,11 @@ try {
     window.alert(`Failed to load ${Constants.ProjectName}.bin: ${e}`);
 }
 
+// Installed from the Meta Horizon Store (a WebXR PWA: the Digital Goods service is there), go straight into VR - tapping the app's
+// icon counts as the user's go-ahead, as Meta's PWA guide does it. In the browser the page still waits for the VR button.
+if (typeof window.getDigitalGoodsService === 'function' && navigator.xr) {
+    navigator.xr.isSessionSupported('immersive-vr').then((ok) => { if (ok) requestSession('immersive-vr'); }).catch(() => {});
+}
+
 /* wle:auto-benchmark:start */
 /* wle:auto-benchmark:end */
