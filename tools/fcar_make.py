@@ -1,0 +1,121 @@
+# Future City's hover cars: "Whaler future cars pack" by Smileyhisart (Sketchfab, CC BY 4.0). The pack is one car (39 k triangles)
+# in three paints; we take its shape once, simplify it (tools/qem.c) to a full car of about 5,000 triangles (shown within game.js
+# CAR_NEAR of you) and a light one of about 450 (further off), and paint it five ways. Every colour sits in one small palette texture,
+# so a car is one draw.
+#   static/assets/models/fcars.glb      one node per paint ('maroon', 'graphite', 'black', 'pearl', 'teal'), the full car
+#   static/assets/models/fcars_lo.glb   the same nodes, the light car
+# The car: its nose toward +z, centred on 0, 0; it hovers HOVER m off the ground. LEN m long (the pack's car is scaled to it).
+# usage: python3 tools/fcar_make.py whaler_future_cars_pack.glb
+import sys, io, json, struct, os, subprocess
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); TOOLS = os.path.dirname(os.path.abspath(__file__))
+TMP = '/tmp/fcar_make'; os.makedirs(TMP, exist_ok=True)
+if not os.path.exists(TMP + '/qem'): subprocess.run(['gcc', '-O2', '-o', TMP + '/qem', TOOLS + '/qem.c', '-lm'], check=True)
+LEN = 3.4; HOVER = 0.35; HI, LO = 5000, 450
+d = open(sys.argv[1], 'rb').read(); jl = struct.unpack('<I', d[12:16])[0]; J = json.loads(d[20:20 + jl]); B = d[20 + jl + 8:]
+def acc(i):
+    a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+    dt = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}[a['componentType']]; sz = np.dtype(dt).itemsize
+    o = v.get('byteOffset', 0) + a.get('byteOffset', 0); st = v.get('byteStride', 0)
+    if st and st != n * sz: return np.frombuffer(B, np.uint8, st * a['count'], o).reshape(-1, st)[:, :n * sz].copy().view(dt).reshape(-1, n)
+    return np.frombuffer(B, dt, a['count'] * n, o).reshape(-1, n).copy()
+def q2m(q):
+    x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+N = J['nodes']; PAR = {c: i for i, n in enumerate(N) for c in n.get('children', [])}
+def wm(i):
+    n = N[i]; M = np.eye(4)
+    if 'matrix' in n: M = np.array(n['matrix']).reshape(4, 4).T
+    else: M[:3, :3] = q2m(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0])
+    return wm(PAR[i]) @ M if i in PAR else M
+def under(i, name):
+    while i in PAR:
+        if N[i].get('name') == name: return True
+        i = PAR[i]
+    return N[i].get('name') == name
+CAR = [i for i, n in enumerate(N) if n.get('name') == 'Cube'][0]   # the maroon one: square to the axes
+parts = {}
+for i, n in enumerate(N):
+    if 'mesh' not in n or not under(i, 'Cube'): continue
+    M = wm(i)
+    for p in J['meshes'][n['mesh']]['primitives']:
+        P = acc(p['attributes']['POSITION']).astype(float) @ M[:3, :3].T + M[:3, 3]; I = acc(p['indices']).reshape(-1, 3)
+        if np.linalg.det(M[:3, :3]) < 0: I = I[:, ::-1]
+        parts.setdefault(J['materials'][p['material']]['name'], []).append(P[I])
+allp = np.concatenate([np.concatenate(v).reshape(-1, 3) for v in parts.values()]); mn, mx = allp.min(0), allp.max(0)
+k = LEN / (mx[2] - mn[2]); c = (mn + mx) / 2
+for m in parts: parts[m] = [(T - [c[0], mn[1], c[2]]) * k + [0, HOVER, 0] for T in parts[m]]
+size = (mx - mn) * k; print('car', size.round(2), 'm (w, h, l); triangles', sum(len(t) for v in parts.values() for t in v))
+# which way is its nose? the red tail-light bar (Material.002) is at its back
+tail = np.concatenate(parts['Material.002']).reshape(-1, 3)[:, 2].mean()
+if tail > 0:   # turn it round: nose toward +z
+    for m in parts: parts[m] = [T * [-1, 1, -1] for T in parts[m]]
+# paints (linear colour) for the body; the rest as the pack has them (glow colours for its lights)
+PAINT = {'maroon': [0.05, 0.01, 0.02], 'graphite': [0.27, 0.27, 0.27], 'black': [0.012, 0.012, 0.014], 'pearl': [0.78, 0.78, 0.8], 'teal': [0.0, 0.18, 0.2]}
+def mcol(name):
+    m = next(x for x in J['materials'] if x['name'] == name); c = np.array(m['pbrMetallicRoughness'].get('baseColorFactor', [.8, .8, .8, 1])[:3])
+    e = m.get('emissiveFactor')
+    if e and max(e) > 0.05: c = np.maximum(c, np.array(e))
+    return c
+BODY = 'Material'
+def qem(T, tgt):
+    V, inv = np.unique(np.round(T.reshape(-1, 3), 5), axis=0, return_inverse=True); I = inv.reshape(-1, 3).astype(np.int32)
+    I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
+    if len(I) <= tgt: return V[I]
+    with open(TMP + '/i.bin', 'wb') as f: f.write(struct.pack('<ii', len(V), len(I))); f.write(V.astype(np.float64).tobytes()); f.write(I.tobytes())
+    subprocess.run([TMP + '/qem', TMP + '/i.bin', TMP + '/o.bin', str(tgt)], check=True, capture_output=True)
+    q = open(TMP + '/o.bin', 'rb').read(); nv, nt = struct.unpack('<ii', q[:8])
+    return np.frombuffer(q, np.float64, nv * 3, 8).reshape(-1, 3)[np.frombuffer(q, np.int32, nt * 3, 8 + nv * 24).reshape(-1, 3)]
+def simplified(total):
+    """each material simplified in proportion to its share, small ones kept (the lights)"""
+    n_all = sum(len(t) for v in parts.values() for t in v); out = {}
+    for m, L in parts.items():
+        T = np.concatenate(L); share = max(24, int(total * len(T) / n_all))
+        out[m] = T if len(T) < 120 else qem(T, share)
+    return out
+# palette: 4 x 4 cells of 16 px; the body's cell changes per paint (one texture per file, a node per paint using its own cell)
+MATS = [m for m in parts]
+CELLS = {m: i for i, m in enumerate(MATS)}; PAINT_CELL = {p: len(MATS) + i for i, p in enumerate(PAINT)}
+PN = 4; PC = 16; PAL = np.zeros((PN * PC, PN * PC, 3), np.uint8)
+def put(cell, col): r, cc = divmod(cell, PN); PAL[r * PC:(r + 1) * PC, cc * PC:(cc + 1) * PC] = np.clip(np.array(col) ** (1 / 2.2) * 255, 0, 255)
+for m, i in CELLS.items(): put(i, mcol(m))
+for p, i in PAINT_CELL.items(): put(i, PAINT[p])
+def uv(cell): r, cc = divmod(cell, PN); return ((cc + 0.5) / PN, (r + 0.5) / PN)
+def mesh(S, paint):
+    P, U = [], []
+    for m, T in S.items():
+        P.append(T); U.append(np.tile(uv(PAINT_CELL[paint] if m == BODY else CELLS[m]), (len(T), 3, 1)))
+    T = np.concatenate(P); U = np.concatenate(U)
+    fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); fa = np.linalg.norm(fn, axis=1); ok = fa > 1e-12; T, U, fn, fa = T[ok], U[ok], fn[ok] / fa[ok, None], fa[ok]
+    Pf = T.reshape(-1, 3); cn = np.repeat(fn, 3, 0)
+    key = np.c_[np.round(Pf / 1e-4), np.round(cn * 1.6), np.round(U.reshape(-1, 2) * 64)].astype(np.int64)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+    Nn = np.zeros((len(first), 3)); np.add.at(Nn, inv, cn * np.repeat(fa, 3)[:, None]); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-12
+    return Pf[first].astype(np.float32), Nn.astype(np.float32), U.reshape(-1, 2)[first].astype(np.float32), inv.astype(np.uint16)
+def write(path, S):
+    blob = bytearray(); views, accs, meshes, nodes = [], [], [], []
+    def view(data, target=None):
+        while len(blob) % 4: blob.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data), **({'target': target} if target else {})}); blob.extend(data); return len(views) - 1
+    def acc_(arr, typ, comp=5126, target=34962):
+        a = {'bufferView': view(arr.tobytes(), target), 'componentType': comp, 'count': len(arr) if typ != 'SCALAR' else arr.size, 'type': typ}
+        if typ == 'VEC3': a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
+        accs.append(a); return len(accs) - 1
+    b2 = io.BytesIO(); Image.fromarray(PAL).save(b2, 'PNG'); img = view(b2.getvalue()); tris = 0
+    for p in PAINT:
+        P, Nn, U, I = mesh(S, p); assert len(P) < 65536
+        meshes.append({'primitives': [{'attributes': {'POSITION': acc_(P, 'VEC3'), 'NORMAL': acc_(Nn, 'VEC3'), 'TEXCOORD_0': acc_(U, 'VEC2')}, 'indices': acc_(I, 'SCALAR', 5123, 34963), 'material': 0}]})
+        nodes.append({'name': p, 'mesh': len(meshes) - 1}); tris = len(I) // 3
+    G = {'asset': {'version': '2.0', 'generator': 'tools/fcar_make.py', 'extras': {'source': '"Whaler future cars pack" by Smileyhisart (Sketchfab, CC BY 4.0), simplified'}},
+         'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes,
+         'materials': [{'name': 'fcar', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': 0.4}}],
+         'textures': [{'source': 0, 'sampler': 0}], 'images': [{'bufferView': img, 'mimeType': 'image/png'}], 'samplers': [{}], 'accessors': accs, 'bufferViews': views}
+    while len(blob) % 4: blob.append(0)
+    G['buffers'] = [{'byteLength': len(blob)}]
+    js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
+    print(path, len(blob) // 1024, 'KB,', tris, 'triangles a car')
+write('static/assets/models/fcars.glb', simplified(HI))
+write('static/assets/models/fcars_lo.glb', simplified(LO))
+print('size (w, h, l):', [round(float(x), 2) for x in size], 'hover', HOVER)

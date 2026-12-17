@@ -11,6 +11,8 @@ export const FUTURECITY = {
   id: 'futurecity', title: 'MISSION 05: FUTURE CITY', time: 1800,
   terrain: 'assets/futurecity.glb', height: 'assets/futurecity_height.bin',
   lodBoxes: P.lodBoxes, lodNear: P.lodNear,
+  // hover cars ("Whaler future cars pack", tools/fcar_make.py): the full car within game.js CAR_NEAR, a light one beyond (as Downtown)
+  models: { fcars: 'assets/models/fcars.glb', fcars_lo: 'assets/models/fcars_lo.glb' }, carModels: { hi: 'fcars', lo: 'fcars_lo' },
   // the towers' full models: two files of their own (a Worker serves 25 MiB at most), placed where they are made
   props: [{ model: 'fc_near_a', file: 'assets/futurecity_near_a.glb', pos: [0, 0, 0], yaw: 0 }, { model: 'fc_near_b', file: 'assets/futurecity_near_b.glb', pos: [0, 0, 0], yaw: 0 }],
   sky: [0.62, 0.72, 0.85, 1], fog: 0.004, ambient: [0.4, 0.4, 0.44, 1], sun: { dir: [-0.4, -0.8, 0.35] },
@@ -33,5 +35,5 @@ export function buildFuturecity(world, seed = 1) {
   for (const [x0, y0, z0, x1, y1, z1, tag, walk, solid, shoot] of COLLIDERS) world.addBox([x0, y0, z0], [x1, y1, z1], tag, { walk, solid, shoot });
   for (const [x, z, hx, hz, ang, y0, y1, tag, walk, solid, shoot] of OBBS) world.addObb([x, z], [hx, hz], ang, y0, y1, tag, { walk, solid, shoot });
   const def = { time: L.time, lz: L.lz.slice(), heliAt: L.heliAt, sight: L.sight, winMsg: L.winMsg, timeoutMsg: L.timeoutMsg, chargeWord: L.chargeWord, enemies: L.enemies.map(e => ({ ...e, pos: [e.pos[0], e.pos[2] || 0, e.pos[1]] })), charges: [], hostages: [] };
-  return { geo: {}, def, start: L.start.map(p => p.slice()), startYaw: L.startYaw, floorY: null, cars: [] };
+  return { geo: {}, def, start: L.start.map(p => p.slice()), startYaw: L.startYaw, floorY: null, cars: P.cars.map(c => ({ kind: c.kind, pos: c.pos.slice(), yaw: c.yaw })) };
 }

@@ -7,7 +7,8 @@ this list (newest first within each section), then remove items as they're done 
 - **Future City, stage 1: walk it in the headset** *(17 Dec)*: DEV > MAP IN PROGRESS > FUTURE CITY (a dozen terrorists, no
   objectives yet). Check: how long it takes to load (45 MB in three files, the biggest map yet); the frame rate at the landmark's
   foot and on the sky deck (the landmark's full model is 133 k triangles); whether the towers' switch at 30 m from their walls is
-  noticeable; the five glass pavilions' stairs; the glass lift on the landmark's west face up to the sky deck (stand in it 1.5 s).
+  noticeable; the five glass pavilions' stairs; the glass lift on the landmark's west face up to the sky deck (stand in it 1.5 s); the 51 hover cars (full within 35 m, light
+  beyond, as Downtown's), whether 3 m wide is right and whether their colours read (no glow on their lights yet).
 - **Future City model's licence** *(17 Dec)*: "Future City" by golukumar is Sketchfab Standard (not CC), like the prison: check
   the terms allow it in a paid game before the store release.
 - **Castor Trays: kills heal** *(17 Dec)*: +15 health a kill, up to his 50 (in any face). Check the balance in the headset.

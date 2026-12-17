@@ -297,9 +297,11 @@ export class Game {
     // baked into its map already (D.carsBaked). this.lods: what lodTick shows near you ({ o, x, z, near: true }) or far ({ near: false })
     this.lods = []; this.lodT = 0;
     const one = (pf, c, name) => { const o = this.gfx.node(this.levelRoot, name), inst = this.engine.scene.instantiate(pf).root; inst.parent = o; for (const ch of inst.children.slice()) if (ch.name !== c.kind) ch.destroy(); o.setPositionWorld(c.pos); o.setRotationWorld(qyaw(c.yaw)); return o; };
-    if (this.prefabs.cars) for (const c of L.cars || []) {
-      const o = one(this.prefabs.cars, c, 'car-' + c.kind); this.carGloss(o); this.lods.push({ o, x: c.pos[0], z: c.pos[2], near: true });
-      if (!D.carsBaked && this.prefabs.cars_lo) this.lods.push({ o: one(this.prefabs.cars_lo, c, 'carlo-' + c.kind), x: c.pos[0], z: c.pos[2], near: false });
+    // (a level can bring its own cars: D.carModels names its two models in D.models - Future City's hover cars, tools/fcar_make.py)
+    const CM = D.carModels, carHi = CM ? this.prefabs[CM.hi] : this.prefabs.cars, carLo = CM ? this.prefabs[CM.lo] : this.prefabs.cars_lo;
+    if (carHi) for (const c of L.cars || []) {
+      const o = one(carHi, c, 'car-' + c.kind); if (!CM) this.carGloss(o); this.lods.push({ o, x: c.pos[0], z: c.pos[2], near: true });
+      if (!D.carsBaked && carLo) this.lods.push({ o: one(carLo, c, 'carlo-' + c.kind), x: c.pos[0], z: c.pos[2], near: false });
     }
     // the city's buildings: each a full 3D copy of its kit building (static/assets/city_bld.glb, one per kind) within BLD_NEAR of
     // its centre, beyond that its picture box (the map's node 'ct-bldg-<pb#>', tools/city_bake.py)

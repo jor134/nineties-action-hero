@@ -26,8 +26,8 @@ served by a **Cloudflare Worker**, installable as a web app.
   hovers off the roof. Bridges cross the well to the inspection tower; take its control room (floor 3) or, once you're spotted,
   the lower block's prisoners come up the stairs after you. By day or night. Map: `tools/prison_make.py`; prisoners: `tools/prisoner_make.py`.
 - **Mission 05: Future City** (being built: DEV > MAP IN PROGRESS) – a compact downtown of the future: ten towers, five glass
-  pavilions in the plazas, and the curved landmark with a glass lift up to its sky deck 80 m up, where Key Neo waits. The towers
-  switch to their full models within 30 m of you. Map: `tools/futurecity_make.py`.
+  pavilions in the plazas, and the curved landmark with a glass lift up to its sky deck 80 m up, where Key Neo waits. Hover cars parked
+  along the avenues. The towers switch to their full models within 30 m of you, the cars within 35 m. Map: `tools/futurecity_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 
@@ -144,6 +144,7 @@ python3 tools/city_make.py "<kit>/Exports/glTF (Godot)" "<kit>/Textures" <breach
 python3 tools/prison_make.py panopticon_a_round_prison.glb && python3 tools/prisoner_make.py && node tools/map_preview.mjs
 # Future City (Mission 05): the Sketchfab model's glb (golukumar's "Future City")
 python3 tools/futurecity_make.py future_city.glb && python3 tools/texel_table.py && node tools/map_preview.mjs
+python3 tools/fcar_make.py whaler_future_cars_pack.glb   # its hover cars (Smileyhisart, CC BY 4.0)
 python3 tools/bomb_import.py bomb.glb static/assets/models/bomb.glb   # the bomb (heedongq, CC BY 4.0)
 python3 tools/lift_import.py <breachline>/public/models/lift/elevator.glb static/assets/models/lift.glb   # the tower's lifts (ART_LOLL, CC BY 4.0)
 # the city's hostages, You Can't Hide's public/models/civ/<model>.glb (quest-store branch): rigged and packed
