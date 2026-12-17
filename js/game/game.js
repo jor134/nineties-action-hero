@@ -131,7 +131,7 @@ export class Game {
     // pools for shots
     const tracerGeo = this.gfx.mesh(new Geo().box([-0.004, -0.004, -1], [0.004, 0.004, 0], 1).finish()), puffGeo = this.gfx.mesh(new Geo().box([-0.04, -0.04, -0.04], [0.04, 0.04, 0.04], 1).finish()), flashGeo = this.gfx.mesh(new Geo().box([-0.035, -0.035, -0.06], [0.035, 0.035, 0.02], 1).finish());
     const pool = (n, mesh, mat) => Array.from({ length: n }, () => { const o = this.gfx.node(null, 'fx'); o.addComponent('mesh', { mesh, material: mat }); setActive(o, false); return { o, t: 0 }; });
-    this.pools = { tracer: pool(16, tracerGeo, this.mat.tracer), puff: pool(16, puffGeo, this.mat.puff), flash: pool(8, flashGeo, this.mat.flash) };
+    this.pools = { tracer: pool(16, tracerGeo, this.mat.tracer), puff: pool(16, puffGeo, this.mat.puff), flash: pool(8, flashGeo, this.mat.flash), smoke: this.smokePool(16) };
     // XR: stand on the real floor
     this.engine.onXRSessionStart.add(() => {
       this.sfx.unlock(); const xr = this.engine.xr; let s = null;
@@ -1712,7 +1712,7 @@ export class Game {
     if (!this.p.alive || this.mode !== 'mission') return;
     if (this.invulnT > 0) return;   // Jean-Claude Dam after the splits: untouchable
     const bp = this.swordBlocks(o, at);
-    if (bp) { this.sfx.play('impact_3', bp, 0.9); this.input.haptic(this.swordHand, 0.8, 40); const pf = this.take('puff', 0.15); if (pf) pf.o.setPositionWorld(bp); this.blocked = (this.blocked || 0) + 1; return; }   // West Pipes: the blade took it
+    if (bp) { this.sfx.play('impact_3', bp, 0.9); this.input.haptic(this.swordHand, 0.8, 40); this.smokeAt(bp, 0.8, 0.4); this.blocked = (this.blocked || 0) + 1; return; }   // West Pipes: the blade took it
     if (this.hero.power && !this.morphFrom) { this.sfx.play('impact_3', this.headWorld(), 0.5); return; }
     if (this.hero.runProof && this.abil.sprinting && !melee) { this.sfx.play('impact_3', this.headWorld(), 0.4); return; }   // Jean-Claude Dam running: bullets and blasts miss him (a punch still lands - Jordan, 15 Dec)
     if (this.abil.stopping) { this.sfx.play('impact_3', this.headWorld(), 0.35); return; }   // Neo's bullet time: they stop short of him   // GP-T800: bullets ping off (not Castor wearing his face)
@@ -2041,7 +2041,7 @@ export class Game {
     const dir = sub(h, o), l = len(dir); if (l < 1e-3) return; const q = qlook(scale(dir, 1 / l));
     const tr = this.take('tracer', 0.06); if (tr) { tr.o.setPositionWorld(o); tr.o.setRotationWorld(q); tr.o.setScalingLocal([1, 1, l]); }
     const fl = this.take('flash', 0.045); if (fl) { fl.o.setPositionWorld(o); fl.o.setRotationWorld(q); }
-    const pf = this.take('puff', 0.3); if (pf) { pf.o.setPositionWorld(h); pf.o.setScalingLocal([1, 1, 1]); }
+    this.smokeAt(h, 1, 0.6);   // (was a beige cube)
     void w; void mine;
   }
   // a dropped magazine falls out of the mag well and lies on the floor for a while (at most 8)
@@ -2061,8 +2061,28 @@ export class Game {
     while (this.drops.length && this.drops[0].t > 40) this.drops.shift().o.destroy();
   }
   dropFx(p) { const pf = this.take('puff', 0.6); if (pf) { pf.o.setPositionWorld(p); pf.o.setScalingLocal([0.4, 1.4, 0.8]); pf.fall = 0; } }
+  // A hit's smoke (17 Dec, Jordan: the beige cube where a shot or a blow landed): a few soft grey see-through discs facing you,
+  // spreading, drifting up and fading out. Each disc has its own material (its fade); size s: 1 a bullet's, more for a blast.
+  smokePool(n) {
+    const fan = new Geo(), k = 16; for (let i = 0; i < k; i++) { const a0 = i / k * 6.2832, a1 = (i + 1) / k * 6.2832, c = [0, 0, 0], p0 = [Math.cos(a0), Math.sin(a0), 0], p1 = [Math.cos(a1), Math.sin(a1), 0]; fan.quad(c, p0, p1, p1, 1, [0.5, 0.5, 0, 0, 1, 0, 1, 0]); }
+    const disc = this.gfx.mesh(fan.finish());
+    return Array.from({ length: n }, () => {
+      const o = this.gfx.node(null, 'smoke'), parts = [0, 1, 2].map(i => {
+        const p = this.gfx.node(o, 'smoke-part'), m = this.gfx.newMat(['Phong Ghost']), g = [0.62, 0.6, 0.57][i];
+        if (m) { Gfx.set(m, 'diffuseColor', [g, g, g * 0.97, 0]); Gfx.set(m, 'ambientColor', [g * 0.8, g * 0.8, g * 0.78, 0]); Gfx.set(m, 'specularColor', [0, 0, 0, 0]); p.addComponent('mesh', { mesh: disc, material: m }); }
+        return { o: p, m, g, off: [(i - 1) * 0.35, (i % 2) * 0.25, i * 0.01] };
+      });
+      setActive(o, false); return { o, t: 0, smoke: true, parts, life: 0.7, s: 1 };
+    });
+  }
+  smokeAt(p, s = 1, life = 0.7) { if (s <= 1 && dist(p, this.headWorld()) < 0.35) return; const it = this.take('smoke', life); if (!it) return; it.life = life; it.s = s; it.o.setPositionWorld(p); it.at = p.slice(); this.smokeTick(it); }   // (none in your own eyes)
+  smokeTick(it) {
+    const k = 1 - it.t / it.life, h = this.headWorld(), r = 0.05 * it.s * (1 + 2.2 * k), a = 0.45 * (1 - k) * Math.min(1, k * 8 + 0.3);
+    it.o.setPositionWorld([it.at[0], it.at[1] + 0.12 * it.s * k, it.at[2]]); const to = sub(h, it.at); if (len(to) > 0.05) it.o.setRotationWorld(qlook(scale(to, 1 / len(to))));
+    for (const P of it.parts) { P.o.setPositionLocal(P.off.map((v, i) => i < 2 ? v * r : -v)); P.o.setScalingLocal([r, r, 1]); if (P.m) Gfx.set(P.m, 'diffuseColor', [P.g, P.g, P.g * 0.97, a]), Gfx.set(P.m, 'ambientColor', [P.g * 0.8, P.g * 0.8, P.g * 0.78, a]); }
+  }
   take(kind, life) { const pool = this.pools[kind], it = pool.find(x => x.t <= 0) || pool[0]; it.t = life; setActive(it.o, true); it.fall = undefined; return it; }
-  tickFx(dt) { for (const pool of Object.values(this.pools)) for (const it of pool) if (it.t > 0) { it.t -= dt; if (it.fall !== undefined) { it.fall += dt; it.o.translateWorld([0, -dt * it.fall * 9.8, 0]); } if (it.t <= 0) setActive(it.o, false); } }
+  tickFx(dt) { for (const pool of Object.values(this.pools)) for (const it of pool) if (it.t > 0) { it.t -= dt; if (it.smoke && it.t > 0) this.smokeTick(it); if (it.fall !== undefined) { it.fall += dt; it.o.translateWorld([0, -dt * it.fall * 9.8, 0]); } if (it.t <= 0) setActive(it.o, false); } }
 
   // ---------- objectives ----------
   interact(dt) {
@@ -2152,7 +2172,7 @@ export class Game {
     else if (e.t === 'freed') { this.sfx.play('unlock', m && m.hostages[e.id].pos); if (this.hero.unkillable && e.by === (this.net.id || 'me') && this.p.alive && this.p.hp < this.maxHp) { this.p.hp = this.maxHp; this.say('BACK ON YOUR FEET'); } }
     else if (e.t === 'boom' && m) {   // planted C4 went off: the blast, a big flash, the target gone (tickMission hides it), close by hurts
       this.sfx.play('boom_1', e.pos, 1); this.sfx.play('boom_2', e.pos, 1);
-      const fl = this.take('puff', 0.6); if (fl) { fl.o.setPositionWorld(add(e.pos, [0, 2, 0])); fl.o.setScalingLocal([60, 60, 60]); }
+      this.smokeAt(add(e.pos, [0, 1.5, 0]), 60, 3);   // a cloud of smoke (was a beige 5 m cube)
       const d = dist(this.p.body, e.pos); if (d < 12) { this.input.haptic(this.input.L, 1, 250); this.input.haptic(this.input.R, 1, 250); if (d < 6) this.hurt(Math.round(60 * (1 - d / 6))); }
     }
     else if (e.t === 'won' || e.t === 'lost') { if (e.t === 'won' && this.levelId) this.progressWin(this.levelId); this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']); this.menuEnd(e.t === 'won', e.msg); }
