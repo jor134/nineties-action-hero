@@ -15,5 +15,5 @@ export const LEVELS = {
   dam: { L: DAM, build: buildDam, trees: true, name: 'THE DAM' },      // then the Dam and Downtown, then the Prison
   city: { L: CITY, build: buildCity, lamps: true, name: 'DOWNTOWN' },
   prison: { L: PRISON, build: buildPrison, lamps: true, name: 'THE PRISON' },
-  futurecity: { L: FUTURECITY, build: buildFuturecity, name: 'FUTURE CITY', dev: true },
+  futurecity: { L: FUTURECITY, build: buildFuturecity, lamps: true, name: 'FUTURE CITY' },
 };

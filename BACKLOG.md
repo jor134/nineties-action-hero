@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Future City mission, stage 2: play it in the headset** *(17 Dec)*: now in MISSIONS after the Prison. Check: Key Neo's fight
+  (opens in the air ~6 s, swoops every ~3 s for 15, lands for you to land 3 clean hits, 3 rounds: too easy, too long?); the crew's
+  numbers (~50) and where they stand; the bombs on the balconies (Neo flying in, the others up the stairs); the hostages walking
+  out; the night version; frame rate with the crew. GP-T800 opens with Future City until the Battlefield exists.
 - **Prison fixes to check in the headset** *(17 Dec)*: gallery and roof-walkway floors now solid (they were drawn only from
   below); the gallery wall 30 cm thick; the frame rate (was 52-70 fps: one shadow cascade, prisoners behind walls not drawn);
   the ladder to the roof climbed with your hands; the general hanging off the roof pulls himself up twice, slips and falls to the

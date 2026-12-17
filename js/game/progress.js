@@ -1,6 +1,6 @@
 // Progression (16 Dec, Jordan). Missions open in order: the Jungle first; finishing it opens the Dam and Downtown (either order);
-// finishing both opens the Prison. Three heroes to start (John Mcellans, Ramon, Ethan Prey); each mission finished opens more; the
-// Prison opens every hero left. In co-op the HOST's open missions decide where the room goes; heroes are each player's own.
+// finishing both opens the Prison, the Prison Future City. Three heroes to start (John Mcellans, Ramon, Ethan Prey); each mission
+// finished opens more (17 Dec: the Prison Castor Trays, Future City Key Neo). In co-op the HOST's open missions decide where the room goes; heroes are each player's own.
 // Saved on the headset and on the Worker (/api/progress/<player id>), merged (anything finished anywhere counts).
 // DEV > UNLOCK EVERYTHING opens every mission and hero on this headset (for testing; saved separately, changes nothing above).
 // Pure logic, no engine: the tests run it.
@@ -12,9 +12,10 @@ export const MISSIONS = {
   jungle: { after: [], heroes: ['predator'] },                 // the jungle's hunter
   dam: { after: ['jungle'], heroes: ['jcvd'] },                // the Dam's own
   city: { after: ['jungle'], heroes: ['blade'] },               // West Pipes (16 Dec, Jordan)
-  prison: { after: ['dam', 'city'], heroes: 'rest' },          // GP-T800, Castor Trays, Key Neo
+  prison: { after: ['dam', 'city'], heroes: ['noir'] },        // Castor Trays (17 Dec: the new maps open the last two)
+  futurecity: { after: ['prison'], heroes: ['neo', 't800'] },  // Key Neo, its boss (GP-T800 moves to the Battlefield when it's built)
 };
-const NAMES = { jungle: 'THE JUNGLE', dam: 'THE DAM', city: 'DOWNTOWN', prison: 'THE PRISON' };
+const NAMES = { jungle: 'THE JUNGLE', dam: 'THE DAM', city: 'DOWNTOWN', prison: 'THE PRISON', futurecity: 'FUTURE CITY' };
 
 export class Progress {
   constructor(saved = null) { this.done = new Set(); this.all = false; if (saved) this.merge(saved); }

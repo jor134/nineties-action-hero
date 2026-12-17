@@ -43,6 +43,11 @@ RIGS.pris_thug = Object.assign({}, RIGS.thug, { file: 'assets/models/pris_thug.g
 RIGS.pris_gunman = Object.assign({}, RIGS.gunman, { file: 'assets/models/pris_gunman.glb' });
 RIGS.hero_pris_thug = Object.assign({}, RIGS.hero_thug, { file: 'assets/models/hero_pris_thug.glb' });
 RIGS.hero_pris_gunman = Object.assign({}, RIGS.hero_gunman, { file: 'assets/models/hero_pris_gunman.glb' });
+// Future City's crew (17 Dec): the same men in white, graphite and cyan (tools/prisoner_make.py)
+RIGS.fut_thug = Object.assign({}, RIGS.thug, { file: 'assets/models/fut_thug.glb' });
+RIGS.fut_gunman = Object.assign({}, RIGS.gunman, { file: 'assets/models/fut_gunman.glb' });
+RIGS.hero_fut_thug = Object.assign({}, RIGS.hero_thug, { file: 'assets/models/hero_fut_thug.glb' });
+RIGS.hero_fut_gunman = Object.assign({}, RIGS.hero_gunman, { file: 'assets/models/hero_fut_gunman.glb' });
 // the rifle model ("Assault rifle M4A1" by bobeer): centimetres, muzzle along +Z. Our gun frame: origin at the pistol grip, barrel along -Z.
 // Gun frames as in You Can't Hide: muzzle toward -Z, +Y up through the sights, origin at the top of the pistol grip (where the web
 // of the hand sits). The rifle is You Can't Hide's own M4 file in its own frame (gun = (-x, y, -z) * 0.01 + (0, 0, -0.143)) with the

@@ -2132,6 +2132,13 @@ export class Game {
         const held = H && H.id === e.id ? this.hand(this.input[H.side]).pos : rp && rp.pose ? rp.pose.r.slice(0, 3) : null;
         c.reach('L', held || addScaled(S.top, rr, 0.25), pole); c.reach('R', addScaled(S.top, rr, -0.25), pole); return;
       }
+      if (e.boss && c && e.boss.fly && e.pos[1] > e.boss.arena.floor + 0.25) {   // Key Neo in the air (mission.js flyTick): legs trailing; swooping, both fists ahead
+        this.showGun(ec, false); c.animate(dt, e.pos[1], { parts: 'legs', aim: false, air: true });
+        if (e.punchT > 0) { const f = forward(e.yaw), rr = right(e.yaw), tip = [e.pos[0] + f[0] * 0.9, e.pos[1] + 1.25, e.pos[2] + f[2] * 0.9], pole = [e.pos[0] - f[0], e.pos[1] + 2.5, e.pos[2] - f[2]];
+          c.reach('L', addScaled(tip, rr, 0.15), pole); c.reach('R', addScaled(tip, rr, -0.15), pole); }
+        else c.fistsUp(0, 0, 'R');
+        return;
+      }
       if (e.boss && c) {   // a hand-to-hand boss: no rifle, fists up, the punching fist drawn back then driven in
         this.showGun(ec, false); ec.strikeT = Math.max(0, (ec.strikeT || 0) - dt);
         const pk = e.punchT > 0 ? clamp(1 - e.punchT / (e.melee || MELEE).wind, 0, 1) : 0, st = ec.strikeT / 0.25;

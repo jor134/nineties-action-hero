@@ -461,6 +461,17 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   await G.enterMission(9, 'prison', true); step(G, 2); assert(G.night && G.cityLamps && G.cityLamps.pos.length > 50, 'by night: floodlights, the galleries\' and the tower\'s lamps');
   const pk = G.prefabs.pris_thug; G.enterDojo(); step(G, 2); assert(!G.prefabs.pris_thug && !G.prefabs.map_prison && !G.mapLevel, 'leaving: the prisoners and the map freed');
 }
+// Future City (17 Dec): its crew and hover cars come with the map; Key Neo drawn on the deck and in the air; night lights
+{
+  const G = g; await G.enterMission(10, 'futurecity'); step(G, 3);
+  assert.equal(G.levelId, 'futurecity'); assert(G.prefabs.fut_thug && G.prefabs.lo_fut_gunman && G.prefabs.fcars, 'the crew and the hover cars loaded with the map');
+  assert(G.mission.def.charges.length === 4 && G.mission.hostages.length === 3, 'four bombs, three hostages');
+  const N = G.mission.enemies.find(e => e.boss); assert(N && N.model === 'neo' && G.enemyChars[N.id], 'Key Neo is drawn');
+  N.air = { ph: 'circle', t: 0, T: 0, Tmax: 99, ang: 0, swoopT: 99, from: N.pos.slice() }; N.pos[1] += 4; step(G, 3);
+  N.punchT = 0.4; step(G, 2); N.air = null; N.pos[1] = N.boss.arena.floor; N.punchT = 0; step(G, 2);
+  await G.enterMission(11, 'futurecity', true); step(G, 2); assert(G.night && G.cityLamps && G.cityLamps.pos.length >= 20, 'by night: the street lights and the pavilions');
+  G.enterDojo(); step(G, 2); assert(!G.prefabs.fut_thug && !G.prefabs.fcars, 'leaving: freed');
+}
 // the dojo's music: plays in the dojo (quietly), ducks while someone dances, stops when a mission starts
 { const G = g, calls = []; let gainNow = null, stopped = 0;
   const sl = G.sfx.load, sb = G.sfx.bgLoop; G.sfx.load = async n => { calls.push(...n); }; G.sfx.bgLoop = (n, v) => { gainNow = v; return { stop() { stopped++; }, gain(x) { gainNow = x; } }; };

@@ -25,9 +25,12 @@ served by a **Cloudflare Worker**, installable as a web app.
   ladder through the roof hatch and fight the general hand to hand on the roof walkway: knock him over the parapet. The chopper
   hovers off the roof. Bridges cross the well to the inspection tower; take its control room (floor 3) or, once you're spotted,
   the lower block's prisoners come up the stairs after you. By day or night. Map: `tools/prison_make.py`; prisoners: `tools/prisoner_make.py`.
-- **Mission 05: Future City** (being built: DEV > MAP IN PROGRESS) – a compact downtown of the future: ten towers, five glass
-  pavilions in the plazas, and the curved landmark with a glass lift up to its sky deck 80 m up, where Key Neo waits. Hover cars parked
-  along the avenues. The towers switch to their full models within 30 m of you, the cars within 35 m. Map: `tools/futurecity_make.py`.
+- **Mission 05: Future City** (after the Prison; finishing it opens Key Neo) – a compact downtown of the future held by a crew in
+  white and graphite armour: four bombs on the five glass pavilions' balconies and three hostages on their upper floors (Key Neo
+  flies straight to them; everyone else takes the stairs), cover across the plazas, hover cars along the avenues. Then the glass
+  lift up the landmark to the sky deck and Key Neo hand to hand: he can only be hurt on the deck; three clean hits and he takes
+  off, swoops at you and lands again; the third time he's down. By day or night. The towers switch to their full models within
+  30 m of you, the cars within 35 m. Map: `tools/futurecity_make.py`; crew: `tools/prisoner_make.py`; cars: `tools/fcar_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 

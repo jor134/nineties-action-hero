@@ -448,20 +448,37 @@ def pavilion(name, cx, cz, w=18.0, d=12.0, floors=3, open_side='pz', door_sides=
                 ya = y + STEPS * RISE + (j + 1) * RISE; zz = S0 + STEPS * TR - (j + 1) * TR
                 pbox('Material_010', [sb0, ya - 0.25, zz], [sb0 + LW, ya, zz + TR], node, col='stairs')
             pbox('metal_chr', [sb0 - 0.04, y, S0], [sb0 + 0.04, y + FL_H, S0 + STEPS * TR], node, col='rail')   # between the lanes
-        # cover: desks and partitions, off the stairs and the way in
+        # cover: desks and partitions, kept off the stairs, the corridor along the stairs' side (z0), the aisle from the doors and the
+        # balcony's opening (the hostages' way out, mission stage 2) and the hostage's spot at the east end
+        dx_ = x0 + w / 2 + 2
         for _ in range(6):
-            for _try in range(20):
-                ox = rng.uniform(open_x[1] + 1.5, x1 - 2.0); oz = rng.uniform(z0 + 1.5, z1 - 1.5)
-                if k == 0 and abs(ox - (x0 + w / 2 + 2)) < 2.5: continue
-                if k > 0 and abs(ox - (x0 + w / 2 + 2)) < 4 and ((open_side == 'pz' and oz > z1 - 3.5) or (open_side == 'nz' and oz < z0 + 3.5)): continue
+            for _try in range(40):
+                ox = rng.uniform(open_x[1] + 1.5, x1 - 2.0); oz = rng.uniform(S0 + 1.6, z1 - 1.5)
+                if abs(ox - dx_) < 2.6: continue
+                if ox > x1 - 4.2 and abs(oz - cz) < 2.0: continue
                 break
+            else: continue
             if rng.random() < 0.6:
                 pbox('Material_008', [ox - 0.8, y, oz - 0.4], [ox + 0.8, y + 0.75, oz + 0.4], node, col='desk')
             else:
                 pbox('light_b', [ox - 1.0, y, oz - 0.06], [ox + 1.0, y + 1.5, oz + 0.06], node, col='partition')
+    dz_out = 1 if 'pz' in door_sides else -1
     pts['door'] = [x0 + w / 2 + 2, 0, z1 + 1.0] if 'pz' in door_sides else [x0 + w / 2 + 2, 0, z0 - 1.0]
     pts['inside'] = [[x0 + w / 2 + 2, y, cz] for y in FL]
     pts['stairs'] = [sa0 + LW / 2, S0 - 0.5]
+    # a hostage's spot on each upper floor (the east end), and his way out: to the corridor, down every flight, out of the door
+    xa_, xb_ = sa0 + LW / 2, sb0 + LW / 2; doorx = x0 + w / 2 + 2
+    pts['hostage'] = [[x1 - 2.2, y, cz] for y in FL[1:]]
+    def way_down(k):
+        y = FL[k]; path = [[x1 - 3.4, y, cz], [doorx, y, cz], [doorx, y, S0 - 0.45], [xb_, y, S0 - 0.45]]
+        for j in range(k, 0, -1):
+            yt, yb = FL[j], FL[j - 1]
+            path += [[xb_, yt, S0 + 0.2], [xb_, yb + 1.8, S0 + STEPS * TR + LAND / 2], [xa_, yb + 1.8, S0 + STEPS * TR + LAND / 2], [xa_, yb, S0 - 0.45]]
+            if j > 1: path += [[xb_, yb, S0 - 0.45]]
+        door_z = z1 if dz_out > 0 else z0
+        path += [[doorx, 0, S0 - 0.45], [doorx, 0, door_z - dz_out * 1.0], [doorx, 0, door_z + dz_out * 2.5]]
+        return [[round(float(v), 3) for v in q] for q in path]
+    pts['down'] = [way_down(k) for k in range(1, floors)]
     OURS[name] = pts
 PAV = [('nw', -72.0, -64.0, 'pz', 1), ('sw', -66.0, 68.0, 'nz', 2), ('mn', 6.0, -71.0, 'pz', 3), ('ms', 23.0, 68.0, 'nz', 4), ('se', 70.0, 72.0, 'nz', 5)]
 for nm, cx, cz, side, sd in PAV: pavilion(nm, cx, cz, open_side=side, seed=sd)
@@ -530,6 +547,52 @@ for nm in ('nw', 'sw', 'mn', 'ms', 'se'):
     car(dx - 6, dz + side * 5, crng.uniform(-math.pi, math.pi)); car(dx + 7, dz + side * 4, crng.uniform(-math.pi, math.pi))
 for (x, z) in ((44, 8), (52, 30), (78, 0), (80, -20), (44, -40)): car(x, z, crng.uniform(-math.pi, math.pi))
 print('hover cars:', len(CARS))
+
+# ---------------------------------------------------------------- cover in the plazas and on the avenues (mission stage 2)
+# concrete barriers, planters and stacked cases, where the ground is open: not on a building, prop, car, the pavilions' doors and
+# balconies, the start or the lift; 7 m apart at least
+occT, occC = soup_cols([p for ps in BLDS.values() for p in ps] + [p for _, ps in PROPS for p in ps])
+OC = 0.5; OW, OH = int((GX1 - GX0) / OC), int((GZ1 - GZ0) / OC)
+_, ozd = bake(occT, occC, (GX0, 120.0, GZ1), (1, 0, 0), (0, 0, -1), (0, -1, 0), OC, OW, OH)
+occ = (120.0 - ozd) > 0.4
+occ = cv2.dilate(occ.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0     # 1.5 m clear of anything standing
+def open_at(x, z):
+    c, r = int((x - GX0) / OC), int((z - GZ0) / OC)
+    return 0 <= r < OH and 0 <= c < OW and not occ[r, c]
+COVER = []
+def cover_ok(x, z):
+    if not (GX0 + 4 < x < GX1 - 4 and GZ0 + 4 < z < GZ1 - 4) or not open_at(x, z): return False
+    if x < -76 and abs(z) < 12: return False
+    for o in OURS.values():
+        b = o.get('box')
+        if b and b[0] - 4 < x < b[2] + 4 and b[1] - 4 < z < b[3] + 4: return False
+    if abs(x - OURS['lift']['down'][0]) < 7 and abs(z - OURS['lift']['down'][2]) < 7: return False
+    if any((x - c['pos'][0]) ** 2 + (z - c['pos'][2]) ** 2 < 4.5 ** 2 for c in CARS): return False
+    return all((x - c[0]) ** 2 + (z - c[1]) ** 2 > 7.0 ** 2 for c in COVER)
+vrng = np.random.default_rng(5)
+for _ in range(4000):
+    if len(COVER) >= 46: break
+    x, z = vrng.uniform(GX0, GX1), vrng.uniform(GZ0, GZ1)
+    if not cover_ok(x, z): continue
+    kind = ('barrier', 'planter', 'cases')[len(COVER) % 3]; a = vrng.uniform(0, math.pi); COVER.append((x, z, kind, a))
+for x, z, kind, a in COVER:
+    ca, sa = math.cos(a), math.sin(a)
+    def turned(mat, hx, hz, y0, y1, col=True):
+        V = []
+        for (px, pz) in ((-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)): V.append([x + px * ca - pz * sa, z + px * sa + pz * ca])
+        B_ = [[V[0][0], y0, V[0][1]], [V[1][0], y0, V[1][1]], [V[2][0], y0, V[2][1]], [V[3][0], y0, V[3][1]]]; T_ = [[q[0], y1, q[2]] for q in B_]
+        F = [[T_[0], T_[1], T_[2]], [T_[0], T_[2], T_[3]]]
+        for i in range(4): j = (i + 1) % 4; F += [[B_[i], B_[j], T_[j]], [B_[i], T_[j], T_[i]]]
+        emit_split(mkey(mat), 'fc-street', *pal_soup(mat, outward(F, [x, (y0 + y1) / 2, z])))
+        if col: COLL_OBB.append([x, z, hx, hz, a, y0, y1, 'cover', False, True, True])
+    if kind == 'barrier':     # a jersey barrier: 3 m long, waist high, a cyan stripe
+        turned('conc1', 1.5, 0.3, 0, 0.95); turned('Material_009', 1.52, 0.31, 0.62, 0.7, col=False)
+    elif kind == 'planter':   # a raised planter with a low hedge
+        turned('3___Default', 1.0, 1.0, 0, 0.75); turned('green', 0.85, 0.85, 0.75, 1.2, col=False); COLL_OBB[-1:] = COLL_OBB[-1:]
+    else:                     # stacked cases
+        turned('1___Default', 0.7, 0.55, 0, 1.0); turned('1___Default', 0.5, 0.45, 1.0, 1.7)
+print('cover:', len(COVER))
+PTS_COVER = [[r3(x), r3(z), kind] for x, z, kind, a in COVER]
 
 # the slab's edge: a waist-high glass railing all round (and a wall you can't climb or shoot through... you can shoot over it)
 RAIL_H = 1.1
@@ -611,7 +674,12 @@ def jsv(v):
     if isinstance(v, (int, np.integer)): return str(int(v))
     if isinstance(v, (float, np.floating)): s = repr(r3(v)); return s[:-2] if s.endswith('.0') else s
     return json.dumps(v)
-PTS = {'cars': CARS, 'ours': OURS, 'slab': [GX0, GZ0, GX1, GZ1], 'lodNear': LOD_NEAR, 'lodBoxes': {b: [r3(x) for x in F['box']] for b, F in sorted(FAR.items())},
+LAMPS = []   # the night's lights (game.js cityLamps: the four nearest you are real lights): the street lights' heads, the pavilions' floors
+for top, prims in PROPS:
+    if top.startswith('Street_l'):
+        Q = np.concatenate([p.V for p in prims]); LAMPS.append([r3((Q[:, 0].min() + Q[:, 0].max()) / 2), r3(Q[:, 1].max() - 0.4), r3((Q[:, 2].min() + Q[:, 2].max()) / 2)])
+INT_LAMPS = [[r3(q[0]), r3(q[1] + 3.0), r3(q[2])] for o in OURS.values() if o.get('floors') for q in o['inside']]
+PTS = {'lamps': LAMPS, 'intLamps': INT_LAMPS, 'cars': CARS, 'cover': PTS_COVER, 'ours': OURS, 'slab': [GX0, GZ0, GX1, GZ1], 'lodNear': LOD_NEAR, 'lodBoxes': {b: [r3(x) for x in F['box']] for b, F in sorted(FAR.items())},
        'tops': {b: r3(F['top']) for b, F in sorted(FAR.items())}}
 with open(os.path.join(ROOT, 'js/game/levels/futurecity_layout.js'), 'w') as f:
     f.write('// Generated by tools/futurecity_make.py: do not edit. Colliders and named points of the future city (metres; x east, z south, y up).\n'

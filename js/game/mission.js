@@ -120,14 +120,55 @@ export class Mission {
   // and punches; he never leaves the arena and goes back to his spot when it's empty
   bossTick(e, dt, players) {
     if (e.ledge) { this.ledgeTick(e, dt, players); return; }
+    if (e.air) { this.flyTick(e, dt, players); return; }
     const A = e.boss.arena, inA = p => p.alive && p.feet[1] > A.y0 && p.feet[1] < A.y1 && (A.ring ? Math.abs(Math.hypot(p.feet[0] - A.ring.c[0], p.feet[2] - A.ring.c[1]) - (A.ring.r0 + A.ring.r1) / 2) < (A.ring.r1 - A.ring.r0) / 2 + 0.3 : p.feet[0] > A.x0 && p.feet[0] < A.x1 && p.feet[2] > A.z0 && p.feet[2] < A.z1);
     const here = players.filter(inA); e.moving = false;
     if (!here.length) { e.punchT = 0; if (distXZ(e.pos, e.home) > 0.5) this.walk(e, e.home, dt, WALK); return; }
     if (!e.fightOn) { e.fightOn = true; const n = Math.max(1, players.filter(p => p.alive).length); e.hp = e.maxHp = e.boss.hp + (e.boss.perPlayer || 0) * (n - 1); e.state = 'alert'; this.events.push({ t: 'boss', e: e.id, hp: e.hp }); }
+    if (e.boss.fly && !e.flewIn) { e.flewIn = true; this.takeOff(e, e.boss.fly.intro); return; }   // Key Neo opens in the air
     let best = null, bd = 1e9; for (const p of here) { const d = distXZ(p.feet, e.pos); if (d < bd) { bd = d; best = p; } }
     e.target = best.id; e.lastSeen = best.head.slice();
     if (this.meleeTick(e, dt, best, players)) return;
     const ML = e.melee || MELEE; if (bd > ML.reach * 0.8) this.walk(e, best.feet, dt, RUN * 0.7); else e.yaw = yawOf(norm(sub(best.head, e.pos)));
+  }
+  // A flying boss (boss.fly, Key Neo on Future City's sky deck; Jordan, 17 Dec): he can only be hurt standing on the deck. Every
+  // `hits` clean punches or kicks (past his guard) he takes off: circles over the deck, swoops down on one of you with a punch,
+  // climbs, swoops again, and after `air` seconds lands somewhere away from you and fights on. The `rounds`-th time, he's down.
+  takeOff(e, air) {
+    const F = e.boss.fly; e.air = { ph: 'up', t: 0, T: 0, Tmax: air || F.air, from: e.pos.slice(), ang: Math.random() * 6.283, swoopT: F.swoopEvery * 0.6 };
+    e.punchT = 0; e.moving = false; this.events.push({ t: 'say', msg: e.round ? 'HE\'S UP AGAIN - WATCH THE SKY' : 'HE CAN FLY - HIT HIM WHEN HE LANDS' });
+  }
+  flyTick(e, dt, players) {
+    const F = e.boss.fly, A = e.boss.arena, Ar = e.air, fl = A.floor, cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, R = Math.min(A.x1 - A.x0, A.z1 - A.z0) / 2 - 2;
+    const here = players.filter(p => p.alive && p.feet[1] > A.y0 && p.feet[1] < A.y1 && p.feet[0] > A.x0 - 1 && p.feet[0] < A.x1 + 1 && p.feet[2] > A.z0 - 1 && p.feet[2] < A.z1 + 1);
+    Ar.t += dt; Ar.T += dt; e.moving = true;
+    const toward = (q, v) => { const d = sub(q, e.pos), l = Math.hypot(d[0], d[1], d[2]); if (l < 1e-4) return 0; const k = Math.min(1, v * dt / l); e.pos = [e.pos[0] + d[0] * k, e.pos[1] + d[1] * k, e.pos[2] + d[2] * k]; if (Math.hypot(d[0], d[2]) > 0.05) e.yaw = yawOf(norm([d[0], 0, d[2]])); return l; };
+    const hover = fl + F.height + Math.sin(Ar.T * 2.1) * 0.25;
+    if (Ar.ph === 'up') { const k = Math.min(1, Ar.t / 1.0); e.pos = [Ar.from[0], Ar.from[1] + (hover - Ar.from[1]) * (k * k * (3 - 2 * k)), Ar.from[2]]; if (k >= 1) { Ar.ph = 'circle'; Ar.t = 0; } return; }
+    if (Ar.ph === 'circle') {
+      Ar.ang += F.speed / Math.max(2, R) * dt; toward([cx + Math.cos(Ar.ang) * R, hover, cz + Math.sin(Ar.ang) * R], F.speed);
+      if (Ar.T > Ar.Tmax) {   // down, away from you
+        let best = null, bd = -1; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = [cx + Math.cos(a) * R * 0.8, fl, cz + Math.sin(a) * R * 0.8]; const d = here.length ? Math.min(...here.map(p => distXZ(p.feet, q))) : 9; if (d > bd) { bd = d; best = q; } }
+        Ar.ph = 'land'; Ar.t = 0; Ar.to = best; return;
+      }
+      if ((Ar.swoopT -= dt) <= 0 && here.length) {
+        let tg = here[0], bd = 1e9; for (const p of here) { const d = distXZ(p.feet, e.pos); if (d < bd) { bd = d; tg = p; } }
+        Ar.ph = 'swoop'; Ar.t = 0; Ar.tg = tg.id; e.punchT = 0.5; this.events.push({ t: 'ewind', e: e.id });
+      }
+      return;
+    }
+    if (Ar.ph === 'swoop') {
+      const p = players.find(q => q.id === Ar.tg);
+      if (!p || !p.alive || Ar.t > 2.5) { Ar.ph = 'rise'; Ar.t = 0; e.punchT = 0; return; }
+      const chest = [p.feet[0], p.feet[1] + 0.2, p.feet[2]]; e.punchT = 0.5;   // he comes in feet first at your chest level (his body above)
+      const l = toward(chest, F.swoopSpeed);
+      if (l < 1.0) { this.events.push({ t: 'epunch', e: e.id, to: p.id, dmg: F.dmg, push: 1.2 }); Ar.ph = 'rise'; Ar.t = 0; e.punchT = 0; }
+      return;
+    }
+    if (Ar.ph === 'rise') { e.punchT = 0; if (toward([e.pos[0], hover, e.pos[2]], 5) < 0.2 || Ar.t > 2) { Ar.ph = 'circle'; Ar.t = 0; Ar.swoopT = F.swoopEvery; } return; }
+    if (Ar.ph === 'land') {
+      if (toward(Ar.to, 6) < 0.1 || Ar.t > 4) { e.pos = [Ar.to[0], this.world.ground(Ar.to[0], Ar.to[2], fl + 0.5), Ar.to[2]]; if (!Number.isFinite(e.pos[1])) e.pos[1] = fl; e.air = null; e.moving = false; e.meleeCool = 0.8; this.events.push({ t: 'say', msg: 'HE\'S DOWN ON THE DECK - HIT HIM NOW' }); }
+    }
   }
   // the roof's edge (boss.edges: his arena's sides are drops with a knee-high parapet): which side he's against, if within `near`.
   // A box arena's sides are 0-3 (-x, +x, -z, +z); a round one's (arena.ring { c: [x, z], r0, r1 }: a roof walkway round a dome, its
@@ -291,13 +332,20 @@ export class Mission {
   hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null, melee = false) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
     if (e.boss && e.ledge && melee && !e.ledge.by) { this.bossFalls(e, by); return true; }   // a kick or punch to his hands: off he goes
+    if (e.boss && e.air) { if (by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; }   // in the air: out of reach
     if (e.boss) { if (!melee || e.ledge) { if (!melee && by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; }
       if (this.bossGuards(e, by, push || kv)) { this.events.push({ t: 'bblock', e: id, by }); return false; }   // his guard: fists up in front
       const drive = push || (kv ? [kv[0] * 0.1, 0, kv[2] * 0.1] : null);   // a death punch's fling drives him too
       dmg = Math.min(dmg, 150); stun *= 0.3; push = drive ? drive.map(v => v * 0.6) : null; kv = null;
       if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
       if (this.overEdge(e, push)) return true;   // over the parapet: no damage now, he's hanging on
-      push = null; }
+      push = null;
+      if (e.boss.fly) {   // a clean hit counts, not its damage: `hits` of them and he takes off; the last round's last and he's down
+        const F = e.boss.fly; e.roundHits = (e.roundHits || 0) + 1; e.round = e.round || 0; e.state = 'alert';
+        const done = e.round * F.hits + e.roundHits; e.hp = Math.max(1, Math.round(e.maxHp * (1 - done / (F.rounds * F.hits))));
+        if (e.roundHits >= F.hits) { e.round++; e.roundHits = 0; if (e.round < F.rounds) { this.takeOff(e); return true; } dmg = e.hp + 1; }
+        else return true;
+      } }
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
