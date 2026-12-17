@@ -511,7 +511,7 @@ for s in (-0.25, 0.25):
     q = np.array(pol(S_BAY, HATCH_R - 0.1)) + np.array(pol(S_BAY + 90, s)); box('iron', [q[0] - 0.025, LV[5], q[2] - 0.025], [q[0] + 0.025, DECK + 0.9, q[2] + 0.025], t=0.5, skip=('top', 'bottom'))
 for k in range(1, 15):
     q = pol(S_BAY, HATCH_R - 0.1); obox('iron', [q[0], q[2]], [0.02, 0.25], S_BAY, LV[5] + k * 0.3, LV[5] + k * 0.3 + 0.03, t=0.5)
-PTS['hatch'] = {'down': [r3(v) for v in lb], 'up': [r3(v) for v in pol(S_BAY, HATCH_R - 0.9, DECK)]}
+PTS['hatch'] = {'down': [r3(v) for v in lb], 'up': [r3(v) for v in pol(S_BAY, HATCH_R - 0.9, DECK)], 'ladder': [r3(v) for v in pol(S_BAY, HATCH_R - 0.1)], 'y0': LV[5], 'y1': DECK}   # ladder: its rungs' line (x, z)
 
 # ---------------------------------------------------------------- the inspection tower (the middle): brick, slit windows each floor.
 # Hollow: a round room on every floor, doors onto the bridges (the ground floor's door faces the entrance); the control room on

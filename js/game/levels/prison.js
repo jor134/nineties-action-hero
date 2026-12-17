@@ -63,7 +63,9 @@ export const PRISON = {
   hvtNag: 'THE GENERAL IS ON THE ROOF - LADDER IN THE TOP FLOOR\'S SOUTH CELL', hvtDown: 'THE GENERAL IS DOWN - CHOPPER INBOUND, ON THE ROOF', hvtTask: 'TAKE DOWN THE GENERAL',
   winMsg: 'THE PRISON IS BACK IN OUR HANDS', winLossMsg: 'PRISON RETAKEN - A GUARD WAS LOST',
   // the ladder up through the roof hatch (top floor, south cell): any hero, both ways
-  links: [{ a: P.hatch.down, b: P.hatch.up, half: [0.6, 0.6], h: 0.8, t: 1.6, both: true, msg: 'UP THE LADDER - ONTO THE ROOF', back: 'DOWN THE LADDER' }],
+  // in the headset you climb it yourself, hand over hand (game.js climbTick); on a desktop it's a link as before
+  links: [{ a: P.hatch.down, b: P.hatch.up, half: [0.6, 0.6], h: 0.8, t: 1.6, both: true, climb: true, msg: 'UP THE LADDER - ONTO THE ROOF', back: 'DOWN THE LADDER' }],
+  climbs: [{ at: P.hatch.ladder, y0: P.hatch.y0, y1: P.hatch.y1, bottom: P.hatch.down, top: P.hatch.up }],
   // bombs: one low, one in the middle floors, one high each run, on a cell's floor by its gate (wires toward the gallery)
   bombSlots: [
     { lv: 0, a: 30, zone: 'low' }, { lv: 0, a: 165, zone: 'low' }, { lv: 1, a: 15, zone: 'low' }, { lv: 1, a: 225, zone: 'low' },

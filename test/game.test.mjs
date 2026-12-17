@@ -261,6 +261,9 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
       ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); m.work('ledge-grab', B.id, 'a', 0);
       evs = []; for (let t = 0; t < LEDGE.hold + 0.5; t += 0.1) evs = evs.concat(m.update(0.1, [pl])); assert(m.phase === PHASE.LOST && evs.some(e => e.t === 'ledgeOver'), 'held on too long: you went over with him, mission lost');
       ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); m.work('ledge-grab', B.id, 'a', 0); m.work('ledge-drop', B.id, 'a', 0); assert(!B.alive && B.fell, 'let go: he falls');
+      ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); { const y0 = B.pos[1]; let top = y0; for (let t = 0; t < 1.6; t += 0.1) { m.update(0.1, [pl]); top = Math.max(top, B.pos[1]); } assert(top > y0 + 0.3 && B.ledge, 'on his own: he pulls himself up to climb back'); }
+      for (let t = 0; t < LEDGE.catch + 4; t += 0.1) m.update(0.1, [pl]); assert(!B.alive && B.fell && B.landed, 'and slips: off the roof, all the way down');
+      ({ m, B, pl } = run()); m.hitEnemy(B.id, 'body', 55, 'a', 1.6, [-1.2, 0, 0], null, true); assert(m.hitEnemy(B.id, 'body', 30, 'a', 0, null, null, true) && !B.alive && B.fell, 'a kick to the hanging boss: off he goes');
       const sn = m.snapshot(); assert(sn.en[B.id].length >= 14, 'the ledge state goes out in the snapshot');
     }
     { // the same through the game, on a desktop: knock him over, catch him (H), pull him up (hold S): captured and drawn on his knees

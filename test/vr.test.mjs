@@ -649,6 +649,20 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   if (O) { grip(O); assert.equal(g.heroId, 'mcclane', 'an open one can'); }
   g.prog.all = true; for (const d of done0) g.prog.done.add(d); g.platesRefresh(); g.setHero('jcvd'); step(2); pose.R = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; step(2);
 }
+// the prison's roof ladder: climbed hand over hand (17 Dec): grip a rung, pull down, you rise; over the top onto the roof; let go and you drop
+{
+  await g.enterMission(8, 'prison'); step(2); const C = g.levelDef.climbs[0], b = C.bottom;
+  g.p.body = [b[0], C.y0, b[2]]; g.p.feet = g.p.body.slice(); g.p.air = 0; step(1);
+  pose.L = { p: toLocal([C.at[0], C.y0 + 1.6, C.at[2]]), q: [0, 0, 0, 1] }; step(1); press(SL, 1); step(2);
+  assert(g.climb, 'gripped the rung');
+  let y = pose.L.p[1]; for (let k = 0; k < 20; k++) { y -= 0.03; pose.L = { p: [pose.L.p[0], y, pose.L.p[2]], q: [0, 0, 0, 1] }; step(1); }
+  assert(g.p.air > 0.4, 'pulled down: up the ladder (' + g.p.air + ')');
+  press(SL, 1, false); step(2); assert(!g.climb, 'let go'); step(72); assert(g.p.air < 0.05, 'and dropped back down');
+  pose.L = { p: toLocal([C.at[0], C.y0 + 1.6, C.at[2]]), q: [0, 0, 0, 1] }; step(1); press(SL, 1); step(2);
+  for (let k = 0; k < 400 && g.climb; k++) { y = pose.L.p[1] - 0.03; pose.L = { p: [pose.L.p[0], y, pose.L.p[2]], q: [0, 0, 0, 1] }; step(1); }
+  assert(!g.climb && Math.abs(g.p.body[1] - C.y1) < 0.05 && Math.hypot(g.p.body[0] - C.top[0], g.p.body[2] - C.top[2]) < 0.3, 'over the top: on the roof');
+  press(SL, 1, false); step(2); pose.L = { p: [0.2, 1.2, -0.3], q: [0, 0, 0, 1] }; g.enterDojo(); step(2);
+}
 // dynamic resolution: late frames shrink each eye's drawn area, steady ones grow it back; the scale reaches the engine's views
 {
   const { DynRes } = await import('../js/game/dynres.js');

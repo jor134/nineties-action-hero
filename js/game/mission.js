@@ -27,7 +27,10 @@ export const MELEE = { reach: 1.0, wind: 0.6, dmg: 15, cool: 1.6 };
 // a rooftop boss over the edge: hangs `catch` s for someone to grab him; a holder has `hold` s to pull him up before going over too.
 // hang: his hands' height below the parapet top; out: how far outside the edge he hangs
 export const GRAB_HOLD = 5;    // seconds a grabbed terrorist (or the dojo's sparring partner) stays in your grip before he breaks loose (16 Dec, Jordan: 10 s, then 5)
-export const LEDGE = { near: 0.65, catch: 3, hold: 8, reach: 1.3, hang: 0.15, out: 0.5 };
+export const LEDGE = { near: 0.65, catch: 4.4, hold: 8, reach: 1.3, hang: 0.15, out: 0.5 };
+// hanging on his own he tries to pull himself back up, twice, and loses his grip (Jordan, 17 Dec): [start s, end s, height m]
+export const LEDGE_TRIES = [[0.8, 2.0, 0.65], [2.6, 3.7, 0.45]];
+export const ledgePull = t => { for (const [a, b, h] of LEDGE_TRIES) if (t > a && t < b) { const k = (t - a) / (b - a); return h * (k < 0.75 ? Math.sin(k / 0.75 * Math.PI / 2) : (1 - k) / 0.25); } return 0; };
 // a ledge side's outward direction: a box arena's 0-3 (-x, +x, -z, +z), a round arena's 4 and up (RING_SIDES round the circle)
 export const RING_SIDES = 64;
 export const sideN = side => side < 4 ? [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]][side] : [Math.cos((side - 4) / RING_SIDES * 2 * Math.PI), 0, Math.sin((side - 4) / RING_SIDES * 2 * Math.PI)];
@@ -151,7 +154,10 @@ export class Mission {
   }
   ledgeTick(e, dt, players) {
     const L = e.ledge; L.t += dt; e.moving = false;
-    if (!L.by) { if (L.t > LEDGE.catch) this.bossFalls(e, null); return; }   // nobody caught him
+    if (!L.by) {   // nobody caught him: he tries to climb back, slips, and falls (a kick or punch to him sends him now)
+      e.pos[1] = this.ledgeSpot(e, L.side).body[1] + ledgePull(L.t);
+      if (L.t > LEDGE.catch) this.bossFalls(e, null); return;
+    }
     const H = players.find(p => p.id === L.by); if (!H || !H.alive) { this.bossFalls(e, L.by); return; }
     L.held += dt;
     if (L.held > LEDGE.hold) { const by = L.by; this.bossFalls(e, by); this.events.push({ t: 'ledgeOver', e: e.id, by }); this.end(false, 'YOU WENT OVER THE EDGE WITH HIM'); }   // held on too long: his weight takes you over
@@ -159,10 +165,19 @@ export class Mission {
   bossFalls(e, by) {
     const L = e.ledge, n = L ? sideN(L.side) : [0, 0, 1]; e.ledge = null;
     e.hp = 0; e.state = 'dead'; e.deadT = 0; e.fell = true; e.dk = 0; this.kills++; e.kv = [n[0] * 1.5, -0.5, n[2] * 1.5];
+    e.fallFrom = e.pos.slice(); e.fallN = n;   // all the way down, clear of the wall (think): no ragdoll to catch on the eaves
     this.events.push({ t: 'kill', e: e.id, by: by || 'fall', kv: e.kv, fell: 1 });
   }
   think(e, dt, players) {
-    if (e.state === 'dead') { e.deadT += dt; return; }
+    if (e.state === 'dead') {
+      e.deadT += dt;
+      if (e.fallFrom && !e.landed) {   // off the roof: out from the wall and down to the ground
+        const t = e.deadT, F = e.fallFrom, n = e.fallN, o = Math.min(1.4, 1.6 * t), x = F[0] + n[0] * o, z = F[2] + n[2] * o, y = F[1] - 4.9 * t * t;
+        const g = this.world.ground(x, z, F[1]); const gy = Number.isFinite(g) ? g : 0;
+        e.pos = [x, Math.max(gy, y), z]; if (y <= gy) e.landed = true;
+      }
+      return;
+    }
     if (e.state === 'off') return;
     if (e.held) { this.heldTick(e, players, dt); return; }   // in Jean-Claude Dam's grip: a human shield
     if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
@@ -275,6 +290,7 @@ export class Mission {
   }
   hitEnemy(id, part, dmg, by, stun = 0, push = null, kv = null, melee = false) {
     const e = this.enemies[id]; if (!e || !e.alive) return false;
+    if (e.boss && e.ledge && melee && !e.ledge.by) { this.bossFalls(e, by); return true; }   // a kick or punch to his hands: off he goes
     if (e.boss) { if (!melee || e.ledge) { if (!melee && by !== 'blast' && by !== 'friendly') this.events.push({ t: 'immune', e: id, by }); return false; }
       if (this.bossGuards(e, by, push || kv)) { this.events.push({ t: 'bblock', e: id, by }); return false; }   // his guard: fists up in front
       const drive = push || (kv ? [kv[0] * 0.1, 0, kv[2] * 0.1] : null);   // a death punch's fling drives him too

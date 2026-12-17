@@ -498,6 +498,7 @@ export class Game {
     const crawler = !!(this.hero.crawl && this.crouched && !this.morphFrom);
     for (const l of D.links || []) {
       if (l.crawl && !crawler) continue;
+      if (l.climb && this.input.xr && D.climbs) continue;   // a ladder you climb with your hands in the headset (climbTick)
       if (inside(l.a, l.half, l.h || 0.6)) ride = { a: l.a, b: l.b, t: l.t || 1, msg: l.msg, snd: 'clink_1', sneak: l.sneak };
       else if (l.both && inside(l.b, l.half, l.h || 0.6)) ride = { a: l.b, b: l.a, t: l.t || 1, msg: l.back || l.msg, snd: 'clink_1' };
     }
@@ -988,8 +989,8 @@ export class Game {
     if (flying) {
       const F = this.hero.fly, f3 = qrot(this.headQuat(), [0, 0, -1]), stickF = xr ? -moveStick[1] : (I.key('KeyW') ? 1 : 0) - (I.key('KeyS') ? 1 : 0);
       sp = F.speed; P_.vy = 0; P_.air = clamp(P_.air + f3[1] * stickF * F.speed * dt + (P_.air < 0.4 ? 1.5 * dt : 0), 0, this.mode === 'dojo' ? 3.4 : 9);   // a little lift off the ground
-    } else if (P_.air > 0) { P_.vy -= 9.8 * dt; P_.air += P_.vy * dt; if (P_.air <= 0) { P_.air = 0; P_.vy = 0; this.sfx.play(['step_concrete_1', 'step_concrete_2'], this.p.body, 0.6); } }
-    if (l > 1e-3) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k, 0.25, H); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
+    } else if (P_.air > 0 && !this.climb) { P_.vy -= 9.8 * dt; P_.air += P_.vy * dt; if (P_.air <= 0) { P_.air = 0; P_.vy = 0; this.sfx.play(['step_concrete_1', 'step_concrete_2'], this.p.body, 0.6); } }
+    if (l > 1e-3 && !this.climb) { const k = sp * dt * Math.min(1, l) / l, b = this.world.move(this.p.body, mx * k, mz * k, 0.25, H); this.p.feet[0] += b[0] - this.p.body[0]; this.p.feet[2] += b[2] - this.p.body[2]; this.p.stepAcc += distXZ(b, this.p.body); this.p.body = b; }
     this.p.feet[1] = this.p.body[1];
     if (this.p.stepAcc > 0.62) { this.p.stepAcc = 0; this.sfx.play(this.mode === 'dojo' ? ['step_wood_1', 'step_wood_2', 'step_wood_3', 'step_wood_4'] : ['step_concrete_1', 'step_concrete_2', 'step_concrete_3', 'step_concrete_4'], this.p.body, 0.35); }
     // turning around the head
@@ -1000,6 +1001,42 @@ export class Game {
       if (turn) { const before = this.headWorld(); this.p.yaw += turn; const after = this.headWorld(); this.p.feet[0] += before[0] - after[0]; this.p.feet[2] += before[2] - after[2]; }
     }
     this.placeRig();
+  }
+  // Climbing a ladder hand over hand (D.climbs: the prison's roof hatch; Jordan, 17 Dec): grip with a hand within 0.4 m of the
+  // rungs and pull - you rise as the hand comes down (either hand, or both: hand over hand). The stick doesn't walk while you hang
+  // on. Let go with both and you drop. At the top you step off onto the roof; from the roof, reach down and grip the ladder to go down.
+  climbTick(dt) {
+    const D = this.levelDef, I = this.input, p = this.p;
+    if (!D || !D.climbs || !I.xr || !p || !p.alive || this.mode !== 'mission' || this.paused) { this.climb = null; return; }
+    let C = this.climb;
+    for (const sd of ['L', 'R']) {
+      const h = I[sd];
+      if (C && C.hands[sd] !== undefined) { if (h.squeeze < 0.35) delete C.hands[sd]; continue; }
+      if (!I.pressed(h, 'squeeze') || (h === this.gunHand && this.gunId && !C)) continue;   // the gun hand's grip holsters unless you're already on
+      const w = this.hand(h).pos;
+      for (const L of D.climbs) {
+        if (Math.hypot(w[0] - L.at[0], w[2] - L.at[2]) > 0.4 || w[1] < L.y0 + 0.2 || w[1] > L.y1 + 1.0) continue;
+        if (!C) {
+          C = this.climb = { L, hands: {} };
+          const fy = p.body[1] + (p.air || 0);
+          if (fy > L.y1 - 0.5) {   // from the roof: down into the hatch, at the same height
+            const d = [L.bottom[0] - p.body[0], 0, L.bottom[2] - p.body[2]];
+            p.feet = [p.feet[0] + d[0], L.y0, p.feet[2] + d[2]]; p.body = [L.bottom[0], L.y0, L.bottom[2]]; p.air = fy - L.y0;
+          }
+          p.vy = 0; this.sfx.play('clink_1', w, 0.5);
+        }
+        C.hands[sd] = h.pos[1]; I.haptic(h, 0.4, 25); break;
+      }
+    }
+    if (!C) return;
+    if (!Object.keys(C.hands).length) { this.climb = null; return; }   // let go: you fall (locomotion's gravity)
+    let dy = 0, n = 0; for (const sd in C.hands) { dy += I[sd].pos[1] - C.hands[sd]; C.hands[sd] = I[sd].pos[1]; n++; }
+    const L = C.L, top = L.y1 - L.y0; p.vy = 0; p.air = clamp((p.air || 0) - dy / n, 0, top + 0.2);
+    if (p.air >= top - 0.05) {   // over the top: step off onto the roof
+      const d = [L.top[0] - p.body[0], 0, L.top[2] - p.body[2]];
+      p.feet = [p.feet[0] + d[0], L.y1, p.feet[2] + d[2]]; p.body = [L.top[0], L.y1, L.top[2]]; p.air = 0; p.vy = 0;
+      this.climb = null; this.sfx.play(['step_concrete_1', 'step_concrete_2'], p.body, 0.6); this.say('ON THE ROOF'); this.placeRig(true);
+    }
   }
   // John Mcellans: hits slow him, from full speed to `slowest` m/s at 100 damage
   woundSpeed() { const U = this.hero.unkillable; if (!U || this.morphFrom || this.mode !== 'mission') return 1; const k = clamp((this.maxHp - this.p.hp) / 100, 0, 1); return 1 - k * (1 - U.slowest / SPEED); }
@@ -1896,7 +1933,7 @@ export class Game {
       if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
       void en;
     } else if (e.t === 'say') this.say(e.msg);
-    else if (e.t === 'kill' && e.fell) { if (this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; this.say('HE FELL'); }
+    else if (e.t === 'kill' && e.fell) { if (this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; const en = this.mission && this.mission.enemies[e.e]; if (en) en.fell = true; this.say('HE FELL'); }
     else if (e.t === 'ledge') { this.say('HE\'S OVER THE EDGE - GRAB HIM!'); this.sfx.play('impact_2', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 1); }
     else if (e.t === 'ledgeGrab') { if (e.by !== (this.net.id || 'me') && this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; }   // someone else got him first
     else if (e.t === 'captured') { this.ledgeHold = null; this.say('PULLED UP - CAPTURED'); this.sfx.play(['cuff_1', 'cuff_2'], m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 1); }
@@ -1955,6 +1992,7 @@ export class Game {
       if (this.menuHeld) { this.menuHeld = false; if (this.movesBoard) this.movesBoard.show(false); const m = DOJO.menu; this.menu.place(m.pos, Math.PI / 2); this.menuMain(); }   // back on its stand
       else { this.menuHeld = true; this.menuMain(); this.menuFront(); this.menu.show(true); this.showMoves(true); }
     }
+    this.climbTick(dt);
     this.locomotion(dt);
     this.pointer();
     if (this.cityLamps) this.cityLampsTick(dt);
@@ -2084,6 +2122,7 @@ export class Game {
       if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
       if (e.captured && c) { this.showGun(ec, false); c.kneel(); c.handsOnHead(); return; }   // pulled back up off the ledge: on his knees
+      if (e.state === 'dead' && e.fell && e.boss && c) { ec.ragTried = true; c.place(e.pos, e.yaw); c.dieAnim(Math.min(e.deadT, 3), 0); this.showGun(ec, false); return; }   // off the roof (mission.js): the fall, then his death where he lands
       if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
       if ((e.held || ec.rag) && c && this.heldRag(e, ec, c, dt)) { this.showGun(ec, false); return; }
       if (e.boss && c && e.ledge) {   // over the edge: hanging by his hands from the parapet (one in your hand once you've caught him)

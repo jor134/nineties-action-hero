@@ -4,6 +4,10 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Prison fixes to check in the headset** *(17 Dec)*: gallery and roof-walkway floors now solid (they were drawn only from
+  below); the gallery wall 30 cm thick; the frame rate (was 52-70 fps: one shadow cascade, prisoners behind walls not drawn);
+  the ladder to the roof climbed with your hands; the general hanging off the roof pulls himself up twice, slips and falls to the
+  yard (or kick him off).
 - **Future City, stage 1: walk it in the headset** *(17 Dec)*: DEV > MAP IN PROGRESS > FUTURE CITY (a dozen terrorists, no
   objectives yet). Check: how long it takes to load (45 MB in three files, the biggest map yet); the frame rate at the landmark's
   foot and on the sky deck (the landmark's full model is 133 k triangles); whether the towers' switch at 30 m from their walls is
