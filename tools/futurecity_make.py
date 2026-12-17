@@ -77,6 +77,7 @@ GROUND_TOPS = ('Pavements', 'Base_2', 'Arrows', 'Markings', 'markings', 'Object1
 BLDS = {}; GROUND = []; PROPS = []; BENCHES = []
 for top, prims in SRCG.items():
     b = bid_of(top)
+    if b == 'lm': continue   # (17 Dec, Jordan: the model's curved landmark was glitchy and walk-through: ours stands in its place)
     if b: BLDS.setdefault(b, []).extend(prims)
     elif 'bench' in top: BENCHES.append(np.concatenate([p.tris().reshape(-1, 3) for p in prims]))
     elif top.startswith(GROUND_TOPS): GROUND.extend(prims)
@@ -281,15 +282,7 @@ def outward(T, c):
 def pal_soup(mat_name, T): return T, np.tile(pal_uv(mat_name), (len(T), 3, 1))
 
 print('towers, far:', flush=True)
-LM_FAR_RATIO = 0.16
-for bid in sorted(BLDS):
-    if bid != 'lm': far_tower(bid, BLDS[bid])
-# the landmark is curved all over: its far version is its own model simplified hard, not blocks
-lmT = {}
-for p in BLDS['lm']: lmT.setdefault(p.mat, []).append(p.tris())
-lmmn = np.concatenate([p.V for p in BLDS['lm']]).min(0); lmmx = np.concatenate([p.V for p in BLDS['lm']]).max(0)
-FAR['lm'] = {'box': [float(lmmn[0]), float(lmmn[2]), float(lmmx[0]), float(lmmx[2])], 'top': float(lmmx[1]), 'walls': [], 'roofs': []}
-emit_obj('fc-far-lm', [(m, qem_soup(np.concatenate(L), LM_FAR_RATIO if sum(len(x) for x in L) > 3000 else 0.3)) for m, L in lmT.items()])
+for bid in sorted(BLDS): far_tower(bid, BLDS[bid])
 pos, AH = pack(TILES); AH = 1 << int(math.ceil(math.log2(max(AH, 64)))); AW = 4096
 ATLAS = np.zeros((AH, AW, 3), np.uint8) + 40
 for i, (nm, im) in enumerate(TILES):
@@ -301,7 +294,6 @@ def tile_uv(i, fu, fv):
     return ((x + 0.5 + fu * (w - 1)) / AW, (y + 0.5 + fv * (h - 1)) / AH)
 print(f'far atlas {AW} x {AH}', flush=True)
 for bid, F in FAR.items():
-    if bid == 'lm': continue
     T, U = [], []
     for p0, p1, y0, y1, ti, nrm in F['walls']:
         a = [p0[0], y0, p0[1]]; b = [p1[0], y0, p1[1]]; c = [p1[0], y1, p1[1]]; dd = [p0[0], y1, p0[1]]
@@ -318,12 +310,8 @@ for bid, F in FAR.items():
     emit_soup('far', f'fc-far-{bid}', T, U)
 
 print('towers, near:', flush=True)
-LM_NEAR = {'material_0': 0.4, 'Material_008': 0.4, '3___Default': 0.5, '2___Default_b': 0.5, '7___Default': 0.7}   # Jordan, 17 Dec: more detail
 for bid in sorted(BLDS):
-    if bid == 'lm':
-        emit_obj('fc-near-lm', [(m, np.concatenate(L) if LM_NEAR.get(m, 1.0) >= 1 else qem_soup(np.concatenate(L), LM_NEAR[m])) for m, L in lmT.items()])
-    else:
-        emit_obj(f'fc-near-{bid}', [(p.mat, p.tris()) for p in BLDS[bid]])
+    emit_obj(f'fc-near-{bid}', [(p.mat, p.tris()) for p in BLDS[bid]])
 print(f'  faced: {FACED[0]} triangles turned round, {FACED[1]} drawn both ways', flush=True)
 
 print('ground, street furniture:', flush=True)
@@ -485,10 +473,31 @@ for nm, cx, cz, side, sd in PAV: pavilion(nm, cx, cz, open_side=side, seed=sd)
 # the landmark: a glass lift up its west face to a sky deck over its top (the boss fight and the chopper)
 DECK_Y = 80.6; DECK = (49.5, -31.0, 68.5, -9.0)    # x0, z0, x1, z1
 pbox('conc1', [DECK[0], DECK_Y - 0.8, DECK[1]], [DECK[2], DECK_Y, DECK[3]], 'fc-ours-deck', col='floor')
-for (a, b) in (([DECK[0], DECK[1]], [DECK[2], DECK[1] + 0.3]), ([DECK[0], DECK[3] - 0.3], [DECK[2], DECK[3]]), ([DECK[0], DECK[1]], [DECK[0] + 0.3, DECK[3]]), ([DECK[2] - 0.3, DECK[1]], [DECK[2], DECK[3]])):
+for (a, b) in (([DECK[0], DECK[1]], [DECK[2], DECK[1] + 0.3]), ([DECK[0], DECK[3] - 0.3], [DECK[2], DECK[3]]), ([DECK[0], DECK[1]], [DECK[0] + 0.3, -21.4]), ([DECK[0], -18.6], [DECK[0] + 0.3, DECK[3]]), ([DECK[2] - 0.3, DECK[1]], [DECK[2], DECK[3]])):   # (a gap on the west side: the bridge from the lift)
     pbox('glass_2', [a[0], DECK_Y, a[1]], [b[0], DECK_Y + 0.5, b[1]], 'fc-ours-deck', col='parapet')
-for (ux, uz) in ((DECK[0] + 2, DECK[1] + 2), (DECK[2] - 2, DECK[1] + 2), (DECK[0] + 2, DECK[3] - 2), (DECK[2] - 2, DECK[3] - 2)):   # legs onto the tower's crown
-    pbox('metal_chr', [ux - 0.4, DECK_Y - 12, uz - 0.4], [ux + 0.4, DECK_Y - 0.8, uz + 0.4], 'fc-ours-deck')
+# the landmark (17 Dec: ours, in place of the model's): a twisting glass tower, nineteen floors each turned 3 degrees on the one below,
+# white slabs between, a cyan light band every fourth; solid to walk and shoot against; the sky deck on its top
+TWX, TWZ = (DECK[0] + DECK[2]) / 2, (DECK[1] + DECK[3]) / 2; TW_R = 8.6; TW_FL = 4.2; TW_N = 19
+def octo(cx, cz, r, ang):
+    return [(cx + r * math.cos(ang + k * math.pi / 4 + math.pi / 8), cz + r * math.sin(ang + k * math.pi / 4 + math.pi / 8)) for k in range(8)]
+def prism(mat, pts, y0, y1, node):
+    """a closed upright prism over a convex outline, faces out"""
+    c = np.mean(pts, 0); T = []
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        T += [[[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]]], [[a[0], y0, a[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]]]
+        T += [[[c[0], y1, c[1]], [a[0], y1, a[1]], [b[0], y1, b[1]]], [[c[0], y0, c[1]], [a[0], y0, a[1]], [b[0], y0, b[1]]]]
+    emit_split(mkey(mat), node, *pal_soup(mat, outward(T, [c[0], (y0 + y1) / 2, c[1]])))
+for f in range(TW_N):
+    y = f * TW_FL; ang = math.radians(3.0 * f)
+    prism('glass_3', octo(TWX, TWZ, TW_R, ang), y + 0.5, y + TW_FL, 'fc-ours-tower')
+    prism('light_a1' if f % 4 == 3 else 'conc1', octo(TWX, TWZ, TW_R + 0.7, ang), y, y + 0.5, 'fc-ours-tower')
+    for k in range(8):   # mullions at the corners
+        q = octo(TWX, TWZ, TW_R + 0.05, ang)[k]; pbox('metal_chr', [q[0] - 0.12, y + 0.5, q[1] - 0.12], [q[0] + 0.12, y + TW_FL, q[1] + 0.12], 'fc-ours-tower')
+    for k in range(2):   # its collider: two squares turned 45 degrees apart (the octagon)
+        COLL_OBB.append([TWX, TWZ, TW_R + 0.7, TW_R + 0.7, ang + k * math.pi / 4 + math.pi / 8, y, y + TW_FL, 'tower', False, True, True])
+pbox('conc1', [TWX - 4, TW_N * TW_FL, TWZ - 4], [TWX + 4, DECK_Y - 0.8, TWZ + 4], 'fc-ours-tower', col='wall')   # the crown under the deck
+OURS['tower'] = {'box': [TWX - TW_R - 1, TWZ - TW_R - 1, TWX + TW_R + 1, TWZ + TW_R + 1], 'top': DECK_Y}
 HP = ((DECK[0] + DECK[2]) / 2, (DECK[1] + DECK[3]) / 2)   # the helipad's H
 for (a, b) in (((-2.5, -3), (-1.7, 3)), ((1.7, -3), (2.5, 3)), ((-1.7, -0.4), (1.7, 0.4))):
     pbox('light_a1', [HP[0] + a[0], DECK_Y, HP[1] + a[1]], [HP[0] + b[0], DECK_Y + 0.02, HP[1] + b[1]], 'fc-ours-deck')
@@ -498,7 +507,8 @@ for yy in (0.0, DECK_Y - 0.8):   # the car's two stops: a glass shaft between, a
 for (dx, dz) in ((-LW2, -LW2), (LW2, -LW2), (-LW2, LW2), (LW2, LW2)): pbox('metal_chr', [LIFT_X + dx - 0.12, 0, LIFT_Z + dz - 0.12], [LIFT_X + dx + 0.12, DECK_Y + 2.5, LIFT_Z + dz + 0.12], 'fc-ours-lift')
 for yy in np.arange(3.0, DECK_Y, 6.0): pbox('metal_chr', [LIFT_X - LW2, yy, LIFT_Z - LW2], [LIFT_X + LW2, yy + 0.15, LIFT_Z + LW2], 'fc-ours-lift', skip=('top', 'bottom'))
 pbox('conc1', [LIFT_X - LW2 - 0.3, DECK_Y + 2.5, LIFT_Z - LW2 - 0.3], [LIFT_X + LW2 + 0.3, DECK_Y + 3.0, LIFT_Z + LW2 + 0.3], 'fc-ours-lift')
-pbox('conc1', [LIFT_X + LW2, DECK_Y - 0.8, LIFT_Z - 1.2], [DECK[0], DECK_Y, LIFT_Z + 1.2], 'fc-ours-lift', col='floor')   # a bridge from the shaft to the deck
+pbox('conc1', [LIFT_X - LW2, DECK_Y - 0.8, LIFT_Z - 1.4], [DECK[0], DECK_Y, LIFT_Z + 1.4], 'fc-ours-lift', col='floor')   # the car's landing at the top and a bridge to the deck (17 Dec: the car's spot had no floor: you dropped back to the street)
+for sd in (-1, 1): pbox('glass_2', [LIFT_X - LW2, DECK_Y, LIFT_Z + sd * 1.4 - 0.05], [DECK[0], DECK_Y + 1.0, LIFT_Z + sd * 1.4 + 0.05], 'fc-ours-lift', col='rail')
 pbox('light_a1', [LIFT_X - 1.2, 0.0, LIFT_Z - 1.2], [LIFT_X + 1.2, 0.05, LIFT_Z + 1.2], 'fc-ours-lift')
 COL3([LIFT_X - LW2, 0, LIFT_Z + LW2 - 0.1], [LIFT_X + LW2, 2.6, LIFT_Z + LW2 + 0.1], 'liftwall'); COL3([LIFT_X - LW2, 0, LIFT_Z - LW2 - 0.1], [LIFT_X + LW2, 2.6, LIFT_Z - LW2 + 0.1], 'liftwall')
 OURS['deck'] = {'y': DECK_Y, 'box': list(DECK), 'pad': [HP[0], DECK_Y, HP[1]]}
@@ -653,7 +663,7 @@ def write_glb(path, keep=lambda node: True):
     print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
     print('  by part', {k: v for k, v in sorted(stats.items())})
 # Cloudflare serves files of up to 25 MiB: the towers' full models go in two files of their own, placed by the level as props
-NEAR_A = ('lm', 'b1', 'b6', 'b8', 'b9')
+NEAR_A = ('b1', 'b6', 'b7', 'b8', 'b9')
 is_near = lambda n: n.startswith('fc-near-')
 write_glb('static/assets/futurecity.glb', lambda n: not is_near(n))
 write_glb('static/assets/futurecity_near_a.glb', lambda n: is_near(n) and n.split('-')[2] in NEAR_A)

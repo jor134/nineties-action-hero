@@ -21,6 +21,15 @@ for (const [k, O] of Object.entries(P.ours)) {
       assert(Math.hypot(q[0] - p[0], q[2] - p[2]) < 0.3 && Math.abs(q[1] - p[1]) < 0.3, `pavilion ${k}, floor ${i + 1}: stuck on the way out at ${p.map(v => v.toFixed(2))} going to ${q}`); }
   });
 }
+// the glass lift's top (17 Dec: no floor where the car arrives - you dropped back to the street): you stand there and walk to the deck
+{
+  const U = P.ours.lift.up, D = P.ours.deck; assert(Math.abs(w.ground(U[0], U[2], U[1] + 0.5) - U[1]) < 0.05, 'a floor where the lift arrives');
+  let p = [U[0], U[1], U[2]]; for (let i = 0; i < 400; i++) { const dx = D.pad[0] - p[0], dz = D.pad[2] - p[2], l = Math.hypot(dx, dz); if (l < 0.1) break; p = w.move(p, dx / l * 0.05, dz / l * 0.05, 0.25, 1.7); }
+  assert(Math.hypot(p[0] - D.pad[0], p[2] - D.pad[2]) < 0.3 && Math.abs(p[1] - D.y) < 0.1, 'and walk from it onto the sky deck: ' + p.map(v => v.toFixed(2)));
+  // the landmark tower (ours, 17 Dec) is solid: you can't walk into it from the street
+  const T = P.ours.tower.box, c = [(T[0] + T[2]) / 2, 0, (T[1] + T[3]) / 2]; let q = [c[0], 0, T[3] + 4];
+  for (let i = 0; i < 300; i++) q = w.move(q, 0, -0.05, 0.25, 1.7); assert(q[2] > c[2] + 8, 'the tower stops you at its glass: ' + q[2].toFixed(2));
+}
 // cover: every piece stands clear of the others' colliders it shouldn't touch (just: some exist, in the open)
 assert(P.cover.length >= 30, 'cover in the plazas: ' + P.cover.length);
 // Key Neo (mission.js flyTick): opens in the air, swoops at you, lands; only hurt on the deck; 3 clean hits a round, 3 rounds
