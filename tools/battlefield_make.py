@@ -275,18 +275,17 @@ RUINS = [(-40, 100, 12, 9, 1), (38, 104, 10, 8, 2), (-62, 20, 14, 10, 2), (22, 2
          (40, -60, 14, 10, 2), (-24, -58, 10, 8, 1), (58, -112, 10, 8, 1), (-58, -118, 12, 9, 2), (118, -18, 10, 8, 1), (-122, 60, 10, 8, 1), (100, 100, 12, 9, 1)]
 for r in RUINS: ruin(*r)
 
-# ---------------------------------------------------------------- wrecks: tanks and trucks, burnt
+# ---------------------------------------------------------------- vehicles: a black cyber tank and a black military truck
+# (17 Dec, Jordan: the drawn wrecks replaced by real models, tools/bf_vehicles.py, placed in game as cars - game.js, full model
+# within CAR_NEAR). Here only their colliders, sized to the models, and their places (PTS 'vehicles'). The random draws the drawn
+# wrecks made stay, so everything placed after keeps its place.
+VEH_BOX = {'tank': (2.26, 1.7, 2.1), 'truck': (2.97, 1.3, 2.52)}   # half length, half width, height
+VEHICLES = []
 def tank(x, z, ang):
-    y = float(height(x, z)); obox('rust', (x, z), (3.2, 1.6), ang, y, y + 1.5, tile=2.0); obox('burnt', (x, z), (3.4, 1.7), ang, y, y + 0.7)
-    tx, tz = x - math.cos(ang) * 0.4, z - math.sin(ang) * 0.4; ta = ang + RNG.uniform(-1, 1); obox('rust', (tx, tz), (1.4, 1.1), ta, y + 1.5, y + 2.3, tile=2.0)
-    cyl('iron', [tx + math.cos(ta) * 1.3, y + 1.95, tz + math.sin(ta) * 1.3], [tx + math.cos(ta) * 5.0, y + 1.75 + RNG.uniform(-0.4, 0.1), tz + math.sin(ta) * 5.0], 0.14, 0.12, 6)
-    obb((x, z), (3.4, 1.7), ang, y, y + 2.3, 'wreck')
+    y = float(height(x, z)); RNG.uniform(-1, 1); RNG.uniform(-0.4, 0.1)
+    h = VEH_BOX['tank']; obb((x, z), h[:2], ang, y, y + h[2], 'wreck'); VEHICLES.append([r3(x), r3(y), r3(z), r3(math.pi / 2 - ang), 'tank'])
 def truck(x, z, ang):
-    y = float(height(x, z)); ca, sa = math.cos(ang), math.sin(ang)
-    obox('rust', (x + ca * 2.0, z + sa * 2.0), (1.0, 1.15), ang, y + 0.5, y + 2.6, tile=2.0); obox('burnt', (x - ca * 1.2, z - sa * 1.2), (2.3, 1.2), ang, y + 0.5, y + 1.3)
-    for k in (-1, 1):
-        for f in (2.0, -2.2): cyl('dark', [x + ca * f - sa * k * 1.0, y + 0.5, z + sa * f + ca * k * 1.0], [x + ca * f - sa * k * 1.3, y + 0.5, z + sa * f + ca * k * 1.3], 0.5, 0.5, 8)
-    obb((x, z), (3.4, 1.3), ang, y, y + 2.6, 'wreck')
+    y = float(height(x, z)); h = VEH_BOX['truck']; obb((x, z), h[:2], ang, y, y + h[2], 'wreck'); VEHICLES.append([r3(x), r3(y), r3(z), r3(math.pi / 2 - ang), 'truck'])
 WRECKS = []
 for _ in range(600):
     if len(WRECKS) >= 16: break
@@ -297,7 +296,7 @@ for _ in range(600):
     if any(math.hypot(x - w_[0], z - w_[1]) < 14 for w_ in WRECKS): continue
     WRECKS.append((x, z, RNG.uniform(0, math.pi)))
 for i, (x, z, a) in enumerate(WRECKS): (tank if i % 2 else truck)(x, z, a)
-PTS['wrecks'] = [[r3(x), r3(z)] for x, z, a in WRECKS]
+PTS['wrecks'] = [[r3(x), r3(z)] for x, z, a in WRECKS]; PTS['vehicles'] = VEHICLES
 
 # ---------------------------------------------------------------- HESCO walls (compounds)
 HE = 1.1   # one HESCO bastion: 1.1 m square, 1.4 m tall (the pack's block, scaled)
@@ -454,12 +453,13 @@ PTS['start'] = [[r3(sx_ - 2), r3(sy), r3(sz_)], [r3(sx_), r3(sy), r3(sz_)], [r3(
 PTS['lz'] = [r3(lx + 4), r3(ly), r3(lz_)]; PTS['heli'] = [r3(lx), r3(ly + 3.5), r3(lz_)]
 PTS['places'] = {k: [r3(v[0][0]), r3(float(height(*v[0]))), r3(v[0][1])] for k, v in PADS.items()}
 
-# ---------------------------------------------------------------- the edge: a skyline of ruined towers far off, walls you can't pass
+# ---------------------------------------------------------------- the edge: walls you can't pass (the skyline is painted: see below)
 for k in range(56):
     a = 2 * math.pi * k / 56 + RNG.uniform(-0.03, 0.03); R_ = RNG.uniform(300, 380); x, z = R_ * math.cos(a), R_ * math.sin(a)
     w_, d_, h_ = RNG.uniform(14, 30), RNG.uniform(14, 30), RNG.uniform(10, 42)
-    box('skyline', [x - w_ / 2, -2, z - d_ / 2], [x + w_ / 2, h_, z + d_ / 2], tile=8.0, skip=('bottom',), group='far')
-    if RNG.random() < 0.6: box('skyline', [x - w_ / 2, h_, z - d_ / 2], [x - w_ / 2 + w_ * RNG.uniform(0.2, 0.6), h_ + RNG.uniform(3, 12), z + d_ / 2], tile=8.0, skip=('bottom',), group='far')
+    # (17 Dec, Jordan: the plain boxes go - a painted, burning skyline on a dome takes their place, tools/battlefield_sky.py and
+    # game.js backdrop. The random draws stay, so everything placed after keeps its place.)
+    if RNG.random() < 0.6: RNG.uniform(0.2, 0.6); RNG.uniform(3, 12)
 # the ground runs on out to the skyline (no edge to see), a little lower
 for k in range(24):
     a0, a1 = 2 * math.pi * k / 24, 2 * math.pi * (k + 1) / 24

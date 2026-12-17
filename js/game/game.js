@@ -149,7 +149,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
-    this.rags = new Set();
+    this.rags = new Set(); this.barrage = null; this.skyMats = [];
     if (this.music) { this.music.stop(); this.music = null; }
     this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
@@ -291,6 +291,7 @@ export class Game {
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.pool = this.hero.pool || 0; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); }
+    if (D.backdrop) this.buildBackdrop(D); this.barrage = D.barrage ? this.makeBarrage(D.barrage) : null;   // the Battlefield's painted, burning skyline
     for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); const pi = this.engine.scene.instantiate(pf).root; pi.parent = o; this.noteMapTex(pi); }
     // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
     // CAR_NEAR of you; further off a 600-triangle copy in one draw (models/cars_lo.glb, tools/cars_lo.py), which the city has
@@ -559,6 +560,7 @@ export class Game {
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if ((a && a[0] + a[1] + a[2] < 0.01) || this.ambTuned.has(k)) { this.ambTuned.add(k); mt.setAmbientColor(this.ambient || AMBIENT); } } } catch (e) { /* pipeline without these */ } } walk(c); } };
     this.ambTuned = this.ambTuned || new Set();
     walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); if (this.beaconMat) Gfx.set(this.beaconMat, 'fogColor', [0, 0, 0, 0]);   // the down beacon: seen across the map
+    for (const m of this.skyMats || []) Gfx.set(m, 'fogColor', [0, 0, 0, 0]);   // the painted skyline and what hits it: their haze is painted in
   }
   sunLight(L) {   // a level's sun colour and strength (the jungle at dusk); null: the scene's own
     const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;
@@ -570,6 +572,74 @@ export class Game {
   // shadows near you stay sharp. (Thicker walls wouldn't help: nothing beyond the range was casting at all.)
   // A level can ask for less (D.sunShadow { range, cascades }): the prison is one round building, one cascade covers it, and every
   // cascade draws the whole scene again for the shadow map.
+  // The Battlefield's skyline (17 Dec, Jordan): a painted panorama (tools/battlefield_sky.py) on a dome round the map - its foot
+  // below the horizon, up over your head to the top: it is the whole sky. Unlit (Flat), no haze (it's painted in). The image's
+  // rows are by elevation (B.rows: [degrees, row]), the dome's rings on the same knots; it wraps B.repeat times round. The
+  // texture is kept (canvas textures are never freed from the atlas: one copy, reused on every visit).
+  async buildBackdrop(D) {
+    const B = D.backdrop, lv = this.levelId, root = this.levelRoot;
+    if (!this.skyTex || this.skyTexUrl !== B.tex) {
+      try { const im = new Image(); im.src = B.tex; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0);
+        this.skyTex = this.gfx.canvasTexture(c); this.skyTexUrl = B.tex; } catch (e) { console.warn('skyline', e); return; }
+    }
+    if (this.levelId !== lv || this.levelRoot !== root || !this.skyTex) return;
+    const g = new Geo(), N = B.segs, per = N / B.repeat, R = B.r, ring = B.rows.map(([e, row]) => [e * Math.PI / 180, 1 - row / B.H]);   // (canvases upload bottom row first: v up)
+    for (let k = 0; k < N; k++) {
+      const a0 = k / N * 2 * Math.PI, a1 = (k + 1) / N * 2 * Math.PI, u0 = (k % per) / per, u1 = (k % per + 1) / per;
+      for (let j = 0; j < ring.length - 1; j++) {
+        const [e0, v0] = ring[j], [e1, v1] = ring[j + 1], P = (a, e) => [R * Math.cos(e) * Math.sin(a), R * Math.sin(e), R * Math.cos(e) * Math.cos(a)];
+        g.quad(P(a1, e0), P(a0, e0), P(a0, e1), P(a1, e1), 1, [u1, v0, u0, v0, u0, v1, u1, v1]);   // (facing in)
+      }
+    }
+    const m = this.gfx.screen(this.skyTex); if (!m) return; this.skyMats = this.skyMats || []; this.skyMats.push(m); Gfx.set(m, 'fogColor', [0, 0, 0, 0]);
+    this.gfx.draw(root, g, m, 'skyline');
+  }
+  // Bombs and missiles on the skyline (17 Dec, Jordan): every few seconds a strike somewhere round it - a missile streaking down
+  // out of the sky, or a carpet of bombs marching along the city - each a flash, a fireball, then smoke rising and spreading, drawn as
+  // see-through discs just in front of the dome (each disc its own material: it fades). A distant boom a moment later.
+  makeBarrage(B) {
+    const fan = new Geo(), n = 20; for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, c = [0, 0, 0], p0 = [Math.cos(a0), Math.sin(a0), 0], p1 = [Math.cos(a1), Math.sin(a1), 0]; fan.quad(c, p0, p1, p1, 1, [0.5, 0.5, 0, 0, 1, 0, 1, 0]); }
+    const disc = this.gfx.mesh(fan.finish()), mats = this.skyMats = this.skyMats || [];
+    const mk = (col) => { const m = this.gfx.newMat(['Phong Ghost']); if (!m) return null; Gfx.set(m, 'diffuseColor', [...col, 0]); Gfx.set(m, 'ambientColor', [...col, 0]); Gfx.set(m, 'emissiveColor', [...col, 0]); Gfx.set(m, 'specularColor', [0, 0, 0, 0]); Gfx.set(m, 'fogColor', [0, 0, 0, 0]); mats.push(m); return m; };
+    const part = (par, col, dz) => { const o = this.gfx.node(par, 'fx'); const m = mk(col); if (m) o.addComponent('mesh', { mesh: disc, material: m }); o.setPositionLocal([0, 0, dz]); setActive(o, false); return { o, m, col }; };
+    const blast = () => { const o = this.gfx.node(this.levelRoot, 'strike'); return { o, t: -1, flash: [part(o, [1, 0.95, 0.75], 1.2), part(o, [1, 0.75, 0.35], 1.0)],
+      fire: [part(o, [1, 0.62, 0.18], 0.8), part(o, [1, 0.4, 0.1], 0.6), part(o, [0.85, 0.22, 0.06], 0.4)], smoke: [part(o, [0.11, 0.07, 0.06], 0.3), part(o, [0.2, 0.11, 0.08], 0.2), part(o, [0.3, 0.15, 0.1], 0.1)] }; };
+    const missile = () => { const o = this.gfx.node(this.levelRoot, 'missile'); return { o, t: -1, trail: [0, 1, 2, 3, 4, 5].map(i => part(o, i ? [1, 0.55 + 0.05 * i, 0.3] : [1, 1, 0.85], 0.5 - i * 0.05)) }; };
+    return { B, blasts: Array.from({ length: 10 }, blast), missiles: Array.from({ length: 3 }, missile), next: 1, queue: [] };
+  }
+  barrageTick(dt) {
+    const X = this.barrage, B = X.B, R = B.r, eye = this.headWorld ? this.headWorld() : [0, 1.6, 0];
+    const at = (a, up) => [R * Math.sin(a), R * Math.tan(up * Math.PI / 180), R * Math.cos(a)];
+    const place = (o, p) => { o.setPositionWorld(p); o.setRotationWorld(qyaw(Math.atan2(-p[0], -p[2]))); };   // facing the map's middle
+    const boom = (p, delay) => setTimeout(() => { if (this.barrage === X) this.sfx.play(['boom_1', 'boom_2'], [eye[0] + (p[0] - eye[0]) * 0.18, 20, eye[2] + (p[2] - eye[2]) * 0.18], 0.55, 0.6 + Math.random() * 0.2); }, delay * 1000);
+    const fire = (a, up, big) => { const b = X.blasts.find(q => q.t < 0); if (!b) return; b.t = 0; b.big = big; const p = at(a, up); b.p = p; place(b.o, p); b.lean = (Math.random() - 0.5) * 0.4; boom(p, Math.hypot(p[0] - eye[0], p[2] - eye[2]) / 343 * 0.35 + 0.3); };
+    // what's due: queued bombs, and the next strike
+    X.next -= dt;
+    if (X.next <= 0) {
+      X.next = B.every[0] + Math.random() * (B.every[1] - B.every[0]); const a = Math.random() * 6.2832, up = B.up[0] + Math.random() * (B.up[1] - B.up[0]);
+      if (Math.random() < 0.6) { const m = X.missiles.find(q => q.t < 0); if (m) { m.t = 0; m.T = 1.1 + Math.random() * 0.8; m.a = a; m.up = up; m.from = [a + (Math.random() - 0.5) * 0.25, 28 + Math.random() * 14]; } else fire(a, up, true); }
+      else { const n = 4 + ((Math.random() * 4) | 0), da = (Math.random() < 0.5 ? -1 : 1) * (0.025 + Math.random() * 0.02); for (let i = 0; i < n; i++) X.queue.push({ t: i * (0.22 + Math.random() * 0.15), a: a + da * i, up: B.up[0] + Math.random() * 3 }); }
+    }
+    for (let i = X.queue.length - 1; i >= 0; i--) { const q = X.queue[i]; if ((q.t -= dt) <= 0) { fire(q.a, q.up, false); X.queue.splice(i, 1); } }
+    // missiles: a bright head and a fading trail along their dive
+    for (const m of X.missiles) {
+      if (m.t < 0) { continue; } m.t += dt; const k = m.t / m.T;
+      if (k >= 1) { m.t = -1; for (const p of m.trail) setActive(p.o, false); fire(m.a, m.up, true); continue; }
+      m.trail.forEach((p, i) => { const kk = Math.max(0, k - i * 0.035), a = m.from[0] + (m.a - m.from[0]) * kk, up = m.from[1] + (m.up - m.from[1]) * kk * kk, q = at(a, up);
+        place(p.o, [q[0] * (0.985 + i * 0.0005), q[1] * 0.985, q[2] * (0.985 + i * 0.0005)]); const s = (i ? 2.6 - i * 0.25 : 3.2);
+        p.o.setScalingLocal([s, s, 1]); Gfx.set(p.m, 'diffuseColor', [...p.col, i ? 0.55 - i * 0.08 : 0.95]); Gfx.set(p.m, 'ambientColor', [...p.col, i ? 0.55 - i * 0.08 : 0.95]); setActive(p.o, true); });
+    }
+    // the strikes: flash (0.4 s), fireball (2 s), smoke (12 s: rising, spreading, thinning)
+    for (const b of X.blasts) {
+      if (b.t < 0) continue; b.t += dt; const t = b.t, S = b.big ? 1.25 : 0.85;
+      const set = (p, alpha, r, dy = 0, dx = 0) => { if (alpha <= 0.005) { setActive(p.o, false); return; } setActive(p.o, true); p.o.setScalingLocal([r * S, r * S, 1]); const z = p.o.getPositionLocal()[2]; p.o.setPositionLocal([dx * S, dy * S, z]);
+        Gfx.set(p.m, 'diffuseColor', [...p.col, alpha]); Gfx.set(p.m, 'ambientColor', [...p.col, alpha]); Gfx.set(p.m, 'emissiveColor', [...p.col, alpha]); };
+      b.flash.forEach((p, i) => set(p, t < 0.4 ? (1 - t / 0.4) * (i ? 0.55 : 0.95) : 0, (i ? 26 : 14) * Math.min(1, t / 0.08 + 0.3)));
+      b.fire.forEach((p, i) => set(p, t < 2.2 ? Math.min(1, t / 0.12) * (1 - t / 2.2) * [0.9, 0.6, 0.35][i] : 0, [6, 10, 15][i] * (0.5 + Math.min(1, t / 0.6)), t * 3));
+      b.smoke.forEach((p, i) => set(p, t > 0.3 && t < 12 ? Math.min(1, (t - 0.3) / 1.2) * (1 - t / 12) * [0.75, 0.5, 0.3][i] : 0, [9, 14, 20][i] * (0.6 + t * 0.22), 6 + t * (4.5 + i * 0.6), b.lean * t * 6));
+      if (t >= 12) { b.t = -1; for (const p of [...b.flash, ...b.fire, ...b.smoke]) setActive(p.o, false); }
+    }
+  }
   sunShadows(on, o = null) {
     const sun = (this.engine.scene.findByName('Sun') || [])[0], l = sun && sun.getComponent('light'); if (!l) return;
     l.shadows = on; const S = Object.assign({}, SUN_SHADOW, o || {});
@@ -2024,6 +2094,7 @@ export class Game {
     this.pointer();
     if (this.cityLamps) this.cityLampsTick(dt);
     if (this.lods && this.mode === 'mission') this.lodTick(dt);
+    if (this.barrage && this.mode === 'mission') this.barrageTick(dt);
     if (this.levelDef && (this.levelDef.lifts || this.levelDef.links) && this.mode === 'mission') this.liftTick(dt);
     if (this.mode !== 'loading') this.weapons(dt);
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s

@@ -22,9 +22,19 @@ export const BATTLEFIELD = {
   terrain: 'assets/battlefield.glb', height: 'assets/battlefield_height.bin',
   // the crew in future armour (Future City's), and GP-T800 himself (his hero model: loaded if you aren't playing him)
   models: { fut_thug: 'assets/models/fut_thug.glb', fut_gunman: 'assets/models/fut_gunman.glb', lo_fut_thug: 'assets/models/lo/fut_thug.glb', lo_fut_gunman: 'assets/models/lo/fut_gunman.glb',
-    hero_fut_thug: 'assets/models/hero_fut_thug.glb', hero_fut_gunman: 'assets/models/hero_fut_gunman.glb', hero_t800: 'assets/models/hero_t800.glb' },
-  // an ash-brown haze over the wasteland, a hard low sun from the south-west (the bunker's roof holes throw it on its floor)
-  sky: [0.58, 0.5, 0.44, 1], fog: 0.0075, ambient: [0.36, 0.33, 0.3, 1], sun: { dir: SUN },
+    hero_fut_thug: 'assets/models/hero_fut_thug.glb', hero_fut_gunman: 'assets/models/hero_fut_gunman.glb', hero_t800: 'assets/models/hero_t800.glb',
+    bfveh: 'assets/models/bf_vehicles.glb', bfveh_lo: 'assets/models/bf_vehicles_lo.glb' },
+  // the black cyber tanks and military trucks round the plain (tools/bf_vehicles.py; 17 Dec, Jordan): placed as cars, the full
+  // model within game.js CAR_NEAR, the light one beyond
+  carModels: { hi: 'bfveh', lo: 'bfveh_lo' },
+  // an apocalyptic red sky (17 Dec, Jordan) and a red haze; a hard low sun from the south-west, burning orange (the bunker's roof
+  // holes throw it on its floor). The haze is the colour of the dome's foot, so the ground runs into the painted skyline.
+  sky: [150 / 255, 52 / 255, 32 / 255, 1], fog: 0.0065, ambient: [0.42, 0.27, 0.23, 1], sun: { dir: SUN, color: [1, 0.6, 0.42], intensity: 0.95, set: true },
+  // the skyline: a painted panorama on a dome round the map (tools/battlefield_sky.py; its ROWS: [degrees up, image row]), wrapped
+  // twice; and bombs and missiles falling on it (game.js barrage: a strike every 1.5-5 s, sometimes a carpet of bombs)
+  backdrop: { tex: 'assets/battlefield_sky.png', r: 420, repeat: 2, segs: 64, H: 384,
+    rows: [[-4, 383], [0, 336], [3, 296], [6, 256], [9, 216], [12, 180], [16, 148], [22, 116], [35, 76], [55, 36], [90, 0]] },
+  barrage: { r: 400, every: [1.5, 5], up: [0.5, 9] },
   sunShadow: { range: 70, cascades: 2 },
   start: P.start, startYaw: 0, lz: P.lz, heliAt: P.heli,
   hostageCount: 4, sight: 55,
@@ -98,5 +108,5 @@ export function buildBattlefield(world, seed = 1) {
     charges: L.targets.map(t => ({ pos: t.pos.slice(), yaw: t.yaw, zone: t.zone, plant: true, label: t.label, node: t.node, blast: t.blast })),
     hostages: picks.map((h, i) => { const path = [...h.out, GATE_IN, GATE_OUT].map(q => stand(q[0], q[2])); return { pos: h.pos.slice(), yaw: h.yaw, zone: h.zone, path, end: stand(SAFE[0], SAFE[2]), model: ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1'][i % 4] }; }),
   };
-  return { geo: {}, def, start: L.start.map(p => p.slice()), startYaw: L.startYaw, floorY: null, cars: [] };
+  return { geo: {}, def, start: L.start.map(p => p.slice()), startYaw: L.startYaw, floorY: null, cars: P.vehicles.map(([x, y, z, yaw, kind]) => ({ kind, pos: [x, y, z], yaw })) };
 }

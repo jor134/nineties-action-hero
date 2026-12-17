@@ -36,7 +36,9 @@ served by a **Cloudflare Worker**, installable as a web app.
   the north), four POWs to free from the wire camp's cages and huts, a crew in future armour in the trenches, ruins and behind the
   pillboxes and wrecks. Then GP-T800 in the concrete bunker, fists only: hits don't hurt him, his power does. It runs down in the
   shade; low, he heads for the shafts of sun under the roof's two holes to recharge with his guard down - knock him out of the
-  light. Out of power, he shuts down; the chopper's at the LZ (south-west). Map: `tools/battlefield_make.py`.
+  light. Out of power, he shuts down; the chopper's at the LZ (south-west). Under a burning red sky: a painted skyline of a ruined
+  city on a dome round the map (`tools/battlefield_sky.py`) with bombs and missiles falling on it (game.js barrage); black cyber
+  tanks and military trucks on the plain (`tools/bf_vehicles.py`). Map: `tools/battlefield_make.py`.
 - **Hero: Jean-Claude Dam** – the S.W.A.T. Operator model restyled: no helmet or goggles, buzz cut, red headband,
   90s woodland camo, olive vest (`tools/hero_restyle.py`). The name is one constant: `HERO` in `js/game/game.js`.
 

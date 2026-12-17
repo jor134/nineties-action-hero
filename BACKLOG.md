@@ -4,6 +4,11 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Battlefield: red sky, painted skyline under bombardment, real tanks and trucks** *(17 Dec)*: the beige boxes are gone; the
+  whole sky is a painted dome (burning red, a ruined city in two layers, smoke columns, fires) with missiles and carpet bombing
+  hitting the city every 1.5-5 s (flash, fireball, smoke; a far-off boom). The drawn wrecks are now the black Cyber Tank and the
+  black LPMAC truck (8 of each; full model within 35 m). Check: the sky the right way up and no seam at the top; the haze
+  colour meeting the dome's foot; the strikes big/frequent enough; the vehicles' size against the colliders; frame rate.
 - **Future City: glow on the cars' head and tail lights** *(17 Dec)*: three see-through layers in each light's own shape (2.5, 6 and
   12 cm round it), fainter outward, on its outer face; the lights themselves at full brightness. The far cars get the widest layer
   only. Check by day and night: strong enough? (The layers are flat on the light's face: from straight side-on they thin out.)
