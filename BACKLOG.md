@@ -4,6 +4,12 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Battlefield sound, bomb tables; the ability bars moved up** *(17 Dec)*: the war music (Epic War) with the battle sounds
+  (Modern War) under it, both looping all over the map (the music off with the MUSIC setting). I took Epic War for the music and
+  Modern War for the effects (it's the quieter, burstier one) - swap if it's the other way round. The radio tower and the ammo
+  depot each have a table with the city's bomb on it: hold grip on the bomb, 12 s, boom. The cool-down bars at the top of
+  your view (the dark strip that shows while sprinting) now sit well up - ~45 degrees - and tilt to face you: glance up to read
+  them. Check: levels; the tables easy to find; the bars out of the way but still readable.
 - **Battlefield: red sky, painted skyline under bombardment, real tanks and trucks** *(17 Dec)*: the beige boxes are gone; the
   whole sky is a painted dome (burning red, a ruined city in two layers, smoke columns, fires) with missiles and carpet bombing
   hitting the city every 1.5-5 s (flash, fireball, smoke; a far-off boom), and nine buildings always burning: a flickering

@@ -150,6 +150,7 @@ export class Game {
   // ---------- levels ----------
   clearLevel() {
     this.rags = new Set(); this.barrage = null; this.skyMats = [];
+    for (const h of this.levelLoops || []) h.stop(); this.levelLoops = [];
     if (this.music) { this.music.stop(); this.music = null; }
     this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
@@ -352,6 +353,15 @@ export class Game {
         }) : null;
         return { o, led, ok, wires, bomb: true };
       }
+      const T = (this.mission.def.charges[i] || {}).table;
+      if (c.plant && T && this.prefabs.bomb) {   // a table with the bomb on it (the Battlefield's tower and depot, 17 Dec, Jordan): hold grip on it to set it off
+        o.setPositionWorld([c.pos[0], T.y + T.top, c.pos[2]]);
+        const wd = this.gfx.color([0.3, 0.24, 0.17, 1], { key: 'table' }), w = T.w / 2, d = T.d / 2;
+        const g = new Geo().box([-w, -0.05, -d], [w, 0, d], 1); for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.box([sx * (w - 0.06) - 0.03, -T.top, sz * (d - 0.06) - 0.03], [sx * (w - 0.06) + 0.03, -0.05, sz * (d - 0.06) + 0.03], 1);
+        this.gfx.draw(o, g, wd); const b = this.engine.scene.instantiate(this.prefabs.bomb).root; b.parent = o; b.setPositionLocal([0, 0, 0]);
+        const led = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledR), ok = this.gfx.draw(o, new Geo().box([-0.02, 0.176, 0.07], [0.02, 0.19, 0.1], 1), this.mat.ledG); setActive(ok, false); setActive(led, false);
+        return { o, led, ok, table: true };
+      }
       this.gfx.draw(o, new Geo().box([-0.22, -0.16, -0.08], [0.22, 0.16, 0.08], 1).box([-0.2, -0.12, 0.08], [-0.08, 0.12, 0.14], 1).box([0.08, -0.12, 0.08], [0.2, 0.12, 0.14], 1), this.mat.charge);
       const led = this.gfx.draw(o, new Geo().box([-0.03, 0.1, 0.08], [0.03, 0.14, 0.13], 1), this.mat.ledR); const ok = this.gfx.draw(o, new Geo().box([-0.03, 0.1, 0.08], [0.03, 0.14, 0.13], 1), this.mat.ledG); setActive(ok, false);
       return { o, led, ok };
@@ -362,6 +372,10 @@ export class Game {
     this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
     this.ambient = SK.ambient || AMBIENT; this.sunToward = !this.night && SK.sun && SK.sun.dir ? norm(SK.sun.dir.map(v => -v)) : null; this.sunT = 0; this.charging = false; this.sunDir(SK.sun.dir); this.sunLight(SK.sun.set ? SK.sun : null); this.tuneMaterials([SK.sky[0], SK.sky[1], SK.sky[2], SK.fog]);
     if (LV.lamps) this.cityLights(this.night, D);   // a map whose street lamps and windows light up at night
+    // a map's own sound, everywhere on it (the Battlefield's war music, and the battle under it): looping, fading in. The music
+    // follows the MUSIC setting; the rest always plays
+    if (D.loops) { const lv = D.id; this.sfx.load(D.loops.map(l => l.name)).then(() => { if (this.levelId !== lv || this.mode !== 'mission') return;
+      for (const l of D.loops) { if (l.music && !this.opts.music) continue; const h = this.sfx.bgLoop(l.name, l.gain); if (h) (this.levelLoops = this.levelLoops || []).push(h); } }).catch(() => {}); }
     if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
     this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
@@ -2285,6 +2299,7 @@ export class Game {
     m.charges.forEach((c, i) => {
       const v = this.charges[i]; if (!v) return;
       if (c.plant) { if (c.boomed && !v.gone) { v.gone = true; const nd = m.def.charges[i].node, t = nd && this.mapRoot && this.mapRoot.findByNameRecursive ? this.mapRoot.findByNameRecursive(nd)[0] : null; if (t) setActive(t, false); }
+        if (v.table) { setActive(v.o, !c.boomed); setActive(v.led, !c.armed && !c.boomed && performance.now() % (c.fuse < 4 ? 200 : 600) < (c.fuse < 4 ? 100 : 300)); return; }   // the table and its bomb: there till it goes off, blinking once set
         setActive(v.o, !c.armed && !c.boomed); if (!c.armed && !c.boomed) { setActive(v.ok, false); setActive(v.led, performance.now() % (c.fuse < 4 ? 200 : 600) < (c.fuse < 4 ? 100 : 300)); } return; }
       setActive(v.ok, !c.armed); setActive(v.led, c.armed && (performance.now() % 1000 < 500));
       if (v.wires) v.wires.forEach((W, w) => setActive(W.mid, !c.cut[w]));
@@ -2393,7 +2408,7 @@ export class Game {
       const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power && !this.morphFrom ? this.power : null) : [];
       const MB = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).morph; if (MB && rows.length !== undefined && this.p.alive && (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr) rows.push({ label: 'FACE', icon: 'face', color: '#b26bff', frac: this.morphFrom ? this.morphT / MB.time : 1 - (this.morphCool || 0) / MB.recharge, state: this.morphFrom ? 'on' : this.morphCool > 0 ? 'wait' : 'ready' });
       const show = rows.length > 1 || (rows.length === 1 && rows[0].state !== 'ready'); this.hudBars.show(show);
-      if (show) { const q = this.headQuat(), h = this.headWorld(); const hb = this.hudBars.rowH * Math.min(rows.length, 7); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.33 - hb / 2, -0.85]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.3))); this.hudBars.draw(rows); }
+      if (show) { const q = this.headQuat(), h = this.headWorld(); const hb = this.hudBars.rowH * Math.min(rows.length, 7); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.6 - hb / 2, -0.62]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.75))); this.hudBars.draw(rows); }   // (17 Dec, Jordan: well up, out of your line of sight - glance up to read it)
     }
     // wrist display over the left forearm (desktop: low left of the view)
     // VR: on the inside of the left wrist (15 Dec, Jordan: it sat on top, by the thumb): turn the palm up and read it, its face out

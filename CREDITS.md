@@ -45,7 +45,7 @@ game's store listing and in an in-game credits screen before release.
 | `static/assets/models/lift.glb` | "Elevator" (https://sketchfab.com/3d-models/elevator-221312f2fd7f47af8ba0003f4573f1dd), via You Can't Hide | ART_LOLL (https://sketchfab.com/evgenytvidov) | CC BY 4.0 | the tower's lifts: backdrop wall, floor plane and door panels dropped, scaled and turned as You Can't Hide does, textures shrunk (`tools/lift_import.py`) |
 | `static/assets/models/bomb.glb` | "Bomb" (https://sketchfab.com/3d-models/bomb-de254bd2521c49db9d4710829cf42868) | heedongq (https://sketchfab.com/heedongq) | CC BY 4.0 | transforms applied, scaled to 55 cm, texture shrunk with its emissive added (`tools/bomb_import.py`); the three wires to cut are drawn by the game |
 | `static/assets/city.glb` (the Halcyon club's furniture) | "Night Club" (https://sketchfab.com/3d-models/night-club-51698a2a7171450ea40438a5dbc105f5) | MBRODERI2 (https://sketchfab.com/MBRODERI2) | CC BY 4.0 | cut into a furniture kit by You Can't Hide's tools/club_kit.py; placed and textures shrunk by `tools/city_sets.py` |
-| `static/assets/sfx/*` | see `static/assets/sfx/CREDITS.md` | Free Firearm Sound Library, Kenney (CC0); hostage voices and the club's music from Pixabay | CC0 / Pixabay Content License | from You Can't Hide |
+| `static/assets/sfx/*` | see `static/assets/sfx/CREDITS.md` | Free Firearm Sound Library, Kenney (CC0); hostage voices, the dojo's and the Battlefield's music and battle sounds from Pixabay | CC0 / Pixabay Content License | from You Can't Hide |
 
 The dam map (`static/assets/dam.glb`, `dam_height.bin`: model, textures, layout; made by `tools/dam_make.py` and `tools/dam_build.py`),
 dojo textures, the Matrix terminal, icons and all code are original to this project.

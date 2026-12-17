@@ -65,3 +65,10 @@ console.log(`ok (GP-T800: shut down after ${won.t.toFixed(0)} s, ${won.inSun.toF
   const pl = { id: 'me', feet: [10, 0, -106], head: [10, 1.6, -106], alive: true }; e.pos = [9.5, 0, -118.5];
   M.update(1 / 30, [pl]); e.pow = 0.3; e.seek = true; let t = 0; for (; t < 30 && !e.sunlit; t += 1 / 30) M.update(1 / 30, [pl]);
   assert(e.sunlit, `from the east room to the sun: stuck at ${e.pos.map(v => v.toFixed(2))}`); console.log(`ok (east room to the middle room's sun in ${t.toFixed(1)} s)`); }
+// the targets: a table with the bomb on it, which you can walk up to (a spot within arm's reach of the bomb, clear, on the ground)
+for (const c of D.charges) {
+  assert(c.table && Math.abs(c.pos[1] - (c.table.y + c.table.top + 0.16)) < 1e-6, 'a table with the bomb on top');
+  const ok = [[0, 0.75], [0, -0.75], [0.95, 0], [-0.95, 0]].some(([dx, dz]) => !W2.blockedAt(c.pos[0] + dx, c.pos[2] + dz, c.table.y, 0.25, 1.7) && Math.abs(W2.ground(c.pos[0] + dx, c.pos[2] + dz, c.table.y + 0.5) - c.table.y) < 0.3);
+  assert(ok, `you can stand by the ${c.zone} table`);
+}
+console.log('ok (the bombs on their tables)');

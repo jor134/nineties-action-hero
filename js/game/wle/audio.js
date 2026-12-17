@@ -9,7 +9,7 @@ export function unpackBlx(buf) {
   for (let i = 0; i < n; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out[i] = src[i] ^ (x & 0xFF); }
   return out.buffer;
 }
-export const BLX = new Set(['club_music', 'dojo_music', 'vo_c_cry_f_1', 'vo_c_cry_f_2', 'vo_c_cry_f_3', 'vo_c_cry_f_4', 'vo_c_cry_m_1', 'vo_c_cry_m_2', 'vo_c_cry_m_3',
+export const BLX = new Set(['club_music', 'dojo_music', 'bf_music', 'bf_war', 'vo_c_cry_f_1', 'vo_c_cry_f_2', 'vo_c_cry_f_3', 'vo_c_cry_f_4', 'vo_c_cry_m_1', 'vo_c_cry_m_2', 'vo_c_cry_m_3',
   'vo_c_die_f_1', 'vo_c_die_m_1', 'vo_c_help_f_1', 'vo_c_help_m_1', 'vo_c_sigh_f_1', 'vo_c_sigh_m_1']);
 const TTS = typeof globalThis !== 'undefined' && globalThis.speechSynthesis ? globalThis.speechSynthesis : null;
 export class Sfx {

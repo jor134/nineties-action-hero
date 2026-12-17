@@ -40,11 +40,14 @@ export const BATTLEFIELD = {
   hostageCount: 4, sight: 55,
   backup: { delay: 40, callMsg: 'THEY\'RE RADIOING FOR BACKUP - BLOW THE RADIO TOWER (NORTH-EAST)', goMsg: 'ENEMY BACKUP INBOUND FROM THE NORTH' },
   ways: { nodes: { LZ: [P.lz[0], P.lz[2]] }, links: '' },
-  // the two things to blow up: plant C4 (hold grip 3 s), it goes off 12 s later
+  // the two things to blow up (17 Dec, Jordan: he couldn't find where): a table by each with the bomb on it (the city's bomb
+  // model, game.js); hold grip on the bomb to set it (3 s), it goes off 12 s later. pos: the table's spot on the ground
   targets: [
-    { pos: P.mast, yaw: 0, zone: 'radio', label: 'RADIO TOWER - PLANT C4', node: 'bf-mast', blast: P.mastCentre },
-    { pos: P.dump, yaw: Math.PI / 2, zone: 'dump', label: 'AMMO DEPOT - PLANT C4', node: 'bf-dump', blast: P.dumpCentre },
+    { pos: [P.mast[0], 0, P.mast[2] + 1.2], yaw: 0, zone: 'radio', label: 'RADIO TOWER - SET THE BOMB', node: 'bf-mast', blast: P.mastCentre },
+    { pos: [P.dump[0] - 0.8, 0, P.dump[2]], yaw: Math.PI / 2, zone: 'dump', label: 'AMMO DEPOT - SET THE BOMB', node: 'bf-dump', blast: P.dumpCentre },
   ],
+  // the war music, and the battle going on all round under it (Pixabay: game.js level loops; the music follows the MUSIC setting)
+  loops: [{ name: 'bf_music', gain: 0.34, music: true }, { name: 'bf_war', gain: 0.5 }],
   chargeWord: 'C4', brief: 'BLOW THE RADIO TOWER AND THE AMMO DEPOT, FREE THE FOUR POWS - THEN GP-T800 IN THE BUNKER: KEEP HIM OUT OF THE SUN',
   hvtNag: 'GP-T800 IS IN THE BUNKER (NORTH) - FISTS ONLY: KEEP HIM IN THE SHADE TILL HIS POWER RUNS OUT', hvtDown: 'GP-T800 IS DOWN - CHOPPER INBOUND, AT THE LZ (SOUTH-WEST)',
   hvtTask: 'SHUT DOWN GP-T800', hvtPower: true,
@@ -105,7 +108,9 @@ export function buildBattlefield(world, seed = 1) {
     hvtNag: L.hvtNag, hvtDown: L.hvtDown, hvtTask: L.hvtTask, hvtPower: L.hvtPower,
     winMsg: L.winMsg, winLossMsg: L.winLossMsg, chargeWord: L.chargeWord, timeoutAny: L.timeoutAny, timeoutMsg: L.timeoutMsg,
     enemies: [...crew(r), ...guards, t800].map(place),
-    charges: L.targets.map(t => ({ pos: t.pos.slice(), yaw: t.yaw, zone: t.zone, plant: true, label: t.label, node: t.node, blast: t.blast })),
+    charges: L.targets.map(t => { const T = { y: world.ground(t.pos[0], t.pos[2], 50) || 0, top: 0.85, w: 1.2, d: 0.7 }, q = [t.pos[0], T.y + T.top + 0.16, t.pos[2]];
+      const hw = (t.yaw ? T.d : T.w) / 2, hd = (t.yaw ? T.w : T.d) / 2; world.addBox([t.pos[0] - hw, T.y, t.pos[2] - hd], [t.pos[0] + hw, T.y + T.top, t.pos[2] + hd], 'table', { walk: true, solid: true, shoot: true });
+      return { pos: q, yaw: t.yaw, zone: t.zone, plant: true, label: t.label, node: t.node, blast: t.blast, table: T }; }),
     hostages: picks.map((h, i) => { const path = [...h.out, GATE_IN, GATE_OUT].map(q => stand(q[0], q[2])); return { pos: h.pos.slice(), yaw: h.yaw, zone: h.zone, path, end: stand(SAFE[0], SAFE[2]), model: ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1'][i % 4] }; }),
   };
   return { geo: {}, def, start: L.start.map(p => p.slice()), startYaw: L.startYaw, floorY: null, cars: P.vehicles.map(([x, y, z, yaw, kind]) => ({ kind, pos: [x, y, z], yaw })) };
