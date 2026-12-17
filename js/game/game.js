@@ -2082,7 +2082,7 @@ export class Game {
   smokeAt(p, s = 1, life = 0.7) { if (s <= 1 && dist(p, this.headWorld()) < 0.35) return; const it = this.take('smoke', life); if (!it) return; it.life = life; it.s = s; it.o.setPositionWorld(p); it.at = p.slice(); this.smokeTick(it); }   // (none in your own eyes)
   smokeTick(it) {
     const k = 1 - it.t / it.life, h = this.headWorld(), r = 0.05 * it.s * (1 + 2.2 * k), a = 0.45 * (1 - k) * Math.min(1, k * 8 + 0.3);
-    it.o.setPositionWorld([it.at[0], it.at[1] + 0.12 * it.s * k, it.at[2]]); const to = sub(h, it.at); if (len(to) > 0.05) it.o.setRotationWorld(qlook(scale(to, 1 / len(to))));
+    it.o.setPositionWorld([it.at[0], it.at[1] + 0.12 * it.s * k, it.at[2]]); const to = sub(h, it.at); if (len(to) > 0.05) it.o.setRotationWorld(qlook(scale(to, -1 / len(to))));   // (qlook aims -z: the discs' drawn side, +z, has to face you - 17 Dec it faced away: only its shadow showed)
     for (const P of it.parts) { P.o.setPositionLocal(P.off.map((v, i) => i < 2 ? v * r : -v)); P.o.setScalingLocal([r, r, 1]); if (P.m) Gfx.set(P.m, 'diffuseColor', [P.g, P.g, P.g * 0.97, a]), Gfx.set(P.m, 'ambientColor', [P.g * 0.8, P.g * 0.8, P.g * 0.78, a]); }
   }
   take(kind, life) { const pool = this.pools[kind], it = pool.find(x => x.t <= 0) || pool[0]; it.t = life; setActive(it.o, true); it.fall = undefined; return it; }

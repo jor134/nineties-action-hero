@@ -45,6 +45,9 @@ const shootAt = (g, p, frames = 3) => { lookAt(g, p); g.input.mouse.locked = tru
 // ---- dojo ----
 const g = await newGame();
 assert.equal(g.mode, 'dojo'); assert(g.display && g.display.ok, 'hero rig found in hero.glb');
+// a hit's smoke faces you (17 Dec: it faced away, so only its shadow showed): its discs' drawn side (+z) toward your eyes
+{ const h = g.headWorld(), at = [h[0], h[1], h[2] - 2]; g.smokeAt(at, 1, 0.6); const it = g.pools.smoke.find(x => x.t > 0), q = it.o.getRotationWorld([0, 0, 0, 1]);
+  const z = (await import('../js/game/math.js')).qrot(Array.from(q), [0, 0, 1]); assert(z[2] > 0.9, 'smoke faces the viewer: ' + z.map(v => v.toFixed(2))); }
 // DEV lives inside CREDITS now (17 Dec): not on the main menu
 g.pick({ id: 'main' }); assert(!g.menu.items.some(it => it.id === 'dev') && g.menu.items.some(it => it.id === 'credits'), 'main menu: CREDITS, no DEV');
 g.pick({ id: 'credits' }); assert(g.menu.page === 'credits' && g.menu.items.some(it => it.id === 'dev') && g.menu.items.some(it => /MODELS: /.test(it.label)), 'CREDITS: the artists, and DEV at the bottom');

@@ -10,7 +10,7 @@ this list (newest first within each section), then remove items as they're done 
   on (a finish always counts): DEV > RESET MY PROGRESS now wipes this player's progress (the Worker's copy too) to test as new.
 - **Hit smoke instead of the beige cube** *(17 Dec)*: where a shot lands (or a blade blocks), a puff of soft grey see-through smoke
   that faces you, spreads, drifts up and fades (0.6 s); none right in your own eyes. A C4 blast throws a big cloud instead of a
-  5 m beige cube. Also: store installs go straight into VR at launch. Check: the smoke reads as smoke.
+  5 m beige cube. (First version faced away from you - only its shadow showed; fixed the same day.) Also: store installs go straight into VR at launch. Check: the smoke reads as smoke.
 - **Round of fixes** *(17 Dec, after Jordan's headset pass)*: GP-T800 made beatable (he died trying: 70 s of shade outlasted
   you) - now ~40 s, each clean hit costs him 4% power, slower recharge, softer punches (9); a straight fist-fight takes him down
   in ~30 s, his punches 90 damage if none are blocked. Hover cars: the glow layers came off (they looked bad; a real glow needs
