@@ -8,8 +8,7 @@
 // (floor 3) to take back - until you do, being spotted gets the lower block opened and a wave of prisoners comes up the stairs
 // after you (mission.js backup + hunt); and a night version (floodlights, lamps round the galleries).
 // Map, colliders and named points: tools/prison_make.py (static/assets/prison.glb, prison_height.bin, levels/prison_layout.js).
-// The prisoners: the terrorists in orange (tools/prisoner_make.py). The general: a stand-in (the Downtown boss's model) until
-// Jordan's Mixamo-rigged General Ross arrives.
+// The prisoners: the terrorists in orange (tools/prisoner_make.py). The general: General Ross, Mixamo-rigged (chars.js RIGS.general).
 import { rng } from '../math.js';
 import { COLLIDERS, RINGS, OBBS, P } from './prison_layout.js';
 import { BOSS_MELEE } from './dam.js';
@@ -25,7 +24,10 @@ const PRIS = ['pris_thug', 'pris_gunman'];
 const ENTRANCE_OUT = [0, 0, 24];                                                           // outside the front door: where the freed guards go
 
 // someone on floor `lv` at angle a: a ring of them round the gallery (r 10.9), the hall (lv 0) or in a cell (r 14)
-const at = (lv, a, r = RG, model = PRIS[Math.round(a) % 2], extra = {}) => ({ pos: pol(a, r, LV[lv]), yaw: r < 9.5 ? outward(a) : inward(a), model, ...extra });
+// (on a gallery: looking along it toward the stair you come up by - the gallery's wall hides the well since 16 Dec)
+const lookAt = (from, to) => Math.atan2(-(to[0] - from[0]), -(to[1] - from[1]));
+const alongTo = (lv, a, r) => { const arr = stairBay(lv - 1), d = ((arr - a + 540) % 360) - 180; return lookAt(pol(a, r), pol(a + Math.sign(d || 1) * 25, r)); };
+const at = (lv, a, r = RG, model = PRIS[Math.round(a) % 2], extra = {}) => ({ pos: pol(a, r, LV[lv]), yaw: r < 9.5 ? outward(a) : lv > 0 && r < 12 ? alongTo(lv, a, r) : inward(a), model, ...extra });
 const facing = (lv, a, r, look, model, extra = {}) => ({ pos: pol(a, r, LV[lv]), yaw: look, model, ...extra });
 
 // the stairs all the way up: in at the front door, round the hall to the north stair, each floor round to its next stair, to the
@@ -39,7 +41,8 @@ export const PRISON = {
   id: 'prison', title: 'MISSION 04: THE PRISON', time: 1800,
   terrain: 'assets/prison.glb', height: 'assets/prison_height.bin',
   models: { pris_thug: 'assets/models/pris_thug.glb', pris_gunman: 'assets/models/pris_gunman.glb', lo_pris_thug: 'assets/models/lo/pris_thug.glb',
-    lo_pris_gunman: 'assets/models/lo/pris_gunman.glb', hero_pris_thug: 'assets/models/hero_pris_thug.glb', hero_pris_gunman: 'assets/models/hero_pris_gunman.glb' },
+    lo_pris_gunman: 'assets/models/lo/pris_gunman.glb', hero_pris_thug: 'assets/models/hero_pris_thug.glb', hero_pris_gunman: 'assets/models/hero_pris_gunman.glb',
+    general: 'assets/models/general.glb', lo_general: 'assets/models/lo/general.glb' },
   // a clear afternoon; more ambient light than outdoors elsewhere (the galleries are under a roof, lit by the skylights and windows)
   sky: [0.6, 0.7, 0.82, 1], fog: 0.006, ambient: [0.42, 0.42, 0.45, 1], sun: { dir: [-0.35, -0.85, 0.4] },
   // the host's NIGHT: dark blue sky and haze, a weak moon; the floodlights in the yard, the lamps round the galleries and in the tower
@@ -88,7 +91,7 @@ export const PRISON = {
     // the lower block's prisoners: locked in until he opens it (backup), then up the stairs after you, floor by floor to the top
     ...[[-1.2, 0], [0, 0.8], [1.2, 0], [-0.6, 1.8], [0.6, 1.8], [0, 2.8]].map(([x, z], i) => ({ pos: [x, 27 + z], yaw: 0, model: PRIS[i % 2], reserve: true, hunt: WAY_UP.map(q => q.slice()) })),
     // the general: on the roof's walkway, north side; hand to hand (no guns up there): the whole walkway is his arena
-    { pos: pol(270, 15.2, DECK), yaw: inward(270) + Math.PI / 2, model: 'boss', hp: 600, hvt: true, hearing: 20, name: 'THE GENERAL',
+    { pos: pol(270, 15.2, DECK), yaw: inward(270) + Math.PI / 2, model: 'general', hp: 600, hvt: true, hearing: 20, name: 'THE GENERAL',
       boss: { arena: { ring: { c: [0, 0], r0: R.step, r1: R.outer - 0.42 }, y0: DECK - 1, y1: DECK + 2.5, top: P.parapet }, hp: 600, perPlayer: 300, edges: true }, melee: BOSS_MELEE },
   ],
 };

@@ -36,6 +36,9 @@ export const RIGS = {
   gunman: { file: 'assets/models/gunman.glb', k: 1.78 / 0.019466, roles: { hips: 'roothips', spine: 'spineupper1', neck: 'headnecklower', head: 'headneckupper', upL: 'armleftshoulder2', foreL: 'armleftelbow', handL: 'armleftwrist', upR: 'armrightshoulder2', foreR: 'armrightelbow', handR: 'armrightwrist', thighL: 'legleftthigh', shinL: 'legleftknee', footL: 'legleftankle', thighR: 'legrightthigh', shinR: 'legrightknee', footR: 'legrightankle' } },
 };
 // the prison's armed prisoners (Mission 04): the terrorists in orange jumpsuits (tools/prisoner_make.py), loaded with that map only
+// the prison's boss, the rogue general (16 Dec): "General Ross (Textured)(Rigged)" (CAPTAAINR, CC BY 4.0), rigged by Jordan in Mixamo
+// (tools/fbx_import.py, hero_pack.py); 1.94 m. Loaded with the prison only (levels/prison.js models)
+RIGS.general = { file: 'assets/models/general.glb', k: 1.0, roles: MIXAMO };
 RIGS.pris_thug = Object.assign({}, RIGS.thug, { file: 'assets/models/pris_thug.glb' });
 RIGS.pris_gunman = Object.assign({}, RIGS.gunman, { file: 'assets/models/pris_gunman.glb' });
 RIGS.hero_pris_thug = Object.assign({}, RIGS.hero_thug, { file: 'assets/models/hero_pris_thug.glb' });

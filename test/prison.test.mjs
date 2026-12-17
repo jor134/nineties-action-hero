@@ -63,7 +63,7 @@ assert(world.move(pol3(0, 6, LV[2]), 0, 3)[2] < 0.9, 'the bridge\'s railing hold
   assert(!m2.charges[ci].armed && m2.enemies.filter(e => e.state === 'off').length === 6, 'control taken: no wave');
 }
 // ---- walls and drops hold
-assert(world.move([0, LV[2], 10.9], 0, -3)[2] > 9.7, 'the railing stops you falling into the well');
+assert(world.move([0, LV[2], 10.9], 0, -3)[2] > 9.8, 'the gallery\'s wall stops you falling into the well');
 assert(Math.hypot(...[0, 2].map(k => world.move(pol3(45, 15.5, 0), 4 * Math.cos(45 * D2R), 4 * Math.sin(45 * D2R))[k])) < 16.4, 'the outer wall holds');
 { const q = world.move(pol3(80, 10.6, LV[3]), 0.6 * Math.cos(80 * D2R) * 4, 0.6 * Math.sin(80 * D2R) * 4); assert(Math.hypot(q[0], q[2]) < 12 || Math.abs(q[1] - LV[3]) < 0.05, 'cells off the gallery: same floor'); }
 { const q = walk(pol3(15, 10.9, LV[3]), [pol3(15, 14.5, LV[3])], 'into a cell'); assert(Math.abs(q[1] - LV[3]) < 0.05, 'a cell\'s floor'); }
@@ -71,7 +71,9 @@ assert(world.move(pol3(7.5, 14, LV[1]), -0.5 * Math.sin(7.5 * D2R) * 6, 0.5 * Ma
 { const s = pol3(0, 14, LV[1]), q = world.move(s, -Math.sin(0) * 4 + 0, 4); assert(Math.atan2(q[2], q[0]) / D2R < 8, 'the party wall between cells holds: ' + q.map(v => v.toFixed(2))); }
 assert(world.move([0, 0, 21.5], 0, -12)[2] < 12, 'in through the front door'); assert(world.move(pol3(60, 20, 0), -2, -2), 'the yard');
 // sight: across the well from gallery to gallery (over the railings), but not through the outer wall or the tower
-assert(world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(110, 10.9, LV[2] + 1.6)), 'you see across the well');
+assert(!world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(110, 10.9, LV[2] + 1.6)), 'the gallery\'s wall: no shots across the well (16 Dec)');
+assert(!world.los(pol3(90, 10.4, 1.6), pol3(200, 10.9, LV[3] + 1.6)), 'nor from the galleries down into the hall');
+assert(world.los(pol3(20, 10.9, LV[2] + 1.6), pol3(60, 10.9, LV[2] + 1.6)), 'along your own gallery you see them');
 assert(!world.los(pol3(30, 10.9, LV[2] + 1.6), pol3(210, 10.9, LV[2] + 1.6)), 'not through the tower\'s wall');
 assert(world.los(pol3(0, 10.9, LV[2] + 1.6), pol3(180, 10.9, LV[2] + 1.6)), 'but straight through its two doors, along the bridges');
 assert(!world.los(pol3(0, 14, LV[1] + 1.6), pol3(0, 22, LV[1] + 1.6)), 'not out through the wall');

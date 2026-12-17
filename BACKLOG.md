@@ -21,9 +21,14 @@ this list (newest first within each section), then remove items as they're done 
   the two captured guards walking out, the ladder in the top floor's south cell, the general on the roof walkway and the parapet
   knock-off, the chopper hovering off the roof. Light under the roof (more ambient light than outdoors: too dark or too flat?).
   Say when it can go into MISSIONS (remove `dev: true` in levels/index.js).
-- **The general's model** *(16 Dec)*: Jordan is rigging "General Ross" in Mixamo and will send it; until then the general is the
-  Downtown boss's model. Then: tools/fbx_import.py or the Mixamo glb, `RIGS.general`, `model: 'general'` in levels/prison.js.
-  The model is a fan model of Marvel's General Ross: for the store, give him our own name and check his look isn't Marvel's.
+- **The general's name and look** *(16 Dec)*: General Ross is in (Jordan's Mixamo rig, on the roof). He's a fan model of Marvel's
+  General Ross: before the store release, give him our own name (he's "THE GENERAL" in the game) and check nothing reads as Marvel's.
+- **Prison round 3** *(16 Dec)*: the galleries have a wall on the well side now (floor to ceiling, a doorway onto each bridge):
+  you fight only the floor you're on; the outer wall seen from inside the cells, the window bars, the tower and every round wall
+  are solid from both sides (they were wound the wrong way or had only one face). Check in the headset; the hall can still be
+  seen into from the bridges (they cross the open middle).
+- **Getting up after a throw** *(16 Dec)*: the sparring partner (and a thrown terrorist) stands back up straight when he gets up
+  (he walked at you folded on the floor). Check in the dojo.
 - **The prison model's licence** *(16 Dec)*: "Panopticon: A Round Prison" is Sketchfab Standard (not CC). Using it in a game is
   allowed, but the game serves its maps as downloadable .glb files; ours uses only its wall, bars and arcade, merged into our map
   and retextured. Decide before the store release: keep it (ask the author to be safe) or rebuild those three parts ourselves.

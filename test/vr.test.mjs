@@ -632,7 +632,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   for (let k = 1; k <= 6; k++) { pose.R.p = toLocal(M.add(chest(), [0.06 * k, 0, 0])); step(1); }
   press(SR, 1, false); step(1); assert(!P.held && P.fly, 'swung and let go: it flies');
   step(72 * 2.5); assert(!P.fly && S.score.you >= 1, 'it landed: a point to you (' + S.score.you + ')');
-  step(72 * 2); g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
+  step(72 * 2); { const hd = g.sparChar.b.head.getPositionWorld([0, 0, 0]), hip = g.sparChar.b.hips.getPositionWorld([0, 0, 0]); assert(!g.sparRag.rag && hd[1] - P.pos[1] > 1.4 && hip[1] - P.pos[1] > 0.75, 'back on its feet, standing up straight (not walking at you folded on the floor): head ' + (hd[1] - P.pos[1]).toFixed(2)); }
+  g.p.body = g.world.move([P.pos[0], P.pos[1], P.pos[2] + 0.9], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); step(2);
   pose.R = { p: toLocal(chest()), q: [0, 0, 0, 1] }; step(2); press(SR, 1); step(2); assert(P.held, 'gripped again');
   step(72 * 10.2); assert(!P.held && !g.grab, 'held on 10 s: it broke loose'); press(SR, 1, false); step(2);
 }

@@ -1353,6 +1353,7 @@ export class Game {
     if (ec.rag && e.alive) {
       if (flying || down) { ec.rag.setPin(null); ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
       this.rags.delete(ec.rag); ec.rag = null; ec.ragTried = false;   // on his feet again: back to the animation
+      if (c && c.resetPose) { c.place(e.pos, e.yaw); c.resetPose(); }   // every bone up off the floor first (the clips only move the legs: the spine, arms and head stayed folded as the ragdoll left them)
     }
     return false;
   }

@@ -337,8 +337,20 @@ def door_planes(top=2.6):
     a0, a1 = (S_BAY - DOOR_A) * D2R, (S_BAY + DOOR_A) * D2R
     return [(np.array([0, 1, 0.]), top), (np.array([math.sin(a0), 0, -math.cos(a0)]), 0.0), (np.array([-math.sin(a1), 0, math.cos(a1)]), 0.0), (np.array([0, 0, -1.]), -12.0)]
 OUT = drop_degenerate(cut_out(OUT, door_planes())); BARS = drop_degenerate(cut_out(BARS, door_planes()))
+def arc_uv(P):
+    a = np.arctan2(P[..., 2], P[..., 0]); c = P.mean(1); a0 = np.arctan2(c[:, 2], c[:, 0])[:, None]; da = (a - a0 + np.pi) % (2 * np.pi) - np.pi
+    lv = np.array([max([l for l in LV if l <= y + 0.01] or [0]) for y in c[:, 1]])[:, None]
+    return np.stack([(a0 + da) * R_ARCH / 3.0, -(P[..., 1] - lv) / 3.0], -1)
 tri_add('brick', OUT, wall_uv(OUT), N=smooth_normals(OUT))
-tri_add('iron', BARS, wall_uv(BARS, 0.5))
+# the model's wall has only its outside face (seen from a cell: nothing, the yard straight through). Its inside face: the outside
+# face's triangles moved in to the wall's inner radius, facing in, whitewashed like the cells (the window openings line up)
+c_ = OUT.mean(1); nO = np.cross(OUT[:, 1] - OUT[:, 0], OUT[:, 2] - OUT[:, 0]); nO /= np.linalg.norm(nO, axis=1, keepdims=True) + 1e-12
+radO = c_[:, [0, 2]] / np.linalg.norm(c_[:, [0, 2]], axis=1, keepdims=True); face = (np.linalg.norm(c_[:, [0, 2]], axis=1) > 16.9) & ((nO[:, 0] * radO[:, 0] + nO[:, 2] * radO[:, 1]) > 0.9)
+INF = OUT[face].copy(); rr = np.linalg.norm(INF[..., [0, 2]], axis=2, keepdims=True); INF[..., [0, 2]] *= (R_IN - 0.03) / rr
+INF = INF[:, ::-1].copy(); INF = INF[INF.mean(1)[:, 1] < CEIL + 0.02]
+tri_add('cell', INF, arc_uv(INF))
+# the window bars: the model's are one-sided too: both sides
+tri_add('iron', BARS, wall_uv(BARS, 0.5)); BB = BARS[:, ::-1].copy(); tri_add('iron', BB, wall_uv(BB, 0.5))
 # the doorway's reveals and lintel (the cut faces), a heavy stone frame
 for s in (-1, 1):
     a = S_BAY + s * DOOR_A; p0, p1 = pol(a, R_IN - 0.05), pol(a, R_OUT + 0.05)
@@ -347,10 +359,6 @@ p0, p1 = pol(S_BAY, R_IN - 0.05), pol(S_BAY, R_OUT + 0.05)
 obox('concrete', [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2], [(R_OUT - R_IN) / 2 + 0.12, DOOR_W / 2 + 0.22], S_BAY, 2.6, 2.95, t=1.0)
 # the arcade of cell fronts (whitewashed; both faces: the model's is one-sided)
 ARC = whole(src_tris({16})); c = ARC.mean(1); ARC = ARC[(c[:, 1] < CEIL + 0.05) & (np.linalg.norm(c[:, [0, 2]], axis=1) < 12.3)]
-def arc_uv(P):
-    a = np.arctan2(P[..., 2], P[..., 0]); c = P.mean(1); a0 = np.arctan2(c[:, 2], c[:, 0])[:, None]; da = (a - a0 + np.pi) % (2 * np.pi) - np.pi
-    lv = np.array([max([l for l in LV if l <= y + 0.01] or [0]) for y in c[:, 1]])[:, None]
-    return np.stack([(a0 + da) * R_ARCH / 3.0, -(P[..., 1] - lv) / 3.0], -1)
 tri_add('cell', ARC, arc_uv(ARC))
 ARC2 = ARC[:, ::-1].copy(); tri_add('cell', ARC2, arc_uv(ARC2))
 print('shell from the model:', len(OUT), 'wall,', len(BARS), 'bars,', len(ARC) * 2, 'arcade triangles')
@@ -398,15 +406,19 @@ for i, y in enumerate(LV):
         cylwall('cell', R_RAIL - 0.08, y - 0.25, y, 0, 360, inward=True, t=3.0)          # the gallery's edge
         ring(R_RAIL - 0.08, R_ARCH + 0.02, y - 0.25, y, tag='floor')
         ring(R_ARCH - 0.04, R_IN + 0.1, y - 0.25, y, gaps=g, tag='floor')
-        # the railing: posts and two rails, iron; solid (you can't fall), bullets pass. Open where a bridge leaves for the tower
-        bg = [(b, math.degrees(BRIDGE_W / R_RAIL)) for b in BRIDGES]
+        # the gallery's wall on the well side, floor to ceiling (16 Dec, Jordan: was an iron railing, and every prisoner on every floor
+        # shot you from across the well the moment you walked in): you fight only the floor you're on. A doorway onto each bridge
+        bg = [(b, math.degrees(BRIDGE_W / R_RAIL)) for b in BRIDGES]; wt = (LV[i + 1] - 0.25) if i + 1 < len(LV) else CEIL; dh = y + 2.3
+        RW0, RW1 = R_RAIL - 0.12, R_RAIL + 0.03; vf = lambda yy, y=y: -(yy - y) / 3.0
         for a0, a1 in arcs_without(bg, -90, 270):
-            cylwall('iron', R_RAIL, y + 0.98, y + 1.06, a0, a1, inward=True, t=0.5); cylwall('iron', R_RAIL - 0.05, y + 0.98, y + 1.06, a0, a1, t=0.5)
-            annulus('iron', R_RAIL - 0.05, R_RAIL, y + 1.06, a0, a1, t=0.5)
-            cylwall('iron', R_RAIL, y + 0.5, y + 0.54, a0, a1, inward=True, t=0.5); cylwall('iron', R_RAIL - 0.05, y + 0.5, y + 0.54, a0, a1, t=0.5)
-            for b_ in np.arange(a0, a1 + 0.01, (a1 - a0) / max(1, round((a1 - a0) / 3))):
-                p = pol(b_, R_RAIL - 0.025); box('iron', [p[0] - 0.02, y, p[2] - 0.02], [p[0] + 0.02, y + 0.98, p[2] + 0.02], t=0.5, skip=('top', 'bottom'))
-        ring(R_RAIL - 0.06, R_RAIL + 0.02, y, y + 1.06, gaps=bg, tag='rail', walk=False, shoot=False)
+            cylwall('cell', RW0, y, dh, a0, a1, inward=True, t=3.0, vfix=vf); cylwall('cell', RW1, y, dh, a0, a1, t=3.0, vfix=vf)
+        cylwall('cell', RW0, dh, wt, 0, 360, inward=True, t=3.0, vfix=vf); cylwall('cell', RW1, dh, wt, 0, 360, t=3.0, vfix=vf)
+        for c, w in bg:   # the doorways' sides and head
+            for sd in (-1, 1):
+                q = pol(c + sd * w / 2, (RW0 + RW1) / 2); obox('concrete', [q[0], q[2]], [(RW1 - RW0) / 2 + 0.02, 0.04], c + sd * w / 2, y, dh, t=1.0)
+            q = pol(c, (RW0 + RW1) / 2); obox('concrete', [q[0], q[2]], [(RW1 - RW0) / 2 + 0.02, BRIDGE_W / 2 + 0.04], c, dh - 0.05, dh + 0.1, t=1.0)
+        ring(RW0, RW1, y, dh, gaps=bg, tag='wall', walk=False)
+        ring(RW0, RW1, dh, wt, tag='wall', walk=False)
         # the bridges across the well to the tower: stone slab, iron railings both sides
         for b in BRIDGES:
             r0, r1 = R_TOWER + 0.02, R_RAIL + 0.05; c_ = pol(b, (r0 + r1) / 2)
@@ -691,7 +703,12 @@ def write_glb(path, items):
     total = 0; stats = {}
     for (mat, ch), m in sorted(items.items()):
         if not m.P: continue
-        P = np.concatenate(m.P).reshape(-1, 3).astype(np.float32); N = np.concatenate(m.N).reshape(-1, 3).astype(np.float32); U = np.concatenate(m.U).reshape(-1, 2).astype(np.float32)
+        P3 = np.concatenate(m.P); N3 = np.concatenate(m.N); U3 = np.concatenate(m.U)
+        # every triangle wound to face where its normal points (the headset draws front faces only: a triangle wound the other way
+        # can't be seen from the side it was meant to be seen from - see-through walls, 16 Dec)
+        wn = np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]); flip = (wn * N3.mean(1)).sum(1) < 0
+        P3[flip] = P3[flip][:, ::-1]; N3[flip] = N3[flip][:, ::-1]; U3[flip] = U3[flip][:, ::-1]
+        P = P3.reshape(-1, 3).astype(np.float32); N = N3.reshape(-1, 3).astype(np.float32); U = U3.reshape(-1, 2).astype(np.float32)
         key = np.c_[np.round(P / 1e-3), np.round(N * 100), np.round(U * 1e3)].astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
         P, N, U = P[first], N[first], U[first]; I = inv.ravel().astype(np.uint32)
         for s in range(0, len(I), 3 * 21000):
