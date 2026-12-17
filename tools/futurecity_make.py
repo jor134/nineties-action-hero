@@ -91,6 +91,13 @@ def mat_color(name):
     return c
 PAL_N = 8; PAL_C = 16                    # 8 x 8 cells of 16 px: a 128 px texture
 PAL = {}; PAL_IMG = np.zeros((PAL_N * PAL_C, PAL_N * PAL_C, 3), np.uint8)
+def mkey(name):
+    """which of the map's palette materials a source colour goes in, by how it shines in the model: 'glow-rrggbb' (lights and
+    signs: game.js lights them in that colour), 'gloss' (glass, polished white panels: roughness 0.2 or less), 'satin', 'pal' (matte)"""
+    m = next(x for x in MATS if x['name'] == name); r = m.get('pbrMetallicRoughness', {}).get('roughnessFactor', 1.0); e = m.get('emissiveFactor')
+    if e and max(e) > 0.05: return 'glow-%02x%02x%02x' % tuple(int(round(v * 255)) for v in np.clip(e, 0, 1))
+    if name.startswith('glass') or r <= 0.2: return 'gloss'
+    return 'satin' if r <= 0.45 else 'pal'
 def pal_uv(name):
     if name not in PAL:
         k = len(PAL); assert k < PAL_N * PAL_N; PAL[name] = k
@@ -118,8 +125,28 @@ def emit_soup(mat, node, T, U=None, crease=35.0):
     emit(mat, node, P[vid], Nacc, U.reshape(-1, 2)[vid], inv.reshape(-1, 3))
 def emit_prim(node, p, uv=None):
     U = np.tile(pal_uv(p.mat), (len(p.V), 1)) if uv is None else uv
-    emit('pal', node, p.V, p.N, U, p.I)
+    emit(mkey(p.mat), node, p.V, p.N, U, p.I)
 
+FACE_OUT = os.path.join(TMP, 'face_out')
+if not os.path.exists(FACE_OUT): subprocess.run(['gcc', '-O3', '-o', FACE_OUT, os.path.join(TOOLS, 'face_out.c'), '-lm'], check=True)
+def faced(items):
+    """items [(source material, triangles)] of one object, turned so the headset (which draws one side) sees what the model meant:
+    the model is drawn double-sided on Sketchfab; tools/face_out.c says, per triangle, keep, flip, or draw both ways (thin sheets)"""
+    T = np.concatenate([t for _, t in items]).astype(np.float32)
+    with open(TMP + '/fo_i.bin', 'wb') as f: f.write(struct.pack('<i', len(T))); f.write(T.tobytes())
+    subprocess.run([FACE_OUT, TMP + '/fo_i.bin', TMP + '/fo_o.bin'], check=True)
+    fl = np.frombuffer(open(TMP + '/fo_o.bin', 'rb').read(), np.uint8); out = []; k = 0
+    for m, t in items:
+        f = fl[k:k + len(t)]; k += len(t); t = np.array(t, float)
+        t[f == 1] = t[f == 1][:, ::-1]
+        out.append((m, np.concatenate([t, t[f == 2][:, ::-1]])))
+    FACED[0] += int((fl == 1).sum()); FACED[1] += int((fl == 2).sum())
+    return out
+FACED = [0, 0]
+def emit_obj(node, items, split=False):
+    """an object's pieces (source material, triangles) in the palette, faced right"""
+    for m, T in faced(items):
+        if len(T): (emit_split if split else emit_soup)(mkey(m), node, *pal_soup(m, T))
 def qem_soup(T, ratio):
     V, inv = np.unique(np.round(T.reshape(-1, 3), 4), axis=0, return_inverse=True); I = inv.reshape(-1, 3).astype(np.int32)
     I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
@@ -254,7 +281,7 @@ def outward(T, c):
 def pal_soup(mat_name, T): return T, np.tile(pal_uv(mat_name), (len(T), 3, 1))
 
 print('towers, far:', flush=True)
-LM_FAR_RATIO = 0.09
+LM_FAR_RATIO = 0.16
 for bid in sorted(BLDS):
     if bid != 'lm': far_tower(bid, BLDS[bid])
 # the landmark is curved all over: its far version is its own model simplified hard, not blocks
@@ -262,9 +289,7 @@ lmT = {}
 for p in BLDS['lm']: lmT.setdefault(p.mat, []).append(p.tris())
 lmmn = np.concatenate([p.V for p in BLDS['lm']]).min(0); lmmx = np.concatenate([p.V for p in BLDS['lm']]).max(0)
 FAR['lm'] = {'box': [float(lmmn[0]), float(lmmn[2]), float(lmmx[0]), float(lmmx[2])], 'top': float(lmmx[1]), 'walls': [], 'roofs': []}
-for m, L in lmT.items():
-    T = np.concatenate(L); T2 = qem_soup(T, LM_FAR_RATIO if len(T) > 3000 else 0.3)
-    emit_soup('pal', 'fc-far-lm', *pal_soup(m, T2))
+emit_obj('fc-far-lm', [(m, qem_soup(np.concatenate(L), LM_FAR_RATIO if sum(len(x) for x in L) > 3000 else 0.3)) for m, L in lmT.items()])
 pos, AH = pack(TILES); AH = 1 << int(math.ceil(math.log2(max(AH, 64)))); AW = 4096
 ATLAS = np.zeros((AH, AW, 3), np.uint8) + 40
 for i, (nm, im) in enumerate(TILES):
@@ -293,14 +318,13 @@ for bid, F in FAR.items():
     emit_soup('far', f'fc-far-{bid}', T, U)
 
 print('towers, near:', flush=True)
-LM_NEAR = {'material_0': 0.2, 'Material_008': 0.2, '3___Default': 0.3, '2___Default_b': 0.3, '7___Default': 0.5}
+LM_NEAR = {'material_0': 0.4, 'Material_008': 0.4, '3___Default': 0.5, '2___Default_b': 0.5, '7___Default': 0.7}   # Jordan, 17 Dec: more detail
 for bid in sorted(BLDS):
     if bid == 'lm':
-        for m, L in lmT.items():
-            r = LM_NEAR.get(m, 1.0); T2 = np.concatenate(L) if r >= 1 else qem_soup(np.concatenate(L), r)
-            emit_soup('pal', 'fc-near-lm', *pal_soup(m, T2))
+        emit_obj('fc-near-lm', [(m, np.concatenate(L) if LM_NEAR.get(m, 1.0) >= 1 else qem_soup(np.concatenate(L), LM_NEAR[m])) for m, L in lmT.items()])
     else:
-        for p in BLDS[bid]: emit_prim(f'fc-near-{bid}', p)
+        emit_obj(f'fc-near-{bid}', [(p.mat, p.tris()) for p in BLDS[bid]])
+print(f'  faced: {FACED[0]} triangles turned round, {FACED[1]} drawn both ways', flush=True)
 
 print('ground, street furniture:', flush=True)
 GX0, GX1, GZ0, GZ1 = -97.0, 97.0, -83.0, 89.0      # the plazas' slab (its edge drops 2.3 m: a railing keeps you on it)
@@ -323,12 +347,10 @@ for p in GROUND:
     T = p.tris(); hi = T[:, :, 1].max(1) > 0.35
     if not hi.any(): continue
     T = T[hi]; T = qem_soup(T, GROUND_RAISED.get(p.mat, 1.0)) if p.mat in GROUND_RAISED else T
-    emit_split('pal', 'fc-street', *pal_soup(p.mat, T))
+    emit_obj('fc-street', [(p.mat, T)], split=True)
 for top, prims in PROPS:
-    for p in prims:
-        T = p.tris(); r = 0.3 if top.startswith('Canopy') else 1.0
-        if r < 1: T = qem_soup(T, r)
-        emit_split('pal', 'fc-street', *pal_soup(p.mat, T))
+    r = 0.3 if top.startswith('Canopy') else 1.0
+    emit_obj('fc-street', [(p.mat, qem_soup(p.tris(), r) if r < 1 else p.tris()) for p in prims], split=True)
 for bp in BENCHES:   # each a long concrete bench (the model's were 26 k triangles each)
     mn, mx = bp.min(0), bp.max(0); cx, cz = (mn[0] + mx[0]) / 2, (mn[2] + mx[2]) / 2; ax = mx[0] - mn[0] >= mx[2] - mn[2]
     hl = ((mx[0] - mn[0]) if ax else (mx[2] - mn[2])) / 2; hw = 0.3
@@ -337,7 +359,7 @@ for bp in BENCHES:   # each a long concrete bench (the model's were 26 k triangl
         a0, a1, b0, b1 = cx - ex * sx, cx + ex * sx, cz - ez * sz, cz + ez * sz
         V = [[a0, y0, b0], [a1, y0, b0], [a1, y0, b1], [a0, y0, b1], [a0, y1, b0], [a1, y1, b0], [a1, y1, b1], [a0, y1, b1]]
         F = [(4, 6, 5), (4, 7, 6), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
-        emit_split('pal', 'fc-street', *pal_soup('conc1', outward(np.array([[V[a], V[b], V[c]] for a, b, c in F], float), [cx, (y0 + y1) / 2, cz])))
+        emit_split(mkey('conc1'), 'fc-street', *pal_soup('conc1', outward(np.array([[V[a], V[b], V[c]] for a, b, c in F], float), [cx, (y0 + y1) / 2, cz])))
     COLL_BOX.append([cx - ex, 0, cz - ez, cx + ex, 0.5, cz + ez, 'bench', True, True, True])
 
 # ---------------------------------------------------------------- our own buildings: glass pavilions, the landmark's lift and sky deck
@@ -348,7 +370,7 @@ def pbox(mat, a, b, node='fc-ours', skip=(), col=None):
     V = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]
     F = {'bottom': [(0, 2, 1), (0, 3, 2)], 'top': [(4, 5, 6), (4, 6, 7)], 'nz': [(0, 1, 5), (0, 5, 4)], 'px': [(1, 2, 6), (1, 6, 5)], 'pz': [(2, 3, 7), (2, 7, 6)], 'nx': [(3, 0, 4), (3, 4, 7)]}
     T = [[V[i], V[j], V[k]] for f, L in F.items() if f not in skip for i, j, k in L]
-    if T: emit_split('pal', node, *pal_soup(mat, outward(T, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2])))
+    if T: emit_split(mkey(mat), node, *pal_soup(mat, outward(T, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2])))
     if col: COL3(a, b, col)
 def pane(mat, a, b, node='fc-ours'):
     """a thin vertical panel seen from both sides: a box 6 cm thick"""
@@ -513,10 +535,10 @@ for (a, b) in [((GX0, GZ0), (GX1, GZ0)), ((GX1, GZ0), (GX1, GZ1)), ((GX1, GZ1), 
     a, b = np.array(a), np.array(b); e = b - a; L = np.linalg.norm(e); dr = e / L; mid = (a + b) / 2
     P = [[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], RAIL_H, b[1]], [a[0], RAIL_H, a[1]]]
     for c in (np.array([mid[0], 0.5, mid[1]]) * 0.9, np.array([mid[0], 0.5, mid[1]]) * 1.1):   # both faces
-        emit_split('pal', 'fc-street', *pal_soup('glass_2', outward([[P[0], P[1], P[2]], [P[0], P[2], P[3]]], c)))
+        emit_split(mkey('glass_2'), 'fc-street', *pal_soup('glass_2', outward([[P[0], P[1], P[2]], [P[0], P[2], P[3]]], c)))
     Q = [[a[0], RAIL_H, a[1]], [b[0], RAIL_H, b[1]], [b[0], RAIL_H + 0.06, b[1]], [a[0], RAIL_H + 0.06, a[1]]]
     for c in (np.array([mid[0], RAIL_H, mid[1]]) * 0.9, np.array([mid[0], RAIL_H, mid[1]]) * 1.1):
-        emit_split('pal', 'fc-street', *pal_soup('metal_chr', outward([[Q[0], Q[1], Q[2]], [Q[0], Q[2], Q[3]]], c)))
+        emit_split(mkey('metal_chr'), 'fc-street', *pal_soup('metal_chr', outward([[Q[0], Q[1], Q[2]], [Q[0], Q[2], Q[3]]], c)))
     COLL_OBB.append([mid[0], mid[1], L / 2 + 0.3, 0.15, math.atan2(dr[1], dr[0]), 0, 6, 'edge', False, True, False])
 
 # ---------------------------------------------------------------- write the glb
@@ -530,11 +552,17 @@ def write_glb(path, keep=lambda node: True):
         if typ == 'VEC3': a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
         accs.append(a); return len(accs) - 1
     PICS = {'pal': (Image.fromarray(PAL_IMG), 'PNG'), 'far': (Image.fromarray(ATLAS), 'JPEG'), 'ground': (Image.fromarray(GROUND_IMG), 'JPEG')}
+    TEXI = {}
+    def texture(key):
+        if key not in TEXI:
+            im, fmt = PICS[key]; b2 = io.BytesIO(); im.save(b2, fmt, **({'quality': 88} if fmt == 'JPEG' else {}))
+            imgs.append({'bufferView': view(b2.getvalue()), 'mimeType': 'image/' + fmt.lower()}); texs.append({'source': len(imgs) - 1, 'sampler': 0}); TEXI[key] = len(texs) - 1
+        return TEXI[key]
     def material(name):
+        """'fc-<name>': the palette's materials (pal, satin, gloss, glow-rrggbb) share its one texture; game.js fcShine sets their shine"""
         if name in MATI: return MATI[name]
-        im, fmt = PICS[name]; b2 = io.BytesIO(); im.save(b2, fmt, **({'quality': 88} if fmt == 'JPEG' else {}))
-        imgs.append({'bufferView': view(b2.getvalue()), 'mimeType': 'image/' + fmt.lower()}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
-        mats.append({'name': 'fc-' + name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(texs) - 1}, 'metallicFactor': 0, 'roughnessFactor': 0.8}})
+        tk = 'pal' if name in ('pal', 'satin', 'gloss') or name.startswith('glow-') else name
+        mats.append({'name': 'fc-' + name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': texture(tk)}, 'metallicFactor': 0, 'roughnessFactor': 0.8}})
         MATI[name] = len(mats) - 1; return MATI[name]
     total = 0; stats = {}
     for (mat, node), parts in sorted(OUT.items()):
@@ -556,7 +584,7 @@ def write_glb(path, keep=lambda node: True):
     G['buffers'] = [{'byteLength': len(blob)}]
     js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
-    texel = sum(PICS[k][0].size[0] * PICS[k][0].size[1] for k in MATI)
+    texel = sum(PICS[k][0].size[0] * PICS[k][0].size[1] for k in TEXI)
     print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
     print('  by part', {k: v for k, v in sorted(stats.items())})
 # Cloudflare serves files of up to 25 MiB: the towers' full models go in two files of their own, placed by the level as props

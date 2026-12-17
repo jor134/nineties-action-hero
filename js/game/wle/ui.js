@@ -35,6 +35,9 @@ export class Panel {
     if (Math.abs(x) > this.w / 2 || Math.abs(y) > this.h / 2) return null;
     return { x: (x / this.w + 0.5) * this.cw, y: (0.5 - y / this.h) * this.ch, t };
   }
+  // a text's width at a size (monospace: about 0.6 of the size a character where the canvas can't measure), and the size that fits room
+  width(s, size) { const g = this.g; g.font = `bold ${size}px monospace`; const m = g.measureText && g.measureText(s); return m && m.width ? m.width : s.length * size * 0.6; }
+  fit(s, size, room) { const w = this.width(s, size); return w > room ? Math.max(10, Math.floor(size * room / w)) : size; }
   text(s, x, y, size, color = GREEN, align = 'left', font = 'monospace') { const g = this.g; g.font = `bold ${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y); }
 }
 
@@ -70,11 +73,21 @@ export class MatrixMenu extends Panel {
       const it = this.items[i], hot = i === this.hover && !it.disabled;
       g.fillStyle = hot ? 'rgba(53,255,107,0.28)' : 'rgba(0,30,8,0.75)'; g.fillRect(r.x, r.y, r.w, r.h);
       g.strokeStyle = it.disabled ? '#0b4a1b' : hot ? '#c8ffd4' : GREEN; g.lineWidth = hot ? 4 : 2; g.strokeRect(r.x, r.y, r.w, r.h);
+      const col = it.disabled ? '#1d6b33' : hot ? '#ffffff' : GREEN;
       if (it.cell) this.text(it.label, r.x + r.w / 2, r.y + r.h / 2, 34, hot ? '#ffffff' : GREEN, 'center');
-      else this.text((hot ? '> ' : '') + it.label, r.x + 24, r.y + r.h / 2, Math.min(30, r.h * 0.5), it.disabled ? '#1d6b33' : hot ? '#ffffff' : GREEN);
-      if (it.note) this.text(it.note, r.x + r.w - 20, r.y + r.h / 2, 20, DIM, 'right');
+      else {
+        // label left, note right on one line if both fit; if not, label above and note below, each shrunk to the box (no overlaps)
+        const lbl = (hot ? '> ' : '') + it.label, room = r.w - 44; let ls = Math.min(30, r.h * 0.5), ns = 20;
+        if (!it.note || this.width(lbl, ls) + this.width(it.note, ns) + 30 <= room) {
+          this.text(lbl, r.x + 24, r.y + r.h / 2, this.fit(lbl, ls, room), col);
+          if (it.note) this.text(it.note, r.x + r.w - 20, r.y + r.h / 2, ns, DIM, 'right');
+        } else {
+          ls = this.fit(lbl, Math.min(ls, r.h * 0.4), room); ns = this.fit(it.note, Math.min(18, r.h * 0.26), room);
+          this.text(lbl, r.x + 24, r.y + r.h * 0.36, ls, col); this.text(it.note, r.x + 24, r.y + r.h * 0.76, ns, DIM);
+        }
+      }
     });
-    this.info.forEach((s, i) => this.text(s, 30, this.ch - 30 - i * 30, 20, DIM));
+    this.info.forEach((s, i) => this.text(s, 30, this.ch - 30 - i * 30, this.fit(s, 20, this.cw - 60), DIM));
     if (this.status) this.text(this.status, this.cw - 30, this.ch - 30, 22, GREEN, 'right');
     this.dirty = true;
   }

@@ -321,6 +321,7 @@ export class Game {
       const r = D.lodNear || BLD_NEAR, walkL = o => { const m = /^fc-(near|far)-(\w+?)-/.exec(o.name || ''); if (m && D.lodBoxes[m[2]]) { this.lods.push({ o, box: D.lodBoxes[m[2]], near: m[1] === 'near', r }); return; } o.children.forEach(walkL); };
       walkL(this.levelRoot);   // the map and its props (the full models are in files of their own)
     }
+    this.fcShine(this.levelRoot);
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     this.drawGeo(L.geo, k => this.mat[k]);
@@ -389,6 +390,22 @@ export class Game {
     const g = n => /^Glass/.test(n) ? [0.9, 96] : /^Body/.test(n) ? [0.6, 64] : /^Optics/.test(n) ? [0.8, 80] : /^Whee/.test(n) ? [0.05, 6] : [0.3, 24];
     const walk = x => { for (const m of x.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, ...g(m.material.name || '')); x.children.forEach(walk); };
     walk(o);
+  }
+  // Future City's palette materials (tools/futurecity_make.py 'fc-...', its hover cars tools/fcar_make.py 'fcar-...'): shine by class,
+  // as the model's own materials shine; 'glow-rrggbb' lit in that colour (its lamps, signs and the cars' lights)
+  fcShine(root) {
+    const S = { 'fc-gloss': [0.85, 90], 'fc-satin': [0.45, 40], 'fc-pal': [0.12, 12], 'fc-far': [0.5, 56], 'fc-ground': [0.1, 10],
+      'fcar-paint': [0.8, 90], 'fcar-gloss': [0.95, 110], 'fcar-pal': [0.3, 24] }, done = new Set();
+    const walk = o => {
+      for (const m of o.getComponents('mesh')) {
+        const mt = m.material, n = mt && mt.name; if (!n || done.has(mt)) continue; done.add(mt);
+        const k = /^(fcar|fc)-(glow-[0-9a-f]{6}|[a-z]+)/.exec(n); if (!k) continue;
+        if (k[2].startsWith('glow-')) { const h = k[2].slice(5); Gfx.set(mt, 'emissiveColor', [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255 * 0.85).concat(1)); Gfx.gloss(mt, 0.4, 32); }
+        else { const g = S[k[1] + '-' + k[2]]; if (g) Gfx.gloss(mt, g[0], g[1]); }
+      }
+      o.children.forEach(walk);
+    };
+    walk(root);
   }
   glossMap(root) {
     const G = { window: [0.9, 96], metal: [0.6, 48], water: [0.75, 72], water_far: [0.7, 64], wall: [0.22, 22], fence: [0.28, 24], orange: [0.35, 30], teal: [0.35, 30], purple: [0.35, 30],
