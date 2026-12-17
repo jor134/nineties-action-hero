@@ -11,11 +11,11 @@ assert(P.mapOpen('jungle') && !P.mapOpen('dam') && !P.mapOpen('city') && !P.mapO
 assert.deepEqual([...P.openHeroes()].sort(), ['cruise', 'mcclane', 'rambo']);
 let got = P.complete('jungle'); assert.deepEqual(got.maps.sort(), ['DOWNTOWN', 'THE DAM']); assert.deepEqual(got.heroes, ['predator']);
 assert(P.mapOpen('dam') && P.mapOpen('city') && !P.mapOpen('prison') && P.mapNeed('prison').length === 2, 'the Jungle opens the Dam and Downtown');
-got = P.complete('city'); assert.deepEqual(got, { maps: [], heroes: ['noir'] }, 'Downtown: Castor, the Prison still shut');
+got = P.complete('city'); assert.deepEqual(got, { maps: [], heroes: ['blade'] }, 'Downtown: West Pipes, the Prison still shut');
 assert.deepEqual(P.mapNeed('prison'), ['THE DAM']);
 got = P.complete('dam'); assert.deepEqual(got.maps, ['THE PRISON']); assert.deepEqual(got.heroes, ['jcvd']);
-assert(!P.heroOpen('neo') && !P.heroOpen('t800') && !P.heroOpen('blade') && P.heroFrom('neo') === 'THE PRISON');
-got = P.complete('prison'); assert.deepEqual(got.heroes.sort(), ['blade', 'neo', 't800'], 'the Prison opens every hero left');
+assert(!P.heroOpen('neo') && !P.heroOpen('t800') && !P.heroOpen('noir') && P.heroFrom('neo') === 'THE PRISON');
+got = P.complete('prison'); assert.deepEqual(got.heroes.sort(), ['neo', 'noir', 't800'], 'the Prison opens every hero left');
 assert(Object.keys(HEROES).every(h => P.heroOpen(h)), 'all nine');
 assert.deepEqual(P.complete('prison'), { maps: [], heroes: [] }, 'again: nothing new');
 // DEV > UNLOCK EVERYTHING: opens it all, saves nothing; off again: back as it was

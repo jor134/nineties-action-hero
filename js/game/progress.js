@@ -11,8 +11,8 @@ export const START_HEROES = ['rambo', 'mcclane', 'cruise'];   // the first: a ne
 export const MISSIONS = {
   jungle: { after: [], heroes: ['predator'] },                 // the jungle's hunter
   dam: { after: ['jungle'], heroes: ['jcvd'] },                // the Dam's own
-  city: { after: ['jungle'], heroes: ['noir'] },
-  prison: { after: ['dam', 'city'], heroes: 'rest' },          // GP-T800, West Pipes, Key Neo
+  city: { after: ['jungle'], heroes: ['blade'] },               // West Pipes (16 Dec, Jordan)
+  prison: { after: ['dam', 'city'], heroes: 'rest' },          // GP-T800, Castor Trays, Key Neo
 };
 const NAMES = { jungle: 'THE JUNGLE', dam: 'THE DAM', city: 'DOWNTOWN', prison: 'THE PRISON' };
 
