@@ -598,6 +598,7 @@ export class Game {
   // out of the sky, or a carpet of bombs marching along the city - each a flash, a fireball, then smoke rising and spreading, drawn as
   // see-through discs just in front of the dome (each disc its own material: it fades). A distant boom a moment later.
   makeBarrage(B) {
+    const R0 = B.r + 6;   // (the burning buildings' smoke: just behind the strikes)
     const fan = new Geo(), n = 20; for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, c = [0, 0, 0], p0 = [Math.cos(a0), Math.sin(a0), 0], p1 = [Math.cos(a1), Math.sin(a1), 0]; fan.quad(c, p0, p1, p1, 1, [0.5, 0.5, 0, 0, 1, 0, 1, 0]); }
     const disc = this.gfx.mesh(fan.finish()), mats = this.skyMats = this.skyMats || [];
     const mk = (col) => { const m = this.gfx.newMat(['Phong Ghost']); if (!m) return null; Gfx.set(m, 'diffuseColor', [...col, 0]); Gfx.set(m, 'ambientColor', [...col, 0]); Gfx.set(m, 'emissiveColor', [...col, 0]); Gfx.set(m, 'specularColor', [0, 0, 0, 0]); Gfx.set(m, 'fogColor', [0, 0, 0, 0]); mats.push(m); return m; };
@@ -605,7 +606,15 @@ export class Game {
     const blast = () => { const o = this.gfx.node(this.levelRoot, 'strike'); return { o, t: -1, flash: [part(o, [1, 0.95, 0.75], 1.2), part(o, [1, 0.75, 0.35], 1.0)],
       fire: [part(o, [1, 0.62, 0.18], 0.8), part(o, [1, 0.4, 0.1], 0.6), part(o, [0.85, 0.22, 0.06], 0.4)], smoke: [part(o, [0.11, 0.07, 0.06], 0.3), part(o, [0.2, 0.11, 0.08], 0.2), part(o, [0.3, 0.15, 0.1], 0.1)] }; };
     const missile = () => { const o = this.gfx.node(this.levelRoot, 'missile'); return { o, t: -1, trail: [0, 1, 2, 3, 4, 5].map(i => part(o, i ? [1, 0.55 + 0.05 * i, 0.3] : [1, 1, 0.85], 0.5 - i * 0.05)) }; };
-    return { B, blasts: Array.from({ length: 10 }, blast), missiles: Array.from({ length: 3 }, missile), next: 1, queue: [] };
+    // the buildings that keep burning (17 Dec, Jordan: "smoke rising from the buildings"): a flickering fire at each one's foot and
+    // a column of smoke puffs rising from it, spreading and thinning, drifting with the wind - each puff loops round
+    const r = rng(77), cols = Array.from({ length: B.columns || 9 }, (_, i) => {
+      const a = (i + r() * 0.7) / (B.columns || 9) * 6.2832, up = 0.6 + r() * 3, o = this.gfx.node(this.levelRoot, 'burning');
+      const fire = [part(o, [1, 0.55, 0.15], 0.5), part(o, [1, 0.8, 0.35], 0.6)], puffs = Array.from({ length: 7 }, (_, k) => part(o, [0.13 + r() * 0.06, 0.08, 0.07], 0.4 - k * 0.04));
+      return { o, a, up, fire, puffs, T: 9 + r() * 5, wind: 0.8 + r() * 1.2, seed: r() * 10 };
+    });
+    for (const c of cols) { const p = [R0 * Math.sin(c.a), R0 * Math.tan(c.up * Math.PI / 180), R0 * Math.cos(c.a)]; c.o.setPositionWorld(p); c.o.setRotationWorld(qyaw(Math.atan2(-p[0], -p[2]))); }
+    return { B, blasts: Array.from({ length: 10 }, blast), missiles: Array.from({ length: 3 }, missile), next: 1, queue: [], cols, clock: 0 };
   }
   barrageTick(dt) {
     const X = this.barrage, B = X.B, R = B.r, eye = this.headWorld ? this.headWorld() : [0, 1.6, 0];
@@ -628,6 +637,17 @@ export class Game {
       m.trail.forEach((p, i) => { const kk = Math.max(0, k - i * 0.035), a = m.from[0] + (m.a - m.from[0]) * kk, up = m.from[1] + (m.up - m.from[1]) * kk * kk, q = at(a, up);
         place(p.o, [q[0] * (0.985 + i * 0.0005), q[1] * 0.985, q[2] * (0.985 + i * 0.0005)]); const s = (i ? 2.6 - i * 0.25 : 3.2);
         p.o.setScalingLocal([s, s, 1]); Gfx.set(p.m, 'diffuseColor', [...p.col, i ? 0.55 - i * 0.08 : 0.95]); Gfx.set(p.m, 'ambientColor', [...p.col, i ? 0.55 - i * 0.08 : 0.95]); setActive(p.o, true); });
+    }
+    // the burning buildings: fire flickering, smoke puffs rising up each column on a loop (staggered), growing and thinning
+    X.clock += dt;
+    for (const c of X.cols) {
+      const fl = 0.55 + 0.25 * Math.sin(X.clock * 9 + c.seed) + 0.15 * Math.sin(X.clock * 23 + c.seed * 3);
+      c.fire.forEach((p, i) => { setActive(p.o, true); const s = (i ? 4 : 7) * (0.85 + 0.2 * fl); p.o.setScalingLocal([s, s * 0.8, 1]); Gfx.set(p.m, 'diffuseColor', [...p.col, (i ? 0.7 : 0.45) * fl]); Gfx.set(p.m, 'ambientColor', [...p.col, (i ? 0.7 : 0.45) * fl]); Gfx.set(p.m, 'emissiveColor', [...p.col, (i ? 0.7 : 0.45) * fl]); });
+      c.puffs.forEach((p, k) => {
+        const u = ((X.clock / c.T + k / c.puffs.length) % 1), z = p.o.getPositionLocal()[2], a = Math.min(1, u / 0.12) * (1 - u) * 0.62, s = 7 + u * 30;
+        setActive(p.o, true); p.o.setPositionLocal([c.wind * u * u * 40 + Math.sin(u * 7 + c.seed) * 2, 2 + u * 75, z]); p.o.setScalingLocal([s, s * 0.85, 1]);
+        Gfx.set(p.m, 'diffuseColor', [...p.col, a]); Gfx.set(p.m, 'ambientColor', [...p.col, a]); Gfx.set(p.m, 'emissiveColor', [...p.col, a]);
+      });
     }
     // the strikes: flash (0.4 s), fireball (2 s), smoke (12 s: rising, spreading, thinning)
     for (const b of X.blasts) {

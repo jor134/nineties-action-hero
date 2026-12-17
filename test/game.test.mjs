@@ -476,6 +476,13 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     G.p.body = [b[0], b[1], b[2]]; G.p.air = 0; step(G, 2); assert(Math.abs(G.p.body[1] - b[1]) < 0.05, 'and stays there'); G.setHero('jcvd'); step(G, 2); }
   await G.enterMission(11, 'futurecity', true); step(G, 2); assert(G.night && G.cityLamps && G.cityLamps.pos.length >= 20, 'by night: the street lights and the pavilions');
   G.enterDojo(); step(G, 2); assert(!G.prefabs.fut_thug && !G.prefabs.fcars, 'leaving: freed');
+  // the Battlefield: its tanks and trucks placed; the skyline under fire - strikes go off, the burning buildings' smoke rises
+  await G.enterMission(12, 'battlefield', false); step(G, 2);
+  assert(G.barrage && G.barrage.cols.length >= 6, 'the skyline burns');
+  const X = G.barrage, y0 = X.cols[0].puffs.map(p => p.o.getPositionLocal()[1]); step(G, 60 * 8);
+  assert(X.blasts.some(b => b.t >= 0) || X.missiles.some(m => m.t >= 0), 'something hits the city within 8 s');
+  assert(X.cols[0].puffs.some((p, k) => p.o.getPositionLocal()[1] !== y0[k]), 'the smoke moves');
+  G.enterDojo(); step(G, 2); assert(!G.barrage, 'leaving: the barrage stops');
 }
 // the dojo's music: plays in the dojo (quietly), ducks while someone dances, stops when a mission starts
 { const G = g, calls = []; let gainNow = null, stopped = 0;
