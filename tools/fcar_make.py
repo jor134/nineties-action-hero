@@ -191,6 +191,7 @@ def write(path, S, split=True):
     js = json.dumps(G, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     open(os.path.join(ROOT, path), 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
     print(path, len(blob) // 1024, 'KB,', tris, 'triangles a car')
-write('static/assets/models/fcars.glb', halos(both(simplified(HI))))
-write('static/assets/models/fcars_lo.glb', halos(simplified(LO), (2,), full=False), split=False)   # one draw a car, and one for the glow round its lights
+write('static/assets/models/fcars.glb', both(simplified(HI)))   # (17 Dec: the see-through glow layers round the lights came out
+# looking bad by day and night - halos() is kept, unused; a real glow needs bloom, which the project has no post-processing for)
+write('static/assets/models/fcars_lo.glb', simplified(LO), split=False)   # one draw a car
 print('size (w, h, l):', [round(float(x), 2) for x in size], 'hover', HOVER)

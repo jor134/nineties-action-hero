@@ -373,7 +373,9 @@ ARC2 = ARC[:, ::-1].copy(); tri_add('cell', ARC2, arc_uv(ARC2))
 print('shell from the model:', len(OUT), 'wall,', len(BARS), 'bars,', len(ARC) * 2, 'arcade triangles')
 
 # ---------------------------------------------------------------- the outside of the building: plinth, cornice, the parapet
-cylwall('concrete', R_OUT + 0.06, 0, 0.45, 0, 360, t=1.0)            # a stone plinth
+_dw = math.degrees(DOOR_W / 2 / R_OUT)   # (17 Dec, Jordan: "a band on the ground at the front entrance": the plinth ran across the doorway, and the
+cylwall('concrete', R_OUT + 0.06, 0, 0.45, S_BAY + _dw, S_BAY - _dw + 360, t=1.0)   # floor stopped at the wall's inner face) - a stone plinth, open at the door
+annulus('stone', R_IN - 0.05, R_OUT + 0.1, 0.0, S_BAY - math.degrees(DOOR_W / 2 / R_IN), S_BAY + math.degrees(DOOR_W / 2 / R_IN), t=3.0, seg_deg=1.0)   # the doorway's threshold
 annulus('concrete', R_OUT, R_OUT + 0.06, 0.45, 0, 360, t=1.0)
 cylwall('brick', R_OUT, 19.5, DECK + PARA, 0, 360, t=1.8)            # the parapet's outside
 cylwall('brick', R_OUT - 0.42, DECK, DECK + PARA, 0, 360, inward=True, t=1.8)   # and inside

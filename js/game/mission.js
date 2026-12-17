@@ -146,7 +146,7 @@ export class Mission {
   sunSpot(e) { let b = null, bd = 1e9; for (const sp of e.boss.sun.spots) { const d = distXZ(sp.at, e.pos); if (d < bd) { bd = d; b = sp; } } return b; }
   sunPower(e, dt) {
     const S = e.boss.sun;
-    if (e.drainT === undefined) { const n = Math.max(1, (this.players || []).filter(p => p.alive).length); if (e.pow === undefined) e.pow = 1; e.drainT = S.shade + (S.perPlayer || 0) * (n - 1); e.seek = !!e.seek; e.sunlit = false; }
+    if (e.drainT === undefined) { const n = Math.max(1, (this.players || []).filter(p => p.alive).length); if (e.pow === undefined) e.pow = 1; e.drainT = S.shade + (S.perPlayer || 0) * (n - 1); e.seek = !!e.seek; e.sunlit = false; if (S.startMsg) this.events.push({ t: 'say', msg: S.startMsg }); }
     const lit = this.sunLit(e);
     if (lit && !e.sunlit && e.seek && (this.time < (this.sunSaid || 1e9) - 10)) { this.sunSaid = this.time; this.events.push({ t: 'say', msg: S.chargeMsg || 'HE\'S RECHARGING IN THE SUN - KNOCK HIM OUT OF THE LIGHT' }); }
     if (lit !== e.sunlit) this.events.push({ t: 'tsun', e: e.id, on: lit });

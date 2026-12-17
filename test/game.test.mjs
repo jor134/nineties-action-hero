@@ -45,6 +45,9 @@ const shootAt = (g, p, frames = 3) => { lookAt(g, p); g.input.mouse.locked = tru
 // ---- dojo ----
 const g = await newGame();
 assert.equal(g.mode, 'dojo'); assert(g.display && g.display.ok, 'hero rig found in hero.glb');
+// DEV lives inside CREDITS now (17 Dec): not on the main menu
+g.pick({ id: 'main' }); assert(!g.menu.items.some(it => it.id === 'dev') && g.menu.items.some(it => it.id === 'credits'), 'main menu: CREDITS, no DEV');
+g.pick({ id: 'credits' }); assert(g.menu.page === 'credits' && g.menu.items.some(it => it.id === 'dev') && g.menu.items.some(it => /MODELS: /.test(it.label)), 'CREDITS: the artists, and DEV at the bottom');
 // DEV is locked to the creators (17 Dec): a PIN keypad, checked by the Worker; a wrong PIN stays locked, the right one opens DEV
 { const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => u === '/api/dev' ? { ok: JSON.parse(o.body).pin === '2468', json: async () => ({ ok: JSON.parse(o.body).pin === '2468' }) } : f0(u, o);
   g.pick({ id: 'dev' }); assert(g.menu.page === 'devlock', 'DEV asks for the PIN');
@@ -79,7 +82,7 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
-assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'dev'], 'main page: lobby, missions, settings, dev');
+assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'credits'], 'main page: lobby, missions, settings, credits (DEV inside it)');
 g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'mis:city', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and the three missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');

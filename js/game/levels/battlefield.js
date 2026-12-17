@@ -58,7 +58,10 @@ const ROOMS = B.rooms.map(r => ({ x0: r[0] - 4.25, x1: r[0] + 4.25, z0: B.box[1]
 // where the sun falls through each roof hole at chest height (1.2 m): the hole's centre traced back down the sunbeam
 const ROOF_MID = B.y + B.h + 0.25;
 export const SUN_SPOTS = B.holes.map(([hx, hz]) => { const t = (ROOF_MID - (B.y + 1.2)) / SUN_TOWARD[1]; return { at: [hx - SUN_TOWARD[0] * t, B.y, hz - SUN_TOWARD[2] * t] }; });
-export const T800_SUN = { toward: SUN_TOWARD, spots: SUN_SPOTS, shade: 70, perPlayer: 20, full: 25, seek: 0.6, leave: 0.9, hitCost: 0.015, knock: 2.5, stun: 1.2 };
+// (17 Dec, Jordan couldn't beat him and died: 70 s of shade was longer than you last against his punches - now ~40 s, every clean
+// hit counts for more, he recharges slower, and he hits softer)
+export const T800_SUN = { toward: SUN_TOWARD, spots: SUN_SPOTS, shade: 40, perPlayer: 12, full: 30, seek: 0.55, leave: 0.85, hitCost: 0.04, knock: 3, stun: 1.5,
+  startMsg: 'GP-T800 RUNS ON SUNLIGHT - KEEP HIM IN THE SHADE TILL HE SHUTS DOWN' };
 // the crew: round the mast and the depot, the camp (gate, watchtower), the trenches, the ruins, behind the pillboxes and wrecks, at the
 // bunker's doors; a backup squad waiting off the north edge (called in while the mast stands)
 function crew(r) {
@@ -101,7 +104,7 @@ export function buildBattlefield(world, seed = 1) {
   const guards = picks.map(h => { const g = [h.pos[0] + 2.2, h.pos[2] + (h.zone === 'cage' ? 2.4 : 3.6)]; return { pos: g, yaw: yawTo([g[0], 0, g[1]], h.pos), model: 'fut_thug' }; });
   const t800 = { pos: [B.hall[0], B.hall[2]], y: B.y, yaw: 0, model: 'hero_t800', hp: 1000, hvt: true, hearing: 20, name: 'GP-T800',
     boss: { arena: { x0: B.box[0] + 0.3, x1: B.box[2] - 0.3, z0: B.box[1] + 0.3, z1: B.box[3] - 0.3, y0: B.y - 1, y1: B.y + 2.6, rooms: ROOMS }, hp: 1000, perPlayer: 0, sun: T800_SUN },
-    melee: { ...BOSS_MELEE, dmg: 24, push: 0.8 } };
+    melee: { ...BOSS_MELEE, dmg: 9, cool: 1.8, push: 0.8 } };
   const place = e => ({ ...e, pos: stand(e.pos[0], e.pos[1], e.y ?? null), patrol: e.patrol && e.patrol.map(q => stand(q[0], q[1])) });
   const def = {
     time: L.time, lz: [L.lz[0], (world.ground(L.lz[0], L.lz[2], 50) || 0) + 0.03, L.lz[2]], heliAt: L.heliAt, sight: L.sight, backup: L.backup,

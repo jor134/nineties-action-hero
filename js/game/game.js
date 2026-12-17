@@ -38,6 +38,8 @@ const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, ye
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
 import { add, sub, scale, addScaled, norm, cross, dist, distXZ, len, qrot, qmul, qconj, qyaw, qlook, qaxis, qslerp, wrapAngle, forward, right, yawOf, clamp, lerp, rng, segSeg } from './math.js';
 
+// the artists credited in CREDITS.md (their models are in the game), for the CREDITS page
+const CREDIT_ARTISTS = ["Mateusz Woliński", "DJMaesen", "Upgrade titan camera man", "qsardor", "Dave Love", "flo-bit", "Comrade1280", "bobeer", "Nerorule", "Aayush.Bhattarai", "Tremolo_1404_", "Sunny khude 3d model", "Vasian-Digital3D", "technical sunny aarti sunil khude", "GekWyd", "Miguelangelo Rosario", "Milin Andrei", "azoz@toji", "~D-Try~", "masterdome", "Next Stop Willoughby", "Myles Zhang", "golukumar", "Smileyhisart", "Blenderust", "kraytay", "britdawgmasterfunk", "00amza", "Duane's Mind", "TÏZZLËMØD3", "Vxcl", "Liam kendall", "Michael Constantine", "ART_LOLL", "heedongq", "MBRODERI2"];
 export const HERO = { name: 'JEAN-CLAUDE DAM', tag: '"SPLITS THE GROIN"' };   // one place to rename the hero before a store release
 const SNAP = Math.PI / 6, SPEED = 2.6, DESK_EYE = 1.7;
 const SPLIT_DROP = 0.85;   // Jean-Claude Dam's splits: how far his view drops (to the floor and back up: viewDrop)
@@ -693,9 +695,9 @@ export class Game {
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
-      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, THE JUNGLE, THE DAM, DOWNTOWN, THE PRISON' },
+      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, JUNGLE, DAM, DOWNTOWN, PRISON, FUTURE CITY, BATTLEFIELD' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
-      { id: 'dev', label: 'DEV', note: 'EDITORS AND RIGGING' },
+      { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
     ]); M.draw(); this.hidePreview();
   }
   menuLobby() {
@@ -830,7 +832,7 @@ export class Game {
   // the page you're on, drawn again (the room changed)
   menuRefresh() {
     const pg = this.menu.page;
-    if (pg === 'lobby') this.menuLobby(); else if (pg === 'missions') this.menuMissions(); else if (pg.startsWith('mission:')) this.menuMission(pg.slice(8)); else if (pg === 'settings') this.menuSettings(); else if (pg === 'dev') this.menuDev(); else if (pg === 'ped') this.menuPed(); else if (pg === 'main') this.menuMain();
+    if (pg === 'lobby') this.menuLobby(); else if (pg === 'missions') this.menuMissions(); else if (pg.startsWith('mission:')) this.menuMission(pg.slice(8)); else if (pg === 'settings') this.menuSettings(); else if (pg === 'dev') this.menuDev(); else if (pg === 'credits') this.menuCredits(); else if (pg === 'ped') this.menuPed(); else if (pg === 'main') this.menuMain();
   }
   // BODY FIT (as You Can't Hide): slide your own body forward/back and up/down under the headset, and the vest and belt gear with
   // the places you grab it; 2 cm a press, kept on this headset
@@ -848,6 +850,17 @@ export class Game {
   }
   // DEV is locked to the game's creators (17 Dec, Jordan): a keypad for the PIN, checked by the Worker (/api/dev); right once and
   // this headset keeps DEV open (DEV > LOCK DEV closes it again)
+  // CREDITS: the studio, the artists whose models we use (CREDITS.md), the sounds; and, at the bottom, DEV for the game's creators
+  menuCredits() {
+    const M = this.menu; M.page = 'credits'; M.title = 'CREDITS'; M.sub = 'A BRECCIASTUDIO GAME  -  BUILT WITH WONDERLAND ENGINE'; this.hidePreview(); M.info = [];
+    const rows = []; for (let i = 0; i < CREDIT_ARTISTS.length; i += 6) rows.push(CREDIT_ARTISTS.slice(i, i + 6).join(', '));
+    M.setItems([
+      ...rows.map((r, i) => ({ id: 'noop', label: (i ? '' : 'MODELS: ') + r, disabled: true })),
+      { id: 'noop', label: 'SOUND AND MUSIC: KENNEY, FREE FIREARM SOUND LIBRARY, PIXABAY ARTISTS (ABSOUNDS, NASTELBOM, DENNISH18)', disabled: true },
+      { id: 'dev', label: 'DEV', note: 'CREATORS ONLY' },
+      { id: 'main', label: '< BACK' },
+    ]); M.draw();
+  }
   menuDevLock() {
     const M = this.menu; M.page = 'devlock'; M.title = 'DEV: CREATORS ONLY'; M.sub = 'PIN: ' + (this.devPin ? '*'.repeat(this.devPin.length) : '_');
     M.setItems([...'1234567890'.split('').map(c => ({ id: 'p' + c, label: c, cell: true })), { id: 'pback', label: '<', cell: true }, { id: 'pok', label: 'OK', cell: true }, { id: 'cancel', label: 'X', cell: true }]); M.draw();
@@ -882,6 +895,7 @@ export class Game {
     else if (id === 'main') this.menuMain();
     else if (id === 'lobby') this.menuLobby();
     else if (id === 'missions') this.menuMissions();
+    else if (id === 'credits') this.menuCredits();
     else if (id === 'settings') this.menuSettings();
     else if (id === 'dev') { if (this.devOk || store.get('devOk', false)) this.menuDev(); else { this.devPin = ''; this.menu.status = ''; this.menuDevLock(); } }   // (locked: the creator's PIN first)
     else if (id === 'ped') this.menuPed();
@@ -899,7 +913,7 @@ export class Game {
     else if (id === 'pback') { this.devPin = this.devPin.slice(0, -1); this.menuDevLock(); }
     else if (id === 'pok') this.devUnlock();
     else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); this.menuMain(); }
-    else if (id === 'cancel' && this.menu.page === 'devlock') { this.menu.page = 'main'; this.menuRefresh(); }
+    else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
     else if (id === 'cancel') this.menuLobby();
     else if (id === 'fit') this.menuFit();
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuSettings(); else { this.fitStep(k); this.menuFit(); } }

@@ -72,3 +72,15 @@ for (const c of D.charges) {
   assert(ok, `you can stand by the ${c.zone} table`);
 }
 console.log('ok (the bombs on their tables)');
+// a straight fist-fight (17 Dec, Jordan died trying): punching him every 0.8 s from in front, he shuts down before his own punches
+// (none blocked) could take a 100-health hero down
+{ const M = new Mission(D, W2, 1), e = M.enemies.find(q => q.hvt), id = M.enemies.indexOf(e); M.enemies.forEach(q => { if (!q.hvt) q.state = 'off'; });
+  M.charges.forEach(c => { c.armed = false; c.boomed = true; }); M.hostages.forEach(h => { h.freed = true; h.safe = true; });
+  const pl = { id: 'me', feet: [0, 0, -106], head: [0, 1.6, -106], alive: true }; let t = 0, dmg = 0, sw = 0;
+  for (; t < 300 && e.state !== 'dead'; t += 1 / 30) {
+    const f = [-Math.sin(e.yaw), 0, -Math.cos(e.yaw)]; pl.feet = [e.pos[0] + f[0] * 0.9, e.pos[1], e.pos[2] + f[2] * 0.9]; pl.head = [pl.feet[0], 1.6 + pl.feet[1], pl.feet[2]];
+    for (const x of M.update(1 / 30, [pl])) if (x.t === 'epunch') dmg += x.dmg;
+    if ((sw += 1 / 30) > 0.8) { sw = 0; M.hitEnemy(id, 'body', 30, 'me', 0, null, null, true); }
+  }
+  assert(e.state === 'dead' && dmg < 100, `fist-fight: he shuts down (${e.state}) after ${t.toFixed(0)} s, his punches ${dmg}`);
+  console.log(`ok (a straight fist-fight: GP-T800 down in ${t.toFixed(0)} s, his punches ${dmg} damage unblocked)`); }
