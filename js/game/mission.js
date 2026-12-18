@@ -55,7 +55,8 @@ export class Mission {
   step(dt, players) {
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
     this.time -= dt;
-    if (this.time <= 0 && (this.def.timeoutAny || this.charges.some(c => c.armed))) return this.end(false, this.def.timeoutMsg || 'THE DAM WAS DESTROYED');
+    // (18 Dec, Jordan) out of time ends every mission now, bombs or not (so a hostage's 5 minutes always count); each mission got 5 more
+    if (this.time <= 0) { const armed = this.charges.some(c => c.armed); return this.end(false, armed || this.def.timeoutAny ? (this.def.timeoutMsg || 'THE DAM WAS DESTROYED') : 'OUT OF TIME - THEY GOT AWAY'); }
     const living = players.filter(p => p.alive);
     if (players.length && !living.length) return this.end(false, 'TEAM DOWN');
     const wasAlert = this.enemies.some(e => e.state === 'alert');

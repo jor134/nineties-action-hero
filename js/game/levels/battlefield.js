@@ -18,7 +18,7 @@ const SUN = [0.35, -0.75, -0.45];                                     // the way
 export const SUN_TOWARD = norm(SUN.map(v => -v));
 const GATE_IN = [PW.gate[0], 0, PW.gate[2] - 4], GATE_OUT = [PW.gate[0], 0, PW.gate[2] + 1], SAFE = [PW.gate[0] + 6, 0, PW.gate[2] + 9];   // freed POWs wait south of the gate
 export const BATTLEFIELD = {
-  id: 'battlefield', title: 'MISSION 06: THE FUTURE BATTLEFIELD', time: 1800,
+  id: 'battlefield', title: 'MISSION 06: THE FUTURE BATTLEFIELD', time: 2100,
   terrain: 'assets/battlefield.glb', height: 'assets/battlefield_height.bin',
   // the crew in future armour (Future City's), and GP-T800 himself (his hero model: loaded if you aren't playing him)
   models: { fut_thug: 'assets/models/fut_thug.glb', fut_gunman: 'assets/models/fut_gunman.glb', lo_fut_thug: 'assets/models/lo/fut_thug.glb', lo_fut_gunman: 'assets/models/lo/fut_gunman.glb',

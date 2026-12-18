@@ -20,7 +20,7 @@ const F = FLOOR, CAT = 45.0, MEZ = 44.0;                        // turbine hall 
 export const BOSS_MELEE = { reach: 1.15, wind: 0.55, dmg: 20, cool: 1.2, push: 0.5 };
 
 export const DAM = {
-  id: 'dam', title: 'MISSION 02: THE DAM', time: 1500, brief: 'KILL THE BUSINESSMAN ON THE DAM - DISARM 5 CHARGES - FREE 3 HOSTAGES',
+  id: 'dam', title: 'MISSION 02: THE DAM', time: 1800, brief: 'KILL THE BUSINESSMAN ON THE DAM - DISARM 5 CHARGES - FREE 3 HOSTAGES',
   terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
   sky: [0.62, 0.72, 0.84, 1], fog: 0.0016, sun: { dir: [0.45, -0.8, 0.4], color: [1, 0.95, 0.85], intensity: 2.2 },
   start: [[-272, 0, -60], [-272, 0, -58.5], [-272, 0, -61.5]], startYaw: E,   // west end of the car park, facing east

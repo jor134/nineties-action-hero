@@ -39,7 +39,7 @@ const WAY_UP = (() => {
   path.push(...arc(cur, 90, RG, LV[5])); return path;
 })();
 export const PRISON = {
-  id: 'prison', title: 'MISSION 04: THE PRISON', time: 1800,
+  id: 'prison', title: 'MISSION 04: THE PRISON', time: 2100,
   terrain: 'assets/prison.glb', height: 'assets/prison_height.bin',
   models: { pris_thug: 'assets/models/pris_thug.glb', pris_gunman: 'assets/models/pris_gunman.glb', lo_pris_thug: 'assets/models/lo/pris_thug.glb',
     lo_pris_gunman: 'assets/models/lo/pris_gunman.glb', hero_pris_thug: 'assets/models/hero_pris_thug.glb', hero_pris_gunman: 'assets/models/hero_pris_gunman.glb',

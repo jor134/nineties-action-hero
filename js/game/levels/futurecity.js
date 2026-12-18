@@ -16,7 +16,7 @@ const yawTo = (a, b) => Math.atan2(-(b[0] - a[0]), -(b[2] - a[2]));   // facing 
 const START = [[-88, 0, -2], [-88, 0, 0], [-88, 0, 2]];
 const SAFE = [-84, 0, 0];   // where a freed hostage heads once he's out of his pavilion: back by the start
 export const FUTURECITY = {
-  id: 'futurecity', title: 'MISSION 05: FUTURE CITY', time: 1800,
+  id: 'futurecity', title: 'MISSION 05: FUTURE CITY', time: 2100,
   terrain: 'assets/futurecity.glb', height: 'assets/futurecity_height.bin',
   lodBoxes: P.lodBoxes, lodNear: P.lodNear,
   // the towers' full models: two files of their own (a Worker serves 25 MiB at most), placed where they are made

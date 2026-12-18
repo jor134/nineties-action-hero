@@ -19,7 +19,7 @@ const TOP = P.top, T = (x, z) => [P.tower[0] + x, P.tower[2] + z];   // the top 
 const UP_AND_OUT = [[...T(8.25, -1.2), TOP], [...T(8.25, 2.5), TOP], [...T(-6.1, 2.5), TOP], [...T(-6.1, -5.2), TOP], [...T(-4.5, -5.2), TOP], [...T(4.4, -5.2), LZ[1]], [...T(6.6, -5.2), LZ[1]], [...T(7.5, -1.5), LZ[1]]].map(([x, z, y]) => [x, y, z]);
 
 export const CITY = {
-  id: 'city', title: 'MISSION 03: DOWNTOWN', time: 2100,
+  id: 'city', title: 'MISSION 03: DOWNTOWN', time: 2400,
   terrain: 'assets/city.glb', height: 'assets/city_height.bin', bld: 'assets/city_bld.glb', buildings: P.buildings,
   sky: [0.62, 0.74, 0.88, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.4] },
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)

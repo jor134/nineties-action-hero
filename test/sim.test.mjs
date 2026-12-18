@@ -119,6 +119,8 @@ assert.equal(m.phase, PHASE.WON, 'mission won: ' + m.reason);
 { const mh = new Mission(L.def, world, 5), t0 = mh.time; mh.hitHostage(0, 'me'); assert(mh.hostages[0].dead && mh.phase === PHASE.PLAY && Math.abs(mh.time - (t0 - 300)) < 1e-6, 'five minutes off: ' + mh.time);
   assert(mh.events.some(e => /5 MINUTES OFF THE CLOCK/.test(e.msg || '')), 'and you are told'); mh.hitHostage(0, 'me'); assert(Math.abs(mh.time - (t0 - 300)) < 1e-6, 'once per hostage');
   mh.time = 200; mh.hitHostage(1, 'me'); assert.equal(mh.time, 10, 'never below 10 s'); }
+// (18 Dec) out of time ends the mission even with every bomb disarmed
+{ const mt = new Mission(L.def, world, 5); for (const c of mt.charges) c.armed = false; mt.time = 0.01; mt.update(0.05, [pl]); assert.equal(mt.phase, PHASE.LOST, 'out of time: lost, bombs or not'); assert.equal(L.def.time, 1800, 'the Dam: 30 minutes (25 + 5)'); }
 const m2 = new Mission(L.def, world, 5); m2.applySnapshot(JSON.parse(JSON.stringify(m.snapshot())));
 assert.equal(m2.enemies.filter(e => e.state === 'dead').length, m.enemies.length);
 // remote work in 10 Hz steps still completes
