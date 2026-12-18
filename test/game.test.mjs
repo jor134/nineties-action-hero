@@ -234,6 +234,19 @@ assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disar
   let reset = 0; const c = rB.show.c, rp = c.resetPose; c.resetPose = function () { reset++; return rp && rp.apply(this, arguments); };
   B.p.hp = 100; B.p.alive = true; for (let k = 0; k < 30; k++) { A.tick(1 / 72); B.tick(1 / 72); }
   assert(!rB.beacon.active, 'the beacon goes when he is up'); assert(reset >= 1, 'his model is reset to standing after the ragdoll');
+  // (17 Dec) his connection drops mid-mission (a Worker update restarts the rooms): he's told, isn't left running his own copy,
+  // and is back in the same room and mission with the host a moment later
+  { const code = A.net.code, ws = B.net.ws, room = rooms.get(code), said = []; const sy = B.say.bind(B); B.say = t => { said.push(t); sy(t); };
+    room.splice(room.indexOf(ws), 1); A.net.ws.deliver({ t: 'leave', id: ws.id, host: A.net.id }); ws.onclose({ code: 1006, reason: '' });
+    assert.equal(B.net.status, 'reconnecting'); assert(!B.net.isHost, 'a guest stays a guest while it reconnects'); assert(said.some(t => /CONNECTION LOST/.test(t)), 'he is told');
+    for (let k = 0; k < 40 && !B.net.online; k++) { await new Promise(r => setTimeout(r, 50)); A.tick(1 / 72); B.tick(1 / 72); }
+    assert(B.net.online && B.net.code === code && !B.net.isHost && A.net.peers.size === 1, 'back in the same room, the host still hosting');
+    for (let k = 0; k < 10 && B.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 30));
+    for (let k = 0; k < 72; k++) { A.tick(1 / 72); B.tick(1 / 72); }
+    assert(B.mode === 'mission' && A.remotes.size === 1 && B.remotes.size === 1, 'in the mission together again'); assert(said.some(t => /RECONNECTED/.test(t)));
+    B.say = sy; }
+  // leaving on purpose isn't retried
+  { const n0 = new (await import('../js/game/net.js')).Net(); n0.connect('ZZZZ'); await new Promise(r => setTimeout(r, 5)); n0.close(); await new Promise(r => setTimeout(r, 400)); assert.equal(n0.status, 'offline'); }
   // he kicks: the host sees his model's leg go out
   B.setHero('jcvd'); for (let k = 0; k < 10; k++) { A.tick(1 / 72); B.tick(1 / 72); }
   const rk = [...A.remotes.values()][0]; let kicked = 0; const ks = A.net.send.bind(A.net);

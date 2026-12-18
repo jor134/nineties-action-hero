@@ -961,7 +961,15 @@ export class Game {
   // ---------- co-op ----------
   netHandlers() {
     const N = this.net;
-    N.on('status', s => { this.menu.status = s === 'online' ? '' : s === 'full' ? 'ROOM FULL' : s === 'offline' ? '' : this.menu.status; if (this.mode === 'dojo' && this.menu.page !== 'join') this.menuRefresh(); if (s === 'online') this.say(N.isHost ? 'ROOM ' + N.code + ' OPEN' : 'JOINED ROOM ' + N.code); });
+    N.on('status', s => {
+      const was = this.netWas; this.netWas = s;
+      this.menu.status = s === 'online' ? '' : s === 'full' ? 'ROOM FULL' : s === 'offline' ? '' : s === 'reconnecting' ? 'RECONNECTING...' : this.menu.status;
+      if (this.mode === 'dojo' && this.menu.page !== 'join') this.menuRefresh();
+      // (17 Dec) a dropped connection is said out loud, and tried again (net.js); friends' bodies go until they're back
+      if (s === 'reconnecting') { if (was !== 'reconnecting') { this.dropRemotes(); this.say('CONNECTION LOST - RECONNECTING...'); } return; }
+      if (s === 'online') { this.say(was === 'reconnecting' ? 'RECONNECTED - ROOM ' + N.code : N.isHost ? 'ROOM ' + N.code + ' OPEN' : 'JOINED ROOM ' + N.code); return; }
+      if (s === 'offline' && (was === 'reconnecting' || was === 'online')) { this.dropRemotes(); this.say('CONNECTION LOST - YOU ARE ON YOUR OWN'); }
+    });
     N.on('join', m => { this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: this.levelId || 'dam', seed: this.missionSeed || 1, night: !!this.night, to: m.id }); if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('leave', m => { const r = this.remotes.get(m.id); if (r) { this.dropRemoteVisual(r); this.remotes.delete(m.id); } this.say('A HERO LEFT'); if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('roster', () => { if (this.mode === 'dojo') this.menuRefresh(); });

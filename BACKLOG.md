@@ -4,6 +4,12 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Co-op reconnect** *(17 Dec)*: a friend went down, couldn't be revived, and restarted alone: his connection had dropped (most
+  likely a Worker update - every deploy restarts the co-op rooms), so each of you was playing a separate copy with no word of it.
+  Now a dropped connection says CONNECTION LOST - RECONNECTING, tries the same room again for about 30 s (the host first so it
+  stays host), and the guest is put back in the host's mission; if it can't, it says you're on your own. Revive itself tested fine.
+- **Intro film froze** *(17 Dec)*: a new picture is drawn whenever the film's clock moves (the frame callback can stop in VR), and
+  it's restarted if the browser pauses it.
 - **Wrist panel back, Ramon's belt** *(17 Dec)*: the opening film hid the left-wrist info panel and nothing showed it again;
   it comes back when the film ends or is skipped. Ramon now gets 10 rounds back into the MG per kill (was 1), up to 150.
 - **Battlefield sky seam, pedestal defaults, progress reset** *(17 Dec)*: the black line up the sky was where the painted skyline
