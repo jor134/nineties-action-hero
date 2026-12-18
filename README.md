@@ -1,4 +1,6 @@
-# Nineties Action Hero
+# Danger Back: Never Look Back
+
+(Store title, chosen 17 Dec 2026. The repo, Worker and code still use the working name Nineties Action Hero.)
 
 Co-op VR shooter for Quest (1 to 3 players): 90s action heroes and their missions. Built with **Wonderland Engine**,
 served by a **Cloudflare Worker**, installable as a web app.
@@ -185,7 +187,7 @@ shared texture atlas until the game restarts) or none. Also how many at once and
 ## Quest app (APK)
 The store app is a thin Meta Bubblewrap wrapper (Trusted Web Activity) that opens this site in immersive VR, so game updates
 need no new APK. `android/twa-manifest.json` holds the app settings (package com.jordanbreccia.ninetiesactionhero, Meta App ID,
-launcher name "Walkaway Explosion", key fingerprint); GitHub Actions > **Quest APK** builds and signs it with the release key from
+app name "Danger Back: Never Look Back", launcher name "Danger Back", key fingerprint); GitHub Actions > **Quest APK** builds and signs it with the release key from
 the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets. Rebuild only when the manifest changes, and bump appVersionCode and
 appVersion first. The Worker serves `/.well-known/assetlinks.json` with the same package and fingerprint: without it the app opens
 in a browser tab instead of VR. Losing the release key means the store app can never be updated.

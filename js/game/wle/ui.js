@@ -47,7 +47,7 @@ export class MatrixMenu extends Panel {
     super(gfx, parent, w, h, 1024, 'matrix-menu');
     this.cols = Array.from({ length: Math.ceil(this.cw / 18) }, () => ({ y: Math.random() * -this.ch, v: 60 + Math.random() * 160 }));
     this.rain = makeCanvas(this.cw, this.ch); this.rg = this.rain.getContext('2d'); this.rg.fillStyle = '#000'; this.rg.fillRect(0, 0, this.cw, this.ch);
-    this.page = 'main'; this.items = []; this.hover = -1; this.code = ''; this.status = ''; this.title = 'NINETIES ACTION HERO'; this.sub = 'SELECT YOUR MISSION'; this.acc = 0; this.info = [];
+    this.page = 'main'; this.items = []; this.hover = -1; this.code = ''; this.status = ''; this.title = 'DANGER BACK: NEVER LOOK BACK'; this.sub = 'SELECT YOUR MISSION'; this.acc = 0; this.info = [];
   }
   setItems(items) { this.items = items; this.dirty = true; }
   update(dt) {

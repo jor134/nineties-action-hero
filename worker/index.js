@@ -1,4 +1,4 @@
-// Cloudflare Worker for Nineties Action Hero.
+// Cloudflare Worker for Danger Back: Never Look Back (repo: nineties-action-hero).
 // - serves the packaged Wonderland build (./deploy) through the ASSETS binding
 // - adds the web-app manifest and service worker to index.html (so the game installs as an app, also on Quest)
 // - /ws/<CODE>: a co-op room for up to 3 players (Durable Object). The first player in is the host and runs the mission;

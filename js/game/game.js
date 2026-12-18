@@ -1,4 +1,4 @@
-// Nineties Action Hero: the whole game, driven by the nah-game component (js/components/nah-game.js).
+// Danger Back: Never Look Back (repo: nineties-action-hero): the whole game, driven by the nah-game component (js/components/nah-game.js).
 // Dojo (training + Matrix terminal menu) -> Mission 01: The Dam, solo or up to 3 players co-op.
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
@@ -693,7 +693,7 @@ export class Game {
   // MISSIONS (the drill and the missions; a mission opens its map: areas, the way through and the exit), SETTINGS, DEV.
   menuMain() {
     const M = this.menu, online = this.net.online, host = this.net.isHost;
-    M.page = 'main'; M.title = 'NINETIES ACTION HERO'; M.sub = online ? `CO-OP ROOM ${this.net.code}  -  ${this.net.peers.size + 1}/3 HEROES${host ? '  -  YOU ARE HOST' : ''}` : 'SOLO  -  OPEN THE LOBBY TO PLAY WITH OTHERS';
+    M.page = 'main'; M.title = 'DANGER BACK: NEVER LOOK BACK'; M.sub = online ? `CO-OP ROOM ${this.net.code}  -  ${this.net.peers.size + 1}/3 HEROES${host ? '  -  YOU ARE HOST' : ''}` : 'SOLO  -  OPEN THE LOBBY TO PLAY WITH OTHERS';
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
