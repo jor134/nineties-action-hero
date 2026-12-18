@@ -22,7 +22,7 @@ export const HEROES = {
     // (`time` s at most); dancing (head m/s, hands m/s) heals `heal`/s; still for `stop` s, it stops; `cool` s before it can start again
     runProof: true,   // bullets and blasts miss him while he runs; punches still land (Jordan, 15 Dec)
   },  // heroes still to be named and given their own abilities: the martial-arts kit for now (filled in below)
-  rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150, killAmmo: 1,   // killAmmo: rounds back into the MG a kill   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
+  rambo: { name: 'RAMON', tag: '"THE SPECIAL FORCES VETERAN"', rig: 'hero_rambo', base: true, primary: 'mg', sidearm: 'knife', hp: 150, killAmmo: 10,   // killAmmo: rounds back into the MG a kill (17 Dec: 1 -> 10, he still ran dry)   // hp: health (everyone else 100)   // primary: his long gun; sidearm: a knife instead of the pistol
     knife: { dmg: 1000, speed: 1.3, reach: 0.36, cool: 0.4 } },   // one stab kills: blade tip moving at least `speed` m/s into a terrorist, within `reach` m of his body
   // the cop who won't stay down: bullets never kill him, they slow him (to 1 m every 2 s at 100 damage) until he frees a hostage;
   // he starts with the pistol, finds a rifle on his first kill and takes 10 rounds from every kill after; a button crouches him
@@ -92,7 +92,7 @@ export function heroMoves(id) {
   if (h.startHp) out.push(['VAMPIRE BLOOD', `starts with ${h.startHp} health and can heal up to ${h.hp}`, '']);
   if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, ''], ['SOLAR CHARGE', 'stand still in the sun (by day, out from under cover): 20 s of power for every 5 s, up to full', 'KEEP STILL']);
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
-  if (h.primary === 'mg') out.push(['MACHINE GUN', '150 rounds on full auto, no reloading, every kill feeds a round back in (up to 150) - empty: the knife; free hand on the wooden handle on top', '']);
+  if (h.primary === 'mg') out.push(['MACHINE GUN', `150 rounds on full auto, no reloading, every kill feeds ${h.killAmmo || 1} rounds back in (up to 150) - empty: the knife; free hand on the wooden handle on top`, '']);
   if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder with either hand and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
   if (h.sidearm === 'smg') out.push(['SMG', 'on your hip like the pistol, magazines in the pouch: 50 rounds, full auto. With the SMG in one hand, reach over your shoulder with the other and grip: sword and SMG together. Put the sword back to reload', '']);
   if (h.killHeal) out.push(['KILLS HEAL HIM', `${h.killHeal} health back for every kill, up to his ${h.hp || 100} (in any face)`, '']);

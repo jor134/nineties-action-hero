@@ -4,6 +4,8 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Wrist panel back, Ramon's belt** *(17 Dec)*: the opening film hid the left-wrist info panel and nothing showed it again;
+  it comes back when the film ends or is skipped. Ramon now gets 10 rounds back into the MG per kill (was 1), up to 150.
 - **Battlefield sky seam, pedestal defaults, progress reset** *(17 Dec)*: the black line up the sky was where the painted skyline
   wraps (the texture atlas bled its neighbour in at the image's edge): the dome now stays 2 texels in from it. Pedestals default to
   FULL, 2 at once, within 5 m. Mission 6 stayed open after UNLOCK EVERYTHING went off because Future City was finished while it was

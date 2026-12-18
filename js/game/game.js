@@ -2299,6 +2299,7 @@ export class Game {
     for (const P of [I.screen, I.hint]) if (P && P.tex && P.tex.destroy) try { P.tex.destroy(); } catch (e) { /* gone */ }   // their 1 M texels back to the atlas
     I.screen = I.hint = null; I.v = null;
     if (this.mode === 'dojo' && !this.menuHeld && this.menu) this.menu.show(true);   // the menu back on its stand
+    if (this.wrist) this.wrist.show(true);   // the wrist panel back (17 Dec: introHide hid it and nothing showed it again)
   }
 
   // ---------- frame ----------
