@@ -7,6 +7,8 @@
 #   - DELTA bones (head, hands, feet): the bone's world rotation relative to its rest
 #   - the hips' offset from rest (locomotion: its drift taken out, so the game moves him; deaths: kept), each ankle's height
 # usage: python3 tools/anim_bake.py <folder of clip .dae files (zipped or not)> <Rocketbox.dae> out.json
+#   a single Mixamo clip downloaded With Skin on its own character: REST=bind python3 tools/anim_bake.py <dir> <that clip .dae> out.json
+#   (the rest is its skin's bind pose, a T-pose), then tools/anim_merge.py adds its clips to rifle.json
 import sys, os, io, json, zipfile, base64, glob
 import xml.etree.ElementTree as ET
 import numpy as np
@@ -39,8 +41,9 @@ for skin in RR.findall('.//c:controller/c:skin', RNS):   # (a character in sever
     bsm = np.array(skin.find('c:bind_shape_matrix', RNS).text.split(), float).reshape(4, 4)
     for i, n in enumerate(names): REST.setdefault(n, np.linalg.inv(ibm[i]))
 # ...but the bind pose has the arms half down: the scene's own pose is a clean T-pose like our heroes' rest, so that is the rest used
-REST = {}
-for b in rord: REST[b] = (REST[rpar[b]] if rpar[b] in REST else np.eye(4)) @ rloc[b]
+if os.environ.get('REST') != 'bind':   # REST=bind: a clip downloaded With Skin, whose scene holds its first frame, not a T-pose
+    REST = {}
+    for b in rord: REST[b] = (REST[rpar[b]] if rpar[b] in REST else np.eye(4)) @ rloc[b]
 need = {b for _, a, c in AIM for b in (a, c)} | {b for _, b in DELTA}
 assert need <= set(REST), need - set(REST)
 HIPH = REST['Hips'][1, 3] - min(REST[n][1, 3] for n in ('LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot') if n in REST)
@@ -106,7 +109,8 @@ def bake(name, data):
         row += [(W['LeftFoot'][1, 3] - FLOOR) / HIPH, (W['RightFoot'][1, 3] - FLOOR) / HIPH]
         out.append(row)
     A = np.array(out, np.float32)
-    return {'dur': round(float(dur), 4), 'loop': loop, 'speed': [round(float(v / HIPH), 4) for v in (ground + vel if loop else vel)], 'n': len(A), 'data': base64.b64encode(np.clip(np.round(A * 8192), -32767, 32767).astype('<i2').tobytes()).decode()}
+    mv = vel if (not loop or np.linalg.norm(vel) > 0.1 * HIPH) else ground + vel   # a loop that travels (Mixamo without In Place: the crawl): its own drift is its speed
+    return {'dur': round(float(dur), 4), 'loop': loop, 'speed': [round(float(v / HIPH), 4) for v in mv], 'n': len(A), 'data': base64.b64encode(np.clip(np.round(A * 8192), -32767, 32767).astype('<i2').tobytes()).decode()}
 
 clips = {}
 for f in sorted(glob.glob(os.path.join(src, '*.dae'))):

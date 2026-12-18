@@ -4,6 +4,11 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Downed friends crawl** *(18 Dec)*: a downed friend falls face-down (the rifle pack's "death from back headshot") and, as
+  he reaches the floor (2.0-2.6 s), Mixamo's "Crawling" fades in, played as fast as he really moves, held when he stops, turned
+  head-first the way he goes. It replaces the dragged ragdoll (still used if the clip ever fails to load). His arms go back to
+  his own length first (a friend's are stretched to his reach: the gun hand went 0.4 m through the floor). Check in the headset:
+  the fall-to-crawl hand-over, foot/hand slide, and that the revive spot is still on him.
 - **Music volume, dead-in-your-grip fix, revive beacon** *(18 Dec)*: SETTINGS has MUSIC - / + (10% steps, a bar; starts at 75%,
   a quarter lower). A terrorist killed while you held him hung upright in the air (his ragdoll kept the pin to your hand): let go
   now. The down beacon hides within 2.5 m (beside him reviving it filled the view with red slabs).

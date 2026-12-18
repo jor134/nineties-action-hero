@@ -149,6 +149,8 @@ python3 tools/dae_import.py <id>.dae textures/<id>.png /tmp/r.glb && python3 too
 python3 tools/fbx_import.py <id>.fbx /tmp/r.glb && python3 tools/add_headband.py /tmp/r.glb /tmp/rb.glb 0.5,0.05,0.04 0.036 && python3 tools/hero_pack.py /tmp/rb.glb static/assets/models/hero_jcdam.glb 60000 1024   # Jean-Claude Dam: Mixamo's FBX download (binary FBX, no Blender needed), the headband fitted to his hairline; mid/ and lo/ as below
 # body animation clips (Mixamo Pro Rifle Pack, Collada; each clip zipped or not, plus its character .dae for the rest pose):
 python3 tools/anim_bake.py <clips folder> <clips folder>/Rocketbox.dae static/assets/anim/rifle.json
+# a single Mixamo clip (Collada, With Skin, 30 fps; e.g. the downed crawl): baked against its own T-pose, then added to rifle.json
+mkdir -p /tmp/c && cp Crawling.dae /tmp/c/crawling.dae && REST=bind python3 tools/anim_bake.py /tmp/c Crawling.dae /tmp/c.json && python3 tools/anim_merge.py /tmp/c.json static/assets/anim/rifle.json
 # the city (Mission 03): Quaternius's Downtown City MegaKit (Standard), unzipped
 python3 tools/cars_lo.py 600   # the far cars (all levels; the city bakes them into its map)
 VOX=40 python3 tools/prop_lo.py static/assets/models/rifle_lo.glb static/assets/models/rifle_far.glb   # the terrorists' far rifle (voxels)

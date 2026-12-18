@@ -177,6 +177,19 @@ export class Game {
     const walk = o => { for (const m of o.getComponents('mesh')) { const mt = m.material; if (!mt) continue; for (const k of ['diffuseTexture', 'albedoTexture', 'flatTexture', 'emissiveTexture']) { try { const t = mt[k]; if (t && typeof t.destroy === 'function') this.mapTex.add(t); } catch (e) { /* not this pipeline's */ } } } o.children.forEach(walk); };
     walk(root);
   }
+  // a downed friend, animated (chars.js downAnim): he falls, then crawls the way he's moving (his body's position from his pose),
+  // the clip played as fast as he goes, held when he stops; turned towards where he's going at up to 3 rad/s
+  downCrawl(r, c, feetY, y, dt) {
+    const S = Character.ANIM; if (!c || !c.downAnim || !S || !S.has('crawling') || !c.A) return false;
+    const b = r.pose.b, prev = r.crawlAt || b, dx = b[0] - prev[0], dz = b[2] - prev[2], v = Math.min(3, Math.hypot(dx, dz) / Math.max(dt, 1e-3));
+    r.crawlAt = b.slice(); r.crawlV = (r.crawlV || 0) + (v - (r.crawlV || 0)) * Math.min(1, dt * 6);
+    if (r.crawlYaw === undefined) r.crawlYaw = y;
+    if (v > 0.05) { let d = yawOf([dx, 0, dz]) - r.crawlYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); r.crawlYaw += clamp(d, -3 * dt, 3 * dt); }
+    const m = S.clips.crawling.mag * c.A.hipH; r.crawlCT = (r.crawlCT || 0) + (r.crawlV > 0.08 ? dt * r.crawlV / Math.max(0.05, m) : 0);
+    const gy = this.world ? this.world.ground(b[0], b[2], b[1] + 1) : feetY;
+    c.place([b[0], Number.isFinite(gy) ? gy : feetY, b[2]], r.crawlYaw);
+    return c.downAnim(r.downT, r.crawlCT);
+  }
   // a downed friend crawls (0.4 m/s on his side): his body on the ground follows him, dragged along by the chest, so the beacon and
   // the place to revive him go where he goes. Still for 0.6 s: let go, and the body settles where it lies.
   crawlDrag(r, feetY, dt) {
@@ -2596,9 +2609,12 @@ export class Game {
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       r.downT = down ? (r.downT || 0) + dt : 0;
       this.downBeacon(r, down, feetY, dt);
-      if (down && r.rag) this.crawlDrag(r, feetY, dt);
-      if (down) { r.wasDown = true; this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }
-      if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
+      if (down) {
+        r.wasDown = true;
+        if (!this.downCrawl(r, c, feetY, y, dt)) { if (r.rag) this.crawlDrag(r, feetY, dt); this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); }   // (no crawl clip: the ragdoll, dragged)
+        setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue;
+      }
+      if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; r.crawlAt = null; r.crawlV = 0; r.crawlCT = 0; r.crawlYaw = undefined; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
       if (r.splitT !== null && r.splitT !== undefined) { r.splitT += dt; const w = splitsAmount(r.splitT, HEROES.jcvd.deathPunch.splits); if (w > 0 && c.splits) c.splits(w, P.b[1]); else if (r.splitT > 2) r.splitT = null; }

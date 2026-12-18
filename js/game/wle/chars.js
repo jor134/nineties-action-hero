@@ -115,6 +115,8 @@ function alignFrame(a0, b0, a1, b1) {
   return qmul(qaxis(a1, Math.atan2(dot(cross(x, y), a1), dot(x, y))), q1);
 }
 
+const DOWN_FALL = 'death from back headshot';   // the fall into the crawl: it ends face-down, as the crawl starts
+
 export class Character {
   // prefab: loaded glTF (engine.loadGLTF); kind: key of RIGS
   constructor(gfx, prefab, kind, parent = null) {
@@ -484,7 +486,7 @@ export class Character {
     this.lastF = F;
     this.applyAnim(F, { parts: o.parts, hipY: o.hipY ?? !(drop > 0.05) });
     if (!o.air && fw < 0.5) this.plantFeet(F, groundY);
-    this.deadT0 = null;
+    this.deadT0 = null; this.downing = false;
   }
   // a death clip (anim.js death kinds), t seconds in, faded in from the last pose over 0.2 s; falls back to die()
   dieAnim(t, kind = 0) {
@@ -492,6 +494,23 @@ export class Character {
     let F = S.death(kind, t); if (!F) return this.die(t);
     if (this.lastF && t < 0.2) F = S.mix([[this.lastF, 1 - t / 0.2], [F, t / 0.2]]);
     this.root.setRotationWorld(qyaw(this.yaw ?? 0)); this.applyAnim(F, { parts: 'all', hipXZ: true });
+  }
+  // a downed friend on the floor (18 Dec, Jordan: Mixamo's "Crawling"): he falls face-down (the death clip, faded in from where he
+  // stood over 0.2 s), then the crawl fades in as he reaches the floor (2.0-2.6 s). t: seconds since he went down; ct: the crawl's own clock
+  // (the caller runs it as fast as he really moves, and stops it when he's still). His hips stay over where he is (the fall's
+  // forward slide taken out), so the revive spot and the beacon match the body. false: no crawl clip (the caller uses the ragdoll)
+  downAnim(t, ct) {
+    const S = Character.ANIM; if (!S || !this.A || !S.has('crawling')) return false;
+    if (!this.downing) { this.downing = true; this.upF = this.lastF;
+      for (const sd of ['L', 'R']) { const y = this.Y && this.Y[sd], r = this.rest && this.rest[sd], up = y ? y.rs[0] : r && r.up, hd = y ? y.rs[1] : r && r.hand; if (up) this.b['up' + sd].setScalingLocal(up); if (hd) this.b['hand' + sd].setScalingLocal(hd); }   // arms his real length again (a friend's are stretched to his reach: the gun hand went through the floor)
+      this.armReach = undefined; }
+    const D = S.has(DOWN_FALL) ? DOWN_FALL : null, dd = D ? S.clips[D].dur : 0, w = D ? Math.max(0, Math.min(1, (t - Math.min(dd - 0.6, 2.0)) / 0.6)) : 1;   // (that fall: on his knees at 1.4 s, down on the floor 2.0-2.6 s)
+    let F = S.frame('crawling', ct);
+    if (w < 1) F = S.mix([[S.frame(D, t), 1 - w], [F, w]]);
+    if (this.upF && t < 0.2) F = S.mix([[this.upF, 1 - t / 0.2], [F, t / 0.2]]);
+    F[0] = 0; F[2] = 0; this.downW = w;
+    this.applyAnim(F, { parts: 'all', hipXZ: true });
+    return true;
   }
   // legs at rest (stateless): for poses that don't walk (dead, the dojo display)
   legs() { if (!this.L2) return; for (const s of ['L', 'R']) { const L = this.L2[s]; if (!L) continue; this.b['thigh' + s].setRotationLocal(L.rl[0]); this.b['shin' + s].setRotationLocal(L.rl[1]); this.b['foot' + s].setRotationLocal(L.rl[2]); } }

@@ -228,15 +228,28 @@ assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disar
   assert(Math.abs(bp[0] - rB.pose.b[0]) < 1.5 && Math.abs(bp[2] - rB.pose.b[2]) < 1.5 && Math.abs(bp[1] - A.world.ground(bp[0], bp[2], bp[1] + 1)) < 0.05, 'on the ground at his body');
   // he crawls away (0.4 m/s down): his body, the beacon and the place to revive him follow
   { for (let k = 0; k < 72 * 2; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }   // settled
-    assert(rB.rag, 'his body is a ragdoll (on screen within 30 m)'); const b0 = rB.beacon.getPositionWorld([0, 0, 0]), f0 = B.p.body.slice(); B.input.keys.add('KeyD');
-    for (let k = 0; k < 72 * 6; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); } B.input.keys.delete('KeyD');
+    // (18 Dec) not a ragdoll any more: he falls face-down, then Mixamo's crawl, his hips low on the floor over where he is
+    const cc = rB.show.c, hipsAt = () => cc.b.hips.getPositionWorld([0, 0, 0]);
+    assert(!rB.rag && cc.downing && cc.downW === 1, 'down: the crawl clip, not a ragdoll (' + cc.downW + ')');
+    { const h = hipsAt(), gy = A.world.ground(rB.pose.b[0], rB.pose.b[2], rB.pose.b[1] + 1); assert(h[1] - gy < 0.6 && Math.hypot(h[0] - rB.pose.b[0], h[2] - rB.pose.b[2]) < 0.5, 'his hips on the floor over his body: ' + (h[1] - gy).toFixed(2) + ' m up'); }
+    const ct0 = rB.crawlCT; for (let k = 0; k < 36; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); } assert.equal(rB.crawlCT, ct0, 'still: the crawl holds');
+    const b0 = rB.beacon.getPositionWorld([0, 0, 0]), f0 = B.p.body.slice(); B.input.keys.add('KeyD');
+    for (let k = 0; k < 72 * 6; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }
+    { const d = [B.p.body[0] - f0[0], 0, B.p.body[2] - f0[2]], fw = forward(rB.crawlYaw), l = Math.hypot(d[0], d[2]);
+      assert(rB.crawlCT > ct0 + 2, 'crawling: the clip plays (' + (rB.crawlCT - ct0).toFixed(2) + ' s of it)');
+      assert((fw[0] * d[0] + fw[2] * d[2]) / l > 0.9, 'he crawls head-first the way he goes');
+      const P = r => cc.b[r].getPositionWorld([0, 0, 0]), h = P('hips'), gy = A.world.ground(h[0], h[2], h[1] + 1), hd = P('head'), ahead = (hd[0] - h[0]) * fw[0] + (hd[2] - h[2]) * fw[2];
+      const low = ['head', 'handL', 'handR', 'footL', 'footR', 'hips'].map(r => [r, P(r)[1] - gy]);
+      assert(ahead > 0.3 && hd[1] - gy < 0.8, 'face-down, head first: head ' + ahead.toFixed(2) + ' m ahead of his hips, ' + (hd[1] - gy).toFixed(2) + ' m up');
+      assert(low.every(([, y]) => y > -0.08 && y < 0.8), 'on the floor, not through it: ' + low.map(([r, y]) => r + ' ' + y.toFixed(2)).join(', ')); }
+    B.input.keys.delete('KeyD');
     for (let k = 0; k < 72; k++) { B.p.alive = false; A.tick(1 / 72); B.tick(1 / 72); }
     const moved = Math.hypot(B.p.body[0] - f0[0], B.p.body[2] - f0[2]), b1 = rB.beacon.getPositionWorld([0, 0, 0]);
     assert(moved > 1.5, 'he crawled ' + moved.toFixed(2) + ' m');
     assert(Math.hypot(b1[0] - b0[0], b1[2] - b0[2]) > 1.2 && Math.hypot(b1[0] - B.p.body[0], b1[2] - B.p.body[2]) < 0.9, 'the beacon followed him: ' + Math.hypot(b1[0] - B.p.body[0], b1[2] - B.p.body[2]).toFixed(2) + ' m off'); }
   let reset = 0; const c = rB.show.c, rp = c.resetPose; c.resetPose = function () { reset++; return rp && rp.apply(this, arguments); };
   B.p.hp = 100; B.p.alive = true; for (let k = 0; k < 30; k++) { A.tick(1 / 72); B.tick(1 / 72); }
-  assert(!rB.beacon.active, 'the beacon goes when he is up'); assert(reset >= 1, 'his model is reset to standing after the ragdoll');
+  assert(!rB.beacon.active, 'the beacon goes when he is up'); assert(reset >= 1 && !rB.show.c.downing, 'his model is reset to standing after the crawl');
   // (17 Dec) his connection drops mid-mission (a Worker update restarts the rooms): he's told, isn't left running his own copy,
   // and is back in the same room and mission with the host a moment later
   { const code = A.net.code, ws = B.net.ws, room = rooms.get(code), said = []; const sy = B.say.bind(B); B.say = t => { said.push(t); sy(t); };
