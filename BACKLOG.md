@@ -9,7 +9,7 @@ this list (newest first within each section), then remove items as they're done 
 - **APK 1.0.3 (code 4)** *(18 Dec)*: built for the store submission (Jordan asked for a new one); upload it to ALPHA and select it in the submission.
 - **Mission films: all six** *(18 Dec)*: his 10 s Firefly cuts play the first time that mission is loaded in a launch (same dark room and
   screen as the intro, trigger skips after 1 s); the mission waits while it plays and you arrive when it ends. Check in the
-  headset. The ending film (made in another generator) plays once a launch when the Battlefield is won, then the end menu.
+  headset. The ending film (made in another generator) plays once a launch when the Battlefield is won, followed by the 8 s teaser of two new heroes (silhouettes), then the end menu.
 - **Downed friends crawl** *(18 Dec)*: a downed friend falls face-down (the rifle pack's "death from back headshot") and, as
   he reaches the floor (2.0-2.6 s), Mixamo's "Crawling" fades in, played as fast as he really moves, held when he stops, turned
   head-first the way he goes. It replaces the dragged ragdoll (still used if the clip ever fails to load). His arms go back to
