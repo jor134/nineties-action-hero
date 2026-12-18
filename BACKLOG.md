@@ -4,6 +4,7 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **APK 1.0.3 (code 4)** *(18 Dec)*: built for the store submission (Jordan asked for a new one); upload it to ALPHA and select it in the submission.
 - **The Dam's and the Prison's films** *(18 Dec)*: his 10 s Firefly cuts play the first time that mission is loaded in a launch (same dark room and
   screen as the intro, trigger skips after 1 s); the mission waits while it plays and you arrive when it ends. Check in the
   headset. Films for the Jungle Base, Downtown, Future City and the Battlefield: still to come (add each to MISSION_FILMS).
