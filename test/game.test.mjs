@@ -603,7 +603,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   const at0 = G.missionAt; G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1); assert(!G.introOn() && G.missionAt > at0, 'skipped: you arrive now');
   step(G, 30); assert(G.mission.time < t0, 'then the mission clock runs');
   prep = null; G.enterDojo(); await G.enterMission(1, 'dam'); assert.equal(prep, null, 'not again this launch');
-  await G.enterMission(1, 'futurecity'); assert.equal(prep, null, 'no film for a mission without one yet');
+  for (const id of ['jungle', 'dam', 'city', 'prison', 'futurecity', 'battlefield']) assert(MISSION_FILMS[id], 'every mission has its film: ' + id);
   delete G.input.xr; }
 // (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
 { const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');
