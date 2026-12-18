@@ -67,11 +67,15 @@ jobs:
           $AAPT dump badging app-release-signed.apk | grep -E "package:|targetSdkVersion|uses-permission" | head -20
           $AAPT dump xmltree app-release-signed.apk AndroidManifest.xml | grep -i allowBackup
           $AAPT dump xmltree app-release-signed.apk AndroidManifest.xml | grep -iq 'allowBackup.*0x0' || { echo "allowBackup is not false"; exit 1; }
+      # the download is named with its version (17 Dec: the old 1.0.0 file was picked again by mistake, all builds had one name)
+      - name: Name the download by its version
+        run: echo "APK_NAME=danger-back-$(jq -r .appVersion android/twa-manifest.json)-code$(jq -r .appVersionCode android/twa-manifest.json)" >> $GITHUB_ENV
+      - run: cp android/app-release-signed.apk "android/${APK_NAME}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: walkaway-explosion-apk
+          name: ${{ env.APK_NAME }}
           path: |
-            android/app-release-signed.apk
+            android/${{ env.APK_NAME }}.apk
           if-no-files-found: error
       - name: Remove the signing key
         if: always()
