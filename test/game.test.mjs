@@ -591,6 +591,20 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(G.levelRoot.active, 'the dojo is back');
   delete G.input.xr;
 }
+// (18 Dec) the Dam's film: the first time the Dam is loaded in a launch, held until the map is in, then played; you arrive
+// (missionAt) when it ends; not again on the next visit. Small enough for a Worker asset.
+{ const { statSync } = await import('node:fs'); assert(statSync(ROOT + '/static/media/mission_dam.mp4').size < 25 * 1024 * 1024, 'the Dam film fits a Worker asset');
+  const G = await newGame(); let prep = null; G.introPrep = (src, level) => { prep = [src, level]; let played = 0; const v = { readyState: 4, duration: 10, currentTime: 0, play: () => { played++; return Promise.resolve(); }, pause() { }, removeAttribute() { }, load() { } }; G.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null, level }; };
+  Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });
+  const going = G.enterMission(1, 'dam'); assert.deepEqual(prep, ['media/mission_dam.mp4', 'dam'], 'the Dam asks for its film');
+  step(G, 2); assert(G.introOn() && G.intro.state === 'load', 'held (LOADING) while the map loads'); await going;
+  step(G, 2); G.intro.settle -= 2000; step(G, 1); assert.equal(G.intro.state, 'play', 'played once the Dam is in');
+  const t0 = G.mission.time; step(G, 30); assert.equal(G.mission.time, t0, 'the mission waits while it plays');
+  const at0 = G.missionAt; G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1); assert(!G.introOn() && G.missionAt > at0, 'skipped: you arrive now');
+  step(G, 30); assert(G.mission.time < t0, 'then the mission clock runs');
+  prep = null; G.enterDojo(); await G.enterMission(1, 'dam'); assert.equal(prep, null, 'not again this launch');
+  await G.enterMission(1, 'city'); assert.equal(prep, null, 'no film for a mission without one yet');
+  delete G.input.xr; }
 // (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
 { const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');
   e.pos = G.world.move(G.p.body, 0, -8); e.yaw = yawOf(norm(sub(G.p.body, e.pos))); const hp0 = G.p.hp; for (let k = 0; k < 72 * 3; k++) G.tick(1 / 72);

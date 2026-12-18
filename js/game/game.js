@@ -56,6 +56,9 @@ const DOJO_MUSIC = 0.28;   // the dojo music's level (the sounds and voices stay
 const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (left, held); below it, at the shoulder, the death punch's
 const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left controller's frame: facing +x (the inner wrist), up toward the fingers
 const ATLAS_M = 16384 * 16384 / 1e6;
+// each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
+export const MISSION_FILMS = { dam: 'media/mission_dam.mp4' };
+
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
@@ -299,6 +302,8 @@ export class Game {
   async enterMission(seed = 1, level = 'dam', night = false) {
     const LV = LEVELS[level] || LEVELS.dam, D = LV.L; level = D.id;
     this.mode = 'loading'; this.menu.title = 'LOADING...'; this.menu.setItems([]); this.menu.draw(); this.say('LOADING ' + LV.name);
+    this.filmsSeen = this.filmsSeen || new Set();
+    if (MISSION_FILMS[level] && !this.filmsSeen.has(level) && !this.introOn()) { this.filmsSeen.add(level); this.introPrep(MISSION_FILMS[level], level); }   // downloads alongside the map
     this.hfs = this.hfs || {};
     if (this.mapLevel && this.mapLevel !== level) { this.clearLevel(); this.dropMap(); }
     this.dropIdleHeroes();   // the full heroes tried in the dojo but not played: their 1024 px textures out of the atlas before the map's go in   // another map: free the last one's textures first
@@ -313,6 +318,7 @@ export class Game {
       this.mapLevel = level; this.mapKeys = ['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)];
     } catch (e) {   // a map that fails to load must not leave the part that did load in the atlas (it starved the next map of textures)
       console.error(e); this.dropPrefabs(['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model), ...Object.keys(D.models || {})]);
+      if (this.intro && this.intro.level === level) this.introEnd();   // its film too
       this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return;
     }
     this.clearLevel(); this.mode = 'mission'; this.missionAt = performance.now(); this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
@@ -2247,11 +2253,14 @@ export class Game {
   // it), in a dark box that hides the dojo, and any trigger skips it (after its first second). No stutter: the whole file is
   // downloaded first (played from memory, not streamed), and it only starts once the dojo, every hero's model and the film are
   // loaded, plus a second for the first frames to settle; nothing else runs while it plays. The dojo music waits, silent.
-  introPrep() {
+  // Mission films (18 Dec, Jordan's Firefly cuts, MISSION_FILMS): the same player, the first time each mission is loaded in a
+  // launch; held until the map is in, then shown while the mission waits (nothing runs, as for the intro), and you arrive (the
+  // terrorists' grace, missionAt) when it ends.
+  introPrep(src = 'media/intro_game.mp4', level = null) {
     if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) { this.intro = null; return; }
     const v = document.createElement('video'); v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
-    const I = this.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null };
-    fetch('media/intro_game.mp4').then(r => r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)))
+    const I = this.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null, level };
+    fetch(src).then(r => r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)))
       .then(b => { if (I.state === 'done') return; I.url = URL.createObjectURL(b); v.src = I.url; v.load(); })
       .catch(e => { console.warn('intro film', e); this.introEnd(); });
     v.onerror = () => { console.warn('intro film: cannot play'); this.introEnd(); };
@@ -2300,7 +2309,7 @@ export class Game {
     if (!I.xrT) { I.xrT = now; this.introPlace(); }
     this.introHide();
     if (I.state === 'load') {
-      const ready = I.v.readyState >= 4 && this.heroesDone && this.mode === 'dojo';
+      const ready = I.v.readyState >= 4 && (I.level ? this.mode === 'mission' && this.levelId === I.level : this.heroesDone && this.mode === 'dojo');
       if (trig || now - I.xrT > 45000) { this.introEnd(); return false; }   // skipped while it loads, or it never arrived
       this.introHint('LOADING...   TRIGGER: SKIP');
       if (!ready) { I.settle = 0; return true; }
@@ -2335,6 +2344,7 @@ export class Game {
     I.screen = I.hint = null; I.v = null;
     if (this.mode === 'dojo' && !this.menuHeld && this.menu) this.menu.show(true);   // the menu back on its stand
     if (this.wrist) this.wrist.show(true);   // the wrist panel back (17 Dec: introHide hid it and nothing showed it again)
+    if (I.level && this.mode === 'mission' && this.levelId === I.level) this.missionAt = performance.now();   // you arrive now, not when the map loaded
   }
 
   // ---------- frame ----------
