@@ -25,7 +25,8 @@ const CAR_NEAR = 35;   // metres: full cars within this of you
 const BLD_NEAR = 30;   // metres from a building's centre: its full 3D model within, its picture box beyond
 import { LEVELS } from './levels/index.js';   // every mission's map: add a new one there (docs/MAKING_MAPS.md)
 import { planBoxes } from './mapplan.js';
-import { Progress, START_HEROES } from './progress.js';
+import { Progress, START_HEROES, MISSIONS } from './progress.js';
+import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
 const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
@@ -64,6 +65,10 @@ export class Game {
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // (default FULL, 2 at once, within 5 m: Jordan, 17 Dec)   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
+    // the full-game add-on (unlock.js, 17 Dec): asked of Meta at launch; menus, signs and locks refresh once it answers
+    if (typeof document !== 'undefined') { this.unlock = makeUnlock(store); Progress.paid = () => this.unlock.full();
+      this.unlock.ready.then(() => { if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); if (this.mode === 'dojo' && this.menu && this.menu.page === 'main') this.menuMain(); }).catch(() => { }); }
+    else this.unlock = null;
     this.prog = new Progress(store.get('progress', null)); this.prog.all = !!store.get('unlockAll', false); this.syncProgress().then(() => this.linkAccount());
     this.heroId = HEROES[store.get('hero')] ? store.get('hero') : START_HEROES[0];
     if (!this.prog.heroOpen(this.heroId)) this.heroId = START_HEROES[0];   // which hero you play (grip one on his pedestal in the dojo)
@@ -700,7 +705,20 @@ export class Game {
       { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, JUNGLE, DAM, DOWNTOWN, PRISON, FUTURE CITY, BATTLEFIELD' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
+      ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES' }]),
     ]); M.draw(); this.hidePreview();
+  }
+  fullGame() { return !this.unlock || this.unlock.full() || this.prog.all; }
+  // the full game's page (17 Dec): what it adds, BUY (Meta's own purchase dialog), RESTORE (ask Meta again)
+  menuFull(status = '') {
+    const M = this.menu, U = this.unlock; M.page = 'fullgame'; M.title = 'THE FULL GAME'; M.sub = 'FULL GAME: THE WHOLE CREW  -  ' + (U ? U.price : 'US$14.99'); this.hidePreview();
+    M.info = ['FREE: THE DOJO, THE JUNGLE BASE, RAMON, JOHN MCELLANS AND ETHAN PREY', 'ADDS: THE DAM, DOWNTOWN, THE PRISON, FUTURE CITY, THE FUTURE BATTLEFIELD AND SIX MORE HEROES TO UNLOCK'];
+    const store = !!(U && U.store);
+    M.setItems(this.fullGame() ? [{ id: 'fullback', label: 'YOU HAVE THE FULL GAME', note: 'BACK' }] : [
+      { id: 'buyfull', label: 'BUY  ' + (U ? U.price : 'US$14.99'), note: store ? 'ONE PURCHASE, YOURS TO KEEP' : 'ONLY IN THE APP FROM THE META HORIZON STORE', disabled: !store },
+      { id: 'restorefull', label: 'RESTORE PURCHASE', note: 'ALREADY BOUGHT IT? CHECK AGAIN', disabled: !store },
+      { id: 'fullback', label: 'BACK', note: '' },
+    ]); M.status = status; M.draw();
   }
   menuLobby() {
     const M = this.menu, N = this.net, online = N.online, host = N.isHost; M.page = 'lobby'; M.title = 'LOBBY'; this.hidePreview();
@@ -763,7 +781,7 @@ export class Game {
     M.sub = online ? (host ? 'YOU ARE HOST: EVERYONE IN THE ROOM GOES WITH YOU' : 'THE HOST PICKS THE MISSION') : 'SOLO';
     M.setItems([
       { id: 'drill', label: 'TRAINING DRILL', note: this.opts.best !== null ? 'BEST ' + this.opts.best : 'HERE IN THE DOJO' },
-      ...Object.values(LEVELS).filter(LV => !LV.dev).map(LV => { const open = this.prog.mapOpen(LV.L.id); return { id: 'mis:' + LV.L.id, label: LV.L.title, disabled: !open && !(online && !host), note: open ? Math.round(LV.L.time / 60) + ' MIN  -  MAP' : 'LOCKED: FINISH ' + this.prog.mapNeed(LV.L.id).join(' AND ') }; }),   // maps still being built (dev: true) only under DEV; locked ones greyed (the host's progress decides)
+      ...Object.values(LEVELS).filter(LV => !LV.dev).map(LV => { const open = this.prog.mapOpen(LV.L.id); return { id: 'mis:' + LV.L.id, label: LV.L.title, disabled: !open && !(online && !host), note: open ? Math.round(LV.L.time / 60) + ' MIN  -  MAP' : 'LOCKED: ' + this.prog.mapLock(LV.L.id) }; }),   // maps still being built (dev: true) only under DEV; locked ones greyed (the host's progress decides)
       { id: 'main', label: '< BACK' },
     ]); M.draw();
   }
@@ -899,6 +917,11 @@ export class Game {
     else if (id === 'lobby') this.menuLobby();
     else if (id === 'missions') this.menuMissions();
     else if (id === 'credits') this.menuCredits();
+    else if (id === 'fullgame') this.menuFull();
+    else if (id === 'fullback') { this.menu.status = ''; this.menuMain(); }
+    else if (id === 'buyfull' || id === 'restorefull') { const U = this.unlock; if (!U) return; this.menuFull(id === 'buyfull' ? 'OPENING THE STORE...' : 'CHECKING...');
+      (id === 'buyfull' ? U.buy() : U.restore()).then(ok => { this.platesRefresh(); if (ok) { this.say('FULL GAME UNLOCKED - THE WHOLE CREW'); this.sfx.play('power_1'); } if (this.menu.page === 'fullgame') this.menuFull(ok ? 'THANK YOU!' : id === 'buyfull' ? 'NOT BOUGHT' : 'NO PURCHASE FOUND ON THIS ACCOUNT'); })
+        .catch(e => { if (this.menu.page === 'fullgame') this.menuFull(/abort|cancel/i.test(String(e && (e.name || e.message))) ? 'CANCELLED' : 'THE STORE DID NOT ANSWER - TRY AGAIN'); }); }
     else if (id === 'settings') this.menuSettings();
     else if (id === 'dev') { if (this.devOk || store.get('devOk', false)) this.menuDev(); else { this.devPin = ''; this.menu.status = ''; this.menuDevLock(); } }   // (locked: the creator's PIN first)
     else if (id === 'ped') this.menuPed();
@@ -906,7 +929,7 @@ export class Game {
     else if (id.startsWith('mis:')) this.menuMission(id.slice(4));
     else if (id === 'quick') { this.menu.status = 'FINDING A ROOM...'; this.menu.draw(); this.net.quick().then(code => { if (this.net.online) return; this.net.connect(code || newCode(this.r), this.hero.name, this.heroId); this.menu.status = code ? 'JOINING ' + code + '...' : 'NO OPEN ROOM - OPENING ONE...'; this.menuLobby(); }); }
     else if (id === 'open') { if (this.net.online && this.net.isHost) { this.net.setOpen(!this.net.open); this.menuLobby(); } }
-    else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; if (!this.prog.mapOpen(lv)) { this.say('LOCKED: FINISH ' + this.prog.mapNeed(lv).join(' AND ')); return; } const seed = 1 + ((this.r() * 1e6) | 0); const night = !!(LEVELS[lv] && LEVELS[lv].L.night && this.nightPick); if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv, night); }
+    else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; if (!this.prog.mapOpen(lv)) { const why = this.prog.mapLock(lv); this.say('LOCKED: ' + why); if (why === 'FULL GAME') this.menuFull(); return; } const seed = 1 + ((this.r() * 1e6) | 0); const night = !!(LEVELS[lv] && LEVELS[lv].L.night && this.nightPick); if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv, night); }
     else if (id === 'host') { this.net.connect(newCode(this.r), this.hero.name, this.heroId); this.menu.status = 'CONNECTING...'; this.menuLobby(); }
     else if (id === 'leave') { this.net.close(); this.dropRemotes(); this.menuLobby(); }
     else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
@@ -943,7 +966,10 @@ export class Game {
     N.on('leave', m => { const r = this.remotes.get(m.id); if (r) { this.dropRemoteVisual(r); this.remotes.delete(m.id); } this.say('A HERO LEFT'); if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('roster', () => { if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('p', m => { let r = this.remotes.get(m.f); if (!r) { r = { id: m.f, pose: m, show: null }; this.remotes.set(m.f, r); } r.pose = m; r.seen = performance.now(); });
-    N.on('start', m => { if (m.f !== N.host) return; this.enterMission(m.seed || 1, m.level || 'dam', !!m.night); });
+    N.on('start', m => { if (m.f !== N.host) return; const lv = m.level || 'dam';
+      // a guest without the full game can't follow the host into a mission it opens: back to the dojo, out of the room (17 Dec)
+      if (MISSIONS[lv] && !this.prog.mapPaid(lv)) { this.say('THE HOST PICKED A FULL-GAME MISSION - UNLOCK IT IN THE MENU'); N.close(); this.dropRemotes(); if (this.mode !== 'dojo') this.enterDojo(); return; }
+      this.enterMission(m.seed || 1, lv, !!m.night); });
     N.on('dojo', m => { if (m.f === N.host && this.mode !== 'dojo') this.enterDojo(); });
     N.on('s', m => { if (this.mission && !N.isHost && m.f === N.host) this.mission.applySnapshot(m.s); });
     N.on('ev', m => { if (!N.isHost) for (const e of m.list) this.onEvent(e, true); });
@@ -1045,7 +1071,7 @@ export class Game {
   }
   // become another hero (gripping him on his pedestal): body, abilities and name change; remembered on the headset
   // a pedestal's name plate: his name and tagline, or what opens him (locked)
-  plateText(id) { const p = this.plates && this.plates.get(id), H = HEROES[id] || {}; if (!p) return; p.set([H.name || id.toUpperCase(), this.prog.heroOpen(id) ? (H.tag || '') : 'LOCKED: FINISH ' + this.prog.heroFrom(id)], { center: true }); p.flush(); }
+  plateText(id) { const p = this.plates && this.plates.get(id), H = HEROES[id] || {}; if (!p) return; p.set([H.name || id.toUpperCase(), this.prog.heroOpen(id) ? (H.tag || '') : 'LOCKED: ' + this.prog.heroLock(id)], { center: true }); p.flush(); }
   platesRefresh() { for (const id of (this.plates || new Map()).keys()) this.plateText(id); }
   setHero(id, morph = false) {   // morph: Castor taking on a hero for a while (keeps his health; nothing saved, no moves board)
     if (!HEROES[id] || id === this.heroId) return false;
@@ -2359,7 +2385,7 @@ export class Game {
     for (const D of this.displays || []) {
       const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]];
       for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) {
-        if (!this.prog.heroOpen(D.slot.id)) { this.say('LOCKED: FINISH ' + this.prog.heroFrom(D.slot.id) + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); continue; }
+        if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); continue; }
         this.setHero(D.slot.id);
       }
     }

@@ -204,3 +204,10 @@ The game page (`/`) is for the Quest app only. Anyone else opening the address g
 the intro film and a "Get it on the Meta Horizon Store" button. The app opens `/?app=1` (twa-manifest `startUrl`), which sets a
 year-long `nah_app` cookie; a TWA's `android-app://` referrer also counts, and the splash page forwards itself to the game inside the
 Quest app. To play in a browser while developing, open `/?app=1` once. Everything else (assets, APIs, rooms, upload.html) is open.
+
+## Free game + full-game add-on
+The store app is free: the dojo, The Jungle Base and Ramon / John McEllans / Ethan Prey (progress.js `FREE_MAPS`, `START_HEROES`).
+The durable add-on `full_game` ("Full Game: The Whole Crew", US$14.99) opens the rest; the progression order still applies on top.
+`js/game/unlock.js` asks Meta at launch (Digital Goods API `listPurchases`), opens Meta's purchase dialog (PaymentRequest) from
+MENU > UNLOCK THE FULL GAME, and has RESTORE PURCHASE. Outside the store app (a browser) only the free part plays unless DEV >
+UNLOCK EVERYTHING is on. In co-op, a guest without the full game leaves the room when the host starts a full-game mission.
