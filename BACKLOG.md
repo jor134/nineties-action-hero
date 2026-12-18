@@ -103,6 +103,11 @@ this list (newest first within each section), then remove items as they're done 
 - **Bigger texture atlas (16384 px):** ~1 GB of texture memory on a Quest; not tried. Map freeing solved the budget instead.
 
 ## Before the store release
+- **Free game + add-on (17 Dec)**: Meta add-on "Full Game: The Whole Crew", SKU `full_game`, durable, US$14.99 (draft). Free: dojo,
+  The Jungle Base, Ramon / John McEllans / Ethan Prey. Still to build in the game: check the entitlement (Digital Goods API), a
+  buy button in the menu, lock the other five missions and six heroes without it, co-op rules for mixed rooms, a test-user check.
+  Dashboard still open: listing type (Pricing tab, can't change after submission), Early Access yes/no (Specs), the IARC rating
+  questionnaire, 5 gameplay screenshots, a 1080p trailer (then its cover image).
 - **Title (17 Dec)**: final name **Danger Back: Never Look Back** (launcher: Danger Back). In-game menu, splash page, web manifest, APK 1.0.2 updated. Still to rename: the Meta dashboard app (created as Walkaway Explosion).
 - **Opening film (17 Dec)**: Jordan's intro film plays before the dojo (skippable, fixed in the room). Mission films: still to make in Firefly (doc: Walkaway Explosion film prompts); they'll play the same way as each mission loads.
 - **Quest APK (17 Dec)**: Meta app "Walkaway Explosion" created (App ID 1802225711300215), package
