@@ -196,3 +196,9 @@ launch in the headset, before the dojo (game.js `introPrep` / `introTick`). It's
 starts once the dojo, every hero and the film are loaded (+1 s), with nothing else running while it plays. The screen is fixed in the
 room (a dark box hides the dojo); any trigger skips it after its first second. Replace the file to change the film (keep it under
 25 MiB, a Worker asset's limit). /media/ bypasses the service worker.
+
+## Who gets the game
+The game page (`/`) is for the Quest app only. Anyone else opening the address gets `static/splash.html`: the title, a still from
+the intro film and a "Get it on the Meta Horizon Store" button. The app opens `/?app=1` (twa-manifest `startUrl`), which sets a
+year-long `nah_app` cookie; a TWA's `android-app://` referrer also counts, and the splash page forwards itself to the game inside the
+Quest app. To play in a browser while developing, open `/?app=1` once. Everything else (assets, APIs, rooms, upload.html) is open.

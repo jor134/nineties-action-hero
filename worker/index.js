@@ -52,17 +52,33 @@ export default {
       const alt = new URL(req.url); alt.pathname = '/_wle/' + url.pathname.slice('/node_modules/'.length);
       const r = await env.ASSETS.fetch(new Request(alt, req)); if (r.ok) return r;
     }
+    // The game page is for the Quest app only (17 Dec, Jordan): anyone else who opens the old address gets the store splash page
+    // (static/splash.html). The app opens /?app=1 (android/twa-manifest.json startUrl), which leaves a year-long cookie so its
+    // reloads and later launches go straight in; a Trusted Web Activity's android-app:// referrer counts too. Development in a
+    // browser: open /?app=1 once.
+    let appCookie = null;
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      const ck = req.headers.get('Cookie') || '', ref = req.headers.get('Referer') || '', ask = url.searchParams.get('app') === '1';
+      const isApp = ask || /(?:^|;\s*)nah_app=1(?:;|$)/.test(ck) || ref.startsWith('android-app://com.jordanbreccia.ninetiesactionhero');
+      if (!isApp) {
+        const sp = await env.ASSETS.fetch(new Request(new URL('/splash', url), { headers: req.headers }));
+        return new Response(sp.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+      }
+      if (!/(?:^|;\s*)nah_app=1(?:;|$)/.test(ck)) appCookie = 'nah_app=1; Path=/; Max-Age=31536000; Secure; SameSite=Lax';
+    }
     const res = await env.ASSETS.fetch(req);
     const type = res.headers.get('content-type') || '';
     if (!type.includes('text/html')) return res;
     // web-app install: manifest, theme colour, icons, service worker
-    return new HTMLRewriter().on('head', {
+    const page = new HTMLRewriter().on('head', {
       element(el) {
         el.append(`<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" href="/icons/icon-192.png"><meta name="mobile-web-app-capable" content="yes">
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>`, { html: true });
       },
     }).transform(res);
+    if (!appCookie && !['/', '/index.html'].includes(url.pathname)) return page;
+    const out = new Response(page.body, page); out.headers.set('cache-control', 'no-store'); if (appCookie) out.headers.append('set-cookie', appCookie); return out;
   },
 };
 

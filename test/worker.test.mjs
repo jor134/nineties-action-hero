@@ -19,4 +19,16 @@ const twa = JSON.parse(readFileSync(new URL('../android/twa-manifest.json', impo
 const al = await (await W.fetch(new Request('https://x/.well-known/assetlinks.json'), {})).json();
 assert.equal(al[0].target.package_name, twa.packageId);
 assert.deepEqual(al[0].target.sha256_cert_fingerprints, [twa.fingerprints[0].value]);
+// the old address (17 Dec): a visitor gets the store splash page; the Quest app (?app=1, its cookie, or its referrer) gets the game
+{
+  globalThis.HTMLRewriter = globalThis.HTMLRewriter || class { on() { return this; } transform(r) { return r; } };
+  const ASSETS = { fetch: async r => { const p = new URL(r.url).pathname; return new Response(p === '/splash' ? 'SPLASH' : p === '/' || p === '/index.html' ? 'GAME' : 'X', { headers: { 'content-type': 'text/html' } }); } };
+  const get = async (path, headers = {}) => W.fetch(new Request('https://x' + path, { headers }), { ASSETS });
+  let r = await get('/'); assert.equal(await r.text(), 'SPLASH', 'a visitor gets the splash page');
+  r = await get('/index.html'); assert.equal(await r.text(), 'SPLASH', 'by either name');
+  r = await get('/?app=1'); assert.equal(await r.text(), 'GAME', 'the app gets the game'); assert.match(r.headers.get('set-cookie') || '', /nah_app=1/, 'and a cookie for next time');
+  r = await get('/', { Cookie: 'x=2; nah_app=1' }); assert.equal(await r.text(), 'GAME', 'the cookie lets it back in'); assert.equal(r.headers.get('set-cookie'), null);
+  r = await get('/', { Referer: 'android-app://com.jordanbreccia.ninetiesactionhero/' }); assert.equal(await r.text(), 'GAME', 'the app by its referrer');
+  r = await get('/upload.html'); assert.equal(await r.text(), 'X', 'other pages untouched');
+}
 console.log('ok');
