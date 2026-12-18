@@ -29,6 +29,7 @@ globalThis.WebSocket = class {
   close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) room.splice(i, 1); this.readyState = 3; }
 };
 const { Game } = await import('../js/game/game.js');
+const { HEROES: HEROES_T } = await import('../js/game/heroes.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const { PHASE } = await import('../js/game/mission.js');
 const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js');
@@ -36,7 +37,7 @@ const { distXZ, forward, yawOf, norm, sub } = await import('../js/game/math.js')
 async function newGame() {
   const engine = makeEngine(ROOT); const s = engine.scene;
   const player = s.addObject(null); player.name = 'Player'; { const sun = s.addObject(null); sun.name = 'Sun'; sun.addComponent('light', { shadows: false, shadowRange: 40 }); } const cam = s.addObject(player); cam.name = 'NonVrCamera';
-  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); g.heroId = 'jcvd'; g.prog.all = true; await g.boot(); g.guns.rifle.mode = 'auto'; return g;   // the rifle starts on semi; these runs hold the trigger. (These tests start as Jean-Claude Dam with everything open: DEV > UNLOCK EVERYTHING)
+  const g = new Game(engine, { player, cam, left: s.addObject(player), right: s.addObject(player) }); g.heroId = 'jcvd'; g.prog.all = true; g.arriveMs = 0; await g.boot(); g.guns.rifle.mode = 'auto'; return g;   // the rifle starts on semi; these runs hold the trigger. (These tests start as Jean-Claude Dam with everything open: DEV > UNLOCK EVERYTHING)
 }
 const step = (g, n = 1, dt = 1 / 72) => { for (let i = 0; i < n; i++) g.tick(dt); };
 const lookAt = (g, p) => { const h = g.headWorld(), d = norm(sub(p, h)); g.p.yaw = yawOf(norm([d[0], 0, d[2]])); g.p.pitch = Math.asin(d[1]); g.placeRig(); };
@@ -192,6 +193,8 @@ assert.equal(A.mode, 'mission'); assert.equal(B.mode, 'mission', 'client followe
 for (let k = 0; k < 72 * 2; k++) { A.tick(1 / 72); B.tick(1 / 72); }
 assert(A.remotes.size === 1 && [...A.remotes.values()][0].show, 'host sees the client hero');
 assert(B.remotes.size === 1 && [...B.remotes.values()][0].show, 'client sees the host hero');
+{ B.setHero('mcclane'); assert(!A.prefabs[HEROES_T.mcclane.rig], 'the host hasn\'t loaded him yet'); for (let k = 0; k < 30; k++) { await new Promise(r => setTimeout(r, 10)); A.tick(1 / 72); B.tick(1 / 72); }
+  const rk = [...A.remotes.values()][0].show.rk, hr = HEROES_T[B.heroId].rig; assert.equal(rk, hr, 'a friend is his hero\'s full model, not the mid copy: ' + rk); B.setHero('jcvd'); for (let k = 0; k < 5; k++) { A.tick(1 / 72); B.tick(1 / 72); } }
 assert(Math.abs(B.mission.time - A.mission.time) < 0.5, 'client timer follows the host');
 // the client shoots a terrorist: the host applies the damage, the client sees it die through snapshots
 const e0 = A.mission.enemies[0];
@@ -575,5 +578,9 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(G.levelRoot.active, 'the dojo is back');
   delete G.input.xr;
 }
+// (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
+{ const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');
+  e.pos = G.world.move(G.p.body, 0, -8); e.yaw = yawOf(norm(sub(G.p.body, e.pos))); const hp0 = G.p.hp; for (let k = 0; k < 72 * 3; k++) G.tick(1 / 72);
+  assert(G.p.hp === hp0 && e.state !== 'alert', 'not shot at while arriving'); G.arriveMs = 0; for (let k = 0; k < 72 * 4; k++) G.tick(1 / 72); assert(e.state === 'alert' || G.p.hp < hp0, 'then seen'); }
 console.log('ok');
 process.exit(0);

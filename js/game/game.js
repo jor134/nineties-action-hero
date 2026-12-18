@@ -208,7 +208,7 @@ export class Game {
   // buildings, then any hero loaded after, came up with no textures (beige). Before a mission, free every full hero but your
   // own (and his face, if Castor borrowed one): friends are drawn from the mid copies already loaded for the pedestals.
   dropIdleHeroes() {
-    const keep = new Set([this.hero.rig, this.bodyRig, 'neo'].filter(Boolean)), drop = [];   // Neo: loaded at start, kept (his rig is his own)
+    const keep = new Set([this.hero.rig, this.bodyRig, 'neo', ...[...(this.remotes || new Map()).values()].map(r => r.pose && HEROES[r.pose.hk] && HEROES[r.pose.hk].rig)].filter(Boolean)), drop = [];   // Neo: loaded at start, kept (his rig is his own); friends' heroes: what they look like to you
     for (const H of Object.values(HEROES)) if (H.rig && H.rig !== 'hero' && !keep.has(H.rig) && this.prefabs[H.rig] && RIGS[H.rig]) drop.push(H.rig);
     if (!drop.length) return;
     const pfs = new Set(drop.map(r => this.prefabs[r]));
@@ -297,7 +297,7 @@ export class Game {
       console.error(e); this.dropPrefabs(['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model), ...Object.keys(D.models || {})]);
       this.say('COULD NOT LOAD ' + LV.name); this.enterDojo(); return;
     }
-    this.clearLevel(); this.mode = 'mission'; this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
+    this.clearLevel(); this.mode = 'mission'; this.missionAt = performance.now(); this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.pool = this.hero.pool || 0; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); }
@@ -2440,8 +2440,12 @@ export class Game {
   tickMission(dt) {
     const m = this.mission, N = this.net;
     if (N.isHost) {
-      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: [this.p.body[0], this.p.body[1] + (this.p.air || 0), this.p.body[2]], alive: this.p.alive, hold: this.grab ? this.grab.id : null, hand: this.grab ? this.grab.pos : null, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
-      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, hold: r.pose.gi ?? null, hand: r.pose.gs ? (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3) : null, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
+      // (17 Dec: shot while still loading in) a hero isn't a target until he's been in the mission ARRIVE s: the host's own start,
+      // and each friend from his first pose in this mission (a friend still loading isn't sent as in the mission at all)
+      const now = performance.now(), ARRIVE = this.arriveMs ?? (typeof document !== 'undefined' ? 6000 : 0);   // (headless tests: none unless set)
+      for (const r of this.remotes.values()) { if (r.pose && r.pose.mode === 'mission') { if (!r.inAt || r.inFor !== this.missionAt) { r.inAt = now; r.inFor = this.missionAt; } } else r.inAt = 0; }
+      const players = [{ id: N.id || 'me', head: this.headWorld(), feet: [this.p.body[0], this.p.body[1] + (this.p.air || 0), this.p.body[2]], alive: this.p.alive, ghost: now - (this.missionAt || 0) < ARRIVE, hold: this.grab ? this.grab.id : null, hand: this.grab ? this.grab.pos : null, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
+      for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, ghost: !r.inAt || now - r.inAt < ARRIVE, hold: r.pose.gi ?? null, hand: r.pose.gs ? (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3) : null, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
       const evs = m.update(dt, players).slice();
       for (const e of evs) this.onEvent(e);
       if (N.online && evs.length) N.send({ t: 'ev', list: evs.filter(e => e.t !== 'shout').map(e => e.o ? { ...e, o: e.o.map(r3), to: e.to.map(r3) } : e) });
@@ -2565,10 +2569,10 @@ export class Game {
     for (const r of this.remotes.values()) {
       const P = r.pose; if (!P || !P.h) continue;
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
-      // a friend is drawn from his hero's mid copy (30k triangles, 512 px), loaded at the start for the pedestals: switching heroes
-      // costs no texture space (loading each one's full model ran the atlas out and every new one came up beige)
-      const HR = HEROES[P.hk] && HEROES[P.hk].rig, fk = HR && (this.prefabs['mid_' + HR] ? 'mid_' + HR : this.prefabs['lo_' + HR] ? 'lo_' + HR : this.prefabs[HR] ? HR : null);
-      if (HR && !fk) this.wantHero(HR);
+      // (17 Dec, Jordan: friends looked low to each other) a friend is his hero's full model, loaded when he's first seen playing him;
+      // the mid (or light) copy only stands in while it loads. Only the heroes someone is playing stay loaded (dropIdleHeroes)
+      const HR = HEROES[P.hk] && HEROES[P.hk].rig, fk = HR && (this.prefabs[HR] ? HR : this.prefabs['mid_' + HR] ? 'mid_' + HR : this.prefabs['lo_' + HR] ? 'lo_' + HR : null);
+      if (HR && !this.prefabs[HR]) this.wantHero(HR);
       const rk = P.dg && this.prefabs['hero_' + P.dg] ? 'hero_' + P.dg : fk || 'hero', rig = rk === fk ? HR : rk;   // P.dg: Ethan Prey disguised as that terrorist
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rig, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };

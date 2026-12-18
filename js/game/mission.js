@@ -57,7 +57,8 @@ export class Mission {
     const living = players.filter(p => p.alive);
     if (players.length && !living.length) return this.end(false, 'TEAM DOWN');
     const wasAlert = this.enemies.some(e => e.state === 'alert');
-    for (const e of this.enemies) this.think(e, dt, living);
+    const targets = living.filter(p => !p.ghost);   // ghost: just arrived (still loading in): not seen, not shot at (game.js ARRIVE)
+    for (const e of this.enemies) this.think(e, dt, targets);
     this.charges.forEach(c => this.fuseTick(c, dt));
     // spotted while the radio stands: they call for backup, which sets off unless the radio goes down first
     const B = this.def.backup;

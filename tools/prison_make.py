@@ -388,10 +388,11 @@ annulus('concrete', R_OUT, R_OUT + 0.12, 19.3, 0, 360, up=False, t=1.0)
 sp = pol(S_BAY, R_OUT + 0.14); sa = S_BAY + 90
 obox('sign', [sp[0], sp[2]], [2.6, 0.04], sa, 3.25, 3.9, t=1.0, skip=('top', 'bottom'))
 # fix the sign's UVs to the whole picture (its two big faces)
-m = MESH[('sign', chunk_of(sp[0], sp[2]))]
-for i in range(len(m.U)):
-    P_ = m.P[i]; cs, sn = math.cos(sa * D2R), math.sin(sa * D2R); lx = (P_[..., 0] - sp[0]) * cs + (P_[..., 2] - sp[2]) * sn
-    m.U[i] = np.stack([(2.6 - lx) / 5.2, -(P_[..., 1] - 3.25) / 0.65 + 1], -1)
+# (17 Dec: its two triangles can land in different chunks - the other kept the 1 m repeat and showed the name five times over)
+for m in [M_ for k_, M_ in MESH.items() if k_[0] == 'sign']:
+  for i in range(len(m.U)):
+      P_ = m.P[i]; cs, sn = math.cos(sa * D2R), math.sin(sa * D2R); lx = (P_[..., 0] - sp[0]) * cs + (P_[..., 2] - sp[2]) * sn
+      m.U[i] = np.stack([(2.6 - lx) / 5.2, -(P_[..., 1] - 3.25) / 0.65 + 1], -1)
 
 # ---------------------------------------------------------------- inside: floors, galleries, cells, stairs
 def gaps_for(level):
