@@ -19,11 +19,16 @@ export const MISSIONS = {
 // the free part (17 Dec, Jordan): the Jungle Base (and the dojo, which isn't a mission) and the three starting heroes. The rest
 // needs the full-game add-on (unlock.js) - on top of the progression above, which still applies to it
 export const FREE_MAPS = ['jungle'];
+// (18 Dec, Jordan) buying the full game opens the next two missions and their heroes straight away (the Dam and Jean-Claude Dam,
+// Downtown and West Pipes), without finishing the Jungle first; the rest still opens in order
+export const BOUGHT_OPENS = ['dam', 'city'];
 const NAMES = { jungle: 'THE JUNGLE', dam: 'THE DAM', city: 'DOWNTOWN', prison: 'THE PRISON', futurecity: 'FUTURE CITY', battlefield: 'THE FUTURE BATTLEFIELD' };
 
 export class Progress {
   // Progress.paid: does this player have the full game? (game.js sets it from unlock.js; true where nothing sets it: the tests)
   static paid = () => true;
+  // Progress.bought: the add-on really bought (game.js sets it with paid); false where nothing sets it, so the tests' progression is the plain one
+  static bought = () => false;
   constructor(saved = null) { this.done = new Set(); this.all = false; if (saved) this.merge(saved); }
   // the purchase part alone: free missions and heroes, or the full game (DEV > UNLOCK EVERYTHING counts as owning it)
   mapPaid(id) { return this.all || !MISSIONS[id] || FREE_MAPS.includes(id) || Progress.paid(); }
@@ -34,12 +39,13 @@ export class Progress {
   merge(s) { for (const id of (s && s.done) || []) if (MISSIONS[id]) this.done.add(id); return this; }
   data() { return { v: 1, done: [...this.done].sort() }; }
   // missions: open if everything before it is finished (missions not in the list, the drill: always open)
-  mapOpen(id) { const M = MISSIONS[id]; return this.all || !M || (this.mapPaid(id) && M.after.every(a => this.done.has(a))); }
+  mapOpen(id) { const M = MISSIONS[id]; return this.all || !M || (this.mapPaid(id) && (M.after.every(a => this.done.has(a)) || (BOUGHT_OPENS.includes(id) && Progress.bought()))); }
   mapNeed(id) { const M = MISSIONS[id]; return M ? M.after.filter(a => !this.done.has(a)).map(a => NAMES[a]) : []; }
   // heroes: the three to start, plus every mission's heroes once it's finished
   heroOpen(id) { return this.all || (this.heroPaid(id) && this.openHeroes().has(id)); }
   openHeroes() {
     const s = new Set(START_HEROES);
+    if (Progress.bought()) for (const m of BOUGHT_OPENS) MISSIONS[m].heroes.forEach(h => s.add(h));
     for (const [m, M] of Object.entries(MISSIONS)) if (this.done.has(m) && M.heroes !== 'rest') M.heroes.forEach(h => s.add(h));
     if ([...Object.entries(MISSIONS)].some(([m, M]) => M.heroes === 'rest' && this.done.has(m))) Object.keys(HEROES).forEach(h => s.add(h));
     return s;

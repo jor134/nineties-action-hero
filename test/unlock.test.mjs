@@ -15,6 +15,12 @@ const fresh = new Progress(); assert.deepEqual(fresh.complete('jungle').heroes, 
 // bought: the progression decides again
 owned = true; assert(p.mapOpen('battlefield') && p.heroOpen('t800'), 'the full game opens everything finished');
 assert.equal(new Progress().mapLock('prison'), 'FINISH THE DAM AND DOWNTOWN', 'and the order still applies');
+// (18 Dec) bought: the Dam and Downtown, and Jean-Claude Dam and West Pipes, open at once, the Jungle unfinished; the rest in order
+Progress.bought = () => owned;
+{ const n = new Progress(); assert(n.mapOpen('dam') && n.mapOpen('city') && n.heroOpen('jcvd') && n.heroOpen('blade'), 'bought: the next two missions and their heroes');
+  assert(!n.mapOpen('prison') && !n.heroOpen('predator') && !n.heroOpen('noir'), 'the rest still in order (the Jungle\'s hunter: finish the Jungle)');
+  owned = false; assert(!n.mapOpen('dam') && !n.heroOpen('jcvd'), 'not bought: shut'); owned = true; }
+Progress.bought = () => false;
 owned = false; const dev = new Progress(); dev.all = true; assert(dev.mapOpen('battlefield') && dev.heroOpen('neo'), 'DEV > UNLOCK EVERYTHING still opens it all');
 Progress.paid = () => true;
 

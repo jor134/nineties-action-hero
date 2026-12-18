@@ -72,7 +72,7 @@ export class Game {
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
     // the full-game add-on (unlock.js, 17 Dec): asked of Meta at launch; menus, signs and locks refresh once it answers
-    if (typeof document !== 'undefined') { this.unlock = makeUnlock(store); Progress.paid = () => this.unlock.full();
+    if (typeof document !== 'undefined') { this.unlock = makeUnlock(store); Progress.paid = Progress.bought = () => this.unlock.full();
       this.unlock.ready.then(() => { if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); if (this.mode === 'dojo' && this.menu && this.menu.page === 'main') this.menuMain(); }).catch(() => { }); }
     else this.unlock = null;
     this.prog = new Progress(store.get('progress', null)); this.prog.all = !!store.get('unlockAll', false); this.syncProgress().then(() => this.linkAccount());
@@ -948,7 +948,7 @@ export class Game {
     else if (id === 'fullgame') this.menuFull();
     else if (id === 'fullback') { this.menu.status = ''; this.menuMain(); }
     else if (id === 'buyfull' || id === 'restorefull') { const U = this.unlock; if (!U) return; this.menuFull(id === 'buyfull' ? 'OPENING THE STORE...' : 'CHECKING...');
-      (id === 'buyfull' ? U.buy() : U.restore()).then(ok => { this.platesRefresh(); if (ok) { this.say('FULL GAME UNLOCKED - THE WHOLE CREW'); this.sfx.play('power_1'); } if (this.menu.page === 'fullgame') this.menuFull(ok ? 'THANK YOU!' : id === 'buyfull' ? 'NOT BOUGHT' : 'NO PURCHASE FOUND ON THIS ACCOUNT'); })
+      (id === 'buyfull' ? U.buy() : U.restore()).then(ok => { this.platesRefresh(); if (ok) { this.say('FULL GAME UNLOCKED - THE DAM AND DOWNTOWN ARE OPEN'); this.sfx.play('power_1'); } if (this.menu.page === 'fullgame') this.menuFull(ok ? 'THANK YOU!' : id === 'buyfull' ? 'NOT BOUGHT' : 'NO PURCHASE FOUND ON THIS ACCOUNT'); })
         .catch(e => { if (this.menu.page === 'fullgame') this.menuFull(/abort|cancel/i.test(String(e && (e.name || e.message))) ? 'CANCELLED' : 'THE STORE DID NOT ANSWER - TRY AGAIN'); }); }
     else if (id === 'settings') this.menuSettings();
     else if (id === 'dev') { if (this.devOk || store.get('devOk', false)) this.menuDev(); else { this.devPin = ''; this.menu.status = ''; this.menuDevLock(); } }   // (locked: the creator's PIN first)
