@@ -109,8 +109,8 @@ this list (newest first within each section), then remove items as they're done 
   The Jungle Base, Ramon / John McEllans / Ethan Prey. Built 17 Dec (js/game/unlock.js): the purchase check at launch, MENU > UNLOCK
   THE FULL GAME (buy / restore), the locks, and a guest without it leaves the room when the host starts a full-game mission.
   Left: test with a Meta test user on the ALPHA channel; a Worker-side check (the game trusts the headset for now).
-  Dashboard still open: listing type (Pricing tab, can't change after submission), Early Access yes/no (Specs), the IARC rating
-  questionnaire, 5 gameplay screenshots, a 1080p trailer (then its cover image).
+  Dashboard done 17 Dec: Full release / free app, Early Access on (as You Can't Hide and PitSide), IARC certificate (M17+ / PEGI 18).
+  Still open: 5 gameplay screenshots, a 1080p trailer (then its cover image), the add-on's store images (need the 5 screenshots).
 - **Title (17 Dec)**: final name **Danger Back: Never Look Back** (launcher: Danger Back). In-game menu, splash page, web manifest, APK 1.0.2 updated. Still to rename: the Meta dashboard app (created as Walkaway Explosion).
 - **Opening film (17 Dec)**: Jordan's intro film plays before the dojo (skippable, fixed in the room). Mission films: still to make in Firefly (doc: Walkaway Explosion film prompts); they'll play the same way as each mission loads.
 - **Quest APK (17 Dec)**: Meta app "Walkaway Explosion" created (App ID 1802225711300215), package
@@ -120,11 +120,12 @@ this list (newest first within each section), then remove items as they're done 
   run Actions > Quest APK, upload the APK to an ALPHA channel, check it starts straight in VR.
 - **Decided (17 Dec)**: price US$14.99. The Prison and Future City models (Sketchfab Standard) stay: they're heavily modified.
   The heroes' likenesses: submit and see what Meta's review says.
-- **The account save needs Meta's User ID grant**: the game asks Horizon OS for the signed-in player (store installs only) and
+- **The account save needs Meta's User ID grant** (Data Use Checkup submitted 17 Dec: User ID + in-app purchases; data
+  handling: Cloudflare as processor, Jordan / Brecciastudio in Canada, request policies "none" for now - waiting on Meta): the game asks Horizon OS for the signed-in player (store installs only) and
   keeps the save on that account - but only once the app's Data Use Checkup in the Meta developer dashboard grants User ID
   (Requirements > Data Use Checkup). Until then (and in the browser) the save stays per headset. Steam: its account id once
   there's a Steam build.
-- **DEV's PIN**: DEV is inside CREDITS (main menu) and asks for a PIN, checked by the Worker against the secret DEV_PIN - or, without it, the uploader's
+- **DEV's PIN** (DEV_PIN set in Cloudflare 17 Dec): DEV is inside CREDITS (main menu) and asks for a PIN, checked by the Worker against the secret DEV_PIN - or, without it, the uploader's
   HANDS_PIN. Set DEV_PIN in Cloudflare (Worker > Settings > Variables and Secrets) to give it its own.
 - **Hero names**: keeping the current names for now (17 Dec, Jordan); cheeky alternatives were offered (THE DETERMINATOR, APEX
   "Big Game Hunter from Space", KEY NEON...) if the store review objects. Names live in js/game/heroes.js.
