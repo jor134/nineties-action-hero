@@ -4,6 +4,9 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Music volume, dead-in-your-grip fix, revive beacon** *(18 Dec)*: SETTINGS has MUSIC - / + (10% steps, a bar; starts at 75%,
+  a quarter lower). A terrorist killed while you held him hung upright in the air (his ragdoll kept the pin to your hand): let go
+  now. The down beacon hides within 2.5 m (beside him reviving it filled the view with red slabs).
 - **Friends in full detail, prison sign, no shots while loading in** *(17 Dec)*: friends were drawn from the pedestals' mid copy
   (30k triangles, 512 px); now each friend is his hero's full model (loaded when first seen; only heroes someone plays stay
   loaded). The prison sign's second triangle kept the 1 m repeat (it fell in another mesh chunk): fixed in prison.glb and in

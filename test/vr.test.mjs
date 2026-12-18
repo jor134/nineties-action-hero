@@ -128,6 +128,8 @@ await g.enterMission(2); step(2);
     const sh = g.mission.enemies.find(x => x.alive && x !== e), away = M.norm(M.sub(e.pos, g.p.body)); sh.pos = M.addScaled(g.p.body, away, 9); sh.pos[1] = g.p.body[1];
     sh.accuracy = 1; sh.alertT = 5; const hpE = e.hp, n0 = g.mission.events.length; for (let k = 0; k < 4; k++) g.mission.shoot(sh, g.mission.players[0], 9);
     const ev = g.mission.events.slice(n0).filter(v => v.t === 'eshot'); assert(ev.length === 4 && ev.every(v => v.hit === null && v.shield === e.id) && e.hp < hpE, 'his friend\'s shots hit the human shield: ' + e.hp);
+    // (18 Dec) killed while you hold him: his ragdoll is let go (it hung upright in the air where your hand was)
+    { const ec = g.enemyChars[e.id], st = e.state; e.state = 'dead'; e.deadT = 0; step(1); assert(ec.rag && !ec.rag.pin, 'killed in your grip: the ragdoll is let go'); e.state = st; e.deadT = 0; step(2); assert(ec.rag.pin, 'held again'); }
     // THROW: let go while swinging: he flies and bowls over the terrorist in his path
     e.hp = 100; const tgt = sh; tgt.pos = M.addScaled(e.pos, pd.map(v => -v), 3.0); tgt.pos[1] = e.pos[1]; tgt.stun = 0; tgt.hp = 100; const thp = tgt.hp;
     for (let k = 1; k <= 4; k++) { pose.L.p = toLocal(M.addScaled(g.hand(g.input.L).pos, pd, -0.12)); step(1); }

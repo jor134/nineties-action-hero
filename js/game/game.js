@@ -62,6 +62,7 @@ export class Game {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
+    this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // (default FULL, 2 at once, within 5 m: Jordan, 17 Dec)   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
@@ -203,6 +204,9 @@ export class Game {
     setActive(r.beacon, true); r.beaconT = (r.beaconT || 0) + dt;
     const hp = r.rag ? r.rag.get(0) : r.pose.b, gy = this.world ? this.world.ground(hp[0], hp[2], hp[1] + 1) : feetY;
     r.beacon.setPositionWorld([hp[0], Number.isFinite(gy) ? gy : feetY, hp[2]]); const s = 1 + 0.12 * Math.sin(r.beaconT * 4); r.beacon.setScalingLocal([s, 1, s]);
+    // (18 Dec, from Jordan's footage) right beside him, reviving, the pillar and ring filled the view as big red slabs: hidden within
+    // 2.5 m (the REVIVE label over him stays)
+    { const h = this.headWorld(); if (Math.hypot(h[0] - hp[0], h[2] - hp[2]) < 2.5) setActive(r.beacon, false); }
   }
   // Every full hero someone tried in the dojo stayed in the texture atlas (1.2 M texels each); try them all and the city's
   // buildings, then any hero loaded after, came up with no textures (beige). Before a mission, free every full hero but your
@@ -235,9 +239,10 @@ export class Game {
   drawGeo(G, matFor) { for (const [k, g] of Object.entries(G)) if (g.count) this.gfx.draw(this.levelRoot, g, matFor(k) || this.mat.concrete, k); }
   // the dojo's music: the trailer's synthwave track (absounds, 80s Super Hero Retro Synthwave, Pixabay), quietly under everything,
   // turned down while someone dances (Jean-Claude Dam's dance plays the club's track) - Jordan, 15 Dec
+  musicGain() { return DOJO_MUSIC * (this.opts.musicVol ?? 75) / 100; }   // SETTINGS > MUSIC - / +
   dojoMusic() {
     if (!this.opts.music) return;
-    this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music && this.opts.music) { this.music = this.sfx.bgLoop('dojo_music', DOJO_MUSIC); this.musicDuck = false; } }).catch(() => {});
+    this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music && this.opts.music) { this.music = this.sfx.bgLoop('dojo_music', this.musicGain()); this.musicDuck = false; } }).catch(() => {});
   }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.pool = this.hero.pool || 0; this.crouched = false;
@@ -812,6 +817,8 @@ export class Game {
     M.setItems([
       { id: 'turn', label: 'TURNING: ' + (this.opts.turn === 'snap' ? 'SNAP 30' : 'SMOOTH') },
       { id: 'music', label: 'DOJO MUSIC: ' + (this.opts.music ? 'ON' : 'OFF') },
+      ...(this.opts.music ? [{ id: 'musvol-', label: 'MUSIC  -   ' + '#'.repeat(this.opts.musicVol / 10) + '.'.repeat(10 - this.opts.musicVol / 10) + '  ' + this.opts.musicVol + '%', note: 'QUIETER' },
+        { id: 'musvol+', label: 'MUSIC  +   ' + '#'.repeat(this.opts.musicVol / 10) + '.'.repeat(10 - this.opts.musicVol / 10) + '  ' + this.opts.musicVol + '%', note: 'LOUDER' }] : []),
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
       { id: 'main', label: '< BACK' },
@@ -949,6 +956,8 @@ export class Game {
     else if (id === 'unlockall') { this.prog.all = !this.prog.all; store.set('unlockAll', this.prog.all); this.platesRefresh(); this.menuDev(); }
     else if (id === 'music') { this.opts.music = !this.opts.music; store.set('music', this.opts.music);
       if (!this.opts.music && this.music && this.mode === 'dojo') { this.music.stop(); this.music = null; } else if (this.opts.music && this.mode === 'dojo') this.dojoMusic(); this.menuSettings(); }
+    else if (id === 'musvol-' || id === 'musvol+') { const v = Math.round((this.opts.musicVol + (id === 'musvol+' ? 10 : -10)) / 10) * 10; this.opts.musicVol = Math.max(0, Math.min(100, v)); store.set('musicVol', this.opts.musicVol);
+      if (this.music && this.music.gain && !this.musicDuck) this.music.gain(this.musicGain()); this.menuSettings(); }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuSettings(); }
     else if (id === 'moves') this.showMoves(true);
     else if (id === 'map') { if (this.movesBoard) this.movesBoard.show(false); this.showMap(); }
@@ -1315,7 +1324,7 @@ export class Game {
     if (this.hero.grab) this.grabTick(dt);
     this.ledgeTick(dt);
     if (this.hero.deathPunch) this.deathPunchTick(dt);
-    this.danceTick(dt); if (this.music && this.music.gain && this.mode === 'dojo') { const duck = !!(this.dancers && this.dancers.size); if (duck !== this.musicDuck) { this.musicDuck = duck; this.music.gain(duck ? 0.05 : DOJO_MUSIC); } }
+    this.danceTick(dt); if (this.music && this.music.gain && this.mode === 'dojo') { const duck = !!(this.dancers && this.dancers.size); if (duck !== this.musicDuck) { this.musicDuck = duck; this.music.gain(duck ? Math.min(0.05, this.musicGain()) : this.musicGain()); } }
     this.faceOff(dt); this.bulletTime();
     // West Pipes' sword: the edge swung through terrorists (desktop: G or a click slashes straight ahead)
     if (this.swordTick(dt)) return;
@@ -1656,11 +1665,11 @@ export class Game {
       else { const r = this.remotes.get(held); if (r && r.pose && r.pose.gs) hp = (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3); }
       if (!hp) hp = [e.pos[0], e.pos[1] + 1.35, e.pos[2]];
       if (!ec.rag && c && c.ragOk && c.ragOk()) { ec.rag = new Rag(c.ragPoints(), this.world, { fs: c.ragFs() }); (this.rags || (this.rags = new Set())).add(ec.rag); ec.ragTried = true; }
-      if (ec.rag) { ec.rag.setPin(hp); ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
+      if (ec.rag) { ec.rag.setPin(hp); ec.heldPin = true; ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
       return false;
     }
     if (ec.rag && e.alive) {
-      if (flying || down) { ec.rag.setPin(null); ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
+      if (flying || down) { ec.rag.setPin(null); ec.heldPin = false; ec.rag.tick(dt); const h0 = ec.rag.get(0); c.place([h0[0], e.pos[1], h0[2]], e.yaw); c.applyRag(i => ec.rag.get(i)); return true; }
       this.rags.delete(ec.rag); ec.rag = null; ec.ragTried = false;   // on his feet again: back to the animation
       if (c && c.resetPose) { c.place(e.pos, e.yaw); c.resetPose(); }   // every bone up off the floor first (the clips only move the legs: the spine, arms and head stayed folded as the ragdoll left them)
     }
@@ -2465,6 +2474,9 @@ export class Game {
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
       if (e.captured && c) { this.showGun(ec, false); c.kneel(); c.handsOnHead(); return; }   // pulled back up off the ledge: on his knees
       if (e.state === 'dead' && e.fell && e.boss && c) { ec.ragTried = true; c.place(e.pos, e.yaw); c.dieAnim(Math.min(e.deadT, 3), 0); this.showGun(ec, false); return; }   // off the roof (mission.js): the fall, then his death where he lands
+      // (18 Dec, Jordan: one held and shot hung dead, upright in the air) the ragdoll that hung from your hand keeps its pin when he
+      // dies in your grip: let it go, so his body drops
+      if (e.state === 'dead' && ec.rag && ec.heldPin) { ec.rag.setPin(null); ec.heldPin = false; }
       if (e.state === 'dead') { this.ragDeath(ec, c, e.deadT, e.dk || 0, e.yaw, dt, d, e.kv, e.pos[1]); this.showGun(ec, false); return; }
       if ((e.held || ec.rag) && c && this.heldRag(e, ec, c, dt)) { this.showGun(ec, false); return; }
       if (e.boss && c && e.ledge) {   // over the edge: hanging by his hands from the parapet (one in your hand once you've caught him)
