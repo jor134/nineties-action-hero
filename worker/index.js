@@ -198,8 +198,10 @@ async function footage(req, env, url) {
     if (o.range) { const st = o.range.offset ?? 0, len = o.range.length ?? (o.size - st); h.set('content-range', `bytes ${st}-${st + len - 1}/${o.size}`); h.set('content-length', String(len)); return new Response(req.method === 'HEAD' ? null : o.body, { status: 206, headers: h }); }
     h.set('content-length', String(o.size)); return new Response(req.method === 'HEAD' ? null : o.body, { headers: h });
   }
-  if (!env.HANDS_PIN) return jres({ error: 'no HANDS_PIN secret set on the Worker' }, 403);
-  if ((req.headers.get('x-pin') || '') !== env.HANDS_PIN) { await new Promise(r => setTimeout(r, 1000)); return jres({ error: 'wrong PIN' }, 401); }
+  // either PIN works here (17 Dec, Jordan): the uploader's HANDS_PIN or the DEV menu's DEV_PIN
+  const pins = [env.HANDS_PIN, env.DEV_PIN].filter(Boolean), got = req.headers.get('x-pin') || '';
+  if (!pins.length) return jres({ error: 'no HANDS_PIN or DEV_PIN secret set on the Worker' }, 403);
+  if (!pins.includes(got)) { await new Promise(r => setTimeout(r, 1000)); return jres({ error: 'wrong PIN' }, 401); }
   const k = 'footage/' + key;
   if (req.method === 'DELETE') { await env.MODELS.delete(k); return jres({ ok: true }); }
   const step = q.get('step');
