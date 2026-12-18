@@ -57,6 +57,8 @@ const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (
 const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left controller's frame: facing +x (the inner wrist), up toward the fingers
 const ATLAS_M = 16384 * 16384 / 1e6;
 // each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
+// the ending film: once per launch, when the last mission is won, before its end menu
+export const ENDING_FILM = { src: 'media/ending.mp4', after: 'battlefield' };
 export const MISSION_FILMS = { jungle: 'media/mission_jungle.mp4', dam: 'media/mission_dam.mp4', city: 'media/mission_city.mp4', prison: 'media/mission_prison.mp4', futurecity: 'media/mission_futurecity.mp4', battlefield: 'media/mission_battlefield.mp4' };
 
 export class Game {
@@ -2244,7 +2246,15 @@ export class Game {
       this.smokeAt(add(e.pos, [0, 1.5, 0]), 60, 3);   // a cloud of smoke (was a beige 5 m cube)
       const d = dist(this.p.body, e.pos); if (d < 12) { this.input.haptic(this.input.L, 1, 250); this.input.haptic(this.input.R, 1, 250); if (d < 6) this.hurt(Math.round(60 * (1 - d / 6))); }
     }
-    else if (e.t === 'won' || e.t === 'lost') { if (e.t === 'won' && this.levelId) this.progressWin(this.levelId); this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']); this.menuEnd(e.t === 'won', e.msg); }
+    else if (e.t === 'won' || e.t === 'lost') {
+      if (e.t === 'won' && this.levelId) this.progressWin(this.levelId); this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']);
+      // (18 Dec, Jordan's ending film) the Battlefield won: the crew walks away from the explosion, then the mission's end menu
+      const fin = () => this.menuEnd(e.t === 'won', e.msg);
+      if (e.t === 'won' && this.levelId === ENDING_FILM.after && this.input.xr && !this.introOn() && !(this.filmsSeen && this.filmsSeen.has('ending'))) {
+        (this.filmsSeen = this.filmsSeen || new Set()).add('ending'); this.introPrep(ENDING_FILM.src, this.levelId);
+        if (this.introOn()) { this.intro.after = fin; this.intro.xrT = 0; } else fin();
+      } else fin();
+    }
   }
 
   // ---------- the opening film ----------
@@ -2344,7 +2354,8 @@ export class Game {
     I.screen = I.hint = null; I.v = null;
     if (this.mode === 'dojo' && !this.menuHeld && this.menu) this.menu.show(true);   // the menu back on its stand
     if (this.wrist) this.wrist.show(true);   // the wrist panel back (17 Dec: introHide hid it and nothing showed it again)
-    if (I.level && this.mode === 'mission' && this.levelId === I.level) this.missionAt = performance.now();   // you arrive now, not when the map loaded
+    if (I.level && this.mode === 'mission' && this.levelId === I.level && !I.after) this.missionAt = performance.now();   // you arrive now, not when the map loaded
+    if (I.after) { const f = I.after; I.after = null; f(); }   // the ending film: the end menu after it
   }
 
   // ---------- frame ----------

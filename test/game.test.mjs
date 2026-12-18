@@ -28,7 +28,7 @@ globalThis.WebSocket = class {
   send(s) { const m = JSON.parse(s); m.f = this.id; const room = rooms.get(this.code); if (m.t === 'hello') return; for (const w of room) if (w !== this && (!m.to || m.to === w.id)) w.deliver(m); }
   close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) room.splice(i, 1); this.readyState = 3; }
 };
-const { Game, MISSION_FILMS } = await import('../js/game/game.js');
+const { Game, MISSION_FILMS, ENDING_FILM } = await import('../js/game/game.js');
 const { HEROES: HEROES_T } = await import('../js/game/heroes.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const { PHASE } = await import('../js/game/mission.js');
@@ -604,6 +604,16 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   step(G, 30); assert(G.mission.time < t0, 'then the mission clock runs');
   prep = null; G.enterDojo(); await G.enterMission(1, 'dam'); assert.equal(prep, null, 'not again this launch');
   for (const id of ['jungle', 'dam', 'city', 'prison', 'futurecity', 'battlefield']) assert(MISSION_FILMS[id], 'every mission has its film: ' + id);
+  delete G.input.xr; }
+// (18 Dec) the ending film: the Battlefield won, it plays once, then the end menu; not on a loss, not twice
+{ const { statSync } = await import('node:fs'); assert(statSync(ROOT + '/static/' + ENDING_FILM.src).size < 25 * 1024 * 1024, 'the ending film fits a Worker asset');
+  const G = await newGame(); let prep = null, ends = 0; G.introPrep = (src, level) => { prep = [src, level]; const v = { readyState: 4, duration: 10, currentTime: 0, play: () => Promise.resolve(), pause() { }, removeAttribute() { }, load() { } }; G.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null, level }; };
+  Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });
+  G.filmsSeen = new Set(['battlefield']); await G.enterMission(1, 'battlefield'); const me = G.menuEnd.bind(G); G.menuEnd = (...a) => { ends++; return me(...a); };
+  G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' }); assert.deepEqual(prep, ['media/ending.mp4', 'battlefield'], 'the Battlefield won: the ending film'); assert.equal(ends, 0, 'the end menu waits for it');
+  step(G, 2); G.intro.settle -= 2000; step(G, 1); assert.equal(G.intro.state, 'play', 'it plays');
+  G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1); assert(!G.introOn() && ends === 1, 'skipped (or over): the end menu');
+  prep = null; G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' }); assert(prep === null && ends === 2, 'once a launch');
   delete G.input.xr; }
 // (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
 { const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');

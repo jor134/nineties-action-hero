@@ -203,7 +203,7 @@ room (a dark box hides the dojo); any trigger skips it after its first second. R
 
 Mission films (`MISSION_FILMS` in game.js) play the same way, the first time each mission is loaded in a launch: held (LOADING) until the map
 is in, the mission waiting while it plays, you arriving when it ends. `static/media/mission_jungle.mp4`, `mission_dam.mp4`, `mission_city.mp4`, `mission_prison.mp4`, `mission_futurecity.mp4`, `mission_battlefield.mp4`: Jordan's Firefly cuts
-(10 s each, 720p 24 fps), re-encoded: `ffmpeg -i in.mp4 -c:v libx264 -profile:v high -crf 20 -maxrate 4M -bufsize 8M -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart static/media/mission_<id>.mp4`.
+(10 s each, 720p 24 fps); `static/media/ending.mp4` (`ENDING_FILM`) plays once a launch when the Battlefield is won, before its end menu. Re-encoded: `ffmpeg -i in.mp4 -c:v libx264 -profile:v high -crf 20 -maxrate 4M -bufsize 8M -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart static/media/mission_<id>.mp4`.
 
 ## Who gets the game
 The game page (`/`) is for the Quest app only. Anyone else opening the address gets `static/splash.html`: the title, a still from
