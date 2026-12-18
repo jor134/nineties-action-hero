@@ -57,7 +57,7 @@ const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (
 const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left controller's frame: facing +x (the inner wrist), up toward the fingers
 const ATLAS_M = 16384 * 16384 / 1e6;
 // each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
-export const MISSION_FILMS = { dam: 'media/mission_dam.mp4' };
+export const MISSION_FILMS = { dam: 'media/mission_dam.mp4', prison: 'media/mission_prison.mp4' };
 
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)

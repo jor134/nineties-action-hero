@@ -28,7 +28,7 @@ globalThis.WebSocket = class {
   send(s) { const m = JSON.parse(s); m.f = this.id; const room = rooms.get(this.code); if (m.t === 'hello') return; for (const w of room) if (w !== this && (!m.to || m.to === w.id)) w.deliver(m); }
   close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) room.splice(i, 1); this.readyState = 3; }
 };
-const { Game } = await import('../js/game/game.js');
+const { Game, MISSION_FILMS } = await import('../js/game/game.js');
 const { HEROES: HEROES_T } = await import('../js/game/heroes.js');
 const DM = (await import('../js/game/levels/dojo.js')).DOJO.menu;   // the Matrix terminal
 const { PHASE } = await import('../js/game/mission.js');
@@ -593,7 +593,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
 }
 // (18 Dec) the Dam's film: the first time the Dam is loaded in a launch, held until the map is in, then played; you arrive
 // (missionAt) when it ends; not again on the next visit. Small enough for a Worker asset.
-{ const { statSync } = await import('node:fs'); assert(statSync(ROOT + '/static/media/mission_dam.mp4').size < 25 * 1024 * 1024, 'the Dam film fits a Worker asset');
+{ const { statSync } = await import('node:fs'); for (const f of Object.values(MISSION_FILMS)) assert(statSync(ROOT + '/static/' + f).size < 25 * 1024 * 1024, f + ' is there and fits a Worker asset');
   const G = await newGame(); let prep = null; G.introPrep = (src, level) => { prep = [src, level]; let played = 0; const v = { readyState: 4, duration: 10, currentTime: 0, play: () => { played++; return Promise.resolve(); }, pause() { }, removeAttribute() { }, load() { } }; G.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null, level }; };
   Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });
   const going = G.enterMission(1, 'dam'); assert.deepEqual(prep, ['media/mission_dam.mp4', 'dam'], 'the Dam asks for its film');
