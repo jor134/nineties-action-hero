@@ -189,3 +189,10 @@ launcher name "Walkaway Explosion", key fingerprint); GitHub Actions > **Quest A
 the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets. Rebuild only when the manifest changes, and bump appVersionCode and
 appVersion first. The Worker serves `/.well-known/assetlinks.json` with the same package and fingerprint: without it the app opens
 in a browser tab instead of VR. Losing the release key means the store app can never be updated.
+
+## Opening film
+`static/media/intro_game.mp4` (Jordan's Firefly cut, 37 s, re-encoded to 720p H.264 ~2.9 Mbit/s with fast start) plays once per
+launch in the headset, before the dojo (game.js `introPrep` / `introTick`). It's downloaded whole and played from memory, and only
+starts once the dojo, every hero and the film are loaded (+1 s), with nothing else running while it plays. The screen is fixed in the
+room (a dark box hides the dojo); any trigger skips it after its first second. Replace the file to change the film (keep it under
+25 MiB, a Worker asset's limit). /media/ bypasses the service worker.

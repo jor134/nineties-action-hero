@@ -103,6 +103,7 @@ this list (newest first within each section), then remove items as they're done 
 - **Bigger texture atlas (16384 px):** ~1 GB of texture memory on a Quest; not tried. Map freeing solved the budget instead.
 
 ## Before the store release
+- **Opening film (17 Dec)**: Jordan's intro film plays before the dojo (skippable, fixed in the room). Mission films: still to make in Firefly (doc: Walkaway Explosion film prompts); they'll play the same way as each mission loads.
 - **Quest APK (17 Dec)**: Meta app "Walkaway Explosion" created (App ID 1802225711300215), package
   com.jordanbreccia.ninetiesactionhero, release key made (alias ninetiesactionhero; Jordan keeps the key files).
   `android/twa-manifest.json` + `.github/workflows/quest-apk.yml` build it; `/.well-known/assetlinks.json` (Worker) proves

@@ -3,7 +3,7 @@
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
-import { HudBars, MapBoard, MatrixMenu, TextPanel, MovesBoard } from './wle/ui.js';
+import { HudBars, MapBoard, MatrixMenu, Panel, TextPanel, MovesBoard } from './wle/ui.js';
 import { LodChar } from './wle/lodchar.js';
 import { loadHands, HANDSET } from './hands.js';
 import { KICK_T } from './wle/chars.js';
@@ -74,7 +74,7 @@ export class Game {
   }
 
   async boot() {
-    const G = this.gfx;
+    const G = this.gfx; this.introPrep();   // the opening film starts downloading now, alongside the models
     this.tex = {}; for (const k of ['tatami', 'wood', 'dark', 'shoji', 'sand', 'crate', 'target']) this.tex[k] = G.canvasTexture(paint(k, 256));
     for (const k of ['concrete', 'house', 'floor', 'stone', 'metal', 'rail', 'roof', 'carpaint', 'trim', 'hazard', 'plastic']) this.tex[k] = G.canvasTexture(paint(k, 512));
     this.mat = {
@@ -147,6 +147,7 @@ export class Game {
     this.netHandlers();
     this.enterDojo();
     this.heroesLoaded = this.loadHeroes();   // the rest of the heroes, in the background
+    Promise.resolve(this.heroesLoaded).catch(() => { }).then(() => { this.heroesDone = true; });   // (the opening film waits for them)
   }
 
   // ---------- levels ----------
@@ -2184,6 +2185,81 @@ export class Game {
     else if (e.t === 'won' || e.t === 'lost') { if (e.t === 'won' && this.levelId) this.progressWin(this.levelId); this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']); this.menuEnd(e.t === 'won', e.msg); }
   }
 
+  // ---------- the opening film ----------
+  // (17 Dec, Jordan) The game's intro film (static/media/intro_game.mp4, his Firefly cut) plays once per launch, in VR, before the
+  // dojo. As in You Can't Hide: a screen fixed in the room where you were looking when it started (turning your head doesn't move
+  // it), in a dark box that hides the dojo, and any trigger skips it (after its first second). No stutter: the whole file is
+  // downloaded first (played from memory, not streamed), and it only starts once the dojo, every hero's model and the film are
+  // loaded, plus a second for the first frames to settle; nothing else runs while it plays. The dojo music waits, silent.
+  introPrep() {
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) { this.intro = null; return; }
+    const v = document.createElement('video'); v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+    const I = this.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null };
+    fetch('media/intro_game.mp4').then(r => r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)))
+      .then(b => { if (I.state === 'done') return; I.url = URL.createObjectURL(b); v.src = I.url; v.load(); })
+      .catch(e => { console.warn('intro film', e); this.introEnd(); });
+    v.onerror = () => { console.warn('intro film: cannot play'); this.introEnd(); };
+  }
+  introOn() { return !!(this.intro && this.intro.state !== 'done'); }
+  // the room fixed where you are and the way you face now: a dark box 5 m across, the screen 2.2 m ahead, the hint under it
+  introPlace() {
+    const I = this.intro, G = this.gfx;
+    if (!I.root) {
+      I.root = G.node(null, 'intro'); const R = 2.6, g = new Geo(), rx = (p, a) => [p[0], p[1] * Math.cos(a) - p[2] * Math.sin(a), p[1] * Math.sin(a) + p[2] * Math.cos(a)], ry = (p, a) => [p[0] * Math.cos(a) + p[2] * Math.sin(a), p[1], -p[0] * Math.sin(a) + p[2] * Math.cos(a)];
+      const front = [[-R, -R, -R], [R, -R, -R], [R, R, -R], [-R, R, -R]];   // facing in, toward you; the other five turned from it
+      for (const f of [p => p, p => ry(p, Math.PI / 2), p => ry(p, Math.PI), p => ry(p, -Math.PI / 2), p => rx(p, Math.PI / 2), p => rx(p, -Math.PI / 2)]) g.quad(...front.map(f), 1);
+      G.draw(I.root, g, G.glow([0, 0, 0, 1]), 'intro-dark');
+      I.screen = new Panel(G, I.root, 2.4, 1.35, 1280, 'intro-film'); I.screen.obj.setPositionLocal([0, 0.05, -2.2]);
+      const c = I.screen.g; c.fillStyle = '#000'; c.fillRect(0, 0, I.screen.cw, I.screen.ch); I.screen.dirty = true; I.screen.flush();
+      I.hint = new TextPanel(G, I.root, 0.9, 0.1, 512, 'intro-hint'); I.hint.obj.setPositionLocal([0, -0.78, -2.15]);
+    }
+    I.root.setPositionWorld(this.headWorld()); I.root.setRotationWorld(qyaw(this.headYaw()));
+  }
+  introHint(t) { const I = this.intro; if (I.hintText === t) return; I.hintText = t; I.hint.set([t], { center: true, bg: 'rgba(0,0,0,1)', color: '#9a9a9a' }); I.hint.flush(); }
+  // while it's up: your hands, guns and the dojo's menu out of the way; the dojo music silent
+  introHide() {
+    if (this.body) this.body.setVisible(false);
+    for (const o of [...Object.values(this.gunObj || {}), this.laser, this.lens, this.zoneMark, ...(this.reticles || []), ...(this.dual ? [this.dual.obj || this.dual] : [])]) if (o && o.name !== undefined) setActive(o, false);
+    for (const p of [this.menu, this.zoneTag, this.wrist, this.hudBars, this.banner, this.label, this.movesBoard]) if (p && p.show) p.show(false);
+    if (this.music && this.intro.musicFor !== this.music) { this.intro.musicFor = this.music; this.music.gain(0); this.musicDuck = true; }   // musicDuck: the dojo's own ducking puts it back after
+  }
+  // true while the film (or its wait) holds the frame; only in the headset: the game is VR-only, the film waits for the session
+  introTick(dt) {
+    const I = this.intro; if (!I || I.state === 'done' || !this.input.xr) return false;
+    const now = performance.now(), In = this.input, trig = In.pressed(In.L, 'trigger') || In.pressed(In.R, 'trigger') || In.keyPressed('Space') || In.keyPressed('Escape');
+    if (!I.xrT) { I.xrT = now; this.introPlace(); }
+    this.introHide();
+    if (I.state === 'load') {
+      const ready = I.v.readyState >= 4 && this.heroesDone && this.mode === 'dojo';
+      if (trig || now - I.xrT > 45000) { this.introEnd(); return false; }   // skipped while it loads, or it never arrived
+      this.introHint('LOADING...   TRIGGER: SKIP');
+      if (!ready) { I.settle = 0; return true; }
+      if (!I.settle) I.settle = now; if (now - I.settle < 1000) return true;
+      // go: placed again where you look now (the headset may have just gone on), from the start, with its sound (muted if the
+      // browser won't play sound yet)
+      this.introPlace(); I.state = 'play'; I.t0 = now; I.frames = 0; const v = I.v; v.currentTime = 0; v.volume = 0.9; v.muted = false;
+      v.onended = () => { I.ended = true; };
+      if (v.requestVideoFrameCallback) { const cb = () => { if (I.state !== 'play') return; I.newFrame = true; v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } else I.newFrame = true;
+      v.play().catch(() => { v.muted = true; v.play().catch(() => this.introEnd()); });
+      this.introHint('');
+      return true;
+    }
+    // playing: each new frame of the film onto the screen
+    const v = I.v; if (I.newFrame || !v.requestVideoFrameCallback) { I.newFrame = false; try { I.screen.g.drawImage(v, 0, 0, I.screen.cw, I.screen.ch); I.screen.dirty = true; I.screen.flush(); I.frames++; } catch (e) { /* frame not ready */ } }
+    if (now - I.t0 > 1000) this.introHint('TRIGGER: SKIP');
+    if ((trig && now - I.t0 > 1000) || I.ended || now - I.t0 > ((v.duration || 40) + 3) * 1000) { this.introEnd(); return false; }
+    return true;
+  }
+  introEnd() {
+    const I = this.intro; if (!I || I.state === 'done') return; I.state = 'done';
+    try { I.v.pause(); I.v.removeAttribute('src'); I.v.load(); } catch (e) { /* gone */ }
+    if (I.url) URL.revokeObjectURL(I.url);
+    if (I.root) I.root.destroy(); I.root = null;
+    for (const P of [I.screen, I.hint]) if (P && P.tex && P.tex.destroy) try { P.tex.destroy(); } catch (e) { /* gone */ }   // their 1 M texels back to the atlas
+    I.screen = I.hint = null; I.v = null;
+    if (this.mode === 'dojo' && !this.menuHeld && this.menu) this.menu.show(true);   // the menu back on its stand
+  }
+
   // ---------- frame ----------
   modal() { return this.menu.visible && (this.mode === 'loading' || this.paused || !!(this.mission && (this.mission.phase === PHASE.WON || this.mission.phase === PHASE.LOST))); }
   menuActive() { return this.modal() || (this.menu.visible && this.aimingMenu); }
@@ -2191,6 +2267,7 @@ export class Game {
     this.frameDt = dt; if (this.input.xr) this.dynres.tick(dt);
     const I = this.input; I.update();
     if (this.mode === 'boot') { I.endFrame(); return; }
+    if (this.introTick(dt)) { I.endFrame(); return; }   // the opening film: nothing else runs while it plays
     // the menu button (left controller): the menu in front of you with your hero's moves beside it; again, both go
     if (this.mode === 'mission' && (I.pressed(I.L, 'menu') || I.keyPressed('Escape') || I.keyPressed('KeyP'))) { this.paused = !this.paused; if (this.paused) { this.menuPause(); this.menuFront(); this.menu.show(true); this.showMoves(true); } else { this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); } }
     else if (this.mode === 'dojo' && I.pressed(I.L, 'menu')) {

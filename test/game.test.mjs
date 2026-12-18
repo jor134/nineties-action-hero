@@ -539,5 +539,24 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
     assert(dec.length && dec.every(m => m.material && m.material.pipeline === 'Phong Ghost Textured'), 'the street markings drawn see-through (their gaps were black)'); }
   G.setHero('blade'); await settle(); assert(G.prefabs.hero_blade || G.body, 'and a hero can still be picked again after');
 }
+// the opening film (17 Dec, Jordan): only in the headset; held (dark box, LOADING) until the dojo, the heroes and the film are in,
+// then it plays on a screen fixed in the room; a trigger skips it and the dojo's menu comes back. The file fits a Worker asset (25 MiB).
+{
+  const { statSync } = await import('node:fs'); assert(statSync(ROOT + '/static/media/intro_game.mp4').size < 25 * 1024 * 1024, 'the intro film fits a Worker asset');
+  assert(/\/media\//.test(readFileSync(ROOT + '/static/sw.js', 'utf8')), 'films bypass the service worker cache');
+  const G = await newGame(); assert.equal(G.intro, null, 'no film without a browser'); assert.equal(G.introTick(1 / 72), false, 'and nothing held');
+  let played = 0, paused = 0; const v = { readyState: 1, duration: 37, currentTime: 5, play: () => { played++; return Promise.resolve(); }, pause: () => { paused++; }, removeAttribute() { }, load() { } };
+  G.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null }; G.heroesDone = true;
+  Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });
+  step(G, 3); assert(G.introOn() && G.intro.state === 'load', 'held while the film loads'); assert(G.intro.root, 'the dark room and the screen are up');
+  assert(!G.menu.visible, 'the dojo menu is out of the way');
+  v.readyState = 4; step(G, 2); G.intro.settle -= 2000; step(G, 1);
+  assert.equal(G.intro.state, 'play', 'plays once everything is in'); assert(played === 1 && v.currentTime === 0, 'from the start');
+  const pos = G.intro.root.getPositionWorld([]); G.p.yaw += 1; step(G, 5); const pos2 = G.intro.root.getPositionWorld([]);
+  assert(Math.hypot(pos[0] - pos2[0], pos[1] - pos2[1], pos[2] - pos2[2]) < 1e-6, 'the screen stays put when you turn');
+  G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1);
+  assert(!G.introOn() && paused === 1, 'a trigger (or space) skips it'); assert(G.menu.visible, 'the menu is back on its stand');
+  delete G.input.xr;
+}
 console.log('ok');
 process.exit(0);

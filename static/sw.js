@@ -6,6 +6,7 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Prom
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/ws/')) return;
+  if (u.pathname.startsWith('/media/')) return;   // films: straight from the network (the game downloads the intro whole, then plays it from memory)
   const asset = u.pathname.startsWith('/assets/');
   e.respondWith(asset
     ? caches.match(e.request).then(r => r || fetch(e.request).then(res => { if (res.ok) caches.open(CACHE).then(c => c.put(e.request, res.clone())); return res; }))
