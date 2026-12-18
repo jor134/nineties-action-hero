@@ -5,9 +5,9 @@ this list (newest first within each section), then remove items as they're done 
 
 ## Waiting on Jordan (a check in the headset or a decision)
 - **APK 1.0.3 (code 4)** *(18 Dec)*: built for the store submission (Jordan asked for a new one); upload it to ALPHA and select it in the submission.
-- **The Jungle's, the Dam's and the Prison's films** *(18 Dec)*: his 10 s Firefly cuts play the first time that mission is loaded in a launch (same dark room and
+- **The Jungle's, the Dam's, Downtown's and the Prison's films** *(18 Dec)*: his 10 s Firefly cuts play the first time that mission is loaded in a launch (same dark room and
   screen as the intro, trigger skips after 1 s); the mission waits while it plays and you arrive when it ends. Check in the
-  headset. Films for Downtown, Future City and the Battlefield: still to come (prompts rewritten as silhouettes, photoreal, no negative wording) (add each to MISSION_FILMS).
+  headset. Films for Future City and the Battlefield: still to come (prompts rewritten as silhouettes, photoreal, no negative wording) (add each to MISSION_FILMS).
 - **Downed friends crawl** *(18 Dec)*: a downed friend falls face-down (the rifle pack's "death from back headshot") and, as
   he reaches the floor (2.0-2.6 s), Mixamo's "Crawling" fades in, played as fast as he really moves, held when he stops, turned
   head-first the way he goes. It replaces the dragged ragdoll (still used if the clip ever fails to load). His arms go back to
@@ -137,7 +137,7 @@ this list (newest first within each section), then remove items as they're done 
   Dashboard done 17 Dec: Full release / free app, Early Access on (as You Can't Hide and PitSide), IARC certificate (M17+ / PEGI 18).
   Still open: 5 gameplay screenshots, a 1080p trailer (then its cover image), the add-on's store images (need the 5 screenshots).
 - **Title (17 Dec)**: final name **Danger Back: Never Look Back** (launcher: Danger Back). In-game menu, splash page, web manifest, APK 1.0.2 updated. Still to rename: the Meta dashboard app (created as Walkaway Explosion).
-- **Opening film (17 Dec)**: Jordan's intro film plays before the dojo (skippable, fixed in the room). Mission films: the Jungle's, the Dam's and the Prison's are in (18 Dec); the other three still to make in Firefly (doc: Walkaway Explosion film prompts), played the same way.
+- **Opening film (17 Dec)**: Jordan's intro film plays before the dojo (skippable, fixed in the room). Mission films: the Jungle's, the Dam's, Downtown's and the Prison's are in (18 Dec); the other two still to make in Firefly (doc: Walkaway Explosion film prompts), played the same way.
 - **Quest APK (17 Dec)**: Meta app "Walkaway Explosion" created (App ID 1802225711300215), package
   com.jordanbreccia.ninetiesactionhero, release key made (alias ninetiesactionhero; Jordan keeps the key files).
   `android/twa-manifest.json` + `.github/workflows/quest-apk.yml` build it; `/.well-known/assetlinks.json` (Worker) proves
