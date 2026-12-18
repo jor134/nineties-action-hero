@@ -2221,7 +2221,21 @@ export class Game {
     if (this.body) this.body.setVisible(false);
     for (const o of [...Object.values(this.gunObj || {}), this.laser, this.lens, this.zoneMark, ...(this.reticles || []), ...(this.dual ? [this.dual.obj || this.dual] : [])]) if (o && o.name !== undefined) setActive(o, false);
     for (const p of [this.menu, this.zoneTag, this.wrist, this.hudBars, this.banner, this.label, this.movesBoard]) if (p && p.show) p.show(false);
+    // the dojo itself switched off (17 Dec: the floor showed under the screen): everything in the scene but the film's room and you;
+    // each object switched off is remembered and switched back on after, so what was already hidden stays hidden. Walked every
+    // frame while it waits (heroes still arriving), once more when it starts, never while it plays (no frame spikes)
+    if (this.intro.state === 'load' || !this.intro.blanked) this.introBlank();
     if (this.music && this.intro.musicFor !== this.music) { this.intro.musicFor = this.music; this.music.gain(0); this.musicDuck = true; }   // musicDuck: the dojo's own ducking puts it back after
+  }
+  introBlank() {
+    const I = this.intro, keep = new Set([I.root, this.rig && this.rig.player].filter(Boolean)); I.off = I.off || new Set();
+    const walk = o => { if (keep.has(o)) return; try { if (o.active) { o.active = false; I.off.add(o); } for (const c of o.children) walk(c); } catch (e) { /* destroyed */ } };
+    for (const o of this.engine.scene.children || []) walk(o);
+    if (!I.blanked) { I.blanked = true; this.engine.scene.clearColor = [0, 0, 0, 1]; }
+  }
+  introUnblank() {
+    const I = this.intro; for (const o of I.off || []) try { if (!o.destroyed) o.active = true; } catch (e) { /* destroyed */ } I.off = null;
+    if (I.blanked) this.engine.scene.clearColor = (this.levelSky || DOJO.sky).slice();
   }
   // true while the film (or its wait) holds the frame; only in the headset: the game is VR-only, the film waits for the session
   introTick(dt) {
@@ -2237,7 +2251,7 @@ export class Game {
       if (!I.settle) I.settle = now; if (now - I.settle < 1000) return true;
       // go: placed again where you look now (the headset may have just gone on), from the start, with its sound (muted if the
       // browser won't play sound yet)
-      this.introPlace(); I.state = 'play'; I.t0 = now; I.frames = 0; const v = I.v; v.currentTime = 0; v.volume = 0.9; v.muted = false;
+      this.introPlace(); this.introBlank(); I.state = 'play'; I.t0 = now; I.frames = 0; const v = I.v; v.currentTime = 0; v.volume = 0.9; v.muted = false;
       v.onended = () => { I.ended = true; };
       if (v.requestVideoFrameCallback) { const cb = () => { if (I.state !== 'play') return; I.newFrame = true; v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } else I.newFrame = true;
       v.play().catch(() => { v.muted = true; v.play().catch(() => this.introEnd()); });
@@ -2254,6 +2268,7 @@ export class Game {
     const I = this.intro; if (!I || I.state === 'done') return; I.state = 'done';
     try { I.v.pause(); I.v.removeAttribute('src'); I.v.load(); } catch (e) { /* gone */ }
     if (I.url) URL.revokeObjectURL(I.url);
+    this.introUnblank();
     if (I.root) I.root.destroy(); I.root = null;
     for (const P of [I.screen, I.hint]) if (P && P.tex && P.tex.destroy) try { P.tex.destroy(); } catch (e) { /* gone */ }   // their 1 M texels back to the atlas
     I.screen = I.hint = null; I.v = null;

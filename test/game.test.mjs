@@ -550,12 +550,14 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });
   step(G, 3); assert(G.introOn() && G.intro.state === 'load', 'held while the film loads'); assert(G.intro.root, 'the dark room and the screen are up');
   assert(!G.menu.visible, 'the dojo menu is out of the way');
+  { const lv = []; const w = o => { lv.push(o); o.children.forEach(w); }; w(G.levelRoot); assert(lv.length > 10 && lv.every(o => !o.active), 'the whole dojo (floor included) is switched off'); }
   v.readyState = 4; step(G, 2); G.intro.settle -= 2000; step(G, 1);
   assert.equal(G.intro.state, 'play', 'plays once everything is in'); assert(played === 1 && v.currentTime === 0, 'from the start');
   const pos = G.intro.root.getPositionWorld([]); G.p.yaw += 1; step(G, 5); const pos2 = G.intro.root.getPositionWorld([]);
   assert(Math.hypot(pos[0] - pos2[0], pos[1] - pos2[1], pos[2] - pos2[2]) < 1e-6, 'the screen stays put when you turn');
   G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1);
   assert(!G.introOn() && paused === 1, 'a trigger (or space) skips it'); assert(G.menu.visible, 'the menu is back on its stand');
+  assert(G.levelRoot.active, 'the dojo is back');
   delete G.input.xr;
 }
 console.log('ok');
