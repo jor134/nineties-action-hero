@@ -115,6 +115,10 @@ assert.equal(m.phase, PHASE.WON, 'mission won: ' + m.reason);
   const p0 = B.pos.slice(); for (let t = 0; t < 15; t += 0.1) mb.update(0.1, [out, other]); assert(distXZ(B.pos, B.home) < 0.6 && distXZ(p0, B.home) > 0.3 || distXZ(B.pos, B.home) < 0.6, 'the office empty: back to his spot');
 }
 // snapshot round trip
+// (18 Dec) a hostage shot by one of you: five minutes off the clock (never under 10 s), not a lost mission
+{ const mh = new Mission(L.def, world, 5), t0 = mh.time; mh.hitHostage(0, 'me'); assert(mh.hostages[0].dead && mh.phase === PHASE.PLAY && Math.abs(mh.time - (t0 - 300)) < 1e-6, 'five minutes off: ' + mh.time);
+  assert(mh.events.some(e => /5 MINUTES OFF THE CLOCK/.test(e.msg || '')), 'and you are told'); mh.hitHostage(0, 'me'); assert(Math.abs(mh.time - (t0 - 300)) < 1e-6, 'once per hostage');
+  mh.time = 200; mh.hitHostage(1, 'me'); assert.equal(mh.time, 10, 'never below 10 s'); }
 const m2 = new Mission(L.def, world, 5); m2.applySnapshot(JSON.parse(JSON.stringify(m.snapshot())));
 assert.equal(m2.enemies.filter(e => e.state === 'dead').length, m.enemies.length);
 // remote work in 10 Hz steps still completes

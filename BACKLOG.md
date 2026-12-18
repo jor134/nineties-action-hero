@@ -4,6 +4,7 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Hostage penalty** *(18 Dec)*: a hostage one of you kills takes 5 minutes off the mission clock (never below 10 s) and says so; no failure. Open: on the Dam, Downtown, the Prison and Future City the clock only ends the mission while a charge is armed, so after the last charge the penalty costs nothing - make the clock end every mission?
 - **Buying opens the next two** *(18 Dec)*: the full game now opens the Dam and Downtown (and Jean-Claude Dam and West Pipes) at once, without finishing the Jungle; the Prison onwards still in order. Reviewer notes updated to match. Check with a test purchase.
 - **APK 1.0.3 (code 4)** *(18 Dec)*: built for the store submission (Jordan asked for a new one); upload it to ALPHA and select it in the submission.
 - **Mission films: all six** *(18 Dec)*: his 10 s Firefly cuts play the first time that mission is loaded in a launch (same dark room and

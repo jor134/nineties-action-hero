@@ -35,6 +35,8 @@ export const ledgePull = t => { for (const [a, b, h] of LEDGE_TRIES) if (t > a &
 export const RING_SIDES = 64;
 export const sideN = side => side < 4 ? [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]][side] : [Math.cos((side - 4) / RING_SIDES * 2 * Math.PI), 0, Math.sin((side - 4) / RING_SIDES * 2 * Math.PI)];
 
+export const HOSTAGE_PENALTY = 300;   // seconds off the clock for a hostage one of you killed
+
 export class Mission {
   // def: { time, start, enemies[], charges[], hostages[], lz }
   constructor(def, world, seed = 7) {
@@ -398,7 +400,12 @@ export class Mission {
     if (e.hp <= 0) { const P = (this.players || []).find(p => p.id === by); e.dk = deathKind(e.pos, e.yaw, P && P.head, part === 'head'); e.state = 'dead'; e.deadT = 0; e.held = null; e.thrown = null; this.kills++; e.kv = kv; this.events.push(kv ? { t: 'kill', e: id, by, kv: kv.map(v => Math.round(v * 100) / 100) } : { t: 'kill', e: id, by }); if (e.bomber !== null && this.charges[e.bomber] && !this.charges[e.bomber].clue) { const c = this.charges[e.bomber]; c.clue = true; if (c.armed) this.events.push({ t: 'say', msg: `BOMBER DOWN - HIS NOTE: CUT THE ${WIRES[c.right]} WIRE` }); } if (e.hvt) this.events.push({ t: 'say', msg: this.def.hvtDown || 'THE BUSINESSMAN IS DOWN' }); }
     return true;
   }
-  hitHostage(id, by) { const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true; this.events.push({ t: 'say', msg: 'HOSTAGE DOWN!' }); }
+  // (18 Dec, Jordan) a hostage shot by one of you: five minutes off the mission clock (at least 10 s left), not a failure
+  hitHostage(id, by) {
+    const h = this.hostages[id]; if (!h || h.dead) return; h.dead = true;
+    this.time = Math.max(10, this.time - HOSTAGE_PENALTY);
+    this.events.push({ t: 'say', msg: `HOSTAGE DOWN! - 5 MINUTES OFF THE CLOCK - ${Math.floor(this.time / 60)}:${String(Math.floor(this.time % 60)).padStart(2, '0')} LEFT` });
+  }
   // a gunshot others can hear (alerts terrorists in range)
   heard(pos, silent = false, src = null) { this.noise.push({ pos: pos.slice(), silent, src }); }   // silent: a suppressed shot by player src
   unmask(p, e) { if (p.unmasked) return; p.unmasked = true; p.disguise = 0; this.events.push({ t: 'unmask', id: p.id, e: e.id }); }   // Ethan Prey seen through (once per look)
