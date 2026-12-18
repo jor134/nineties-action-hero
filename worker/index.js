@@ -31,6 +31,7 @@ export default {
     if (url.pathname === '/.well-known/assetlinks.json') return Response.json(ASSET_LINKS);
     if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
+    if (url.pathname.startsWith('/api/footage')) return footage(req, env, url);
     // the DEV menu's lock (17 Dec, Jordan): the headset sends the PIN typed on its keypad; the Worker checks it against the secret
     // DEV_PIN (or, without it, the uploader's HANDS_PIN). A wrong PIN waits a second before answering (no fast guessing)
     if (url.pathname === '/api/dev' && req.method === 'POST') {
@@ -176,6 +177,43 @@ export class Store {
     await this.state.storage.put('hands', doc);
     return new Response(JSON.stringify({ ok: true, rev: doc.rev }), { headers: cors });
   }
+}
+
+// ---- raw footage for the trailer (R2, footage/<id>-<name>) ----
+// (17 Dec, Jordan: headset videos are too big for the chat) /footage.html uploads them in 25 MB parts (an R2 multipart upload:
+// a Worker takes at most 100 MB a request), writing needs HANDS_PIN; the list and the files themselves are open (unlisted
+// names, and it's footage of the game that becomes the public trailer). .github/workflows/footage.yml copies them to GitHub.
+async function footage(req, env, url) {
+  if (!env.MODELS) return jres({ error: 'no R2 bucket bound (MODELS)' }, 500);
+  const p = url.pathname.slice('/api/footage'.length), q = url.searchParams;
+  if (req.method === 'GET' && (p === '' || p === '/')) {
+    const out = []; let cur; do { const r = await env.MODELS.list({ prefix: 'footage/', cursor: cur }); for (const o of r.objects) out.push({ key: o.key.slice(8), size: o.size, at: o.uploaded }); cur = r.truncated ? r.cursor : null; } while (cur);
+    return jres(out.sort((a, b) => String(b.at).localeCompare(String(a.at))));
+  }
+  const key = decodeURIComponent(p.slice(1));
+  if (!/^[a-z0-9]{6,12}-[A-Za-z0-9._-]{1,80}$/.test(key)) return jres({ error: 'bad name' }, 400);
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const o = await env.MODELS.get('footage/' + key, { range: req.headers }); if (!o) return new Response('not found', { status: 404 });
+    const h = new Headers({ 'content-type': o.httpMetadata?.contentType || 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'no-store' });
+    if (o.range) { const st = o.range.offset ?? 0, len = o.range.length ?? (o.size - st); h.set('content-range', `bytes ${st}-${st + len - 1}/${o.size}`); h.set('content-length', String(len)); return new Response(req.method === 'HEAD' ? null : o.body, { status: 206, headers: h }); }
+    h.set('content-length', String(o.size)); return new Response(req.method === 'HEAD' ? null : o.body, { headers: h });
+  }
+  if (!env.HANDS_PIN) return jres({ error: 'no HANDS_PIN secret set on the Worker' }, 403);
+  if ((req.headers.get('x-pin') || '') !== env.HANDS_PIN) { await new Promise(r => setTimeout(r, 1000)); return jres({ error: 'wrong PIN' }, 401); }
+  const k = 'footage/' + key;
+  if (req.method === 'DELETE') { await env.MODELS.delete(k); return jres({ ok: true }); }
+  const step = q.get('step');
+  if (req.method === 'POST' && step === 'start') { const u = await env.MODELS.createMultipartUpload(k, { httpMetadata: { contentType: q.get('type') || 'video/mp4' } }); return jres({ uploadId: u.uploadId }); }
+  if (req.method === 'PUT' && step === 'part') {
+    const n = +q.get('n'), up = env.MODELS.resumeMultipartUpload(k, q.get('upload') || ''); if (!(n >= 1 && n <= 10000)) return jres({ error: 'bad part' }, 400);
+    const part = await up.uploadPart(n, await req.arrayBuffer()); return jres({ partNumber: part.partNumber, etag: part.etag });
+  }
+  if (req.method === 'POST' && step === 'done') {
+    const up = env.MODELS.resumeMultipartUpload(k, q.get('upload') || ''), parts = (await req.json()).parts || [];
+    const o = await up.complete(parts); return jres({ ok: true, key, size: o.size });
+  }
+  if (req.method === 'POST' && step === 'abort') { try { await env.MODELS.resumeMultipartUpload(k, q.get('upload') || '').abort(); } catch (e) { /* gone */ } return jres({ ok: true }); }
+  return jres({ error: 'not found' }, 404);
 }
 
 // ---- uploaded models (R2) ----

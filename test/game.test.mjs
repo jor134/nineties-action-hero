@@ -277,7 +277,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   C.pick({ id: 'go:city' }); for (let k = 0; k < 50 && C.mode !== 'mission'; k++) await new Promise(r => setTimeout(r, 20));
   assert.equal(C.levelId, 'city'); assert(!C.night && !C.cityLamps, 'by day: no street lights');
   for (let k = 0; k < 10; k++) C.tick(1 / 72);
-  assert(C.p.body[2] > 150, 'you start at the barricade at the south end'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 5 && C.mission.hostages.length === 10, 'terrorists, five bombs (one in the old boss office), ten hostages (street, club, police HQ, marina, tower)');
+  assert(C.p.body[0] > 60 && Math.abs(C.p.body[2] - 132) < 4, 'you start at the quiet east end of the first cross street'); assert(C.mission.enemies.length > 20 && C.mission.charges.length === 5 && C.mission.hostages.length === 10, 'terrorists, five bombs (one in the old boss office), ten hostages (street, club, police HQ, marina, tower)');
   // the tower: the boss on the top floor, the helipad LZ on the roof, the street hostages make for the plaza
   { const M = C.mission, D = C.levelDef, boss = M.enemies.find(e => e.hvt);
     assert(boss && boss.pos[1] > 122 && boss.boss && boss.boss.edges && M.def.lz[1] > 122, 'the boss is on the roof (hand to hand, the edges a drop) and the chopper lands there');

@@ -8,7 +8,9 @@ this list (newest first within each section), then remove items as they're done 
   (30k triangles, 512 px); now each friend is his hero's full model (loaded when first seen; only heroes someone plays stay
   loaded). The prison sign's second triangle kept the 1 m repeat (it fell in another mesh chunk): fixed in prison.glb and in
   tools/prison_make.py. Nobody is seen or shot at for their first 6 s in a mission (from when they've actually loaded in).
-  Downtown start: still where it was - Jordan to point out the nook (plan sent 17 Dec).
+  Downtown start moved (17 Dec, his pick) to the quiet east end of the first cross street, facing west.
+- **Sending big videos** *(17 Dec)*: /footage.html (PIN = the uploader's) takes any size in 25 MB pieces into R2; pushing to
+  the branch footage-pull runs .github/workflows/footage.yml, which copies them onto the branch `footage` in 90 MB pieces.
 - **Co-op reconnect** *(17 Dec)*: a friend went down, couldn't be revived, and restarted alone: his connection had dropped (most
   likely a Worker update - every deploy restarts the co-op rooms), so each of you was playing a separate copy with no word of it.
   Now a dropped connection says CONNECTION LOST - RECONNECTING, tries the same room again for about 30 s (the host first so it

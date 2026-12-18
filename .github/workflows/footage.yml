@@ -1,0 +1,47 @@
+# Copies the raw footage sent from /footage.html (R2, through the Worker) onto the branch `footage`, in 90 MB pieces
+# (GitHub refuses files over 100 MB), so a Claude session - which can reach GitHub but not the Worker - can fetch it and
+# cut the trailer and screenshots. Run it by pushing anything to the branch `footage-pull` (or from the Actions tab).
+# Put back together with: cat <name>.part* > <name>
+name: Footage to GitHub
+
+on:
+  push:
+    branches: [footage-pull]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: footage
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy new footage onto the footage branch
+        env:
+          SITE: https://nineties-action-hero.jor134.workers.dev
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "footage-bot"; git config --global user.email "footage-bot@users.noreply.github.com"
+          url="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          if git ls-remote --exit-code --heads "$url" footage >/dev/null; then git clone --depth 1 --branch footage "$url" f; else mkdir f; cd f; git init -q -b footage; git remote add origin "$url"; echo "Raw footage from /footage.html (see .github/workflows/footage.yml on main)." > README.md; git add README.md; git commit -qm "footage branch"; git push -q origin footage; cd ..; fi
+          cd f
+          curl -fsS "$SITE/api/footage" -o /tmp/list.json
+          python3 -c "import json;[print(o['key'], o['size']) for o in json.load(open('/tmp/list.json'))]" > /tmp/list.txt
+          cat /tmp/list.txt
+          while read -r key size; do
+            [ -n "$key" ] || continue
+            if [ -f "$key.done" ]; then echo "have $key"; continue; fi
+            echo "fetching $key ($size bytes)"
+            curl -fsS --retry 5 --retry-all-errors -C - "$SITE/api/footage/$key" -o "/tmp/$key"
+            got=$(stat -c %s "/tmp/$key"); if [ "$got" != "$size" ]; then echo "::error::$key: got $got of $size bytes"; exit 1; fi
+            split -b 90m -d -a 2 "/tmp/$key" "$key.part"
+            sha256sum "/tmp/$key" | cut -d' ' -f1 > "$key.done"; rm "/tmp/$key"
+            for p in "$key".part*; do git add "$p"; git commit -qm "footage: $p"; git push -q origin footage; done
+            git add "$key.done"; git commit -qm "footage: $key complete"; git push -q origin footage
+          done < /tmp/list.txt

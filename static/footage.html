@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send footage - Danger Back</title>
+<style>
+  :root { --g: #33ff66; --d: #0b120d; --dim: #1d7a3a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--g); font: 16px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 680px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 22px; letter-spacing: .08em; margin: 0 0 4px; }
+  p.sub { color: var(--dim); margin: 0 0 24px; }
+  label { display: block; margin: 16px 0 6px; letter-spacing: .06em; font-size: 13px; color: #8affaa; }
+  input[type=password] { width: 100%; padding: 12px; background: var(--d); color: var(--g); border: 1px solid var(--dim); font: inherit; }
+  .drop { border: 2px dashed var(--dim); padding: 34px 16px; text-align: center; cursor: pointer; background: var(--d); }
+  .drop.on { border-color: var(--g); }
+  .drop input { display: none; }
+  button { margin-top: 22px; width: 100%; padding: 14px; background: var(--g); color: #000; border: 0; font: inherit; font-weight: 700; letter-spacing: .1em; cursor: pointer; }
+  button:disabled { background: var(--dim); cursor: default; }
+  .row { margin-top: 14px; } .row b { font-weight: 400; } .row small { color: var(--dim); }
+  .bar { height: 6px; background: var(--d); margin-top: 6px; } .bar i { display: block; height: 100%; width: 0; background: var(--g); }
+  .err { color: #ff5544; }
+  h2 { font-size: 15px; letter-spacing: .08em; margin: 40px 0 8px; border-top: 1px solid var(--dim); padding-top: 18px; }
+  ul { list-style: none; padding: 0; margin: 0; } li { padding: 8px 0; border-bottom: 1px solid #0f2a17; } li small { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>SEND FOOTAGE</h1>
+  <p class="sub">Headset recordings and clips for the trailer, any size. Pick as many as you like; they go up in 25 MB pieces, so a dropped connection only repeats one piece. Works from the Quest browser (recordings are in Oculus &gt; VideoShots), a phone or a computer.</p>
+  <label for="pin">PIN</label>
+  <input type="password" id="pin" autocomplete="current-password" placeholder="THE SAME PIN AS THE UPLOADER">
+  <label>VIDEO FILES</label>
+  <div class="drop" id="drop">Tap to choose videos, or drop them here<input type="file" id="file" multiple accept="video/*,.mp4,.mov,.webm,.mkv"></div>
+  <div id="rows"></div>
+  <button id="go" disabled>SEND</button>
+  <h2>ALREADY SENT</h2>
+  <ul id="list"><li><small>loading...</small></li></ul>
+</main>
+<script>
+const $ = id => document.getElementById(id), PART = 25 * 1024 * 1024;
+let files = [];
+try { $('pin').value = localStorage.getItem('nahPin') || ''; } catch (e) {}
+const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+function pick(list) {
+  files = [...list].filter(f => f.size > 0); $('rows').innerHTML = '';
+  files.forEach((f, i) => { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = `<b></b> <small>${mb(f.size)}</small><div class="bar"><i id="bar${i}"></i></div><small id="st${i}"></small>`; d.querySelector('b').textContent = f.name; $('rows').appendChild(d); });
+  $('go').disabled = !files.length;
+}
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => pick(e.target.files);
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('on'); };
+$('drop').ondragleave = () => $('drop').classList.remove('on');
+$('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('on'); pick(e.dataTransfer.files); };
+const api = (key, q, opt) => fetch('/api/footage/' + encodeURIComponent(key) + '?' + new URLSearchParams(q), opt).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; });
+function putPart(key, q, blob, onProg, pin) {
+  return new Promise((ok, bad) => { const x = new XMLHttpRequest(); x.open('PUT', '/api/footage/' + encodeURIComponent(key) + '?' + new URLSearchParams(q)); x.setRequestHeader('x-pin', pin);
+    x.upload.onprogress = e => onProg(e.loaded); x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} x.status < 300 ? ok(j) : bad(new Error(j.error || ('HTTP ' + x.status))); }; x.onerror = () => bad(new Error('network')); x.send(blob); });
+}
+async function send(f, i, pin) {
+  const id = Math.random().toString(36).slice(2, 10), clean = f.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80), key = id + '-' + clean, H = { 'x-pin': pin }, st = $('st' + i), bar = $('bar' + i);
+  const { uploadId } = await api(key, { step: 'start', type: f.type || 'video/mp4' }, { method: 'POST', headers: H });
+  const parts = [], n = Math.ceil(f.size / PART);
+  for (let k = 0; k < n; k++) {
+    const blob = f.slice(k * PART, Math.min(f.size, (k + 1) * PART));
+    for (let tryN = 1; ; tryN++) {
+      try { const r = await putPart(key, { step: 'part', upload: uploadId, n: k + 1 }, blob, l => { bar.style.width = (100 * (k * PART + l) / f.size).toFixed(1) + '%'; }, pin); parts.push({ partNumber: r.partNumber, etag: r.etag }); break; }
+      catch (e) { if (tryN >= 4 || /PIN/.test(e.message)) { await api(key, { step: 'abort', upload: uploadId }, { method: 'POST', headers: H }).catch(() => {}); throw e; } st.textContent = 'retrying piece ' + (k + 1) + '...'; await new Promise(r => setTimeout(r, 2000 * tryN)); }
+    }
+    st.textContent = 'piece ' + (k + 1) + ' of ' + n;
+  }
+  await api(key, { step: 'done', upload: uploadId }, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ parts }) });
+  bar.style.width = '100%'; st.textContent = 'SENT';
+}
+$('go').onclick = async () => {
+  const pin = $('pin').value; try { localStorage.setItem('nahPin', pin); } catch (e) {}
+  $('go').disabled = true;
+  for (let i = 0; i < files.length; i++) { try { await send(files[i], i, pin); } catch (e) { $('st' + i).innerHTML = '<span class="err"></span>'; $('st' + i).firstChild.textContent = 'FAILED: ' + e.message; } }
+  files = []; refresh();
+};
+async function refresh() {
+  try { const l = await fetch('/api/footage', { cache: 'no-store' }).then(r => r.json()); $('list').innerHTML = l.length ? '' : '<li><small>nothing yet</small></li>';
+    for (const o of l) { const li = document.createElement('li'); li.textContent = o.key.replace(/^[a-z0-9]+-/, '') + ' '; const s = document.createElement('small'); s.textContent = mb(o.size) + ' - ' + new Date(o.at).toLocaleString(); li.appendChild(s); $('list').appendChild(li); } }
+  catch (e) { $('list').innerHTML = '<li><small class="err">could not load the list</small></li>'; }
+}
+refresh();
+</script>
+</body>
+</html>

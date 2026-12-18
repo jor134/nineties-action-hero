@@ -211,3 +211,8 @@ The durable add-on `full_game` ("Full Game: The Whole Crew", US$14.99) opens the
 `js/game/unlock.js` asks Meta at launch (Digital Goods API `listPurchases`), opens Meta's purchase dialog (PaymentRequest) from
 MENU > UNLOCK THE FULL GAME, and has RESTORE PURCHASE. Outside the store app (a browser) only the free part plays unless DEV >
 UNLOCK EVERYTHING is on. In co-op, a guest without the full game leaves the room when the host starts a full-game mission.
+
+## Sending big videos (trailer footage)
+Open `/footage.html` (headset browser, phone or computer), enter the uploader PIN, pick the videos. They go to the R2 bucket
+`nah-models` under `footage/` in 25 MB pieces. Push anything to the branch `footage-pull` and the *Footage to GitHub* workflow copies
+them onto the branch `footage` (90 MB pieces; join with `cat name.part* > name`).

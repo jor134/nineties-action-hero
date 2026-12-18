@@ -24,7 +24,9 @@ export const CITY = {
   sky: [0.62, 0.74, 0.88, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.4] },
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)
   night: { sky: [0.015, 0.022, 0.05, 1], fog: 0.014, ambient: [0.05, 0.055, 0.08, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.07, set: true } },
-  start: P.start, startYaw: N, lz: LZ, road: [[0, 0, 156], [0, 0, -66], [33, 0, -66], PLAZA],
+  // (17 Dec, Jordan: shot at while still loading in at the barricade) the start is the quiet east end of the first cross
+  // street, past the parked cars, facing west up it toward the avenue: every terrorist is 60+ m off (they see 45)
+  start: [[66, 0, 131], [66, 0, 134], [68.5, 0, 132.5]], startYaw: W, lz: LZ, road: [[66, 0, 131], [0, 0, 131], [0, 0, -66], [33, 0, -66], PLAZA],
   hostageCount: 1, sight: 45, props: P.liftDoors.map(pos => ({ model: 'lift', file: 'assets/models/lift.glb', pos, yaw: 0 })), music: { name: 'club_music', pos: ST.club.dj, gain: 1.1, ref: 7 }, lifts: P.lifts, intLamps: P.intLamps, sneakY: P.top - 1,
   // John Mcellans' vent (tools/city_make.py): only he fits, crouched. The intake on the plaza by the tower's west face, the duct into the
   // core, up the ladder onto lift A's roof, ride it up the shaft, crawl through the plenum and drop into the boss's office unseen
