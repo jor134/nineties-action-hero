@@ -7,7 +7,7 @@ import sys, io, json, struct
 import numpy as np
 from PIL import Image
 
-def load(path):
+def load(path, names=False, skip=None):   # names: each triangle set also carries its node's name chain; skip: a regex of node names to leave out
     b = open(path, 'rb').read(); jl = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + jl]); B = b[20 + jl + 8:]
     def acc(i):
         a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
@@ -33,14 +33,18 @@ def load(path):
         else: M[:3, :3] = q2m(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0])
         return wm(par[i]) @ M if i in par else M
     tris = []
+    import re as _re
+    def chain(i): return (chain(par[i]) + '/' if i in par else '') + N[i].get('name', '')
     for i, n in enumerate(N):
         if 'mesh' not in n: continue
+        nm = chain(i)
+        if skip and _re.search(skip, nm): continue
         M = wm(i)
         for p in J['meshes'][n['mesh']]['primitives']:
             a = p['attributes']; P = acc(a['POSITION']).astype(float) @ M[:3, :3].T + M[:3, 3]
             U = acc(a['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in a else np.zeros((len(P), 2))
             I = acc(p['indices']).reshape(-1, 3)
-            tris.append((P[I], U[I], tex(p.get('material', 0)) if 'material' in p else np.array([200, 200, 200.]), J['materials'][p['material']].get('name', '') if 'material' in p else ''))
+            tris.append((P[I], U[I], tex(p.get('material', 0)) if 'material' in p else np.array([200, 200, 200.]), J['materials'][p['material']].get('name', '') if 'material' in p else '') + ((nm,) if names else ()))
     return tris
 
 def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
@@ -51,7 +55,7 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
     eye, target = np.array(eye, float), np.array(target, float)
     if top is None:
         f = target - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f); fl = (W / 2) / np.tan(np.radians(fov) / 2)
-    L = np.array([0.4, 0.8, 0.3]); L /= np.linalg.norm(L)
+    L = np.array([float(t) for t in os.environ['LIGHT'].split(',')] if os.environ.get('LIGHT') else [0.4, 0.8, 0.3]); L /= np.linalg.norm(L)   # LIGHT: towards the sun
     def split(P, U, S):   # SUBDIV=<m>: cut big triangles near the eye into small ones (this renderer drops any triangle reaching behind the eye)
         for _ in range(8):
             e = np.max(np.linalg.norm(P - np.roll(P, 1, axis=1), axis=2), axis=1); near = np.min(np.linalg.norm(P - eye, axis=2), axis=1) < 30
@@ -75,7 +79,7 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
         else:
             cx, cz, hs = top; s = (min(W, H) / 2) / hs
             sx = W / 2 + (P[..., 0] - cx) * s; sy = H / 2 + (P[..., 2] - cz) * s; Z = 1000 - P[..., 1]; ok = np.ones(len(P), bool)
-        nrm = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); nl = np.linalg.norm(nrm, axis=1) + 1e-12; sh = 0.55 + 0.45 * np.abs(nrm @ L) / nl
+        nrm = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); nl = np.linalg.norm(nrm, axis=1) + 1e-12; AMB = float(os.environ.get('AMB', 0.55)); sh = AMB + (1 - AMB) * np.abs(nrm @ L) / nl
         if eye is not None and os.environ.get('CULL'): ok = ok & (np.einsum('ij,ij->i', nrm, P[:, 0] - np.asarray(eye, float)) < 0)   # the engine's back-face culling
         for k in np.nonzero(ok)[0]:
             X_, Y_, Zk = sx[k], sy[k], Z[k]
@@ -97,6 +101,7 @@ def render(tris, eye, target, out, fov=60, W=900, H=600, top=None):
             else: col = tx
             img[y0:y1 + 1, x0:x1 + 1][m] = col * (1.0 if glow else sh[k] * (0.3 if NIGHT else 1))
     Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out)
+    if os.environ.get('DEPTH'): np.save(out + '.depth.npy', zb.astype(np.float32))   # DEPTH=1: the z-buffer beside it (tools/money_shot.py: fog, sky)
 
 if __name__ == '__main__':
     tris = load(sys.argv[1])
