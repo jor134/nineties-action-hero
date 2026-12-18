@@ -555,6 +555,8 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert.equal(G.intro.state, 'play', 'plays once everything is in'); assert(played === 1 && v.currentTime === 0, 'from the start');
   const pos = G.intro.root.getPositionWorld([]); G.p.yaw += 1; step(G, 5); const pos2 = G.intro.root.getPositionWorld([]);
   assert(Math.hypot(pos[0] - pos2[0], pos[1] - pos2[1], pos[2] - pos2[2]) < 1e-6, 'the screen stays put when you turn');
+  { const f0 = G.intro.frames; v.requestVideoFrameCallback = () => { }; G.intro.newFrame = false; v.currentTime = 3; step(G, 1); assert(G.intro.frames > f0, 'a new picture when the film moves on, even with no frame callback'); delete v.requestVideoFrameCallback; }
+  { const p0 = played; v.paused = true; G.intro.kick = 0; step(G, 1); assert(played > p0, 'paused by the browser before the end: started again'); v.paused = false; }
   G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1);
   assert(!G.introOn() && paused === 1, 'a trigger (or space) skips it'); assert(G.menu.visible, 'the menu is back on its stand'); assert(G.wrist.visible === true, 'the wrist panel is back');
   assert(G.levelRoot.active, 'the dojo is back');

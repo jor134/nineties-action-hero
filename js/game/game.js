@@ -2285,7 +2285,12 @@ export class Game {
       return true;
     }
     // playing: each new frame of the film onto the screen
-    const v = I.v; if (I.newFrame || !v.requestVideoFrameCallback) { I.newFrame = false; try { I.screen.g.drawImage(v, 0, 0, I.screen.cw, I.screen.ch); I.screen.dirty = true; I.screen.flush(); I.frames++; } catch (e) { /* frame not ready */ } }
+    // (17 Dec: froze on one picture) the video's frame callback rides the page's own animation loop, which the browser pauses in
+    // the headset, so it can stop firing: a new picture is also drawn whenever the film's clock has moved on, and the film is
+    // started again if the browser paused it before the end
+    const v = I.v, ct = v.currentTime;
+    if (I.newFrame || !v.requestVideoFrameCallback || ct !== I.lastCt) { I.newFrame = false; I.lastCt = ct; try { I.screen.g.drawImage(v, 0, 0, I.screen.cw, I.screen.ch); I.screen.dirty = true; I.screen.flush(); I.frames++; } catch (e) { /* frame not ready */ } }
+    if (v.paused && !v.ended && !I.ended && now - (I.kick || 0) > 500) { I.kick = now; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
     if (now - I.t0 > 1000) this.introHint('TRIGGER: SKIP');
     if ((trig && now - I.t0 > 1000) || I.ended || now - I.t0 > ((v.duration || 40) + 3) * 1000) { this.introEnd(); return false; }
     return true;
