@@ -23,7 +23,8 @@ export const CITY = {
   terrain: 'assets/city.glb', height: 'assets/city_height.bin', bld: 'assets/city_bld.glb', buildings: P.buildings,
   sky: [0.62, 0.74, 0.88, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.4] },
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)
-  night: { sky: [0.015, 0.022, 0.05, 1], fog: 0.014, ambient: [0.05, 0.055, 0.08, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.07, set: true } },
+  // (18 Dec, Jordan: "everyone shows up as a silhouette until I walk close to a light") brighter: ambient x3, the moon x3, less haze
+  night: { sky: [0.03, 0.042, 0.085, 1], fog: 0.009, ambient: [0.16, 0.17, 0.22, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.55, 0.62, 0.9], intensity: 0.22, set: true } },
   // (17 Dec, Jordan: shot at while still loading in at the barricade) the start is the quiet east end of the first cross
   // street, past the parked cars, facing west up it toward the avenue: every terrorist is 60+ m off (they see 45)
   start: [[66, 0, 131], [66, 0, 134], [68.5, 0, 132.5]], startYaw: W, lz: LZ, road: [[66, 0, 131], [0, 0, 131], [0, 0, -66], [33, 0, -66], PLAZA],

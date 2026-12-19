@@ -508,7 +508,7 @@ export class Game {
       const mt = m.material, key = mt && (mt._index !== undefined ? mt._index : mt); if (!mt || seenM.has(key)) continue; seenM.add(key);
       const nm = ((o.name || '').match(/^ct-([a-z_]+?)(-|$)/) || [])[1]; if (!nm) continue;
       if (GROUND.has(nm)) Gfx.set(mt, 'diffuseColor', night ? [0.42, 0.42, 0.45, 1] : [1, 1, 1, 1]);
-      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', night ? [0.2, 0.19, 0.2, 1] : AMBIENT); }
+      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', night ? [0.3, 0.29, 0.31, 1] : AMBIENT); }   // (18 Dec: 0.2 -> 0.3, the buildings readable away from the lamps)
     }
     for (const o of nodes) {
       const n = o.name || '';
