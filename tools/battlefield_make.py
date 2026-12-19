@@ -265,6 +265,7 @@ def ruin(cx, cz, w, d, floors=1, door=(0, 2.0)):
     wall_run(cx + w / 2, cz + d / 2, cx + w / 2, cz - d / 2, y, H, gaps=wins(d))
     if floors > 1:   # half an upper floor left, the rest fallen in (rubble below); a heap of rubble you can climb to it
         fy = y + 3.2; box('stone', [cx - w / 2 + 0.2, fy - 0.25, cz - d / 2 + 0.2], [cx, fy, cz + d / 2 - 0.2], tile=2.0); col([cx - w / 2 + 0.2, fy - 0.25, cz - d / 2 + 0.2], [cx, fy, cz + d / 2 - 0.2], 'floor')
+        box('stone', [cx, y, cz - 1.5], [cx + 0.45, y + 3.2, cz + 1.5], tile=2.0); col([cx, y, cz - 1.5], [cx + 0.45, y + 3.2, cz + 1.5], 'rubble')   # (18 Dec) the gap between the floor's edge and the top step, filled (tools/bf_ramp_fix.py did it in the built map)
         for k in range(6):   # a ramp of rubble up to it: steps 0.55 high
             sx = cx + 0.4 + k * 0.7; box('stone', [sx, y, cz - 1.5], [sx + 0.8, y + 3.2 - k * 0.55, cz + 1.5], tile=2.0); col([sx, y, cz - 1.5], [sx + 0.8, y + 3.2 - k * 0.55, cz + 1.5], 'rubble')
     for _ in range(4):   # rubble heaps inside

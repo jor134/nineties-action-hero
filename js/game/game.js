@@ -28,7 +28,7 @@ import { planBoxes } from './mapplan.js';
 import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
-const LOD_NEAR = 5, LOD_MAX = 2;   // metres to a pedestal before its full hero shows; how many full heroes at once
+const LOD_NEAR = 3, LOD_MAX = 5;   // metres to a pedestal before its full hero shows; how many full heroes at once (18 Dec, Jordan: 5 within 3 m, full)
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -68,7 +68,7 @@ export class Game {
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
-    this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped', {}));   // (default FULL, 2 at once, within 5 m: Jordan, 17 Dec)   // the dojo's hero pedestals (DEV > PEDESTALS)
+    this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
     // the full-game add-on (unlock.js, 17 Dec): asked of Meta at launch; menus, signs and locks refresh once it answers
@@ -875,7 +875,7 @@ export class Game {
     if (what === 'tier') P.tier = { lo: 'mid', mid: 'full', full: 'lo' }[P.tier] || 'mid';
     if (what === 'near') P.near = P.near % 9 + 1;
     if (what === 'dist') P.dist = { 3: 5, 5: 8, 8: 12, 12: 15, 15: 3 }[P.dist] || 5;
-    store.set('ped', P); this.menuPed();
+    store.set('ped2', P); this.menuPed();
     if (what === 'tier') { this.menu.status = 'LOADING...'; this.menu.draw(); for (const H of Object.values(HEROES)) if (H.rig && RIGS[H.rig]) await this.pedTierLoad(H.rig); this.needTune = true; this.addDisplays(); this.menu.status = ''; this.menuPed(); }
   }
   // the page you're on, drawn again (the room changed)

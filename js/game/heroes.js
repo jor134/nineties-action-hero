@@ -30,9 +30,9 @@ export const HEROES = {
   mcclane: { name: 'JOHN MCELLANS', tag: '"CHRISTMAS COP"', rig: 'hero_mcclane', base: true, unkillable: { slowest: 0.5 }, crawl: true,
     primary: 'none', sidearm: 'silver', dual: true, killRounds: 10, pool: 14 },   // 15 Dec (Jordan): two silver pistols, no rifle; `pool` spare rounds
     // to start, `killRounds` more off every kill; holstering a pistol refills it from them
-  // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 10 s more (no cap); empty: he shuts down.
+  // the robot: takes no damage but runs on a power clock (5 minutes from full), each kill buys 30 s more (no cap; was 10 until 18 Dec); empty: he shuts down.
   // His only gun is a pump shotgun (deadly up close), no sidearm.
-  t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 10 },
+  t800: { name: 'GP-T800', tag: '"ROBOT SENT FROM THE FUTURE"', rig: 'hero_t800', base: true, primary: 'shotgun', sidearm: 'none', power: { time: 300, kill: 30 },
     sprint: { mult: 2.3, time: 10, recharge: 20, minStart: 0.3 } },   // the Predator's 10 s run (power: walking burns 2x, running 4x - game.js)
   // the face thief: unarmed and fragile (50 health), but the button on his left wrist turns him into a random hero for 20 s - their
   // look, guns and abilities (his own 50 health) - then 20 s before he can do it again

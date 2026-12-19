@@ -442,7 +442,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   step(72 * 2); assert(g.power < 298.5 && g.power > 297, 'power runs down: ' + g.power.toFixed(1));
   { const q0 = g.power; for (let k = 0; k < 72; k++) { g.p.feet = M.add(g.p.feet, [0, 0, -1.5 / 72]); step(1); } assert(q0 - g.power > 1.8 && q0 - g.power < 2.2, 'walking burns power twice as fast: ' + (q0 - g.power).toFixed(2));
     SL.gamepad.axes[3] = -1; step(2); press(SL, 3); step(1); press(SL, 3, false); step(2); const r0 = g.power; step(72); assert(g.abil.sprinting, 'running'); SL.gamepad.axes[3] = 0; step(2); assert(r0 - g.power > 3.6 && r0 - g.power < 4.4, 'running burns 4x: ' + (r0 - g.power).toFixed(2)); }
-  const p0 = g.power; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(Math.abs(g.power - p0 - 10) < 0.1, 'a kill buys 10 s');
+  const p0 = g.power; g.onEvent({ t: 'kill', e: 0, by: g.net.id || 'me' }); assert(Math.abs(g.power - p0 - 30) < 0.1, 'a kill buys 30 s (18 Dec)');
   // standing still in the sun he charges: 20 s for every 5 s (not while moving, not under cover, not at night: sunToward null)
   { g.sunToward = [0, 1, 0]; g.sunT = 0; g.power = 200; step(72 * 5 + 40); const lit = g.inSun(); console.log('t800 in the sun', lit, g.power.toFixed(1));
     if (lit) assert(g.power > 215 && g.power < 222, 'charging in the sun: ' + g.power.toFixed(1)); else assert(g.power < 200, 'under cover: no charge');
