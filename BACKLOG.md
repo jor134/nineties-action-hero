@@ -4,6 +4,7 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Get to the helicopter** *(18 Dec)*: every objective done: "ALL OBJECTIVES DONE - GET TO THE HELICOPTER: 85 M NORTH-WEST" with a chime, again every 20 s until you're within 6 m of the LZ (all maps). The teaser now ends on "2 MORE CHARACTERS - TO BE REVEALED SOON".
 - **18 Dec evening** : pedestal defaults FULL, 5 at once, within 3 m for everyone (stored as 'ped2'); the Battlefield's two-storey ruins: the gap between the rubble ramp's top step and the upper floor filled (tools/bf_ramp_fix.py, also in battlefield_make.py); GP-T800: 30 s of power per kill (was 10). Check in the headset.
 - **Hostage penalty** *(18 Dec)*: a hostage one of you kills takes 5 minutes off the mission clock (never below 10 s) and says so; no failure. Running out of time now ends every mission ("OUT OF TIME - THEY GOT AWAY" once the bombs are safe), and every mission got 5 more minutes: Jungle and Dam 30, Downtown 40, Prison, Future City and Battlefield 35.
 - **Buying opens the next two** *(18 Dec)*: the full game now opens the Dam and Downtown (and Jean-Claude Dam and West Pipes) at once, without finishing the Jungle; the Prison onwards still in order. Reviewer notes updated to match. Check with a test purchase.

@@ -170,6 +170,10 @@ console.log('charges', M.charges.map(c => c.armed ? 'ARMED ' + c.prog.toFixed(2)
 assert(M.charges.every(c => !c.armed), 'all charges disarmed');
 for (const h of M.hostages) hold([h.pos[0] - 1.0, h.pos[1] + 0.9, h.pos[2]]);
 assert(M.hostages.every(h => h.freed), 'hostages freed'); assert.equal(M.phase, PHASE.EXTRACT);
+// (18 Dec) every objective done: you're told how far and which way the helicopter is, again every 20 s until you're there
+{ const nag = () => g.msgs.filter(x => /GET TO THE HELICOPTER: \d+ M (NORTH|SOUTH|EAST|WEST)/.test(x.text)).length;
+  step(g, 2); assert(g.msgs.some(x => /^ALL OBJECTIVES DONE - GET TO THE HELICOPTER/.test(x.text)), 'told to get to the helicopter: ' + g.msgs.map(x => x.text).join(' | '));
+  const n0 = nag(); step(g, 72); assert.equal(nag(), n0, 'not every frame'); g.exfilT -= 21000; g.msgs.length = 0; step(g, 2); assert.equal(nag(), 1, 'reminded after 20 s'); }
 g.p.body = g.world.move(M.def.lz, 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 step(g, 72 * 12);
 console.log('phase', M.phase, M.reason, 'hostages safe', M.hostages.map(h => h.safe));

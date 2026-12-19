@@ -2565,6 +2565,18 @@ export class Game {
       const show = m.phase === PHASE.EXTRACT || m.phase === PHASE.WON; setActive(this.heli, show);
       if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.heliAt || m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6)); }
     }
+    this.exfilNag(m);
+  }
+  // (18 Dec, Jordan) every objective done: tell everyone, with a sound, how far and which way the helicopter is, again every 20 s
+  // until you're there (the mission's own "chopper inbound" line came and went too easily)
+  exfilNag(m) {
+    if (m.phase !== PHASE.EXTRACT || !this.p.alive || !m.def.lz) { this.exfilT = null; return; }
+    const f = this.p.feet || this.headWorld(), lz = m.def.lz, dx = lz[0] - f[0], dz = lz[2] - f[2], d = Math.hypot(dx, dz);
+    if (d < 6) { this.exfilT = performance.now(); return; }   // there: the chopper's on its way, nothing to nag
+    const now = performance.now(); if (this.exfilT !== null && this.exfilT !== undefined && now - this.exfilT < 20000) return;
+    const first = this.exfilT === null || this.exfilT === undefined; this.exfilT = now;
+    this.say((first ? 'ALL OBJECTIVES DONE - ' : '') + `GET TO THE HELICOPTER: ${Math.round(d)} M ${compass(dx, dz)}`);
+    if (first && this.sfx) this.sfx.play('ok');
   }
   // the hostages' voices (You Can't Hide's): a plea when you come near, sobbing while they wait, the cuffs coming off and a relieved
   // sigh when freed, a cry when hit. Recorded clips (a man's or a woman's), the words through text-to-speech.
@@ -2696,4 +2708,6 @@ export class Game {
 }
 const r3 = v => Math.round(v * 1000) / 1000;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// a direction on the map (x east, z south) as a compass point
+const compass = (dx, dz) => ['NORTH', 'NORTH-EAST', 'EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST'][((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8];
 export { qslerp };
