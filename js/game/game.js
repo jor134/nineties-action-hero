@@ -1883,7 +1883,10 @@ export class Game {
     if (this.support && this.gunId === 'rifle' && xr) {
       const up = qrot(gh.quat, [0, 1, 0]), d = sub(addScaled(oh.pos, up, -(spec.supportDrop ?? 0.02)), gh.pos);
       if (len(d) > 0.15) q = qlook(norm(d), up);
-    } else if ((this.gunId === 'pistol' || spec.sword) && xr) q = qmul(q, qaxis([1, 0, 0], spec.tilt));   // a controller is held steeper than a pistol grip (a sword: tilted up)
+    } else if ((this.gunId === 'pistol' || spec.sword) && xr) {
+      if (spec.roll) q = qmul(q, qaxis([0, 0, 1], this.gunSide === 'R' ? spec.roll : -spec.roll));   // turned about the pointing line (a knife held up out of the fist: the controller sits canted outward in a fist)
+      q = qmul(q, qaxis([1, 0, 0], spec.tilt));   // a controller is held steeper than a pistol grip (a sword: tilted up)
+    }
     q = qmul(q, qaxis([1, 0, 0], this.kick));                                                // recoil: muzzle up, gun back into the hand
     return { pos: addScaled(gh.pos, qrot(q, [0, 0, 1]), this.kick * 0.25), quat: q, spec };
   }
