@@ -2,6 +2,7 @@
 // Dojo (training + Matrix terminal menu) -> Mission 01: The Dam, solo or up to 3 players co-op.
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
+import { touchWanted, touchUnlock, setupTouch } from './wle/touch.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { HudBars, MapBoard, MatrixMenu, Panel, TextPanel, MovesBoard } from './wle/ui.js';
 import { LodChar } from './wle/lodchar.js';
@@ -65,6 +66,8 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
+    // phone testing (19 Dec, Jordan): ?touch=1 and the DEV PIN put touch controls over the desktop test mode (wle/touch.js)
+    if (touchWanted()) touchUnlock().then(ok => { if (ok) setupTouch(this.input); });
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
@@ -2455,6 +2458,11 @@ export class Game {
     // grip a hero on his pedestal (an empty hand within reach of his chest) to become him
     for (const D of this.displays || []) {
       const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]];
+      // without a headset (desktop E, the phone's PICK HERO): the hero on the nearest pedestal within 1.8 m
+      if (!this.input.xr && this.input.keyPressed('KeyE') && D === this.nearPed(1.8)) {
+        if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why); }
+        else this.setHero(D.slot.id);
+      }
       for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) {
         if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); continue; }
         this.setHero(D.slot.id);
@@ -2462,6 +2470,7 @@ export class Game {
     }
     this.tickSpar(dt);
   }
+  nearPed(r) { let best = null, bd = r; for (const D of this.displays || []) { const d = distXZ(this.p.body, D.slot.pos); if (d < bd) { bd = d; best = D; } } return best; }
   // the sparring partner: squares up, throws telegraphed punches, staggers when you land one
   tickSpar(dt) {
     const S = this.spar; if (!S) return;
