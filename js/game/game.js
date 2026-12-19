@@ -1074,15 +1074,26 @@ export class Game {
       // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
       try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + H.rig] = null; /* no light copy: the full one */ }
       this.addDisplays();
-      await this.pedTierLoad(H.rig); this.addDisplays();
-      // the full heroes load only when someone plays them (wantHero): every hero's 1024 px texture at once filled the shared
-      // texture atlas, and the city's buildings came up without theirs
     }
+    // (18 Dec, Jordan: "the LOD doesn't change sometimes even when I'm up really close") every light copy first, so every pedestal
+    // has a hero quickly; then the near copies one at a time, the hero nearest you each time (it was one after another in a fixed
+    // order, light and full together: walking up to the eighth pedestal you waited for the seven before it)
+    for (;;) {
+      const head = this.headWorld(), want = (this.displays || []).map(D => [D, HEROES[D.slot.id] && HEROES[D.slot.id].rig]).filter(([D, rig]) => rig && RIGS[rig] && !this.pedTierHas(rig))
+        .sort((a, b) => Math.hypot(a[0].slot.pos[0] - head[0], a[0].slot.pos[2] - head[2]) - Math.hypot(b[0].slot.pos[0] - head[0], b[0].slot.pos[2] - head[2]));
+      if (!want.length) break;
+      const rig = want[0][1]; await this.pedTierLoad(rig); (this.pedTried = this.pedTried || new Set()).add(rig + ':' + this.opts.ped.tier); this.addDisplays();
+    }
+    // (the full heroes otherwise load only when someone plays them, wantHero)
     // the terrorists rigged like the heroes (tools/auto_rig.py), for Ethan Prey's disguise: his own arms and what his friends see
     for (const k of ['hero_thug', 'hero_gunman']) if (!this.prefabs[k]) { try { this.prefabs[k] = await this.engine.loadGLTF(RIGS[k].file); } catch (e) { console.error('disguise model failed', k, e); } }
   }
   // the pedestals' near copy by DEV > PEDESTALS: LIGHT (10k triangles, 512 px), MID (30k triangles, 512 px: models/mid/, the same
   // texture cost as the light one) or FULL (the hero you play: 1024 px, and it stays in the texture atlas until the game restarts)
+  pedTierHas(rig) {   // this tier's near copy is in (or was tried and failed)
+    const T = this.opts.ped.tier; if (this.pedTried && this.pedTried.has(rig + ':' + T)) return true;
+    return T === 'lo' || (T === 'mid' ? this.prefabs['mid_' + rig] !== undefined : !!this.prefabs[rig]);
+  }
   async pedTierLoad(rig) {
     const T = this.opts.ped.tier;
     if (T === 'mid' && this.prefabs['mid_' + rig] === undefined) { try { this.prefabs['mid_' + rig] = await this.engine.loadGLTF(RIGS[rig].file.replace('models/', 'models/mid/')); } catch (e) { this.prefabs['mid_' + rig] = null; } }
