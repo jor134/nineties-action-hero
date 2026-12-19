@@ -4,6 +4,7 @@ Things Jordan asked for or was offered that didn't go ahead yet, and checks only
 this list (newest first within each section), then remove items as they're done or dropped. Keep it current every session.
 
 ## Waiting on Jordan (a check in the headset or a decision)
+- **Ramon's knife** *(18 Dec night)*: held like West Pipes' sword: the grip across the fingers, the blade straight up out of the fist (KNIFE.tilt pi/2, was -0.3). Check the stab still lands in the headset.
 - **Pedestals** *(18 Dec night)*: light copies rebuilt from the mid ones (tools/hero_pack.py mid/X.glb lo/X.glb 15000 512): the old ones had collapsed faces (Castor's pointed head, Ethan's, Blade's red lines). Loading: every light copy first, then the near copies nearest pedestal first (was a fixed order, so the far wings waited). New test/pedestals.test.mjs: each pedestal full at 1.5 m, light at 12 m.
 - **Get to the helicopter** *(18 Dec)*: every objective done: "ALL OBJECTIVES DONE - GET TO THE HELICOPTER: 85 M NORTH-WEST" with a chime, again every 20 s until you're within 6 m of the LZ (all maps). The teaser now ends on "2 MORE CHARACTERS - TO BE REVEALED SOON".
 - **18 Dec evening** : pedestal defaults FULL, 5 at once, within 3 m for everyone (stored as 'ped2'); the Battlefield's two-storey ruins: the gap between the rubble ramp's top step and the upper floor filled (tools/bf_ramp_fix.py, also in battlefield_make.py); GP-T800: 30 s of power per kill (was 10). Check in the headset.
