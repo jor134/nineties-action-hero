@@ -69,8 +69,20 @@ export async function touchUnlock() {
       try { localStorage.setItem(TOUCH_KEY, '1'); } catch (err) { /* not remembered */ }
       box.remove(); done(true);
     });
-    inp.focus();
   });
+}
+
+// any script error in touch mode is shown on screen (Jordan can't open a console on the phone); first 4 only
+export function showErrors() {
+  if (typeof window === 'undefined' || window.__tcErr) return; window.__tcErr = 0;
+  const show = msg => {
+    if (window.__tcErr++ >= 4) return;
+    let box = document.getElementById('tcerr');
+    if (!box) { box = el('div'); box.id = 'tcerr'; box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:70;background:rgba(150,20,20,.92);color:#fff;font:12px/1.35 monospace;padding:8px 10px;border-radius:8px;white-space:pre-wrap;max-height:45vh;overflow:auto'; box.addEventListener('pointerdown', () => box.remove()); document.body.appendChild(box); }
+    box.textContent += (box.textContent ? '\n' : '') + String(msg).slice(0, 400);
+  };
+  window.addEventListener('error', e => show('ERROR: ' + (e.message || e.type) + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '') + (e.error && e.error.stack ? '\n' + e.error.stack.split('\n').slice(0, 3).join('\n') : '')));
+  window.addEventListener('unhandledrejection', e => show('PROMISE: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
 }
 
 export function setupTouch(I) {

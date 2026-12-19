@@ -2,7 +2,7 @@
 // Dojo (training + Matrix terminal menu) -> Mission 01: The Dam, solo or up to 3 players co-op.
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
-import { touchWanted, touchUnlock, setupTouch } from './wle/touch.js';
+import { touchWanted, touchUnlock, setupTouch, showErrors } from './wle/touch.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
 import { HudBars, MapBoard, MatrixMenu, Panel, TextPanel, MovesBoard } from './wle/ui.js';
 import { LodChar } from './wle/lodchar.js';
@@ -67,7 +67,7 @@ export class Game {
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     // phone testing (19 Dec, Jordan): ?touch=1 and the DEV PIN put touch controls over the desktop test mode (wle/touch.js)
-    if (touchWanted()) touchUnlock().then(ok => { if (ok) setupTouch(this.input); });
+    if (touchWanted()) { showErrors(); setTimeout(() => touchUnlock().then(ok => { if (ok) setupTouch(this.input); }).catch(e => console.error(e)), 0); }
     this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC

@@ -47,7 +47,7 @@ export class Input {
       if (cv) {
         cv.addEventListener('mousedown', e => { if (e.button === 0) { this.mouse.down = true; this.mouse.clicked = true; } if (!this.mouse.locked && cv.requestPointerLock && !this.xr) cv.requestPointerLock(); });
         window.addEventListener('mouseup', e => { if (e.button === 0) this.mouse.down = false; });
-        window.addEventListener('mousemove', e => { if (this.mouse.locked) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } this.mouse.x = e.clientX; this.mouse.y = e.clientY; });
+        window.addEventListener('mousemove', e => { if (this.mouse.locked) { this.mouse.dx += e.movementX || 0; this.mouse.dy += e.movementY || 0; } this.mouse.x = e.clientX; this.mouse.y = e.clientY; });
         document.addEventListener('pointerlockchange', () => { this.mouse.locked = document.pointerLockElement === cv; });
       }
     }
