@@ -71,7 +71,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Neo only: hold B (right controller) to fly (about 5 s, refills on the ground): fly where you look with the move stick, hover without it | hold Space |
 | Rambo only: the knife instead of the pistol (draw it from the hip): drive the blade into a terrorist, one stab kills, silently | G or click with the knife out |
 | Predator only (no guns): tap a wrist with the other hand to cloak for 10 s (recharges in 20 s; a dart or a slash drops it), hold both grips for the shoulder cannon's red dot (where you look) and pull a trigger to fire a dart, make a fist and swing to slash (one hit kills). Shot, he bleeds about 2 HP a second until he kills (+35 HP) | C cloak, click dart, G slash |
-| Pick your hero: in the dojo's hero wing, grip a hero on his pedestal (any grip, even on your own or a locked hero, opens his moves board beside him) | E (standing at his pedestal) |
+| Pick your hero: in the dojo's hero wing, grip a hero on his pedestal (any grip, even on your own or a locked hero, lights the black screen on the wall beside him with his moves; walk 3 m away and it goes black) | E (standing at his pedestal) |
 | Left A: weapon light (the lens lights up) | T |
 | A green marker and label show what your hand will grab; the red dot shows through the sight when you aim down it | |
 | Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |

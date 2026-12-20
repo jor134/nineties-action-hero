@@ -71,14 +71,41 @@ for (const D of g.displays) {
   const at = D => { const s = D.slot.pos; g.p.body = [s[0] + Math.sin(D.slot.yaw) * 1.2, 0, s[2] + Math.cos(D.slot.yaw) * 1.2]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2); };
   const press = () => { g.input.pressedKeys.add('KeyE'); step(g, 1); };
   const titles = []; const B = g.movesBoard, set0 = B.set.bind(B); B.set = (t, sub, rows) => { titles.push([t, sub]); return set0(t, sub, rows); };
+  const HS = g.heroScreen, hset0 = HS.set.bind(HS); HS.set = (t, sub, rows) => { titles.push([t, sub]); return hset0(t, sub, rows); };
   const cur = g.displays.find(d => d.slot.id === g.heroId); B.show(false); at(cur); press();
-  assert(B.visible && titles.length && titles.at(-1)[0].startsWith(HEROES[g.heroId].name) && /YOUR MOVES/.test(titles.at(-1)[1]), 'your own hero: his board opens: ' + JSON.stringify(titles.at(-1)));
+  assert((B.visible || g.heroScreen.visible) && titles.length && titles.at(-1)[0].startsWith(HEROES[g.heroId].name) && /YOUR MOVES/.test(titles.at(-1)[1]), 'your own hero: his board opens: ' + JSON.stringify(titles.at(-1)));
   const locked = g.displays.find(d => d.slot.id !== g.heroId);   // lock one for the check (this test save has them all open)
   const open0 = g.prog.heroOpen.bind(g.prog), lock0 = g.prog.heroLock.bind(g.prog);
   g.prog.heroOpen = id => id === locked.slot.id ? false : open0(id); g.prog.heroLock = id => id === locked.slot.id ? 'FINISH THE PRISON' : lock0(id);
   if (locked) { B.show(false); const was = g.heroId; at(locked); press();
-    assert(B.visible && titles.at(-1)[0].startsWith(HEROES[locked.slot.id].name) && /LOCKED|FULL GAME/.test(titles.at(-1)[1]) && g.heroId === was, 'a locked hero: his board, marked locked, and you stay who you were: ' + JSON.stringify(titles.at(-1)));
+    assert((B.visible || g.heroScreen.visible) && titles.at(-1)[0].startsWith(HEROES[locked.slot.id].name) && /LOCKED|FULL GAME/.test(titles.at(-1)[1]) && g.heroId === was, 'a locked hero: his board, marked locked, and you stay who you were: ' + JSON.stringify(titles.at(-1)));
     console.log('locked board', titles.at(-1)); }
-  g.prog.heroOpen = open0; g.prog.heroLock = lock0; B.set = set0;
+  g.prog.heroOpen = open0; g.prog.heroLock = lock0; B.set = set0; HS.set = hset0;
+}
+
+// (20 Dec) a black screen on the wall beside every hero: on the wall (just in front of its face), lit with that hero's moves when you
+// grip him, black again when you walk off
+{
+  const fwd = y => [-Math.sin(y), 0, -Math.cos(y)], inWall = p => g.world.boxes.some(b => b.kind === 'wall' || b.tag === 'wall' || b.type === 'wall' ? (p[0] >= b.min[0] && p[0] <= b.max[0] && p[2] >= b.min[2] && p[2] <= b.max[2] && p[1] >= b.min[1] && p[1] <= b.max[1]) : false);
+  const anyBox = p => g.world.boxes.some(b => p[0] >= b.min[0] && p[0] <= b.max[0] && p[2] >= b.min[2] && p[2] <= b.max[2] && p[1] >= b.min[1] && p[1] <= b.max[1]);
+  assert.equal(g.heroScreens.size, g.displays.length, 'a screen per pedestal');
+  for (const D of g.displays) {
+    const sc = g.heroScreens.get(D.slot.id), f = fwd(D.slot.yaw), back = [-f[0], 0, -f[2]];
+    const d = [sc.pos[0] - D.slot.pos[0], sc.pos[2] - D.slot.pos[2]], behind = d[0] * back[0] + d[1] * back[2];
+    assert(behind > 0.6 && behind < 0.75, D.slot.id + ': screen just in front of the wall behind him, ' + behind.toFixed(2) + ' m back');
+    assert(!anyBox(sc.pos), D.slot.id + ': screen face is in the open');
+    const deeper = [sc.pos[0] + back[0] * 0.25, sc.pos[1], sc.pos[2] + back[2] * 0.25]; assert(anyBox(deeper), D.slot.id + ': 25 cm behind the screen is the wall');
+    const rt = [-back[2], 0, back[0]];   // along the wall
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const c = [sc.pos[0] + rt[0] * a * 0.86, sc.pos[1] + b * 0.66, sc.pos[2] + rt[2] * a * 0.86];
+      assert(!anyBox(c), D.slot.id + ': screen corner in the open'); assert(anyBox([c[0] + back[0] * 0.25, c[1], c[2] + back[2] * 0.25]), D.slot.id + ': wall behind every corner (no doorway, no wing end)');
+    }
+  }
+  const D = g.displays.find(d => d.slot.id !== g.heroId) || g.displays[0], s = D.slot.pos;
+  g.p.body = [s[0] + Math.sin(D.slot.yaw) * 1.2, 0, s[2] + Math.cos(D.slot.yaw) * 1.2]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2);
+  g.heroScreen.show(false); g.movesBoard.show(false); g.input.pressedKeys.add('KeyE'); step(g, 1);
+  assert(g.heroScreen.visible && g.heroScreenOn === D.slot.id && !g.movesBoard.visible, 'grip: his wall screen lights, no floating board');
+  g.p.body = [s[0] + Math.sin(D.slot.yaw) * 6, 0, s[2] + Math.cos(D.slot.yaw) * 6]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2);
+  assert(!g.heroScreen.visible && g.heroScreenOn === null, 'walk off: black again'); console.log('wall screens ok');
 }
 process.exit(0);

@@ -55,6 +55,9 @@ const SUN_SHADOW = { range: 160, cascades: 3 };   // metres around you that cast
 const DOJO_MUSIC = 0.28;   // the dojo music's level (the sounds and voices stay over it)
 const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (left, held); below it, at the shoulder, the death punch's
 const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left controller's frame: facing +x (the inner wrist), up toward the fingers
+// (20 Dec, Jordan) the screen on the wall beside each hero: black until you grip him, then his moves. Local to the pedestal, turned to
+// face you (yaw + pi): x = to your right, y = up, z = out from the wall (the wall's face is 0.8 m behind him, posts stand 5 cm proud)
+export const HERO_SCREEN = { w: 1.6, h: 1.2, x: 1.55, y: 1.6, wallZ: -0.8, depth: 0.1 };
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
 // each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
@@ -170,7 +173,7 @@ export class Game {
     this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
-    if (this.movesBoard) this.movesBoard.show(false);
+    if (this.movesBoard) this.movesBoard.show(false); this.heroScreenOn = null; this.heroScreen = null;   // the wall screen goes with the dojo
     for (const r of this.remotes.values()) this.dropRemoteVisual(r);
     if (this.levelRoot) this.levelRoot.destroy();
     this.levelRoot = this.gfx.node(null, 'level'); this.chars = []; this.mission = null; this.drill = null; this.charges = []; this.heli = null; this.hostageChars = []; this.enemyChars = [];
@@ -272,7 +275,9 @@ export class Game {
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 1.9; l.color = [1, 0.9, 0.75]; } }   // 3 bleached the tatami, the guns and your hands white near the lamps
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
-    this.displays = []; this.plates = new Map(); this.addDisplays();
+    this.displays = []; this.plates = new Map(); this.heroScreens = new Map();
+    this.heroScreen = new MovesBoard(this.gfx, this.levelRoot, HERO_SCREEN.w - 0.1, HERO_SCREEN.h - 0.1, 'hero-screen'); this.heroScreen.show(false); this.heroScreenOn = null;   // one texture for all nine
+    this.addDisplays();
     this.display = this.displays[0] ? this.displays[0].c : null;
     for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign', 'wing-sign:' + w.side + ':' + w.title), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
       const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
@@ -1054,6 +1059,7 @@ export class Game {
         if (!lo && !hi) continue;
         const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 512, 'nameplate', 'nameplate:' + sl.id); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
         this.plates = this.plates || new Map(); this.plates.set(sl.id, plate); this.plateText(sl.id);
+        this.addHeroScreen(sl);
         D = { slot: sl, lo: null, hi: null, c: null, near: false }; this.displays.push(D);   // no rifle on display: the full rifle is 116k triangles
       }
       const make = pf => { const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw); c.setVisible(false); return c; };
@@ -1140,6 +1146,16 @@ export class Game {
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
   // away when you walk off (3 m) or start a mission
+  // the black wall screen beside a pedestal: a dark frame flat on the wall and a black face; the shared panel sits on the face when on
+  addHeroScreen(sl) {
+    const S = HERO_SCREEN, q = qyaw(sl.yaw + Math.PI), at = v => add(sl.pos, qrot(q, v));
+    const fr = new Geo(); fr.box([-S.w / 2 - 0.06, -S.h / 2 - 0.06, -S.depth], [S.w / 2 + 0.06, S.h / 2 + 0.06, 0], 1);
+    const face = new Geo(); face.box([-S.w / 2, -S.h / 2, 0], [S.w / 2, S.h / 2, 0.008], 1);
+    const dk = this.gfx.color([0.06, 0.05, 0.05, 1], { key: 'ring-howto-dark' }), bl = this.gfx.color([0.004, 0.005, 0.006, 1], { key: 'hero-screen-off' });
+    const c = at([S.x, S.y, S.wallZ + S.depth]);
+    for (const [g, m, n] of [[fr, dk, 'frame'], [face, bl, 'face']]) { const o = this.gfx.draw(this.levelRoot, g, m, 'hero-screen-' + n + ':' + sl.id); o.setPositionWorld(c); o.setRotationWorld(q); }
+    this.heroScreens.set(sl.id, { pos: at([S.x, S.y, S.wallZ + S.depth + 0.015]), yaw: sl.yaw + Math.PI });
+  }
   // (20 Dec, Jordan) gripping any hero on his pedestal opens his board beside him: the one you are, one you switch to, or a locked one
   // (with what unlocks him), so every hero's moves can be read in the dojo
   showMoves(besideMenu = false, id = null) {
@@ -1150,7 +1166,11 @@ export class Game {
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), off = besideMenu ? 2.5 : 0.75, d = besideMenu ? 1.9 : 1.5;
     let pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
     const sl = !besideMenu && this.mode === 'dojo' ? DOJO.heroSlots.find(s => s.id === (id || this.morphFrom || this.heroId)) : null;
-    if (sl && distXZ(sl.pos, this.p.body) < 5) pos = add(sl.pos, qrot(qyaw(sl.yaw + Math.PI), [1.3, 1.45, 0.45]));   // picked at his pedestal: beside him (on your right), a step out from the wall
+    const scr = sl && distXZ(sl.pos, this.p.body) < 5 && this.mode === 'dojo' && this.heroScreen && this.heroScreens && this.heroScreens.get(sl.id);
+    if (scr) {   // at his pedestal: on his wall screen (the floating board stays shut)
+      const P = this.heroScreen; P.set(H.name + '  ' + (H.tag || ''), line, heroMoves(hid)); P.place(scr.pos, scr.yaw); P.show(true); P.flush(); this.heroScreenOn = sl.id;
+      B.show(false); this.movesAt = this.p.body.slice(); return;
+    }
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
   }
   // the map board beside the pause menu (pause menu > MAP & OBJECTIVES); redrawn twice a second while it's up
@@ -2408,6 +2428,7 @@ export class Game {
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
+    if (this.heroScreenOn && this.heroScreen && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) { this.heroScreen.show(false); this.heroScreenOn = null; }   // walked off: the screen goes black
     if (this.mapBoard && this.mapBoard.visible && this.mode === 'dojo') { if (!this.menu.page.startsWith('mission:')) this.mapBoard.show(false); }
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
     this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt; if (this.blockSaid > 0) this.blockSaid -= dt;
