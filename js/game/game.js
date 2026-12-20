@@ -55,6 +55,7 @@ const SUN_SHADOW = { range: 160, cascades: 3 };   // metres around you that cast
 const DOJO_MUSIC = 0.28;   // the dojo music's level (the sounds and voices stay over it)
 const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (left, held); below it, at the shoulder, the death punch's
 const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left controller's frame: facing +x (the inner wrist), up toward the fingers
+export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
 // each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
 // the ending film: once per launch, when the last mission is won, before its end menu
@@ -401,7 +402,13 @@ export class Game {
       const led = this.gfx.draw(o, new Geo().box([-0.03, 0.1, 0.08], [0.03, 0.14, 0.13], 1), this.mat.ledR); const ok = this.gfx.draw(o, new Geo().box([-0.03, 0.1, 0.08], [0.03, 0.14, 0.13], 1), this.mat.ledG); setActive(ok, false);
       return { o, led, ok };
     });
-    if (this.prefabs.heli) { this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; setActive(this.heli, false); }
+    if (this.prefabs.heli) {
+      // (20 Dec, Jordan) 1.5x: the Sketchfab file shrinks itself to 0.63 at its root, so it came in ~10 m long (a Huey is ~16 m); skids stay at the base
+      this.heli = this.gfx.node(this.levelRoot, 'heli'); const h = this.engine.scene.instantiate(this.prefabs.heli).root; h.parent = this.heli; h.setScalingLocal([HELI_SCALE, HELI_SCALE, HELI_SCALE]); setActive(this.heli, false);
+      // the main and tail rotors spin, as in You Can't Hide (casino-gfx.js): the model's own Top_Rotor / Back_Rotor nodes, unrotated, at their hubs
+      const part = n => (h.findByNameRecursive ? h.findByNameRecursive(n)[0] : null) || null;
+      this.heliRotor = part('Top_Rotor'); this.heliTail = part('Back_Rotor'); this.heliSpin = 0;
+    }
     const idx = this.net.online ? [this.net.id, ...this.net.peers.keys()].sort().indexOf(this.net.id) : 0;
     this.spawn(L.start, L.startYaw, Math.max(0, idx));
     this.lodT = 0; this.lodTick(0);   // the cars and ground floors round where you start
@@ -2583,7 +2590,10 @@ export class Game {
     // extraction chopper
     if (this.heli) {   // def.heliAt: where it hovers when the LZ has no room to land (the prison's roof walkway)
       const show = m.phase === PHASE.EXTRACT || m.phase === PHASE.WON; setActive(this.heli, show);
-      if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.heliAt || m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6)); }
+      if (show) { const k = clamp(1 - m.extractT / 8, 0, 1), lz = m.def.heliAt || m.def.lz; this.heli.setPositionWorld([lz[0] - k * 30, lz[1] + 0.05 + k * k * 45, lz[2] + k * 20]); this.heli.setRotationWorld(qyaw(-Math.PI / 2 + k * 0.6));
+        this.heliSpin += dt; const a = this.heliSpin * HELI_RPS[0] * 2 * Math.PI, b = this.heliSpin * HELI_RPS[1] * 2 * Math.PI;
+        if (this.heliRotor) this.heliRotor.setRotationLocal([0, Math.sin(a / 2), 0, Math.cos(a / 2)]);       // main rotor: about the mast (model up)
+        if (this.heliTail) this.heliTail.setRotationLocal([Math.sin(b / 2), 0, 0, Math.cos(b / 2)]); }  // tail rotor: about the boom's side axis
     }
     this.exfilNag(m);
   }

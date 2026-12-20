@@ -174,6 +174,12 @@ assert(M.hostages.every(h => h.freed), 'hostages freed'); assert.equal(M.phase, 
 { const nag = () => g.msgs.filter(x => /GET TO THE HELICOPTER: \d+ M (NORTH|SOUTH|EAST|WEST)/.test(x.text)).length;
   step(g, 2); assert(g.msgs.some(x => /^ALL OBJECTIVES DONE - GET TO THE HELICOPTER/.test(x.text)), 'told to get to the helicopter: ' + g.msgs.map(x => x.text).join(' | '));
   const n0 = nag(); step(g, 72); assert.equal(nag(), n0, 'not every frame'); g.exfilT -= 21000; g.msgs.length = 0; step(g, 2); assert.equal(nag(), 1, 'reminded after 20 s'); }
+// (20 Dec) the helicopter is 1.5x (the file shrinks itself to 0.63) and both rotors spin, found by the model's own node names
+{ assert(g.heliRotor && g.heliTail, 'Top_Rotor and Back_Rotor found in heli.glb');
+  const r0 = g.heliRotor.r ? g.heliRotor.r.slice() : null, t0 = g.heliTail.r ? g.heliTail.r.slice() : null; step(g, 9);
+  assert(g.heliRotor.r && JSON.stringify(g.heliRotor.r) !== JSON.stringify(r0) && Math.abs(g.heliRotor.r[1]) > 0 && g.heliRotor.r[0] === 0, 'main rotor turns about the mast');
+  assert(g.heliTail.r && JSON.stringify(g.heliTail.r) !== JSON.stringify(t0) && Math.abs(g.heliTail.r[0]) > 0 && g.heliTail.r[1] === 0, 'tail rotor turns about its side axis');
+  const hs = g.heli.children[0].s || g.heli.children[0].scale; assert(hs && Math.abs(hs[0] - 1.5) < 1e-6, 'helicopter at 1.5x: ' + hs); }
 g.p.body = g.world.move(M.def.lz, 0, 0); g.p.feet = g.p.body.slice(); g.placeRig();
 step(g, 72 * 12);
 console.log('phase', M.phase, M.reason, 'hostages safe', M.hostages.map(h => h.safe));
