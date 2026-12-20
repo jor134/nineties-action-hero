@@ -2,6 +2,7 @@
 // Runs the real game code (js/game/game.js) on the mock engine: boots the dojo, shoots targets, runs the drill,
 // plays the Dam mission (kills, disarms, frees, extracts) and a 2-player co-op session through an in-memory room
 // that behaves like the Durable Object in worker/index.js.
+import { HEROES } from '../js/game/heroes.js';
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { makeEngine, FakeCanvas } from './mock-wle.mjs';
@@ -63,5 +64,21 @@ for (const D of g.displays) {
   assert.equal(g.heroId, D.slot.id, 'E at a pedestal picks his hero'); console.log('E picks', D.slot.id);
   g.p.body = [s[0] + Math.sin(D.slot.yaw) * 6, 0, s[2] + Math.cos(D.slot.yaw) * 6]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2);
   const was = g.heroId; g.input.pressedKeys.add('KeyE'); step(g, 1); assert.equal(g.heroId, was, 'E far from every pedestal picks nobody');
+}
+
+// (20 Dec) pressing E / gripping at a pedestal always opens that hero's board beside him: the hero you already are, and a locked one
+{
+  const at = D => { const s = D.slot.pos; g.p.body = [s[0] + Math.sin(D.slot.yaw) * 1.2, 0, s[2] + Math.cos(D.slot.yaw) * 1.2]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2); };
+  const press = () => { g.input.pressedKeys.add('KeyE'); step(g, 1); };
+  const titles = []; const B = g.movesBoard, set0 = B.set.bind(B); B.set = (t, sub, rows) => { titles.push([t, sub]); return set0(t, sub, rows); };
+  const cur = g.displays.find(d => d.slot.id === g.heroId); B.show(false); at(cur); press();
+  assert(B.visible && titles.length && titles.at(-1)[0].startsWith(HEROES[g.heroId].name) && /YOUR MOVES/.test(titles.at(-1)[1]), 'your own hero: his board opens: ' + JSON.stringify(titles.at(-1)));
+  const locked = g.displays.find(d => d.slot.id !== g.heroId);   // lock one for the check (this test save has them all open)
+  const open0 = g.prog.heroOpen.bind(g.prog), lock0 = g.prog.heroLock.bind(g.prog);
+  g.prog.heroOpen = id => id === locked.slot.id ? false : open0(id); g.prog.heroLock = id => id === locked.slot.id ? 'FINISH THE PRISON' : lock0(id);
+  if (locked) { B.show(false); const was = g.heroId; at(locked); press();
+    assert(B.visible && titles.at(-1)[0].startsWith(HEROES[locked.slot.id].name) && /LOCKED|FULL GAME/.test(titles.at(-1)[1]) && g.heroId === was, 'a locked hero: his board, marked locked, and you stay who you were: ' + JSON.stringify(titles.at(-1)));
+    console.log('locked board', titles.at(-1)); }
+  g.prog.heroOpen = open0; g.prog.heroLock = lock0; B.set = set0;
 }
 process.exit(0);

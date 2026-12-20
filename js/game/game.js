@@ -1140,12 +1140,16 @@ export class Game {
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
   // away when you walk off (3 m) or start a mission
-  showMoves(besideMenu = false) {
+  // (20 Dec, Jordan) gripping any hero on his pedestal opens his board beside him: the one you are, one you switch to, or a locked one
+  // (with what unlocks him), so every hero's moves can be read in the dojo
+  showMoves(besideMenu = false, id = null) {
     const B = this.movesBoard; if (!B) return;
-    B.set(this.hero.name + '  ' + (this.hero.tag || ''), 'YOUR MOVES  -  WALK AWAY TO CLOSE', heroMoves(this.heroId));
+    const hid = id || this.heroId, H = HEROES[hid] || this.hero, lock = id && !this.prog.heroOpen(hid) ? this.prog.heroLock(hid) : null;
+    const line = lock ? (lock === 'FULL GAME' ? 'IN THE FULL GAME  -  MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + lock) : hid === this.heroId ? 'YOUR MOVES  -  WALK AWAY TO CLOSE' : 'HIS MOVES  -  WALK AWAY TO CLOSE';
+    B.set(H.name + '  ' + (H.tag || ''), line, heroMoves(hid));
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), off = besideMenu ? 2.5 : 0.75, d = besideMenu ? 1.9 : 1.5;
     let pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
-    const sl = !besideMenu && this.mode === 'dojo' ? DOJO.heroSlots.find(s => s.id === (this.morphFrom || this.heroId)) : null;
+    const sl = !besideMenu && this.mode === 'dojo' ? DOJO.heroSlots.find(s => s.id === (id || this.morphFrom || this.heroId)) : null;
     if (sl && distXZ(sl.pos, this.p.body) < 5) pos = add(sl.pos, qrot(qyaw(sl.yaw + Math.PI), [1.3, 1.45, 0.45]));   // picked at his pedestal: beside him (on your right), a step out from the wall
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
   }
@@ -2464,12 +2468,12 @@ export class Game {
       const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]];
       // without a headset (desktop E): the hero on the nearest pedestal within 1.8 m
       if (!this.input.xr && this.input.keyPressed('KeyE') && D === this.nearPed(1.8)) {
-        if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why); }
-        else this.setHero(D.slot.id);
+        if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why); this.showMoves(false, D.slot.id); }
+        else if (!this.setHero(D.slot.id)) this.showMoves(false, D.slot.id);
       }
       for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) {
-        if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); continue; }
-        this.setHero(D.slot.id);
+        if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); this.showMoves(false, D.slot.id); continue; }
+        if (!this.setHero(D.slot.id)) this.showMoves(false, D.slot.id);   // already him: just his board
       }
     }
     this.tickSpar(dt);
