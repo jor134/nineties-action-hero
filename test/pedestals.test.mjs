@@ -55,7 +55,7 @@ for (const D of g.displays) {
   const far = D.c === D.lo; const h = g.headWorld(); assert(near && far, D.slot.id + ': full up close (' + near + '), light far away (' + far + ')');
 }
 
-// (19 Dec) no headset (desktop E / the phone's PICK HERO button): standing at a pedestal and pressing it picks that hero
+// (19 Dec) no headset (desktop E): standing at a pedestal and pressing it picks that hero
 {
   const D = g.displays.find(d => d.slot.id !== g.heroId && g.prog.heroOpen(d.slot.id)), s = D.slot.pos;
   g.p.body = [s[0] + Math.sin(D.slot.yaw) * 1.2, 0, s[2] + Math.cos(D.slot.yaw) * 1.2]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2);
@@ -63,14 +63,5 @@ for (const D of g.displays) {
   assert.equal(g.heroId, D.slot.id, 'E at a pedestal picks his hero'); console.log('E picks', D.slot.id);
   g.p.body = [s[0] + Math.sin(D.slot.yaw) * 6, 0, s[2] + Math.cos(D.slot.yaw) * 6]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2);
   const was = g.heroId; g.input.pressedKeys.add('KeyE'); step(g, 1); assert.equal(g.heroId, was, 'E far from every pedestal picks nobody');
-}
-// the touch layer's helpers (js/game/wle/touch.js)
-{
-  const T = await import('../js/game/wle/touch.js');
-  assert.equal(T.touchWanted({ search: '?app=1&touch=1' }), true); assert.equal(T.touchWanted({ search: '?app=1' }), false);
-  assert.deepEqual([...T.stickKeys(0, -50)], ['KeyW']); assert.deepEqual([...T.stickKeys(5, 5)], []); assert.deepEqual([...T.stickKeys(40, 40)].sort(), ['KeyD', 'KeyS']);
-  const keys = [...T.BUTTONS, ...T.MORE].map(b => b[1]);
-  for (const k of ['MOUSE', 'KeyR', 'KeyQ', 'KeyF', 'KeyG', 'ShiftLeft', 'KeyE', 'Escape', 'KeyH', 'KeyJ', 'KeyM', 'KeyV', 'KeyC', 'KeyT', 'KeyX', 'KeyB', 'Space']) assert.ok(keys.includes(k), 'touch has ' + k);
-  console.log('touch helpers ok');
 }
 process.exit(0);

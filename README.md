@@ -77,12 +77,6 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Grip next to a charge (3 s) or a hostage (1.5 s); grip on a downed teammate (2 s) revives | hold F |
 | Left menu button: pause | Esc / P |
 
-**Touch test mode (Jordan's phone only):** open `https://nineties-action-hero.jor134.workers.dev/?app=1&touch=1` and type the
-DEV PIN once (checked by the Worker, remembered on that phone). Hold the phone sideways. Left stick: walk · drag on the right
-half: look · FIRE, RELOAD, SWAP GUN, KICK / USE (hold for charges, hostages, revives), PUNCH, SPRINT, PICK HERO, MENU (pause,
-skips films) · MORE: each hero's desktop moves (grab, splits, dance / face-off, auto / shield, cloak, light / heat, crouch, block,
-fly). It drives the desktop test mode (`js/game/wle/touch.js`); nothing of it loads without `touch=1`. The dojo terminal: look at
-it and tap FIRE to pick an item.
 
 ## Set up (once, on Jordans_LeGO)
 
