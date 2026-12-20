@@ -58,7 +58,7 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 // (20 Dec, Jordan) the screen on the wall beside each hero: black until you grip him, then his moves. Local to the pedestal, turned to
 // face you (yaw + pi): x = to your right, y = up, z = out from the wall (the wall's face is 0.8 m behind him, posts stand 5 cm proud)
 // (20 Dec, Jordan) each hero's ability film, played on his wall screen when you grip him (then his moves); heroes without one show their moves
-export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4' };
+export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4' };
 export const HERO_SCREEN = { w: 1.6, h: 1.2, x: 1.55, y: 1.6, wallZ: -0.8, depth: 0.1 };
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
