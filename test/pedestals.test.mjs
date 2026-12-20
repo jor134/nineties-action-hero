@@ -108,4 +108,24 @@ for (const D of g.displays) {
   g.p.body = [s[0] + Math.sin(D.slot.yaw) * 6, 0, s[2] + Math.cos(D.slot.yaw) * 6]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2);
   assert(!g.heroScreen.visible && g.heroScreenOn === null, 'walk off: black again'); console.log('wall screens ok');
 }
+
+// (20 Dec) hero films: gripping a hero with a film plays it on his wall screen, then his moves; gripping again skips; walking off stops it
+{
+  const { statSync } = await import('node:fs'), { HERO_FILMS } = await import('../js/game/game.js');
+  for (const [id, src] of Object.entries(HERO_FILMS)) { assert(HEROES[id], src + ' is for a real hero'); assert(statSync(new URL('../static/' + src, import.meta.url)).size < 25 * 1024 * 1024, src + ' fits a Worker asset'); }
+  const vids = []; globalThis.document = { createElement: t => t === 'canvas' ? new FakeCanvas(1, 1) : (vids.push({ t, readyState: 4, currentTime: 0, duration: 10, paused: false, ended: false, muted: false,
+    setAttribute() {}, removeAttribute() { this.src = null; }, load() {}, pause() { this.paused = true; }, play() { this.paused = false; return Promise.resolve(); } }), vids.at(-1)) };
+  const id = Object.keys(HERO_FILMS)[0], D = g.displays.find(d => d.slot.id === id), s = D.slot.pos;
+  const go = r => { g.p.body = [s[0] + Math.sin(D.slot.yaw) * r, 0, s[2] + Math.cos(D.slot.yaw) * r]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2); };
+  const grip = () => { g.input.pressedKeys.add('KeyE'); step(g, 1); };
+  go(6); go(1.2); grip();
+  assert(g.heroFilm && g.heroFilm.id === id && vids.at(-1).src === HERO_FILMS[id] && !g.heroScreen.visible, id + ': his film plays on his screen');
+  vids.at(-1).currentTime = 3; step(g, 3); assert(g.heroFilm, 'still playing');
+  vids.at(-1).onended(); step(g, 2); assert(!g.heroFilm && g.heroScreen.visible && g.heroScreenOn === id, 'film over: his moves on the screen');
+  grip(); assert(g.heroFilm, 'grip again: the film again'); grip(); assert(!g.heroFilm && g.heroScreen.visible, 'grip while it plays: skips to his moves');
+  grip(); assert(g.heroFilm, 'and again'); go(6); assert(!g.heroFilm && !g.heroScreen.visible, 'walk off: film stopped, screen black');
+  const other = g.displays.find(d => !HERO_FILMS[d.slot.id]); if (other) { const o = other.slot.pos; g.p.body = [o[0] + Math.sin(other.slot.yaw) * 1.2, 0, o[2] + Math.cos(other.slot.yaw) * 1.2]; g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2); grip();
+    assert(!g.heroFilm && g.heroScreen.visible, other.slot.id + ' has no film yet: straight to his moves'); }
+  delete globalThis.document; console.log('hero films ok', vids.length, 'videos');
+}
 process.exit(0);

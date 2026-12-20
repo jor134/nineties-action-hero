@@ -57,6 +57,8 @@ const DANCE_UP = 0.15;   // a hand this far above the head: the dance's signal (
 const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left controller's frame: facing +x (the inner wrist), up toward the fingers
 // (20 Dec, Jordan) the screen on the wall beside each hero: black until you grip him, then his moves. Local to the pedestal, turned to
 // face you (yaw + pi): x = to your right, y = up, z = out from the wall (the wall's face is 0.8 m behind him, posts stand 5 cm proud)
+// (20 Dec, Jordan) each hero's ability film, played on his wall screen when you grip him (then his moves); heroes without one show their moves
+export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4' };
 export const HERO_SCREEN = { w: 1.6, h: 1.2, x: 1.55, y: 1.6, wallZ: -0.8, depth: 0.1 };
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
@@ -173,7 +175,7 @@ export class Game {
     this.cityLamps = null; this.lods = [];
     if (this.thermalOn) this.thermal(false);   // heat vision off between levels: it kept the last level's sky and haze to put back (the jungle came back night-blue)
     if (this.morphFrom) { const b = this.morphFrom; this.morphFrom = null; this.setHero(b, true); this.morphCool = 0; }   // a new level: Castor back to himself
-    if (this.movesBoard) this.movesBoard.show(false); this.heroScreenOn = null; this.heroScreen = null;   // the wall screen goes with the dojo
+    if (this.movesBoard) this.movesBoard.show(false); this.heroFilmEnd(); this.heroScreenOn = null; this.heroScreen = null;   // the wall screen (and any film on it) goes with the dojo
     for (const r of this.remotes.values()) this.dropRemoteVisual(r);
     if (this.levelRoot) this.levelRoot.destroy();
     this.levelRoot = this.gfx.node(null, 'level'); this.chars = []; this.mission = null; this.drill = null; this.charges = []; this.heli = null; this.hostageChars = []; this.enemyChars = [];
@@ -1146,6 +1148,30 @@ export class Game {
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
   // away when you walk off (3 m) or start a mission
+  // a hero's film on his wall screen: a video drawn frame by frame onto a 16:9 panel across the screen (as the intro film does), its
+  // texture given back when it stops; the dojo music ducked while it plays. No video in this browser (tests): false, the moves show
+  heroFilmStart(id, scr) {
+    if (typeof document === 'undefined' || !document.createElement) return false;
+    const v = document.createElement('video'); if (!v || !('play' in v)) return false;
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = HERO_FILMS[id]; v.volume = 0.85;
+    const w = HERO_SCREEN.w - 0.1, P = new Panel(this.gfx, this.levelRoot, w, w * 9 / 16, 1024, 'hero-film');
+    P.place(scr.pos, scr.yaw); const c = P.g; c.fillStyle = '#000'; c.fillRect(0, 0, P.cw, P.ch); P.dirty = true; P.flush();
+    const F = this.heroFilm = { id, v, P, t0: performance.now(), lastCt: -1, ended: false };
+    v.onended = () => { F.ended = true; }; v.onerror = () => { F.ended = true; };
+    v.play().catch(() => { v.muted = true; v.play().catch(() => { F.ended = true; }); });
+    return true;
+  }
+  heroFilmTick() {
+    const F = this.heroFilm, v = F.v, ct = v.currentTime, now = performance.now();
+    if (ct !== F.lastCt && v.readyState >= 2) { F.lastCt = ct; try { F.P.g.drawImage(v, 0, 0, F.P.cw, F.P.ch); F.P.dirty = true; F.P.flush(); } catch (e) { /* frame not ready */ } }
+    if (v.paused && !v.ended && !F.ended && now - (F.kick || 0) > 500 && now - F.t0 > 500) { F.kick = now; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }   // the headset paused it
+    if (F.ended || now - F.t0 > ((v.duration || 12) + 4) * 1000) { const id = F.id; this.heroFilmEnd(); if (this.heroScreenOn === id && this.heroScreen) { this.heroScreen.show(true); this.heroScreen.flush(); } }   // then his moves
+  }
+  heroFilmEnd() {
+    const F = this.heroFilm; if (!F) return; this.heroFilm = null;
+    try { F.v.pause(); F.v.removeAttribute('src'); F.v.load(); } catch (e) { /* gone */ }
+    try { F.P.obj.destroy(); if (F.P.tex && F.P.tex.destroy) F.P.tex.destroy(); } catch (e) { /* gone */ }   // its texels back to the atlas
+  }
   // the black wall screen beside a pedestal: a dark frame flat on the wall and a black face; the shared panel sits on the face when on
   addHeroScreen(sl) {
     const S = HERO_SCREEN, q = qyaw(sl.yaw + Math.PI), at = v => add(sl.pos, qrot(q, v));
@@ -1168,8 +1194,12 @@ export class Game {
     const sl = !besideMenu && this.mode === 'dojo' ? DOJO.heroSlots.find(s => s.id === (id || this.morphFrom || this.heroId)) : null;
     const scr = sl && distXZ(sl.pos, this.p.body) < 5 && this.mode === 'dojo' && this.heroScreen && this.heroScreens && this.heroScreens.get(sl.id);
     if (scr) {   // at his pedestal: on his wall screen (the floating board stays shut)
-      const P = this.heroScreen; P.set(H.name + '  ' + (H.tag || ''), line, heroMoves(hid)); P.place(scr.pos, scr.yaw); P.show(true); P.flush(); this.heroScreenOn = sl.id;
-      B.show(false); this.movesAt = this.p.body.slice(); return;
+      const P = this.heroScreen; P.set(H.name + '  ' + (H.tag || ''), line, heroMoves(hid)); P.place(scr.pos, scr.yaw); this.heroScreenOn = sl.id;
+      B.show(false); this.movesAt = this.p.body.slice();
+      // his film first (open heroes only), his moves after it; gripping him again while it plays skips to the moves
+      const playing = this.heroFilm && this.heroFilm.id === sl.id; this.heroFilmEnd();
+      if (!lock && !playing && HERO_FILMS[sl.id] && this.heroFilmStart(sl.id, scr)) { P.show(false); return; }
+      P.show(true); P.flush(); return;
     }
     B.place(pos, yawOf(norm(sub([h[0], 0, h[2]], [pos[0], 0, pos[2]]))) + Math.PI); B.show(true); B.flush(); this.movesAt = this.p.body.slice();
   }
@@ -1387,7 +1417,7 @@ export class Game {
     if (this.hero.grab) this.grabTick(dt);
     this.ledgeTick(dt);
     if (this.hero.deathPunch) this.deathPunchTick(dt);
-    this.danceTick(dt); if (this.music && this.music.gain && this.mode === 'dojo') { const duck = !!(this.dancers && this.dancers.size); if (duck !== this.musicDuck) { this.musicDuck = duck; this.music.gain(duck ? Math.min(0.05, this.musicGain()) : this.musicGain()); } }
+    this.danceTick(dt); if (this.music && this.music.gain && this.mode === 'dojo') { const duck = !!(this.dancers && this.dancers.size) || !!this.heroFilm; /* dancing, or a hero's film on his wall screen */ if (duck !== this.musicDuck) { this.musicDuck = duck; this.music.gain(duck ? Math.min(0.05, this.musicGain()) : this.musicGain()); } }
     this.faceOff(dt); this.bulletTime();
     // West Pipes' sword: the edge swung through terrorists (desktop: G or a click slashes straight ahead)
     if (this.swordTick(dt)) return;
@@ -2428,7 +2458,8 @@ export class Game {
     if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
     if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
-    if (this.heroScreenOn && this.heroScreen && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) { this.heroScreen.show(false); this.heroScreenOn = null; }   // walked off: the screen goes black
+    if (this.heroScreenOn && this.heroScreen && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) { this.heroScreen.show(false); this.heroScreenOn = null; this.heroFilmEnd(); }
+    if (this.heroFilm) this.heroFilmTick();   // walked off: the screen goes black
     if (this.mapBoard && this.mapBoard.visible && this.mode === 'dojo') { if (!this.menu.page.startsWith('mission:')) this.mapBoard.show(false); }
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
     this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt; if (this.blockSaid > 0) this.blockSaid -= dt;
