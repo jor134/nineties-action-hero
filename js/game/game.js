@@ -2322,13 +2322,20 @@ export class Game {
       const d = dist(this.p.body, e.pos); if (d < 12) { this.input.haptic(this.input.L, 1, 250); this.input.haptic(this.input.R, 1, 250); if (d < 6) this.hurt(Math.round(60 * (1 - d / 6))); }
     }
     else if (e.t === 'won' || e.t === 'lost') {
-      if (e.t === 'won' && this.levelId) this.progressWin(this.levelId); this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']);
-      // (18 Dec, Jordan's ending film) the Battlefield won: the crew walks away from the explosion, then the mission's end menu
-      const fin = () => this.menuEnd(e.t === 'won', e.msg);
-      if (e.t === 'won' && this.levelId === ENDING_FILM.after && this.input.xr && !this.introOn() && !(this.filmsSeen && this.filmsSeen.has('ending'))) {
-        (this.filmsSeen = this.filmsSeen || new Set()).add('ending'); this.introPrep(ENDING_FILM.src, this.levelId);
-        if (this.introOn()) { this.intro.after = fin; this.intro.xrT = 0; } else fin();
-      } else fin();
+      const got = e.t === 'won' && this.levelId ? this.progressWin(this.levelId) : null; this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']);
+      // the films after a win, full view, one after another, then the mission's end menu (headset only, never while another plays):
+      //  - (18 Dec, Jordan's ending film) the Battlefield won: the crew walks away from the explosion (once a launch)
+      //  - (20 Dec, Jordan) each hero this win unlocked for you: his ability film (only the first time he unlocks, so once ever)
+      const fin = () => this.menuEnd(e.t === 'won', e.msg), films = [];
+      if (e.t === 'won' && this.input.xr && !this.introOn()) {
+        if (this.levelId === ENDING_FILM.after && !(this.filmsSeen && this.filmsSeen.has('ending'))) { (this.filmsSeen = this.filmsSeen || new Set()).add('ending'); films.push(ENDING_FILM.src); }
+        for (const h of (got && got.heroes) || []) if (HERO_FILMS[h]) films.push(HERO_FILMS[h]);
+      }
+      const lvl = this.levelId, next = () => {
+        if (!films.length || !this.input.xr || this.mode !== 'mission' || this.levelId !== lvl) return fin();
+        this.introPrep(films.shift(), lvl); if (this.introOn()) { this.intro.after = next; this.intro.xrT = 0; } else next();
+      };
+      next();
     }
   }
 

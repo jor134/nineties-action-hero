@@ -622,8 +622,29 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   G.filmsSeen = new Set(['battlefield']); await G.enterMission(1, 'battlefield'); const me = G.menuEnd.bind(G); G.menuEnd = (...a) => { ends++; return me(...a); };
   G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' }); assert.deepEqual(prep, ['media/ending.mp4', 'battlefield'], 'the Battlefield won: the ending film'); assert.equal(ends, 0, 'the end menu waits for it');
   step(G, 2); G.intro.settle -= 2000; step(G, 1); assert.equal(G.intro.state, 'play', 'it plays');
-  G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1); assert(!G.introOn() && ends === 1, 'skipped (or over): the end menu');
+  G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1);
+  if (G.introOn()) { assert.equal(prep[0], 'media/heroes/t800.mp4', '(20 Dec) then GP-T800, unlocked by the Battlefield: his film'); step(G, 2); G.intro.settle -= 2000; step(G, 1); G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1); }
+  assert(!G.introOn() && ends === 1, 'skipped (or over): the end menu');
   prep = null; G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' }); assert(prep === null && ends === 2, 'once a launch');
+  delete G.input.xr; }
+// (20 Dec) a win that unlocks a hero: his ability film, full view, after the mission (after the ending film on the Battlefield),
+// then the end menu; only the first time he unlocks; none on a loss or out of the headset
+{ const { HERO_FILMS } = await import('../js/game/game.js'), { HEROES } = await import('../js/game/heroes.js');
+  const G = await newGame(); const preps = []; let ends = 0;
+  G.introPrep = (src, level) => { preps.push(src); const v = { readyState: 4, duration: 10, currentTime: 0, play: () => Promise.resolve(), pause() { }, removeAttribute() { }, load() { } }; G.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null, level }; };
+  Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });
+  G.filmsSeen = new Set(['jungle', 'battlefield']); G.prog.all = false;
+  const me = G.menuEnd.bind(G); G.menuEnd = (...a) => { ends++; return me(...a); };
+  await G.enterMission(1, 'jungle'); const before = new Set(Object.keys(HEROES).filter(h => G.prog.heroOpen(h)));
+  G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' });
+  const fresh = Object.keys(HEROES).filter(h => G.prog.heroOpen(h) && !before.has(h) && HERO_FILMS[h]);
+  const skip = () => { step(G, 2); G.intro.settle -= 2000; step(G, 1); G.intro.t0 -= 2000; G.input.pressedKeys.add('Space'); step(G, 1); };
+  assert(fresh.length >= 1, 'the Jungle unlocks a hero with a film: ' + fresh);
+  assert.deepEqual(preps, [HERO_FILMS[fresh[0]]], 'his film first'); assert.equal(ends, 0, 'the end menu waits');
+  for (let i = 0; i < fresh.length; i++) skip();
+  assert(!G.introOn() && ends === 1, 'then the end menu'); console.log('unlock film', fresh);
+  preps.length = 0; G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' }); assert(preps.length === 0 && ends === 2, 'won again: he was already open, no film');
+  G.onEvent({ t: 'lost', msg: 'OUT OF TIME' }); assert(preps.length === 0 && ends === 3, 'a loss: no film');
   delete G.input.xr; }
 // (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
 { const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');
