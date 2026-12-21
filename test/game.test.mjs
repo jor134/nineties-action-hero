@@ -278,6 +278,12 @@ assert(!A.mission.charges[0].armed && !B.mission.charges[0].armed, 'client disar
   const rk = [...A.remotes.values()][0]; let kicked = 0; const ks = A.net.send.bind(A.net);
   B.input.pressedKeys.add('KeyF'); for (let k = 0; k < 20; k++) { A.tick(1 / 72); B.tick(1 / 72); if (rk.show.c.gait && rk.show.c.gait.kick > 0) kicked++; }
   assert(kicked > 0, 'the host sees his kick');
+  // (21 Dec) his punch lands: the host sees the dust where it hit (and hears it)
+  { const got = [], sa = A.smokeAt.bind(A); A.smokeAt = (p, sz, l) => { got.push([p, sz]); return sa(p, sz, l); };
+    const tp = [B.p.body[0] + 1, B.p.body[1], B.p.body[2]]; B.landStrike({ target: { pos: tp, id: 'x' }, dmg: 0, combo: 0 }, 'impact_2');
+    for (let k = 0; k < 20 && !got.length; k++) { A.tick(1 / 72); B.tick(1 / 72); await new Promise(r => setTimeout(r, 1)); }
+    assert(got.length === 1 && Math.hypot(got[0][0][0] - tp[0], got[0][0][2] - tp[2]) < 0.4 && got[0][1] >= 2, 'the host sees his punch land: ' + JSON.stringify(got));
+    A.smokeAt = sa; }
 }
 // host leaves: client is promoted
 A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); assert(B.net.isHost, 'client becomes host');

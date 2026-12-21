@@ -1032,6 +1032,7 @@ export class Game {
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null, !!m.m); });
     N.on('dance', m => this.remoteDance(m.f, !!m.on));
     N.on('splits', m => { const r = this.remotes.get(m.f); if (r) r.splitT = 0; });   // a friend's splits (Jean-Claude Dam): his model drops into them
+    N.on('puff', m => { if (!Array.isArray(m.p) || m.p.length !== 3 || !m.p.every(Number.isFinite) || this.mode === 'menu') return; this.smokeAt(m.p, clamp(+m.s || 2.4, 1, 5), clamp(+m.l || 0.45, 0.2, 1)); if (typeof m.snd === 'string' && /^(kick_[12]|impact_[1-4])$/.test(m.snd)) this.sfx.play(m.snd, m.p, 0.9); });   // a friend's punch or kick landing: his dust and thud
     N.on('kick', m => { const r = this.remotes.get(m.f); if (r && r.show && r.show.c && r.show.c.kickLeg) r.show.c.kickLeg(); });   // a friend's karate kick: his model kicks
     N.on('hhit', m => { if (N.isHost && this.mission) this.mission.hitHostage(m.h, m.f); });
     N.on('noise', m => { if (N.isHost && this.mission) this.mission.heard(m.p, !!m.s, m.f); });
@@ -1847,7 +1848,9 @@ export class Game {
     // (21 Dec, Jordan: "hard to see if your punch or kick lands") a burst of dust where it connects: on the front of him, toward you,
     // chest height for a punch or a cut, a little lower and bigger for a kick, biggest for the combo finisher
     { const kick = /^kick/.test(sound), d = sub([this.p.body[0], 0, this.p.body[2]], [t.pos[0], 0, t.pos[2]]), n = len(d) > 0.01 ? scale(d, 0.3 / len(d)) : [0, 0, 0];
-      this.smokeAt([t.pos[0] + n[0], t.pos[1] + (kick ? 1.0 : 1.3), t.pos[2] + n[2]], k.finish ? 4.2 : kick ? 3.2 : 2.4, k.finish ? 0.6 : 0.45); }
+      const at2 = [t.pos[0] + n[0], t.pos[1] + (kick ? 1.0 : 1.3), t.pos[2] + n[2]], sz = k.finish ? 4.2 : kick ? 3.2 : 2.4, life = k.finish ? 0.6 : 0.45;
+      this.smokeAt(at2, sz, life);
+      if (this.net.online) this.net.send({ t: 'puff', p: at2.map(v => Math.round(v * 100) / 100), s: sz, l: life, snd: sound }); }   // (21 Dec, Jordan) his friends see the dust and hear the blow too
     if (t.spar && this.spar) { this.spar.hit(k); if (this.spar.over > 0) this.say(this.spar.label()); return; }
     if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); return; }   // he decides whether he blocked it ('spar-r': the point is yours)
     if (this.mode !== 'mission' || !this.mission) return;
