@@ -17,6 +17,7 @@ export const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_
   target: { namespace: 'android_app', package_name: 'com.jordanbreccia.ninetiesactionhero',
     sha256_cert_fingerprints: ['21:A4:54:8D:14:45:81:71:98:24:07:B7:0F:AA:C0:97:2C:05:8B:46:64:1C:AC:5B:11:A6:4F:1C:F8:71:FE:D9'] } }];
 
+const FB_SEEN = new Map();   // /api/feedback: when each address last sent (this Worker instance)
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -32,6 +33,25 @@ export default {
     if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
     if (url.pathname.startsWith('/api/footage')) return footage(req, env, url);
+    // In-game feedback (21 Dec, Jordan: "I'd rather have people leave feedback in a helpful manner than leave 1 star reviews"), as in
+    // You Can't Hide: FEEDBACK & IDEAS in the menus, posted to the game's Discord staff channel through the webhook in the Worker
+    // secret DISCORD_FEEDBACK_WEBHOOK (the studio sets it; never in the code). No name sent, mentions off, 3 in 10 minutes and 12 a
+    // day from one address (counted per Worker instance: a speed bump, not a wall). Kept nowhere else.
+    if (url.pathname === '/api/feedback' && req.method === 'POST') {
+      const h = { 'content-type': 'application/json', 'cache-control': 'no-store' }, out = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: h });
+      const b = await req.json().catch(() => ({})), TOPICS = { idea: 'Idea', bug: 'Bug', map: 'Map / hero request', other: 'Other' };
+      const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500), topic = TOPICS[b.topic] || 'Other';
+      if (text.length < 3) return out({ ok: false, why: 'empty' });
+      if (!env.DISCORD_FEEDBACK_WEBHOOK) return out({ ok: false, why: 'off' });
+      const ip = req.headers.get('cf-connecting-ip') || '', now = Date.now(), seen = (FB_SEEN.get(ip) || []).filter(t => now - t < 864e5);
+      if (seen.filter(t => now - t < 6e5).length >= 3 || seen.length >= 12) return out({ ok: false, why: 'slow' });
+      seen.push(now); FB_SEEN.set(ip, seen); if (FB_SEEN.size > 5000) FB_SEEN.clear();
+      const clip = (v, n) => String(v || '').replace(/[\r\n`]/g, ' ').slice(0, n);
+      const meta = [clip(b.map, 24) && 'Map: ' + clip(b.map, 24), clip(b.hero, 24) && 'Hero: ' + clip(b.hero, 24), clip(b.plat, 16) && 'On: ' + clip(b.plat, 16), b.full != null && (b.full ? 'Full game' : 'Free'), b.coop ? 'Co-op' : 'Solo', clip(b.where, 12) && 'From: ' + clip(b.where, 12)].filter(Boolean).join('  ·  ');
+      const res = await fetch(env.DISCORD_FEEDBACK_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'Danger Back feedback', allowed_mentions: { parse: [] },
+        embeds: [{ title: topic, description: text, footer: { text: meta.slice(0, 2000) }, color: { Bug: 0xe05050, Idea: 0x50c878, 'Map / hero request': 0x5090e0, Other: 0xb0b0b0 }[topic], timestamp: new Date().toISOString() }] }) }).catch(() => null);
+      return out({ ok: !!(res && res.ok) });
+    }
     // the DEV menu's lock (17 Dec, Jordan): the headset sends the PIN typed on its keypad; the Worker checks it against the secret
     // DEV_PIN (or, without it, the uploader's HANDS_PIN). A wrong PIN waits a second before answering (no fast guessing)
     if (url.pathname === '/api/dev' && req.method === 'POST') {

@@ -31,4 +31,19 @@ assert.deepEqual(al[0].target.sha256_cert_fingerprints, [twa.fingerprints[0].val
   r = await get('/', { Referer: 'android-app://com.jordanbreccia.ninetiesactionhero/' }); assert.equal(await r.text(), 'GAME', 'the app by its referrer');
   r = await get('/upload.html'); assert.equal(await r.text(), 'X', 'other pages untouched');
 }
+// (21 Dec) in-game feedback: posted to the Discord webhook secret as an embed, mentions off, no name; off without the secret; empty
+// refused; 3 in 10 minutes from one address
+{
+  const posts = [], f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { posts.push([u, JSON.parse(o.body)]); return new Response(null, { status: 204 }); };
+  const fb = (b, env, ip = '1.2.3.4') => W.fetch(new Request('https://x/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify(b) }), env).then(r => r.json());
+  const env = { DISCORD_FEEDBACK_WEBHOOK: 'https://discord.example/hook' };
+  assert.deepEqual(await fb({ text: 'more maps please' }, {}), { ok: false, why: 'off' }, 'no webhook secret: off');
+  assert.deepEqual(await fb({ text: ' ' }, env), { ok: false, why: 'empty' });
+  assert.deepEqual(await fb({ topic: 'bug', text: 'Fell through the  floor\n@everyone', map: 'dam', hero: 'RAMON', plat: 'Quest app', full: true, coop: false, where: 'end' }, env), { ok: true });
+  const [u, body] = posts[0]; assert.equal(u, env.DISCORD_FEEDBACK_WEBHOOK); assert.deepEqual(body.allowed_mentions, { parse: [] }, 'mentions off');
+  assert.equal(body.embeds[0].title, 'Bug'); assert.equal(body.embeds[0].description, 'Fell through the floor @everyone'); assert.match(body.embeds[0].footer.text, /Map: dam.*Hero: RAMON.*Quest app.*Full game.*Solo.*From: end/);
+  await fb({ text: 'two' }, env); await fb({ text: 'three' }, env); assert.deepEqual(await fb({ text: 'four' }, env), { ok: false, why: 'slow' }, 'the fourth in 10 minutes: slow down');
+  assert.deepEqual(await fb({ text: 'another player' }, env, '5.6.7.8'), { ok: true }, 'someone else can still send');
+  globalThis.fetch = f0;
+}
 console.log('ok');

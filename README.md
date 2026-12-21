@@ -78,6 +78,8 @@ served by a **Cloudflare Worker**, installable as a web app.
 | Left menu button: pause | Esc / P |
 
 
+**Feedback:** FEEDBACK & IDEAS (main menu, pause menu, end of a mission) posts to the game's Discord staff channel through `/api/feedback` on the Worker, which needs the secret `DISCORD_FEEDBACK_WEBHOOK` (a Discord webhook URL; without it the game says feedback isn't on yet). 3 messages per 10 minutes and 12 a day per address.
+
 ## Set up (once, on Jordans_LeGO)
 
 1. Install the **Wonderland Editor** (wonderlandengine.com, free account) and clone this repo (GitHub Desktop).

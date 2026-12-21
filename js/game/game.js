@@ -159,6 +159,7 @@ export class Game {
       // dynamic resolution (dynres.js): the drawn part of each eye shrinks when frames run late
       try { this.dynres.install(); const fr = xr.session && xr.session.frameRate; if (fr) this.dynres.setRate(fr); } catch (e) { console.warn('dynamic resolution', e); }
       if (s) { xr.currentReferenceSpace = s; this.input.floorOffset = 0; } else this.input.floorOffset = 1.6;   // 'local' starts at head height
+      try { const ses = xr.session; ses.addEventListener('select', () => this.fbSelect()); ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible') this.fbVisible(); }); } catch (e) { /* no session events */ }   // the feedback keyboard
     });
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
     this.netHandlers();
@@ -745,7 +746,8 @@ export class Game {
       { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
       { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, JUNGLE, DAM, DOWNTOWN, PRISON, FUTURE CITY, BATTLEFIELD' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
-      { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
+      { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },
+      { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'BUGS, IDEAS, MAPS AND HEROES YOU WANT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
       ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES' }]),
     ]); M.draw(); this.hidePreview();
   }
@@ -940,15 +942,58 @@ export class Game {
     M.setItems([...CODE_CHARS.split('').map(c => ({ id: 'k' + c, label: c, cell: true })), { id: 'back', label: '<', cell: true }, { id: 'cancel', label: 'X', cell: true }]); M.draw();
   }
   menuPause() {
-    const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : (this.levelDef || DAM).title;
-    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'map', label: 'MAP & OBJECTIVES' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
+    const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : ((this.levelDef && this.levelDef.title) || 'THE DOJO');
+    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'map', label: 'MAP & OBJECTIVES' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS' }]); M.draw();
   }
   menuEnd(won, why) {
+    this.endArgs = [won, why];
     const M = this.menu, host = this.net.isHost; M.page = 'end'; M.title = won ? 'MISSION COMPLETE' : 'MISSION FAILED'; M.sub = why;
     const m = this.mission; M.info = m ? [`KILLS ${m.kills}   ${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}   HOSTAGES SAFE ${m.hostages.filter(h => h.safe).length}/${m.hostages.length}   TIME LEFT ${fmt(m.time)}`] : [];
-    M.setItems([{ id: 'restart', label: 'PLAY AGAIN', disabled: !host }, { id: 'dojo', label: 'BACK TO THE DOJO', disabled: this.net.online && !host }]); M.draw();
+    M.setItems([{ id: 'restart', label: 'PLAY AGAIN', disabled: !host }, { id: 'dojo', label: 'BACK TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'TELL US WHAT YOU THOUGHT' }]); M.draw();
     this.menuFront(); M.show(true);
   }
+  // FEEDBACK & IDEAS (21 Dec, Jordan: "I'd rather have people leave feedback in a helpful manner than leave 1 star reviews"), as in
+  // You Can't Hide: from the main menu, the pause menu and the end of a mission. Pick a topic, type on the headset's own keyboard (the
+  // Quest browser shows it for a text field in VR; elsewhere the page's own prompt), SEND: worker/index.js /api/feedback posts it to
+  // the game's Discord staff channel. The Quest keyboard starts fresh each time it opens, so typing again replaces the message.
+  menuFeedback(from) {
+    const M = this.menu, F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }); if (from) F.from = from;
+    M.page = 'fb'; M.title = 'FEEDBACK & IDEAS'; M.sub = 'BUGS, IDEAS, MISSIONS OR HEROES YOU WANT: IT GOES STRAIGHT TO THE STUDIO'; this.hidePreview();
+    const words = F.text ? F.text.split(/\s+/) : [], lines = []; let cur = '';
+    for (const w of words) { if ((cur + ' ' + w).trim().length > 72) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) lines.push(cur);
+    const top = [F.text ? 'YOUR MESSAGE (' + F.text.length + '/500):' : 'YOUR MESSAGE: NOTHING YET - PICK TYPE A MESSAGE', ...lines.slice(0, 4).map(l => '  ' + l), ...(lines.length > 4 ? ['  ...'] : []),
+      'SENT WITHOUT YOUR NAME: WE READ EVERY ONE, BUT CAN\'T ANSWER HERE. PLEASE LEAVE OUT PERSONAL DETAILS.', ...(F.status ? [F.status] : [])];
+    M.info = top.reverse();   // (the menu draws its info lines from the bottom up)
+    const NAME = { idea: 'IDEA / FEATURE', bug: 'BUG', map: 'MISSION OR HERO REQUEST', other: 'OTHER' };
+    M.setItems([{ id: 'fbtopic', label: 'TOPIC: ' + NAME[F.topic], note: 'TAP TO CHANGE' }, { id: 'fbtype', label: F.text ? 'TYPE AGAIN' : 'TYPE A MESSAGE', note: 'THE HEADSET KEYBOARD' }, { id: 'fbsend', label: 'SEND', disabled: (F.text || '').trim().length < 3 }, { id: 'fbback', label: 'BACK' }]); M.draw();
+  }
+  fbAct(id) {
+    const F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }), TOP = ['idea', 'bug', 'map', 'other'];
+    if (id === 'fbtopic') { F.topic = TOP[(TOP.indexOf(F.topic) + 1) % TOP.length]; return this.menuFeedback(); }
+    if (id === 'fbback') { F.status = ''; this.fbBlur(); if (F.from === 'end' && this.endArgs) return this.menuEnd(...this.endArgs); if (F.from === 'pause') return this.menuPause(); return this.menuMain(); }
+    if (id === 'fbtype') {
+      if (typeof document === 'undefined') return;
+      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('textarea'); el.maxLength = 500; el.setAttribute('aria-label', 'Your feedback'); el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
+        document.body.appendChild(el); el.addEventListener('input', () => { F.text = el.value.slice(0, 500); F.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); }); }
+      const ses = this.engine.xr && this.engine.xr.session;
+      if (!ses) { const t = typeof prompt === 'function' ? prompt('Your feedback or idea (up to 500 characters):', F.text) : null; if (t != null) { F.text = t.slice(0, 500); F.status = ''; } return this.menuFeedback(); }
+      if (!ses.isSystemKeyboardSupported) { F.status = 'THIS HEADSET HAS NO KEYBOARD IN VR - SORRY!'; return this.menuFeedback(); }
+      el.value = F.text; this.fbWant = true; try { el.focus(); } catch (e) { /* needs the trigger's release: fbSelect */ }
+      F.status = 'TYPE ON THE KEYBOARD, THEN CLOSE IT TO COME BACK'; return this.menuFeedback();
+    }
+    if (id === 'fbsend') {
+      if ((F.text || '').trim().length < 3) { F.status = 'TYPE A MESSAGE FIRST'; return this.menuFeedback(); }
+      F.status = 'SENDING...'; this.menuFeedback();
+      const body = { topic: F.topic, text: F.text, map: this.mode === 'mission' ? this.levelId : 'dojo', hero: this.hero && this.hero.name, plat: this.unlock && this.unlock.store ? 'Quest app' : this.input.xr ? 'VR browser' : 'desktop', full: this.fullGame(), coop: !!(this.net.online && this.net.peers.size), where: F.from };
+      const done = r => { if (r && r.ok) { F.text = ''; if (this.fbEl) this.fbEl.value = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
+        else F.status = r && r.why === 'slow' ? 'THAT IS A LOT AT ONCE - TRY AGAIN IN A FEW MINUTES' : r && r.why === 'off' ? 'FEEDBACK ISN\'T SWITCHED ON YET - SORRY!' : r && r.why === 'empty' ? 'TYPE A MESSAGE FIRST' : 'COULDN\'T SEND IT (NO CONNECTION?) - TRY AGAIN LATER';
+        if (this.menu.page === 'fb') this.menuFeedback(); };
+      return fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false, why: 'net' })).then(done);
+    }
+  }
+  fbSelect() { if (this.fbWant && this.fbEl) { this.fbWant = false; try { this.fbEl.focus(); } catch (e) { /* no keyboard */ } } }   // the keyboard wants a user's action: the trigger's release
+  fbVisible() { const F = this.fb; if (!F || !this.fbEl) return; this.fbWant = false; F.text = this.fbEl.value.slice(0, 500); if (F.status.startsWith('TYPE ON')) F.status = ''; this.fbBlur(); if (this.menu.page === 'fb') this.menuFeedback(); }   // keyboard closed: back in the game
+  fbBlur() { try { this.fbEl && this.fbEl.blur(); } catch (e) { /* gone */ } }
   menuFront() {   // bring the terminal in front of the player
     const h = this.headWorld(), f = forward(this.headYaw()); this.menu.place([h[0] + f[0] * 1.8, h[1] - 0.1, h[2] + f[2] * 1.8], this.headYaw());
   }
@@ -957,6 +1002,8 @@ export class Game {
     const id = item.id;
     if (id === 'drill') { this.drill.start(); this.drillShots = 0; this.say('DRILL: SHOOT THE TARGETS'); this.sfx.play('power_1'); }
     else if (id === 'main') this.menuMain();
+    else if (id === 'fb') this.menuFeedback(this.menu.page === 'end' ? 'end' : this.menu.page === 'pause' ? 'pause' : 'main');
+    else if (id.startsWith('fb')) this.fbAct(id);
     else if (id === 'lobby') this.menuLobby();
     else if (id === 'missions') this.menuMissions();
     else if (id === 'credits') this.menuCredits();

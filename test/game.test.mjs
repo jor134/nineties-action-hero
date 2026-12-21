@@ -86,7 +86,7 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
-assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'credits'], 'main page: lobby, missions, settings, credits (DEV inside it)');
+assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'credits', 'fb'], 'main page: lobby, missions, settings, credits (DEV inside it), feedback');
 g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'mis:city', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and the three missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
@@ -652,6 +652,23 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   preps.length = 0; G.onEvent({ t: 'won', msg: 'MISSION COMPLETE' }); assert(preps.length === 0 && ends === 2, 'won again: he was already open, no film');
   G.onEvent({ t: 'lost', msg: 'OUT OF TIME' }); assert(preps.length === 0 && ends === 3, 'a loss: no film');
   delete G.input.xr; }
+// (21 Dec) FEEDBACK & IDEAS: on the main menu, the pause menu and the end of a mission; topic, typed text, SEND (to /api/feedback),
+// BACK to where you came from
+{ const G = await newGame(), M = G.menu, item = id => M.items.find(i => i.id === id), sent = [], f0 = globalThis.fetch;
+  G.menuMain(); assert(item('fb'), 'on the main menu'); G.pick(item('fb')); assert.equal(M.page, 'fb');
+  assert.deepEqual(M.items.map(i => i.id), ['fbtopic', 'fbtype', 'fbsend', 'fbback']); assert(item('fbsend').disabled, 'nothing to send yet');
+  G.pick(item('fbtopic')); assert.equal(G.fb.topic, 'bug', 'the topic cycles');
+  G.fb.text = 'The Dam elevator got me stuck'; G.menuFeedback(); assert(!item('fbsend').disabled && M.info.some(l => /Dam elevator/.test(l)), 'the message shows');
+  globalThis.fetch = async (u, o) => { sent.push([u, JSON.parse(o.body)]); return { json: async () => ({ ok: true }) }; };
+  await G.pick(item('fbsend')); await new Promise(r => setTimeout(r, 5));
+  assert.equal(sent[0][0], '/api/feedback'); assert.equal(sent[0][1].topic, 'bug'); assert.equal(sent[0][1].text, 'The Dam elevator got me stuck'); assert.equal(sent[0][1].where, 'main');
+  assert(G.fb.text === '' && /SENT/.test(G.fb.status), 'sent: cleared, thanked');
+  globalThis.fetch = async () => ({ json: async () => ({ ok: false, why: 'off' }) }); G.fb.text = 'again'; G.menuFeedback(); await G.pick(item('fbsend')); await new Promise(r => setTimeout(r, 5));
+  assert(/ISN'T SWITCHED ON YET/.test(G.fb.status) && G.fb.text === 'again', 'no Discord yet: says so, keeps the text');
+  G.pick(item('fbback')); assert.equal(M.page, 'main', 'BACK: the main menu');
+  G.menuPause(); assert(item('fb'), 'on the pause menu'); G.pick(item('fb')); G.pick(item('fbback')); assert.equal(M.page, 'pause', 'BACK: the pause menu');
+  G.menuEnd(true, 'MISSION COMPLETE'); assert(item('fb'), 'on the end screen'); G.pick(item('fb')); G.pick(item('fbback')); assert(M.page === 'end' && M.title === 'MISSION COMPLETE', 'BACK: the end screen, as it was');
+  globalThis.fetch = f0; }
 // (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
 { const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');
   e.pos = G.world.move(G.p.body, 0, -8); e.yaw = yawOf(norm(sub(G.p.body, e.pos))); const hp0 = G.p.hp; for (let k = 0; k < 72 * 3; k++) G.tick(1 / 72);
