@@ -46,6 +46,9 @@ export const PRISON = {
     hero_noir: 'assets/models/hero_noir.glb' },   // (his light copy is already loaded for the dojo's pedestals)
   // a clear afternoon; more ambient light than outdoors elsewhere (the galleries are under a roof, lit by the skylights and windows)
   sky: [0.6, 0.7, 0.82, 1], fog: 0.006, ambient: [0.42, 0.42, 0.45, 1], sun: { dir: [-0.35, -0.85, 0.4] },
+  // (21 Dec, Jordan) a city on the horizon: a painted panorama on a dome round the map, a day and a night one (tools/city_sky.py)
+  backdrop: { tex: 'assets/sky_prison_day.png', night: 'assets/sky_prison_night.png', r: 420, repeat: 2, segs: 64, H: 384,
+    rows: [[-4, 383], [0, 336], [3, 296], [6, 256], [9, 216], [12, 180], [16, 148], [22, 116], [35, 76], [55, 36], [90, 0]] },
   // the host's NIGHT: dark blue sky and haze, a weak moon; the floodlights in the yard, the lamps round the galleries and in the tower
   // light up (game.js cityLights: the four nearest are real lights). A little more ambient than Downtown's night: it's indoors
   night: { sky: [0.02, 0.025, 0.055, 1], fog: 0.016, ambient: [0.11, 0.11, 0.14, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.45, 0.52, 0.8], intensity: 0.08, set: true } },

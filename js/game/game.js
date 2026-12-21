@@ -335,7 +335,7 @@ export class Game {
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.pool = this.hero.pool || 0; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
     for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); }
-    if (D.backdrop) this.buildBackdrop(D); this.barrage = D.barrage ? this.makeBarrage(D.barrage) : null;   // the Battlefield's painted, burning skyline
+    if (D.backdrop) this.buildBackdrop(this.night && D.backdrop.night ? { backdrop: { ...D.backdrop, tex: D.backdrop.night } } : D); /* (21 Dec) the night panorama on a night run */ this.barrage = D.barrage ? this.makeBarrage(D.barrage) : null;   // the Battlefield's painted, burning skyline
     for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); const pi = this.engine.scene.instantiate(pf).root; pi.parent = o; this.noteMapTex(pi); }
     // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
     // CAR_NEAR of you; further off a 600-triangle copy in one draw (models/cars_lo.glb, tools/cars_lo.py), which the city has
@@ -643,6 +643,7 @@ export class Game {
     const B = D.backdrop, lv = this.levelId, root = this.levelRoot;
     if (!this.skyTex || this.skyTexUrl !== B.tex) {
       try { const im = new Image(); im.src = B.tex; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0);
+        if (this.skyTex && this.skyTex.destroy) try { this.skyTex.destroy(); } catch (e) { /* gone */ }   // (21 Dec) four panoramas now: the last map's gives its texels back
         this.skyTex = this.gfx.canvasTexture(c); this.skyTexUrl = B.tex; } catch (e) { console.warn('skyline', e); return; }
     }
     if (this.levelId !== lv || this.levelRoot !== root || !this.skyTex) return;

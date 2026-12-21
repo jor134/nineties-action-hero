@@ -22,6 +22,9 @@ export const CITY = {
   id: 'city', title: 'MISSION 03: DOWNTOWN', time: 2400,
   terrain: 'assets/city.glb', height: 'assets/city_height.bin', bld: 'assets/city_bld.glb', buildings: P.buildings,
   sky: [0.62, 0.74, 0.88, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.4] },
+  // (21 Dec, Jordan) a city on the horizon: a painted panorama on a dome round the map, a day and a night one (tools/city_sky.py)
+  backdrop: { tex: 'assets/sky_downtown_day.png', night: 'assets/sky_downtown_night.png', r: 420, repeat: 2, segs: 64, H: 384,
+    rows: [[-4, 383], [0, 336], [3, 296], [6, 256], [9, 216], [12, 180], [16, 148], [22, 116], [35, 76], [55, 36], [90, 0]] },
   // the host's NIGHT: a dark blue sky and haze, a weak bluish moon; the map's lamps and windows light up (game.js cityNight)
   // (18 Dec, Jordan: "everyone shows up as a silhouette until I walk close to a light") brighter: ambient x3, the moon x3, less haze
   night: { sky: [0.03, 0.042, 0.085, 1], fog: 0.009, ambient: [0.16, 0.17, 0.22, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.55, 0.62, 0.9], intensity: 0.22, set: true } },

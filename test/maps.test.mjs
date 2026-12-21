@@ -90,3 +90,12 @@ for (const p of glbs) {
   assert(b.readUInt32LE(0) === 0x46546C67 && total === b.length && (b.length === 20 + jl || 28 + jl + bl === b.length), `${p.slice(base.length)}: a broken .glb header (says ${total} bytes, the file is ${b.length})`);
 }
 console.log('ok');
+// (21 Dec) the skylines: every map with a backdrop has its panorama (and its night one) on disk, at the height its rows are for
+{ const { readFileSync: rf, existsSync } = await import('node:fs');
+  const png = f => { const b = rf(new URL('static/' + f, ROOT)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  let n = 0;
+  for (const [id, E] of Object.entries(LEVELS)) { const D = E.L || E, B = D.backdrop; if (!B) continue;
+    for (const f of [B.tex, B.night].filter(Boolean)) { assert(existsSync(new URL('static/' + f, ROOT)), id + ': ' + f + ' is there'); const [w, h] = png(f); assert.equal(h, B.H, id + ': ' + f + ' is ' + B.H + ' rows'); assert(w <= 4096, f + ' fits an atlas layer'); n++; }
+    if (D.night) assert(B.night || id === 'battlefield', id + ' has a night run: its night skyline'); }
+  for (const id of ['city', 'prison', 'futurecity', 'battlefield']) assert((LEVELS[id].L || LEVELS[id]).backdrop, id + ' has a skyline');
+  console.log('skylines ok:', n, 'panoramas'); }

@@ -28,6 +28,9 @@ export const FUTURECITY = {
     hero_fut_thug: 'assets/models/hero_fut_thug.glb', hero_fut_gunman: 'assets/models/hero_fut_gunman.glb' },
   carModels: { hi: 'fcars', lo: 'fcars_lo' },
   sky: [0.62, 0.72, 0.85, 1], fog: 0.004, ambient: [0.4, 0.4, 0.44, 1], sun: { dir: [-0.4, -0.8, 0.35] },
+  // (21 Dec, Jordan) a city on the horizon: a painted panorama on a dome round the map, a day and a night one (tools/city_sky.py)
+  backdrop: { tex: 'assets/sky_future_day.png', night: 'assets/sky_future_night.png', r: 420, repeat: 2, segs: 64, H: 384,
+    rows: [[-4, 383], [0, 336], [3, 296], [6, 256], [9, 216], [12, 180], [16, 148], [22, 116], [35, 76], [55, 36], [90, 0]] },
   // the host's NIGHT: deep blue sky, a little haze; the street lights and the pavilions' floors light up (the four nearest are real
   // lights), the signs, lamps and cars glow (game.js fcShine)
   night: { sky: [0.02, 0.03, 0.07, 1], fog: 0.008, ambient: [0.13, 0.14, 0.19, 1], sun: { dir: [0.3, -0.85, -0.4], color: [0.5, 0.58, 0.85], intensity: 0.1, set: true } },
