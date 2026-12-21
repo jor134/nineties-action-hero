@@ -1844,6 +1844,10 @@ export class Game {
   landStrike(k, sound) {
     const t = k.target, at = [t.pos[0], t.pos[1] + 1.2, t.pos[2]];
     this.sfx.play(sound, at, 1);
+    // (21 Dec, Jordan: "hard to see if your punch or kick lands") a burst of dust where it connects: on the front of him, toward you,
+    // chest height for a punch or a cut, a little lower and bigger for a kick, biggest for the combo finisher
+    { const kick = /^kick/.test(sound), d = sub([this.p.body[0], 0, this.p.body[2]], [t.pos[0], 0, t.pos[2]]), n = len(d) > 0.01 ? scale(d, 0.3 / len(d)) : [0, 0, 0];
+      this.smokeAt([t.pos[0] + n[0], t.pos[1] + (kick ? 1.0 : 1.3), t.pos[2] + n[2]], k.finish ? 4.2 : kick ? 3.2 : 2.4, k.finish ? 0.6 : 0.45); }
     if (t.spar && this.spar) { this.spar.hit(k); if (this.spar.over > 0) this.say(this.spar.label()); return; }
     if (t.remote) { this.net.send({ t: 'spar', to: t.remote }); return; }   // he decides whether he blocked it ('spar-r': the point is yours)
     if (this.mode !== 'mission' || !this.mission) return;

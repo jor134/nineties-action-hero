@@ -104,6 +104,7 @@ await g.enterMission(2); step(2);
   SL.gamepad.axes[3] = 0; step(2); assert(!g.abil.sprinting, 'sprint ends when the stick is let go');
   const e = g.mission.enemies.find(x => x.alive), f = M.forward(g.headYaw());
   e.pos = [g.p.body[0] + f[0] * 1.1, g.p.body[1], g.p.body[2] + f[2] * 1.1]; const hp = e.hp;
+  const puffs = [], sa = g.smokeAt.bind(g); g.smokeAt = (p, sz = 1, life = 0.7) => { puffs.push({ at: p.slice(), s: sz, life }); return sa(p, sz, life); };
   press(SL, 0); step(1); press(SL, 0, false); step(14); assert.equal(e.hp, hp, 'the boot has not landed yet');
   assert(g.hopY() > 0.05, 'a little hop with the kick');
   { let top = -1e9; for (let i = 0; i < 25; i++) { step(1); top = Math.max(top, g.body.b.footR.getPositionWorld([0, 0, 0])[1] - g.p.feet[1]); }
@@ -111,6 +112,10 @@ await g.enterMission(2); step(2);
   step(20);
   assert(g.hopY() === 0, 'back on the ground');
   assert(e.hp < hp && e.stun > 0, 'off-hand trigger kicks the terrorist in front: hurt and stunned');
+  // (21 Dec) and you can see it land: a burst of dust on the front of him, the side toward you, about waist high
+  { const me = g.p.body, ahead = q => (q.at[0] - me[0]) * f[0] + (q.at[2] - me[2]) * f[2], sm = puffs.filter(q => ahead(q) > 0.5 && ahead(q) < 1.0);   // (he's been knocked back since: by where the boot met him, 1.1 m ahead, less the 0.3 m to his front)
+    assert(sm.length >= 1, 'a puff of dust where the kick lands, just in front of you: ' + JSON.stringify(puffs.map(q => [+ahead(q).toFixed(2), q.s])));
+    const P = sm[0]; assert(P.s >= 3 && P.at[1] > me[1] + 0.7 && P.at[1] < me[1] + 1.5, 'kick-sized, at boot height: ' + P.at[1].toFixed(2) + ' s ' + P.s); g.smokeAt = sa; }
   assert(/RUN .* KICK/.test(g.wrist.lines), 'wrist shows the sprint meter and kick');
   // a fist (grip + trigger) on the hand without the gun swung into a terrorist punches him; that trigger is no kick
   step(80); e.stun = 0; const hp2 = e.hp, kc = g.abil.kickCool;
