@@ -88,6 +88,7 @@ for (const D of g.displays) {
 {
   const fwd = y => [-Math.sin(y), 0, -Math.cos(y)], inWall = p => g.world.boxes.some(b => b.kind === 'wall' || b.tag === 'wall' || b.type === 'wall' ? (p[0] >= b.min[0] && p[0] <= b.max[0] && p[2] >= b.min[2] && p[2] <= b.max[2] && p[1] >= b.min[1] && p[1] <= b.max[1]) : false);
   const anyBox = p => g.world.boxes.some(b => p[0] >= b.min[0] && p[0] <= b.max[0] && p[2] >= b.min[2] && p[2] <= b.max[2] && p[1] >= b.min[1] && p[1] <= b.max[1]);
+  const { HERO_SCREEN } = await import('../js/game/game.js'); assert(Math.abs(HERO_SCREEN.w / HERO_SCREEN.h - 16 / 9) < 1e-6, 'the screen is 16:9, as the films are');
   assert.equal(g.heroScreens.size, g.displays.length, 'a screen per pedestal');
   for (const D of g.displays) {
     const sc = g.heroScreens.get(D.slot.id), f = fwd(D.slot.yaw), back = [-f[0], 0, -f[2]];
@@ -97,7 +98,7 @@ for (const D of g.displays) {
     const deeper = [sc.pos[0] + back[0] * 0.25, sc.pos[1], sc.pos[2] + back[2] * 0.25]; assert(anyBox(deeper), D.slot.id + ': 25 cm behind the screen is the wall');
     const rt = [-back[2], 0, back[0]];   // along the wall
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const c = [sc.pos[0] + rt[0] * a * 0.86, sc.pos[1] + b * 0.66, sc.pos[2] + rt[2] * a * 0.86];
+      const c = [sc.pos[0] + rt[0] * a * (HERO_SCREEN.w / 2 + 0.06), sc.pos[1] + b * (HERO_SCREEN.h / 2 + 0.06), sc.pos[2] + rt[2] * a * (HERO_SCREEN.w / 2 + 0.06)];
       assert(!anyBox(c), D.slot.id + ': screen corner in the open'); assert(anyBox([c[0] + back[0] * 0.25, c[1], c[2] + back[2] * 0.25]), D.slot.id + ': wall behind every corner (no doorway, no wing end)');
     }
   }

@@ -62,7 +62,7 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 // DEV > INVADERS (TEST) turns it on for one headset to try it with a friend. mission.js INVADE has the rules
 export const INVADE_ON = false;
 export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4' };   // all nine
-export const HERO_SCREEN = { w: 1.6, h: 1.2, x: 1.55, y: 1.6, wallZ: -0.8, depth: 0.1 };
+export const HERO_SCREEN = { w: 2.0, h: 1.125, x: 1.7, y: 1.6, wallZ: -0.8, depth: 0.1 };   // 16:9, the films' shape (21 Dec, Jordan: no black bars)
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
 // each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
@@ -282,7 +282,7 @@ export class Game {
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
     this.displays = []; this.plates = new Map(); this.heroScreens = new Map();
-    this.heroScreen = new MovesBoard(this.gfx, this.levelRoot, HERO_SCREEN.w - 0.1, HERO_SCREEN.h - 0.1, 'hero-screen'); this.heroScreen.show(false); this.heroScreenOn = null;   // one texture for all nine
+    this.heroScreen = new MovesBoard(this.gfx, this.levelRoot, HERO_SCREEN.w - 0.06, HERO_SCREEN.h - 0.06, 'hero-screen'); this.heroScreen.show(false); this.heroScreenOn = null;   // one texture for all nine
     this.addDisplays();
     this.display = this.displays[0] ? this.displays[0].c : null;
     for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign', 'wing-sign:' + w.side + ':' + w.title), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
@@ -1252,7 +1252,7 @@ export class Game {
     if (typeof document === 'undefined' || !document.createElement) return false;
     const v = document.createElement('video'); if (!v || !('play' in v)) return false;
     v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = HERO_FILMS[id]; v.volume = 0.85;
-    const w = HERO_SCREEN.w - 0.1, P = new Panel(this.gfx, this.levelRoot, w, w * 9 / 16, 1024, 'hero-film');
+    const P = new Panel(this.gfx, this.levelRoot, HERO_SCREEN.w, HERO_SCREEN.h, 1024, 'hero-film');   /* the whole screen face: the films are 16:9 too */
     P.place(scr.pos, scr.yaw); const c = P.g; c.fillStyle = '#000'; c.fillRect(0, 0, P.cw, P.ch); P.dirty = true; P.flush();
     const F = this.heroFilm = { id, v, P, t0: performance.now(), lastCt: -1, ended: false };
     v.onended = () => { F.ended = true; }; v.onerror = () => { F.ended = true; };
