@@ -15,18 +15,19 @@ const rooms = new Map();
 globalThis.location = { protocol: 'https:', host: 'test' };
 globalThis.WebSocket = class {
   constructor(url) {
-    this.code = url.split('/').pop(); this.readyState = 0; const room = rooms.get(this.code) || []; rooms.set(this.code, room);
+    const [path, q] = url.split('?'); this.code = path.split('/').pop(); this.role = /(^|&)as=enemy/.test(q || '') ? 'enemy' : 'hero'; this.readyState = 0; const room = rooms.get(this.code) || []; rooms.set(this.code, room);
     setTimeout(() => {
-      if (room.length >= 3) { this.onclose && this.onclose({ code: 409, reason: 'room full' }); return; }
+      const heroes = room.filter(w => w.role !== 'enemy'), inv = room.length - heroes.length;   // (21 Dec) 3 heroes + 2 invaders; the host is never an invader
+      if (this.role === 'enemy' ? inv >= 2 || !heroes.length : heroes.length >= 3) { this.onclose && this.onclose({ code: 409, reason: 'room full' }); return; }
       this.id = 'p' + Math.random().toString(36).slice(2, 6); this.joined = Date.now() + room.length; room.push(this); this.readyState = 1; this.onopen && this.onopen();
-      const host = room.reduce((a, b) => a.joined <= b.joined ? a : b).id;
-      this.deliver({ t: 'welcome', id: this.id, host, players: room.map(w => ({ id: w.id, name: 'HERO' })) });
-      for (const w of room) if (w !== this) w.deliver({ t: 'join', id: this.id, host });
+      const hs = room.filter(w => w.role !== 'enemy'), host = hs.length ? hs.reduce((a, b) => a.joined <= b.joined ? a : b).id : null;
+      this.deliver({ t: 'welcome', id: this.id, host, players: room.map(w => ({ id: w.id, name: 'HERO', role: w.role })) });
+      for (const w of room) if (w !== this) w.deliver({ t: 'join', id: this.id, host, role: this.role });
     }, 0);
   }
   deliver(m) { this.onmessage && this.onmessage({ data: JSON.stringify(m) }); }
   send(s) { const m = JSON.parse(s); m.f = this.id; const room = rooms.get(this.code); if (m.t === 'hello') return; for (const w of room) if (w !== this && (!m.to || m.to === w.id)) w.deliver(m); }
-  close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) room.splice(i, 1); this.readyState = 3; }
+  close() { const room = rooms.get(this.code); const i = room.indexOf(this); if (i >= 0) { room.splice(i, 1); const hs = room.filter(w => w.role !== 'enemy'), host = hs.length ? hs.reduce((a, b) => a.joined <= b.joined ? a : b).id : null; for (const w of room) w.deliver({ t: 'leave', id: this.id, host }); } this.readyState = 3; }
 };
 const { Game, MISSION_FILMS, ENDING_FILM } = await import('../js/game/game.js');
 const { HEROES: HEROES_T } = await import('../js/game/heroes.js');

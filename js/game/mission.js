@@ -35,6 +35,10 @@ export const ledgePull = t => { for (const [a, b, h] of LEDGE_TRIES) if (t > a &
 export const RING_SIDES = 64;
 export const sideN = side => side < 4 ? [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]][side] : [Math.cos((side - 4) / RING_SIDES * 2 * Math.PI), 0, Math.sin((side - 4) / RING_SIDES * 2 * Math.PI)];
 
+// (21 Dec, Jordan) players as terrorists ("invaders"): a player takes over one live terrorist; his AI stops and the player drives
+// him (the host checks every move and shot). He can't touch hostages or bombs and his shots only hit heroes. Down, he's given
+// another terrorist out of the heroes' sight after `respawn` s. Up to `max` at once; his own health is the terrorist's.
+export const INVADE = { max: 2, respawn: 3, speed: 3.6, rof: 0.13, aimR: 0.45, range: 60, dmg: [6, 10], away: 12 };
 export const HOSTAGE_PENALTY = 300;   // seconds off the clock for a hostage one of you killed
 
 export class Mission {
@@ -45,13 +49,14 @@ export class Mission {
     this.charges = def.charges.map((c, i) => ({ id: i, pos: c.pos.slice(), yaw: c.yaw || 0, armed: true, prog: 0, by: null, plant: !!c.plant, fuse: 0, boomed: false,
       wires: !!c.wires, right: c.right || 0, cut: [0, 0, 0], cprog: [0, 0, 0], wrong: 0, clue: false }));   // wires: cut the right one of three (the city), right: which   // plant: C4 to place (it goes off 12 s later), not a bomb to disarm
     this.hostages = def.hostages.map((h, i) => ({ id: i, pos: h.pos.slice(), path: h.path || null, end: h.end || null, yaw: h.yaw || 0, freed: false, dead: false, prog: 0, by: null, safe: false, wp: 0 }));
+    this.inv = new Map();   // invaders: player id -> { e: terrorist index or -1, wait: s to the next, score }
     this.events = []; this.noise = []; this.kills = 0; this.radioDown = false; this.callT = 0; this.called = false; this.shotsHit = 0; this.extractT = 0;
   }
   // players: [{ id, head:[x,y,z], feet:[x,y,z], alive, cloak? (metres he can be seen from while cloaked), disguise? (Ethan Prey
   // dressed as a terrorist: a terrorist within that many metres, with a line of sight, sees through it - event 'unmask') }]
   // Events handed out last time are dropped; ones pushed since (a player's shot killing a terrorist, between updates) go out now.
   // (Clearing them all here lost every kill by a player: no kill sound, and the Predator never healed.)
-  update(dt, players) { this.players = players; this.events.splice(0, this.served || 0); const r = this.step(dt, players); this.served = this.events.length; return r; }
+  update(dt, players) { this.clock = (this.clock || 0) + dt; this.players = players; this.events.splice(0, this.served || 0); const r = this.step(dt, players); this.served = this.events.length; return r; }
   step(dt, players) {
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
     this.time -= dt;
@@ -62,6 +67,7 @@ export class Mission {
     const wasAlert = this.enemies.some(e => e.state === 'alert');
     const targets = living.filter(p => !p.ghost);   // ghost: just arrived (still loading in): not seen, not shot at (game.js ARRIVE)
     for (const e of this.enemies) this.think(e, dt, targets);
+    this.invTick(dt, targets);
     this.charges.forEach(c => this.fuseTick(c, dt));
     // spotted while the radio stands: they call for backup, which sets off unless the radio goes down first
     const B = this.def.backup;
@@ -265,6 +271,7 @@ export class Mission {
     if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
     if (e.boss && e.boss.sun && e.fightOn && this.sunPower(e, dt)) return;   // GP-T800: his power runs down in the shade (even dazed)
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
+    if (e.pc) { if (e.moving) e.walkPhase += dt * 7; if ((e.pcStill = (e.pcStill || 0) + dt) > 0.25) e.moving = false; return; }   // a player drives him (invade)
     if (e.boss) { this.bossTick(e, dt, players); if (e.moving) e.walkPhase += dt * 7; return; }
     e.cool = Math.max(0, e.cool - dt);
     if (e.blind && (this.noise.some(n => dist(n.pos, e.pos) < Math.max(e.hearing, 30)) || e.hp < e.maxHp)) e.blind = false;   // a shot (or being hit) wakes them
@@ -459,19 +466,75 @@ export class Mission {
     return h.prog;
   }
   // compact state for clients (10 Hz)
+  // ---- invaders (INVADE): the host's side
+  invJoin(pid) {   // a player wants a terrorist: false if the mission's full of them
+    if (this.inv.has(pid)) return true; if (this.inv.size >= INVADE.max || this.phase === PHASE.WON || this.phase === PHASE.LOST) return false;
+    this.inv.set(pid, { e: -1, wait: 0, score: { downs: 0, hits: 0, lives: 0, t: 0 } }); return true;
+  }
+  invLeave(pid) { const I = this.inv.get(pid); if (!I) return; const e = this.enemies[I.e]; if (e && e.pc === pid) { e.pc = null; e.state = e.alive ? 'alert' : e.state; } this.inv.delete(pid); }
+  // the terrorist to give him: alive, on his feet, not a boss or bomber or the businessman, nobody else's; out of every hero's sight
+  // and at least INVADE.away m from them if there is one, else the farthest
+  invPick(heroes) {
+    let best = -1, bs = -1e9;
+    for (const e of this.enemies) {
+      if (!e.alive || e.pc || e.boss || e.hvt || e.bomber !== null || e.held || e.thrown || e.ledge || e.captured) continue;
+      const near = heroes.length ? Math.min(...heroes.map(p => dist(p.feet, e.pos))) : 99, seen = heroes.some(p => dist(p.head, e.eye()) < 60 && this.world.los(p.head, e.eye()));
+      const sc = (seen ? -1000 : 0) + (near >= INVADE.away ? 500 : 0) + Math.min(near, 80); if (sc > bs) { bs = sc; best = e.id; }
+    }
+    return best;
+  }
+  invTick(dt, heroes) {
+    for (const [pid, I] of this.inv) {
+      const e = this.enemies[I.e];
+      if (e && e.pc === pid && e.alive) { I.score.t += dt; continue; }
+      if (e && e.pc === pid && !e.alive) { e.pc = null; I.e = -1; I.wait = INVADE.respawn; this.events.push({ t: 'invDown', pc: pid }); }
+      if (I.e >= 0 && (!e || e.pc !== pid)) I.e = -1;
+      if ((I.wait -= dt) > 0) continue;
+      const k = this.invPick(heroes); if (k < 0) { I.wait = 2; continue; }
+      const n = this.enemies[k]; n.pc = pid; n.state = 'alert'; n.stun = 0; n.moving = false; I.e = k; I.score.lives++;
+      this.events.push({ t: 'possess', pc: pid, e: k, pos: n.pos.map(v => Math.round(v * 100) / 100), yaw: Math.round(n.yaw * 100) / 100 });
+    }
+  }
+  // his move: where he says he is, as far as the floor lets him get there from where he was at INVADE.speed (a cheat can't teleport)
+  invMove(pid, to, yaw, dt) {
+    const I = this.inv.get(pid), e = I && this.enemies[I.e]; if (!e || e.pc !== pid || !e.alive || e.stun > 0 || e.held || e.thrown || !Array.isArray(to)) return;
+    const d = [to[0] - e.pos[0], 0, to[2] - e.pos[2]], l = Math.hypot(d[0], d[2]), st = Math.min(l, INVADE.speed * Math.min(0.25, Math.max(dt, 0.02)) * 1.25);
+    if (l > 0.01) { const np = this.world.move(e.pos, d[0] / l * st, d[2] / l * st, 0.3, 1.8); e.moving = Math.abs(np[0] - e.pos[0]) + Math.abs(np[2] - e.pos[2]) > 1e-3; e.pos = np; if (e.moving) e.pcStill = 0; }
+    if (Number.isFinite(yaw)) e.yaw = yaw; e.lastSeen = null;
+  }
+  // his shot: from his terrorist's eye along `dir`; it hits the hero nearest the line within INVADE.aimR (his body, not through walls)
+  invFire(pid, dir, players) {
+    const I = this.inv.get(pid), e = I && this.enemies[I.e]; if (!e || e.pc !== pid || !e.alive || e.stun > 0 || e.held || e.thrown) return null;
+    if (!Array.isArray(dir) || !dir.every(Number.isFinite)) return null; const L = Math.hypot(...dir); if (L < 1e-6) return null; const u = dir.map(v => v / L);
+    const now = this.clock || 0; if (now - (e.pcShot || -9) < INVADE.rof * 0.8) return null; e.pcShot = now;
+    const o = e.eye(); o[1] -= 0.25; let hit = null, hd = INVADE.range;
+    for (const p of players) {
+      if (!p.alive || p.ghost) continue;
+      for (const c of [p.head, [p.feet[0], p.feet[1] + 1.1, p.feet[2]]]) {
+        const v = sub(c, o), t = v[0] * u[0] + v[1] * u[1] + v[2] * u[2]; if (t <= 0 || t > hd) continue;
+        const off = Math.hypot(v[0] - u[0] * t, v[1] - u[1] * t, v[2] - u[2] * t); if (off > INVADE.aimR || !this.world.los(o, c)) continue;
+        hit = p; hd = t; break;
+      }
+    }
+    const to = hit ? [o[0] + u[0] * hd, o[1] + u[1] * hd, o[2] + u[2] * hd] : [o[0] + u[0] * 40, o[1] + u[1] * 40, o[2] + u[2] * 40];
+    const dmg = hit ? INVADE.dmg[0] + Math.floor(this.r() * (INVADE.dmg[1] - INVADE.dmg[0] + 1)) : 0; if (hit) I.score.hits++;
+    this.events.push({ t: 'eshot', e: e.id, o, to, hit: hit ? hit.id : null, dmg, pc: pid }); this.heard(o, false, null);
+    return hit ? hit.id : null;
+  }
+  invDowned(pid) { const I = this.inv.get(pid); if (I) I.score.downs++; }   // a hero he shot went down (game.js tells us)
   snapshot() {
     const r2 = v => Math.round(v * 100) / 100;
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0, e.ledge ? 1 + e.ledge.side : e.captured ? -1 : 0, e.ledge && e.ledge.by ? e.ledge.by : 0]),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0, e.ledge ? 1 + e.ledge.side : e.captured ? -1 : 0, e.ledge && e.ledge.by ? e.ledge.by : 0, e.pc ? 1 : 0]),
       ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse), c.cut[0] + 2 * c.cut[1] + 4 * c.cut[2], c.wrong, c.clue ? 1 : 0]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; const lg = a[12] || 0; e.captured = lg === -1; e.ledge = lg >= 1 ? Object.assign(e.ledge || { t: 0, held: 0 }, { side: lg - 1, by: a[13] || null }) : null; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.pcOn = !!a[14]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; const lg = a[12] || 0; e.captured = lg === -1; e.ledge = lg >= 1 ? Object.assign(e.ledge || { t: 0, held: 0 }, { side: lg - 1, by: a[13] || null }) : null; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
     s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; const k = a[4] || 0; c.cut = [k & 1, (k >> 1) & 1, (k >> 2) & 1]; c.wrong = a[5] || 0; c.clue = !!a[6]; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }

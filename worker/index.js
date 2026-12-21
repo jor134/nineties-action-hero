@@ -11,7 +11,7 @@
 //   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
 //   Variables and Secrets). No PIN set: writing is refused.
 
-const MAX_PLAYERS = 3;
+const MAX_PLAYERS = 3, MAX_INVADERS = 2;   // heroes; players as terrorists (21 Dec, invade) on top
 
 export const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'],
   target: { namespace: 'android_app', package_name: 'com.jordanbreccia.ninetiesactionhero',
@@ -30,7 +30,7 @@ export default {
     // Digital Asset Links: proves the Quest app (com.jordanbreccia.ninetiesactionhero, signed with the release key) owns this site,
     // so the app opens it full-screen in VR instead of in a browser tab
     if (url.pathname === '/.well-known/assetlinks.json') return Response.json(ASSET_LINKS);
-    if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick');
+    if (url.pathname === '/api/quick') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/quick' + (url.searchParams.get('as') === 'enemy' ? '?as=enemy' : ''));   // as=enemy: a mission in play that lets invaders in
     if (url.pathname.startsWith('/api/models')) return models(req, env, url);
     if (url.pathname.startsWith('/api/footage')) return footage(req, env, url);
     // In-game feedback (21 Dec, Jordan: "I'd rather have people leave feedback in a helpful manner than leave 1 star reviews"), as in
@@ -106,23 +106,27 @@ export default {
 export class Room {
   constructor(state, env) { this.state = state; this.env = env; }
   players(except = null) { return this.state.getWebSockets().filter(ws => ws !== except).map(ws => ws.deserializeAttachment()).filter(Boolean); }
-  async info() { if (this.code === undefined) { this.code = (await this.state.storage.get('code')) || null; const o = await this.state.storage.get('open'); this.open = o === undefined ? true : o; } return { code: this.code, open: this.open }; }
+  heroes(except = null) { return this.players(except).filter(p => p.role !== 'enemy'); }
+  // inv: the host lets invaders in (Settings > ALLOW INVADERS); live: a mission is being played (only then can they join)
+  async info() { if (this.code === undefined) { this.code = (await this.state.storage.get('code')) || null; const o = await this.state.storage.get('open'); this.open = o === undefined ? true : o; this.inv = !!(await this.state.storage.get('inv')); this.live = !!(await this.state.storage.get('live')); } return { code: this.code, open: this.open, inv: this.inv, live: this.live }; }
   async report(except = null) {   // tell the lobby how many are in and whether strangers may join
-    const { code, open } = await this.info(); if (!code || !this.env || !this.env.LOBBY) return;
-    try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code, n: this.players(except).length, open }) }); } catch (e) { /* the lobby is best effort */ }
+    const { code, open, inv, live } = await this.info(); if (!code || !this.env || !this.env.LOBBY) return;
+    const n = this.heroes(except).length, e = this.players(except).length - n;
+    try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code, n, e, open, inv: inv && live && n > 0 }) }); } catch (x) { /* the lobby is best effort */ }
   }
-  host() { const ps = this.players(); return ps.length ? ps.reduce((a, b) => (a.joined <= b.joined ? a : b)).id : null; }
+  host() { const ps = this.heroes(); return ps.length ? ps.reduce((a, b) => (a.joined <= b.joined ? a : b)).id : null; }   // never an invader
   async fetch(req) {
-    const live = this.state.getWebSockets();
-    if (live.length >= MAX_PLAYERS) return new Response('room full', { status: 409 });
+    const live = this.state.getWebSockets(), role = new URL(req.url).searchParams.get('as') === 'enemy' ? 'enemy' : 'hero';
+    await this.info(); const all = live.map(w => w.deserializeAttachment()).filter(Boolean), nInv = all.filter(p => p.role === 'enemy').length;
+    if (role === 'enemy' ? (nInv >= MAX_INVADERS || !this.inv || !this.live || all.length - nInv === 0) : all.length - nInv >= MAX_PLAYERS) return new Response('room full', { status: 409 });
     await this.info(); const code = req.headers.get('x-room'); if (code && code !== this.code) { this.code = code; await this.state.storage.put('code', code); }
-    if (live.length === 0 && !this.open) { this.open = true; await this.state.storage.put('open', true); }   // an empty room starts open again
+    if (live.length === 0) { if (!this.open) { this.open = true; await this.state.storage.put('open', true); } if (this.live) { this.live = false; await this.state.storage.put('live', false); } }   // an empty room starts open again, not in a mission
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     const id = Math.random().toString(36).slice(2, 8);
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({ id, joined: Date.now(), name: 'HERO' });
+    server.serializeAttachment({ id, joined: Date.now(), name: 'HERO', role });
     server.send(JSON.stringify({ t: 'welcome', id, host: this.host(), players: this.players(), open: this.open }));
-    this.broadcast({ t: 'join', id, host: this.host() }, server);
+    this.broadcast({ t: 'join', id, host: this.host(), role }, server);
     await this.report();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -134,8 +138,10 @@ export class Room {
     const me = ws.deserializeAttachment(); if (!me || typeof data !== 'string' || data.length > 16384) return;
     let msg; try { msg = JSON.parse(data); } catch (e) { return; }
     if (msg.t === 'hello') { me.name = String(msg.name || 'HERO').slice(0, 16); me.hero = String(msg.hero || '').slice(0, 24); ws.serializeAttachment(me); this.broadcast({ t: 'roster', players: this.players(), host: this.host(), open: (await this.info()).open }); return; }
-    if (msg.t === 'open') {   // the host opens or closes the room to strangers (quick play)
-      if (me.id !== this.host()) return; this.open = !!msg.open; await this.state.storage.put('open', this.open); await this.report();
+    if (msg.t === 'open') {   // the host opens or closes the room to strangers (quick play); and (invade) whether invaders may come, and whether a mission is on
+      if (me.id !== this.host()) return; this.open = !!msg.open; await this.state.storage.put('open', this.open);
+      if (msg.inv !== undefined) { this.inv = !!msg.inv; await this.state.storage.put('inv', this.inv); } if (msg.live !== undefined) { this.live = !!msg.live; await this.state.storage.put('live', this.live); }
+      await this.report();
       this.broadcast({ t: 'roster', players: this.players(), host: this.host(), open: this.open }); return;
     }
     msg.f = me.id;
@@ -161,10 +167,11 @@ export class Lobby {
     if (req.method === 'POST' && url.pathname === '/update') {
       let b; try { b = await req.json(); } catch (e) { return new Response('bad', { status: 400 }); }
       if (!/^[A-Z0-9]{4}$/.test(String(b.code))) return new Response('bad', { status: 400 });
-      if (b.n > 0 && b.open) rooms[b.code] = { n: Math.min(MAX_PLAYERS, +b.n || 0), at: now }; else delete rooms[b.code];
+      if (b.n > 0 && (b.open || b.inv)) rooms[b.code] = { n: Math.min(MAX_PLAYERS, +b.n || 0), e: Math.min(MAX_INVADERS, +b.e || 0), open: b.open !== false, inv: !!b.inv, at: now }; else delete rooms[b.code];
       await this.state.storage.put('rooms', rooms); return new Response('ok');
     }
-    const best = Object.entries(rooms).filter(([, r]) => r.n < MAX_PLAYERS).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
+    const enemy = url.searchParams.get('as') === 'enemy';   // an invader: a mission on, invaders let in, a slot free; the busiest first
+    const best = Object.entries(rooms).filter(([, r]) => enemy ? r.inv && (r.e || 0) < MAX_INVADERS : r.open !== false && r.n < MAX_PLAYERS).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
     return new Response(JSON.stringify({ code: best ? best[0] : null, rooms: Object.keys(rooms).length }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 }
