@@ -58,6 +58,9 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 // (20 Dec, Jordan) the screen on the wall beside each hero: black until you grip him, then his moves. Local to the pedestal, turned to
 // face you (yaw + pi): x = to your right, y = up, z = out from the wall (the wall's face is 0.8 m behind him, posts stand 5 cm proud)
 // (20 Dec, Jordan) each hero's ability film, played on his wall screen when you grip him (then his moves); heroes without one show their moves
+// (21 Dec, Jordan) play as a terrorist ("invade"): off for players until the game is approved (the store build runs this site);
+// DEV > INVADERS (TEST) turns it on for one headset to try it with a friend. mission.js INVADE has the rules
+export const INVADE_ON = false;
 export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4' };   // all nine
 export const HERO_SCREEN = { w: 1.6, h: 1.2, x: 1.55, y: 1.6, wallZ: -0.8, depth: 0.1 };
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
@@ -71,7 +74,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
@@ -271,7 +274,7 @@ export class Game {
   }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.pool = this.hero.pool || 0; this.crouched = false;
-    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false; this.menuHeld = false; this.dojoMusic();
+    this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false; this.roomInfo(); this.menuHeld = false; this.dojoMusic();
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = DOJO.sky; this.levelSky = DOJO.sky.slice(); this.sunShadows(false);
@@ -373,6 +376,9 @@ export class Game {
     this.drawGeo(L.geo, k => this.mat[k]);
     this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true, D.sunShadow);
     this.mission = new Mission(L.def, this.world, seed);
+    // (invade) the host takes in the invaders already in the room; an invader waits for his terrorist (out of sight, not at the heroes' start)
+    if (this.net.online && this.net.isHost && !this.invader) for (const P of this.net.peers.values()) if (P.role === 'enemy' && !this.mission.invJoin(P.id)) this.net.send({ t: 'invFull', to: P.id });
+    if (this.invader) { this.invader.e = -1; this.p.alive = false; } this.roomInfo();   /* the lobby: a mission is on (invaders can find it) */
     for (const g of Object.values(this.guns)) g.reset();
     // terrorists with rifles, hostages
     this.enemyChars = this.mission.enemies.map(e => {
@@ -771,6 +777,7 @@ export class Game {
         { id: 'quick', label: 'QUICK PLAY', note: 'JOIN STRANGERS (OR OPEN A ROOM)' },
         { id: 'host', label: 'START A ROOM', note: 'FRIENDS JOIN WITH ITS CODE' },
         { id: 'join', label: 'JOIN WITH A CODE', note: 'A FRIEND\'S ROOM' },
+        ...(this.invadeOn() ? [{ id: 'invade', label: 'PLAY AS AN ENEMY', note: 'JUMP INTO SOMEONE\'S MISSION AS A TERRORIST' }] : []),
         { id: 'main', label: '< BACK' },
       ]);
     } else {
@@ -857,6 +864,7 @@ export class Game {
       { id: 'music', label: 'DOJO MUSIC: ' + (this.opts.music ? 'ON' : 'OFF') },
       ...(this.opts.music ? [{ id: 'musvol-', label: 'MUSIC  -   ' + '#'.repeat(this.opts.musicVol / 10) + '.'.repeat(10 - this.opts.musicVol / 10) + '  ' + this.opts.musicVol + '%', note: 'QUIETER' },
         { id: 'musvol+', label: 'MUSIC  +   ' + '#'.repeat(this.opts.musicVol / 10) + '.'.repeat(10 - this.opts.musicVol / 10) + '  ' + this.opts.musicVol + '%', note: 'LOUDER' }] : []),
+      ...(this.invadeOn() ? [{ id: 'invaders', label: 'ALLOW INVADERS: ' + (this.opts.invaders !== false ? 'ON' : 'OFF'), note: 'OTHER PLAYERS AS TERRORISTS IN YOUR MISSIONS' }] : []),
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
       { id: 'main', label: '< BACK' },
@@ -869,6 +877,7 @@ export class Game {
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
+      { id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' },
       { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -942,16 +951,45 @@ export class Game {
     M.setItems([...CODE_CHARS.split('').map(c => ({ id: 'k' + c, label: c, cell: true })), { id: 'back', label: '<', cell: true }, { id: 'cancel', label: 'X', cell: true }]); M.draw();
   }
   menuPause() {
+    if (this.invader) return this.menuInvader();
     const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : ((this.levelDef && this.levelDef.title) || 'THE DOJO');
     M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'map', label: 'MAP & OBJECTIVES' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS' }]); M.draw();
   }
   menuEnd(won, why) {
-    this.endArgs = [won, why];
+    this.endArgs = [won, why]; if (this.invader) return this.menuInvader(won, why);
     const M = this.menu, host = this.net.isHost; M.page = 'end'; M.title = won ? 'MISSION COMPLETE' : 'MISSION FAILED'; M.sub = why;
     const m = this.mission; M.info = m ? [`KILLS ${m.kills}   ${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}   HOSTAGES SAFE ${m.hostages.filter(h => h.safe).length}/${m.hostages.length}   TIME LEFT ${fmt(m.time)}`] : [];
     M.setItems([{ id: 'restart', label: 'PLAY AGAIN', disabled: !host }, { id: 'dojo', label: 'BACK TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'TELL US WHAT YOU THOUGHT' }]); M.draw();
     this.menuFront(); M.show(true);
   }
+  // ---- playing as a terrorist (invade): an invader joins a stranger's mission in play, as Ramon's body with his machine gun, inside
+  // one of the terrorists. The host's mission (mission.js INVADE) moves him and decides his shots; he can't touch hostages or bombs
+  invadeOn() { return INVADE_ON || !!this.opts.invTest; }
+  invadeTick() {   // your terrorist on the host: his health is yours; if the host held you back (a wall, a kick, too fast), you go where he is
+    const I = this.invader, m = this.mission, e = m && I.e >= 0 ? m.enemies[I.e] : null; if (!e) return;
+    if (e.state === 'dead') { this.p.alive = false; return; }
+    this.p.hp = Math.max(1, Math.round(this.maxHp * e.hp / (e.maxHp || 100)));
+    if (distXZ(e.pos, this.p.body) > 2.5 || Math.abs(e.pos[1] - this.p.body[1]) > 1.5) { this.p.body = e.pos.slice(); this.p.feet = e.pos.slice(); this.placeRig && this.placeRig(); }
+  }
+  async invadeStart() {
+    if (this.invader || this.mode !== 'dojo') return; this.say('LOOKING FOR A MISSION TO INVADE...');
+    const code = await this.net.quick('enemy'); if (!code) { this.say('NO MISSIONS TO INVADE RIGHT NOW - TRY AGAIN SOON'); return; }
+    this.invader = { e: -1, back: this.heroId, score: null, at: 0 }; this.dropRemotes();
+    if (this.heroId !== 'rambo') this.setHero('rambo', true);
+    this.net.connect(code, 'ENEMY', '', false, 'enemy'); this.menuMain();
+  }
+  invadeLeave(msg = 'YOU LEFT THEIR MISSION') {
+    const I = this.invader; if (!I) return; this.invader = null; this.net.close(); this.dropRemotes(); this.say(msg);
+    if (this.mode !== 'dojo') this.enterDojo(); if (I.back && I.back !== this.heroId) this.setHero(I.back, true);
+  }
+  menuInvader(won = null, why = '') {
+    const M = this.menu, I = this.invader, sc = (I && I.score) || null; M.page = won === null ? 'pause' : 'end';
+    M.title = won === null ? 'INVADING' : won ? 'THE HEROES WON' : 'THE HEROES LOST'; M.sub = won === null ? 'YOU ARE A TERRORIST IN SOMEONE ELSE\'S MISSION' : why || '';
+    M.info = sc ? ['TIME ALIVE ' + fmt(sc.t || 0) + '   LIVES ' + (sc.lives || 0), 'HEROES DOWNED ' + (sc.downs || 0) + '   HITS ' + (sc.hits || 0)] : ['TAKE THE HEROES DOWN BEFORE THEY FINISH THE MISSION', 'YOU CAN\'T TOUCH HOSTAGES OR BOMBS. DOWN, YOU COME BACK AS ANOTHER TERRORIST'];
+    M.setItems([...(won === null ? [{ id: 'resume', label: 'RESUME' }] : []), { id: 'invleave', label: 'LEAVE - BACK TO THE DOJO' }]); M.draw();
+  }
+  // the host's room settings for the lobby: open to strangers, invaders allowed (Settings), a mission in play
+  roomInfo() { const N = this.net; if (!N.online || !N.isHost || this.invader) return; N.send({ t: 'open', open: N.open, inv: this.invadeOn() && this.opts.invaders !== false, live: this.mode === 'mission' }); }
   // FEEDBACK & IDEAS (21 Dec, Jordan: "I'd rather have people leave feedback in a helpful manner than leave 1 star reviews"), as in
   // You Can't Hide: from the main menu, the pause menu and the end of a mission. Pick a topic, type on the headset's own keyboard (the
   // Quest browser shows it for a text field in VR; elsewhere the page's own prompt), SEND: worker/index.js /api/feedback posts it to
@@ -1028,6 +1066,10 @@ export class Game {
     else if (id[0] === 'p' && /^p\d$/.test(id) && this.menu.page === 'devlock') { if (this.devPin.length < 12) this.devPin += id.slice(1); this.menuDevLock(); }
     else if (id === 'pback') { this.devPin = this.devPin.slice(0, -1); this.menuDevLock(); }
     else if (id === 'pok') this.devUnlock();
+    else if (id === 'invade') this.invadeStart();
+    else if (id === 'invaders') { this.opts.invaders = this.opts.invaders === false; store.set('invaders', this.opts.invaders); this.roomInfo(); this.menuSettings(); }
+    else if (id === 'invtest') { this.opts.invTest = !this.opts.invTest; store.set('invTest', this.opts.invTest); this.roomInfo(); this.menuDev(); }
+    else if (id === 'invleave') this.invadeLeave();
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
       if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
       if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
@@ -1053,7 +1095,7 @@ export class Game {
   // ---------- co-op ----------
   netHandlers() {
     const N = this.net;
-    N.on('status', s => {
+    N.on('status', s => { if (this.invader && (s === 'offline' || s === 'full')) { this.invadeLeave(s === 'full' ? 'THAT MISSION IS FULL - TRY AGAIN' : 'LOST THE CONNECTION'); return; } if (s === 'online') this.roomInfo();
       const was = this.netWas; this.netWas = s;
       this.menu.status = s === 'online' ? '' : s === 'full' ? 'ROOM FULL' : s === 'offline' ? '' : s === 'reconnecting' ? 'RECONNECTING...' : this.menu.status;
       if (this.mode === 'dojo' && this.menu.page !== 'join') this.menuRefresh();
@@ -1062,13 +1104,14 @@ export class Game {
       if (s === 'online') { this.say(was === 'reconnecting' ? 'RECONNECTED - ROOM ' + N.code : N.isHost ? 'ROOM ' + N.code + ' OPEN' : 'JOINED ROOM ' + N.code); return; }
       if (s === 'offline' && (was === 'reconnecting' || was === 'online')) { this.dropRemotes(); this.say('CONNECTION LOST - YOU ARE ON YOUR OWN'); }
     });
-    N.on('join', m => { this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: this.levelId || 'dam', seed: this.missionSeed || 1, night: !!this.night, to: m.id }); if (this.mode === 'dojo') this.menuRefresh(); });
-    N.on('leave', m => { const r = this.remotes.get(m.id); if (r) { this.dropRemoteVisual(r); this.remotes.delete(m.id); } this.say('A HERO LEFT'); if (this.mode === 'dojo') this.menuRefresh(); });
+    N.on('join', m => { if (m.role === 'enemy') { this.say('AN ENEMY PLAYER HAS INVADED'); if (N.isHost && this.mission && !this.mission.invJoin(m.id)) N.send({ t: 'invFull', to: m.id }); } else this.say('A HERO JOINED'); if (N.isHost && this.mode === 'mission') N.send({ t: 'start', level: this.levelId || 'dam', seed: this.missionSeed || 1, night: !!this.night, to: m.id }); if (this.mode === 'dojo') this.menuRefresh(); });
+    N.on('leave', m => { if (N.isHost && this.mission && this.mission.inv.has(m.id)) { this.mission.invLeave(m.id); this.say('THE INVADER LEFT'); return; } const r = this.remotes.get(m.id); if (r) { this.dropRemoteVisual(r); this.remotes.delete(m.id); } this.say('A HERO LEFT'); if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('roster', () => { if (this.mode === 'dojo') this.menuRefresh(); });
     N.on('p', m => { let r = this.remotes.get(m.f); if (!r) { r = { id: m.f, pose: m, show: null }; this.remotes.set(m.f, r); } r.pose = m; r.seen = performance.now(); });
     N.on('start', m => { if (m.f !== N.host) return; const lv = m.level || 'dam';
       // a guest without the full game can't follow the host into a mission it opens: back to the dojo, out of the room (17 Dec)
-      if (MISSIONS[lv] && !this.prog.mapPaid(lv)) { this.say('THE HOST PICKED A FULL-GAME MISSION - UNLOCK IT IN THE MENU'); N.close(); this.dropRemotes(); if (this.mode !== 'dojo') this.enterDojo(); return; }
+      if (MISSIONS[lv] && !this.prog.mapPaid(lv) && !this.invader) {   /* an invader may go anywhere (21 Dec, Jordan: free players can invade any mission) */
+         this.say('THE HOST PICKED A FULL-GAME MISSION - UNLOCK IT IN THE MENU'); N.close(); this.dropRemotes(); if (this.mode !== 'dojo') this.enterDojo(); return; }
       this.enterMission(m.seed || 1, lv, !!m.night); });
     N.on('dojo', m => { if (m.f === N.host && this.mode !== 'dojo') this.enterDojo(); });
     N.on('s', m => { if (this.mission && !N.isHost && m.f === N.host) this.mission.applySnapshot(m.s); });
@@ -1076,6 +1119,12 @@ export class Game {
     N.on('spar', m => { if (m.to !== N.id || this.mode !== 'dojo') return; const sd = this.blockArm(); if (sd) { this.useBlock(sd); N.send({ t: 'spar-r', to: m.f, blocked: 1 }); return; }
       N.send({ t: 'spar-r', to: m.f }); this.pvp.them++; this.input.haptic(this.input.L, 0.8, 60); this.input.haptic(this.input.R, 0.8, 60); this.sfx.play('impact_2', null, 0.8); this.pvpCheck(); });
     N.on('spar-r', m => { if (m.to !== N.id || this.mode !== 'dojo') return; if (m.blocked) { this.say('BLOCKED'); this.sfx.play('impact_3', null, 0.6); return; } this.pvp.you++; this.pvpCheck(); });
+    // an invader's move and shot (the host's mission checks them: mission.js invMove, invFire); a hero he downed; his score at the end
+    N.on('ep', m => { if (!N.isHost || !this.mission || !Array.isArray(m.b)) return; const now = performance.now(), I = this.mission.inv.get(m.f); if (!I) return; this.mission.invMove(m.f, m.b.slice(0, 3), m.b[3], ((now - (I.lastEp || now - 66)) / 1000)); I.lastEp = now; });
+    N.on('ef', m => { if (N.isHost && this.mission) this.mission.invFire(m.f, m.d, this.lastPlayers || []); });
+    N.on('invDowned', m => { if (N.isHost && this.mission) this.mission.invDowned(m.pc); });
+    N.on('invScore', m => { if (this.invader && m.to === N.id) { this.invader.score = m.sc; if (this.menu.page === 'end') this.menuInvader(...(this.endArgs || [false, ''])); } });
+    N.on('invFull', m => { if (this.invader && m.to === N.id) this.invadeLeave('THAT MISSION HAS ENOUGH INVADERS - TRY AGAIN'); });
     N.on('hit', m => { if (N.isHost && this.mission) this.mission.hitEnemy(m.e, m.part, m.dmg, m.f, m.stun || 0, m.push || null, m.kv || null, !!m.m); });
     N.on('dance', m => this.remoteDance(m.f, !!m.on));
     N.on('splits', m => { const r = this.remotes.get(m.f); if (r) r.splitT = 0; });   // a friend's splits (Jean-Claude Dam): his model drops into them
@@ -1678,7 +1727,7 @@ export class Game {
     else if (hit.kind === 'target') { const t = this.targets[hit.id]; t.hits++; if (!t.mover) { t.up = false; t.downT = 2.5; } }
   }
   // friend sparring: first to 3 hits
-  sendWork(kind, id, dt = 0) { if (this.net.isHost || !this.net.online) return this.mission.work(kind, id, this.net.id || 'me', dt); this.net.send({ t: 'work', k: kind, id, dt }); return null; }
+  sendWork(kind, id, dt = 0) { if (this.invader) return false; if (this.net.isHost || !this.net.online) return this.mission.work(kind, id, this.net.id || 'me', dt); this.net.send({ t: 'work', k: kind, id, dt }); return null; }
   // the boss hanging off the roof: grip near his hands to catch him (desktop: H near the edge). Holding him, his weight drags you
   // toward the edge; pull (hand up and back toward you, about a metre of pulling; desktop: hold S) and he's back on the roof,
   // captured; open your hand (desktop: let go of H) and he falls. Hold on past LEDGE.hold s and you both go (mission.js ledgeTick)
@@ -1787,7 +1836,7 @@ export class Game {
       if (dist(this.hand(h).pos, chest) < 0.55) { take(side); I.haptic(h, 0.8, 60); break; }
     } else if (I.keyPressed('KeyH') && dist(addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.6), chest) < 1.6) take('R');
   }
-  takeHold(e, side) {
+  takeHold(e, side) { if (this.invader) return;
     this.grab = { id: e.id, side, t: 0, last: null, v: null }; this.sfx.play('impact_1', add(e.pos, [0, 1.3, 0]), 0.7); this.say('GOT HIM - A HUMAN SHIELD - ' + GRAB_HOLD + ' S');
     if (this.net.isHost || !this.net.online) this.mission.work('grab', e.id, this.net.id || 'me', 0); else this.net.send({ t: 'work', k: 'grab', id: e.id, dt: 0 });
   }
@@ -1889,7 +1938,7 @@ export class Game {
     this.danceT -= dt; if (this.danceT <= 0 || this.danceIdle >= D.stop) { this.danceT = 0; this.danceCool = D.cool; this.danceSend(false); this.say('THE MUSIC STOPS'); return; }
     if (this.danceE > 0.55 && this.p.hp < this.maxHp) { this.p.hp = Math.min(this.maxHp, this.p.hp + D.heal * dt); if (Math.floor(this.p.hp / 10) !== Math.floor((this.p.hp - D.heal * dt) / 10)) this.say('HEALING  HP ' + Math.round(this.p.hp)); }
   }
-  landStrike(k, sound) {
+  landStrike(k, sound) { if (this.invader) return;
     const t = k.target, at = [t.pos[0], t.pos[1] + 1.2, t.pos[2]];
     this.sfx.play(sound, at, 1);
     // (21 Dec, Jordan: "hard to see if your punch or kick lands") a burst of dust where it connects: on the front of him, toward you,
@@ -1905,7 +1954,7 @@ export class Game {
     if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null, true);
     else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push, kv: k.kv || undefined, m: 1 });   // m: a punch or kick (only those hurt a hand-to-hand boss)
   }
-  hurt(amt, o = null, at = null, melee = false) {
+  hurt(amt, o = null, at = null, melee = false) { if (this.invader) return;   /* an invader's health is his terrorist's, on the host */
     if (!this.p.alive || this.mode !== 'mission') return;
     if (this.invulnT > 0) return;   // Jean-Claude Dam after the splits: untouchable
     const bp = this.swordBlocks(o, at);
@@ -2182,9 +2231,10 @@ export class Game {
   // near) the first time an eye looked through the sight turned the headset black until the session was restarted. The project's
   // near plane is 3 cm and the dot sits 4 cm from the eye, beyond it.
   fire(obj, spec, G, hand = this.gunHand, D = null) {   // D: Castor's second pistol (its own hand and recoil)
-    if (G.def.pellets) return this.fireShotgun(obj, spec, G);
+    if (G.def.pellets && !this.invader) return this.fireShotgun(obj, spec, G);
     const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8);
     const d = norm([d0[0] + (this.r() - 0.5) * 2 * s, d0[1] + (this.r() - 0.5) * 2 * s, d0[2] + (this.r() - 0.5) * 2 * s]);
+    if (this.invader) { if (!this.p.alive || this.invader.e < 0) return; this.sfx.play(G.def.sound, o, 1); this.input.haptic(hand, 1, 50); this.kick += 0.07 * G.def.recoil; this.shotFx(o, addScaled(o, d, 40), this.gunId, true); this.net.send({ t: 'ef', d: d.map(r3) }); return; }   /* an invader: the host decides what it hit (mission.js invFire) */
     // the shot is traced from the back of the bore line (level with the grip), not the muzzle: point blank, the muzzle can already be
     // inside a terrorist, and a barrel poking through a wall must not shoot through it
     const back = -spec.muzzle[2], o0 = addScaled(o, d, -back), hit0 = this.raycastShot(o0, d, G.def.range + back), hit = hit0 && { ...hit0, t: hit0.t - back };
@@ -2329,10 +2379,15 @@ export class Game {
   onEvent(e, remote = false) {
     const m = this.mission;
     if (e.t === 'eshot' && m) {
-      const en = m.enemies[e.e]; this.sfx.play(['rifle_1', 'rifle_2'], e.o, 0.9, 0.92); this.shotFx(e.o, e.to, 'rifle', false);
-      if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
+      const en = m.enemies[e.e]; if (!(this.invader && e.pc === this.net.id)) { this.sfx.play(['rifle_1', 'rifle_2'], e.o, 0.9, 0.92); this.shotFx(e.o, e.to, 'rifle', false); }   /* (an invader's own shot he's already drawn) */
+      const up = this.p.alive; if (e.hit && e.hit === (this.net.id || 'me')) this.hurt(e.dmg, e.o, e.to);
+      if (e.pc && up && !this.p.alive && !this.invader) { if (this.net.isHost) m.invDowned(e.pc); else this.net.send({ t: 'invDowned', pc: e.pc }); }   /* an invader downed you: his score */   // a client gets this shot in the host's event list ('ev') and takes the damage here (the host also sending 'dmg' hit clients twice)
       void en;
-    } else if (e.t === 'say') this.say(e.msg);
+    } else if (e.t === 'possess' && this.invader && e.pc === this.net.id) {   // your (new) terrorist
+      const I = this.invader; I.e = e.e; this.p.body = e.pos.slice(); this.p.feet = e.pos.slice(); this.p.yaw = e.yaw + Math.PI; this.p.alive = true; this.p.hp = this.maxHp; this.placeRig && this.placeRig();
+      if (this.hasSlot && this.hasSlot('rifle')) this.gunId = 'rifle'; this.say(I.lives ? 'BACK IN - ANOTHER TERRORIST' : 'YOU ARE A TERRORIST - TAKE DOWN THE HEROES'); I.lives = (I.lives || 0) + 1;
+    } else if (e.t === 'invDown' && this.invader && e.pc === this.net.id) { this.invader.e = -1; this.p.alive = false; this.say('DOWN - BACK AS ANOTHER TERRORIST IN 3'); }
+    else if (e.t === 'say') this.say(e.msg);
     else if (e.t === 'kill' && e.fell) { if (this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; const en = this.mission && this.mission.enemies[e.e]; if (en) en.fell = true; this.say('HE FELL'); }
     else if (e.t === 'ledge') { this.say('HE\'S OVER THE EDGE - GRAB HIM!'); this.sfx.play('impact_2', m && m.enemies[e.e] ? m.enemies[e.e].pos : null, 1); }
     else if (e.t === 'ledgeGrab') { if (e.by !== (this.net.id || 'me') && this.ledgeHold && this.ledgeHold.id === e.e) this.ledgeHold = null; }   // someone else got him first
@@ -2634,14 +2689,17 @@ export class Game {
       for (const r of this.remotes.values()) { if (r.pose && r.pose.mode === 'mission') { if (!r.inAt || r.inFor !== this.missionAt) { r.inAt = now; r.inFor = this.missionAt; } } else r.inAt = 0; }
       const players = [{ id: N.id || 'me', head: this.headWorld(), feet: [this.p.body[0], this.p.body[1] + (this.p.air || 0), this.p.body[2]], alive: this.p.alive, ghost: now - (this.missionAt || 0) < ARRIVE, hold: this.grab ? this.grab.id : null, hand: this.grab ? this.grab.pos : null, cloak: this.abil.cloaked ? this.hero.cloak.see : 0, disguise: this.abil.disguised ? this.hero.disguise.see : 0 }];
       for (const r of this.remotes.values()) if (r.pose && performance.now() - r.seen < 3000) players.push({ id: r.id, head: r.pose.h.slice(0, 3), feet: r.pose.b.slice(0, 3), alive: r.pose.alive !== false, ghost: !r.inAt || now - r.inAt < ARRIVE, hold: r.pose.gi ?? null, hand: r.pose.gs ? (r.pose.gs === 'L' ? r.pose.l : r.pose.r).slice(0, 3) : null, cloak: r.pose.ck ? 1.5 : 0, disguise: r.pose.dg ? (HEROES[r.pose.hk] && HEROES[r.pose.hk].disguise ? HEROES[r.pose.hk].disguise.see : 4) : 0 });
-      const evs = m.update(dt, players).slice();
+      this.lastPlayers = players; const evs = m.update(dt, players).slice();
       for (const e of evs) this.onEvent(e);
+      if (N.online && m.inv.size && evs.some(e => e.t === 'won' || e.t === 'lost')) for (const [pid, I] of m.inv) N.send({ t: 'invScore', to: pid, sc: { ...I.score, t: Math.round(I.score.t) } });   /* each invader's score for his end screen */
       if (N.online && evs.length) N.send({ t: 'ev', list: evs.filter(e => e.t !== 'shout').map(e => e.o ? { ...e, o: e.o.map(r3), to: e.to.map(r3) } : e) });
     } else m.tickClient(dt);
+    if (this.invader) this.invadeTick(dt);
     // terrorists
     const head = this.headWorld();
     m.enemies.forEach((e, i) => {
       const ec = this.enemyChars[i]; if (!ec) return; const c = ec.c, d = dist(head, e.pos); let far = d > 70; if (c) c.lod(d);
+      if (this.invader && i === this.invader.e) { if (c) c.setVisible(false); this.showGun(ec, false); return; }   /* the terrorist you're inside (invade): you see through his eyes */
       // a level of walls between floors (D.hideUnseen, the prison): one you can't see isn't drawn or posed. Checked a few times a
       // second each (staggered); close by, or while he falls, always shown
       if (this.levelDef && this.levelDef.hideUnseen && !far) {
@@ -2813,10 +2871,11 @@ export class Game {
     const N = this.net; if (!N.online) return;
     this.netT += dt; this.snapT += dt;
     if (this.netT > 1 / 15) {
-      this.netT = 0; const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
+      this.netT = 0; if (this.invader) { if (this.mode === 'mission' && this.p.alive && this.invader.e >= 0) N.send({ t: 'ep', b: [r3(this.p.body[0]), r3(this.p.body[1]), r3(this.p.body[2]), r3(this.p.yaw)] }); }
+      else { const h = this.headWorld(), hq = this.headQuat(), L = this.hand(this.input.L), R = this.hand(this.input.R);
       const moved = this.lastSent ? distXZ(this.lastSent, this.p.body) > 0.02 : false; this.lastSent = this.p.body.slice();
       N.send({ gi: this.grab ? this.grab.id : undefined, gs: this.grab ? this.grab.side : undefined, t: 'p', b: [r3(this.p.body[0]), r3(this.p.body[1] + (this.p.air || 0)), r3(this.p.body[2]), r3(this.p.yaw)], fl: this.abil.flying && (this.p.air || 0) > 0.05 ? 1 : undefined, h: [...h, ...hq].map(r3), l: [...L.pos, ...L.quat].map(r3), r: [...R.pos, ...R.quat].map(r3), d: this.offWeapon(),   // the other hand's own weapon (Castor's second pistol, West Pipes' sword beside his SMG)
-        w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined });
+        w: this.gunId || 'none', g: this.gunId ? [...this.gunObj[this.gunId].getPositionWorld([0, 0, 0]), ...this.gunObj[this.gunId].getRotationWorld([0, 0, 0, 1])].map(r3) : undefined, hand: this.gunSide, th: this.support && this.gunId === 'rifle' ? 1 : 0, alive: this.p.alive, mv: moved ? 1 : 0, mode: this.mode, hk: this.heroId, ck: this.abil.cloaked ? 1 : 0, dg: this.abil.dg || undefined }); }
     }
     if (N.isHost && this.mission && this.snapT > 0.1) { this.snapT = 0; N.send({ t: 's', s: this.mission.snapshot() }); }
   }

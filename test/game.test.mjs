@@ -670,6 +670,41 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   G.menuPause(); assert(item('fb'), 'on the pause menu'); G.pick(item('fb')); G.pick(item('fbback')); assert.equal(M.page, 'pause', 'BACK: the pause menu');
   G.menuEnd(true, 'MISSION COMPLETE'); assert(item('fb'), 'on the end screen'); G.pick(item('fb')); G.pick(item('fbback')); assert(M.page === 'end' && M.title === 'MISSION COMPLETE', 'BACK: the end screen, as it was');
   globalThis.fetch = f0; }
+// (21 Dec) play as a terrorist, end to end: host A on the Dam (a full-game map) with invaders allowed; B, a free player, picks PLAY AS AN
+// ENEMY, Quick Play finds A's mission, B gets a terrorist (out of A's sight), sees through him (his model hidden), moves him, and his
+// rifle's shots go to A's mission, which hits A; at the end B's screen shows his score; he leaves back to the dojo as his own hero
+{ const A = await newGame(), B = await newGame(); A.opts.invTest = true; B.opts.invTest = true; B.prog.all = false; B.heroId = 'jcvd';
+  const f0 = globalThis.fetch; let code = null; globalThis.fetch = async (u, o) => String(u).startsWith('/api/quick') ? { ok: true, json: async () => ({ code }) } : f0(u, o);
+  const settle = async (n = 6) => { for (let k = 0; k < n; k++) { A.tick(1 / 72); B.tick(1 / 72); await new Promise(r => setTimeout(r, 1)); } };
+  A.menuLobby(); A.pick(A.menu.items.find(i => i.id === 'host')); await settle(); code = A.net.code; assert(A.net.online && A.net.isHost, 'A hosts');
+  await A.enterMission(3, 'dam'); await settle();
+  B.menuLobby(); assert(B.menu.items.some(i => i.id === 'invade'), 'PLAY AS AN ENEMY in the lobby (switched on for the test)');
+  await B.invadeStart(); await settle(20); assert(B.invader && B.net.online && B.net.role === 'enemy', 'B joins as an enemy');
+  for (let k = 0; k < 60 && !(B.mode === 'mission' && B.mission); k++) await settle(2);
+  assert(B.mode === 'mission' && B.levelId === 'dam', 'B (free) goes into the Dam as an invader');
+  assert(!A.net.isHost === false && B.net.isHost === false, 'an invader is never the host');
+  for (let k = 0; k < 60 && B.invader.e < 0; k++) await settle(2);
+  const k0 = B.invader.e, me = A.mission.enemies[k0]; assert(k0 >= 0 && me.pc === B.net.id, 'B has a terrorist: ' + k0);
+  assert.equal(B.heroId, 'rambo', 'as Ramon\'s body and machine gun');
+  assert(B.enemyChars[k0] && B.enemyChars[k0].c && !B.enemyChars[k0].c.visible, 'his own terrorist is hidden from his eyes');
+  assert(!A.remotes.has(B.net.id) || !A.remotes.get(B.net.id).show, 'no hero model for him on A');
+  // he walks a step: A's mission moves his terrorist
+  const p0 = me.pos.slice(), way = [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].map(([x, z]) => B.world.move(p0, x, z, 0.3, 1.8)).sort((a, b) => distXZ(b, p0) - distXZ(a, p0))[0]; B.p.body = way; await settle(60);
+  // he shoots: straight at A from his terrorist (A stands in front of him in the open)
+  const eye = me.eye(); A.p.body = [me.pos[0] + 3, me.pos[1], me.pos[2]]; A.placeRig(); await settle(4);
+  const hp0 = A.p.hp, aim = norm(sub([A.p.body[0], A.p.body[1] + 1.1, A.p.body[2]], [eye[0], eye[1] - 0.25, eye[2]]));
+  if (A.world.los([eye[0], eye[1] - 0.25, eye[2]], A.headWorld())) {
+    for (let k = 0; k < 6; k++) { B.net.send({ t: 'ef', d: aim }); A.mission.clock += 0.2; await settle(3); }
+    assert(A.p.hp < hp0, 'his shots hit the host: ' + hp0 + ' -> ' + A.p.hp); console.log('invader shot the host', hp0, '->', A.p.hp);
+  } else console.log('(no clear line here: shot check skipped)');
+  // no hostages or bombs for him
+  assert.equal(B.sendWork('hostage', 0, 0.5), false, 'an invader can\'t work hostages or bombs');
+  // the end: his score
+  A.mission.end(true, 'DAM SAVED'); await settle(10);
+  assert(B.menu.page === 'end' && B.menu.title === 'THE HEROES WON' && B.invader.score && B.invader.score.lives >= 1, 'his end screen, with his score: ' + JSON.stringify(B.invader && B.invader.score));
+  B.pick(B.menu.items.find(i => i.id === 'invleave')); await settle(4);
+  assert(!B.invader && B.mode === 'dojo' && B.heroId === 'jcvd' && !B.net.online, 'left: back in the dojo as his own hero');
+  globalThis.fetch = f0; A.net.close(); }
 // (17 Dec) just arrived in a mission (still loading in): the terrorists don't see or shoot you for the first seconds
 { const G = await newGame(); G.arriveMs = 60000; await G.enterMission(2, 'city'); const m = G.mission, e = m.enemies.find(x => x.state !== 'off');
   e.pos = G.world.move(G.p.body, 0, -8); e.yaw = yawOf(norm(sub(G.p.body, e.pos))); const hp0 = G.p.hp; for (let k = 0; k < 72 * 3; k++) G.tick(1 / 72);
