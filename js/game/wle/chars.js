@@ -1,7 +1,7 @@
 // Rigged characters (hero, terrorists, hostages) posed in code: none of the models come with usable animations.
 // Each bone is turned so it points where we want (world space), parent first: legs for walking / kneeling,
 // two-bone IK so the hands hold the rifle or reach the player's controllers.
-import { setActive } from './gfx.js';
+import { setActive, Gfx } from './gfx.js';
 import { ROLE as RAG_ROLE, HIPS as R_HIPS, CHEST as R_CHEST, HEAD as R_HEAD, UPL as R_UPL, UPR as R_UPR, THL as R_THL, THR as R_THR } from '../ragdoll.js';
 import { HANDSET, DEFAULT_OPEN, DEFAULT_FIST } from '../hands.js';
 import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, qconj as conj, ikElbow, forward, right, dist } from '../math.js';
@@ -25,7 +25,7 @@ export const RIGS = {
   hero_jcdam: { file: 'assets/models/hero_jcdam.glb', k: 1.0, roles: MIXAMO },   // "Summer Beach Style Muscular Man" (Aayush.Bhattarai), hair + headband added, rigged by Mixamo (four fingers)
   hero_rambo: { file: 'assets/models/hero_rambo.glb', k: 1.0, roles: MIXAMO },
   hero_mcclane: { file: 'assets/models/hero_mcclane.glb', k: 1.0, roles: MIXAMO },
-  hero_policebot: { file: 'assets/models/hero_policebot.glb', k: 1.0, roles: MIXAMO },   // not released yet (heroes.js hidden)
+  hero_policebot: { file: 'assets/models/hero_policebot.glb', k: 1.0, roles: MIXAMO, gloss: [0.55, 26] },   // not released yet (heroes.js hidden). gloss: how strong and tight his steel's highlight is
   hero_raptor: { file: 'assets/models/hero_raptor.glb', k: 1, raptor: true, roles: {} },   // The Rapture: his own body (raptor.js). Not released yet
   hero_t800: { file: 'assets/models/hero_t800.glb', k: 1.0, roles: MIXAMO },
   hero_noir: { file: 'assets/models/hero_noir.glb', k: 1.0, roles: MIXAMO },
@@ -127,6 +127,7 @@ export class Character {
     const k = this.rig.k; this.holder.setScalingLocal([k, k, k]); this.holder.setRotationLocal(qyaw(Math.PI));   // models face +Z; ours face -Z
     const inst = gfx.engine.scene.instantiate(prefab).root, t = inst.getTransformLocal(new Float32Array(8));
     inst.parent = this.holder; inst.setTransformLocal(t); this.inst = inst;
+    if (this.rig.gloss) { const sh = o => { for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, ...this.rig.gloss); for (const c of o.children) sh(c); }; sh(inst); }
     const byName = new Map(); const walk = o => { const n = N(o.name || ''); if (n && !byName.has(n)) byName.set(n, o); for (const c of o.children) walk(c); }; walk(inst);
     this.b = {}; this.ok = true;
     for (const [role, name] of Object.entries(this.rig.roles)) { this.b[role] = byName.get(name) || null; if (!this.b[role] && !['spine', 'neck'].includes(role)) this.ok = false; }

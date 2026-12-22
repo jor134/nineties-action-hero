@@ -87,7 +87,7 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
-assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'credits', 'fb'], 'main page: lobby, missions, settings, credits (DEV inside it), feedback');
+assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'credits', 'fb', 'discord'], 'main page: lobby, missions, settings, credits (DEV inside it), feedback');
 g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'mis:city', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and the three missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
@@ -673,6 +673,10 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
 // (21 Dec) play as a terrorist, end to end: host A on the Dam (a full-game map) with invaders allowed; B, a free player, picks PLAY AS AN
 // ENEMY, Quick Play finds A's mission, B gets a terrorist (out of A's sight), sees through him (his model hidden), moves him, and his
 // rifle's shots go to A's mission, which hits A; at the end B's screen shows his score; he leaves back to the dojo as his own hero
+// JOIN OUR DISCORD: the menu's button opens the invite (or shows the address when the browser blocks it)
+{ const G = await newGame(), had = 'window' in globalThis, old = globalThis.window; G.menuMain(); assert(G.menu.items.some(i => i.id === 'discord')); let got = '';
+  globalThis.window = { open: u => { got = u; return {}; } }; G.linkOpen('https://discord.gg/x'); assert.equal(got, 'https://discord.gg/x'); assert(/OWN WINDOW/.test(G.menu.status));
+  globalThis.window = { open: () => null }; G.linkOpen('https://discord.gg/x'); assert(/discord\.gg\/x/.test(G.menu.status), 'blocked: shows the address'); if (had) globalThis.window = old; else delete globalThis.window; }
 { const A = await newGame(), B = await newGame(); A.opts.invTest = true; B.opts.invTest = true; B.prog.all = false; B.heroId = 'jcvd';
   const f0 = globalThis.fetch; let code = null; globalThis.fetch = async (u, o) => String(u).startsWith('/api/quick') ? { ok: true, json: async () => ({ code }) } : f0(u, o);
   const settle = async (n = 6) => { for (let k = 0; k < n; k++) { A.tick(1 / 72); B.tick(1 / 72); await new Promise(r => setTimeout(r, 1)); } };

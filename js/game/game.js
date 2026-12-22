@@ -65,6 +65,7 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 // (21 Dec, Jordan) play as a terrorist ("invade"): on for everyone since 22 Dec (Jordan, after the store release);
 // false here turns it off for players again (DEV > INVADERS (TEST) then tries it on one headset). mission.js INVADE has the rules
 export const INVADE_ON = true;
+export const DISCORD = 'https://discord.gg/MDKKxPfyX';   // the Danger Back server (22 Dec), never expires
 export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4' };   // all nine
 export const HERO_SCREEN = { w: 2.0, h: 1.125, x: 1.7, y: 1.6, wallZ: -0.8, depth: 0.1 };   // 16:9, the films' shape (21 Dec, Jordan: no black bars)
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
@@ -167,7 +168,7 @@ export class Game {
       // dynamic resolution (dynres.js): the drawn part of each eye shrinks when frames run late
       try { this.dynres.install(); const fr = xr.session && xr.session.frameRate; if (fr) this.dynres.setRate(fr); } catch (e) { console.warn('dynamic resolution', e); }
       if (s) { xr.currentReferenceSpace = s; this.input.floorOffset = 0; } else this.input.floorOffset = 1.6;   // 'local' starts at head height
-      try { const ses = xr.session; ses.addEventListener('select', () => this.fbSelect()); ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible') this.fbVisible(); }); } catch (e) { /* no session events */ }   // the feedback keyboard
+      try { const ses = xr.session; ses.addEventListener('select', () => { this.fbSelect(); this.linkSelect(); }); ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible') this.fbVisible(); }); } catch (e) { /* no session events */ }   // the feedback keyboard
     });
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
     this.netHandlers();
@@ -761,8 +762,16 @@ export class Game {
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },
       { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'BUGS, IDEAS, MAPS AND HEROES YOU WANT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
+      { id: 'discord', label: 'JOIN OUR DISCORD', note: 'FIND A CREW, GET HELP, TELL US WHAT TO MAKE' },
       ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES' }]),
     ]); M.draw(); this.hidePreview();
+  }
+  // A web page from the menu (22 Dec, the Discord invite), as in You Can't Hide: in the headset it opens on the trigger's release (the
+  // session's 'select' event, which the browser counts as your own action), in its own window beside the game; VR keeps running
+  linkOpen(url) { this.link = { url, t: performance.now() }; if (!(this.engine.xr && this.engine.xr.session)) this.linkSelect(); }
+  linkSelect() {
+    const L = this.link; this.link = null; if (!L || performance.now() - L.t > 3000) return; let w = null; try { w = window.open(L.url, '_blank'); if (w) w.opener = null; } catch (e) { /* blocked */ }
+    this.menu.status = w ? 'OPENING IN ITS OWN WINDOW: THE GAME KEEPS RUNNING' : 'ON YOUR PHONE: ' + L.url.replace('https://', ''); if (this.menu.page === 'main') this.menu.draw();
   }
   fullGame() { return !this.unlock || this.unlock.full() || this.prog.all; }
   // the full game's page (17 Dec): what it adds, BUY (Meta's own purchase dialog), RESTORE (ask Meta again)
@@ -1049,11 +1058,12 @@ export class Game {
     if (!item) return; this.sfx.play('ui_1');
     const id = item.id;
     if (id === 'drill') { this.drill.start(); this.drillShots = 0; this.say('DRILL: SHOOT THE TARGETS'); this.sfx.play('power_1'); }
-    else if (id === 'main') this.menuMain();
+    else if (id === 'main') { this.menu.status = ''; this.menuMain(); }
     else if (id === 'fb') this.menuFeedback(this.menu.page === 'end' ? 'end' : this.menu.page === 'pause' ? 'pause' : 'main');
     else if (id.startsWith('fb')) this.fbAct(id);
     else if (id === 'lobby') this.menuLobby();
     else if (id === 'missions') this.menuMissions();
+    else if (id === 'discord') this.linkOpen(DISCORD);
     else if (id === 'credits') this.menuCredits();
     else if (id === 'fullgame') this.menuFull();
     else if (id === 'fullback') { this.menu.status = ''; this.menuMain(); }
