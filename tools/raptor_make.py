@@ -98,10 +98,15 @@ for k, j in enumerate(keep):
     p = par[j]
     while p not in keep and p in joints: p = par[p]
     nodes[(keep.index(p) + 2) if p in keep else 1].setdefault('children', []).append(k + 2)
+def recolour(pic):   # (22 Dec, Jordan: "green and blue instead" of purple and blue) his teal hide green, his purple stripes blue; belly, mouth, teeth and claws as they were; all lighter: in shade he read as black
+    a = np.asarray(pic, np.float32) / 255; mx, mn = a.max(-1), a.min(-1); d = mx - mn + 1e-6; r, g, b = a[..., 0], a[..., 1], a[..., 2]; h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60; s = d / (mx + 1e-6)
+    st = lambda x, lo, hi: (lambda t: t * t * (3 - 2 * t))(np.clip((x - lo) / (hi - lo), 0, 1)); hide = st(h, 165, 185) * (1 - st(h, 318, 335)) * st(s, .16, .32); stripe = st(h, 222, 242); v = mx ** .55 * 1.12
+    green = np.stack([v * .28, v * .95, v * .30], -1); blue = np.stack([v * .10, v * .55, v * 1.4], -1); base = a ** .8 * 1.12; out = base * (1 - hide[..., None]) + (green * (1 - stripe[..., None]) + blue * stripe[..., None]) * hide[..., None]
+    return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
 remap = np.array([keep.index(up(j)) for j in joints], np.uint16); prims, mats, imgs = [], [], []
 for q, p in prim:
     m = J['materials'][p['material']]; ti = m['pbrMetallicRoughness'].get('baseColorTexture'); im = J['images'][J['textures'][ti['index']]['source']]; v = J['bufferViews'][im['bufferView']]
-    pic = Image.open(io.BytesIO(B[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGB'); a = np.asarray(pic, np.float32) / 255; pic = Image.fromarray((np.clip(a ** .8 * 1.12, 0, 1) * 255).astype(np.uint8)); f = io.BytesIO(); pic.save(f, 'JPEG', quality=94); imgs.append(f.getvalue())
+    pic = Image.open(io.BytesIO(B[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGB'); pic = recolour(pic); f = io.BytesIO(); pic.save(f, 'JPEG', quality=94); imgs.append(f.getvalue())
     at = p['attributes']; prims.append({'attributes': {'POSITION': put(acc(at['POSITION']), 'VEC3', 5126), 'NORMAL': put(acc(at['NORMAL']), 'VEC3', 5126), 'TEXCOORD_0': put(acc(at['TEXCOORD_0']), 'VEC2', 5126), 'JOINTS_0': put(remap[acc(at['JOINTS_0'])], 'VEC4', 5123), 'WEIGHTS_0': put(acc(at['WEIGHTS_0']).astype(np.float32), 'VEC4', 5126)}, 'indices': put(acc(p['indices']).astype(np.uint32), 'SCALAR', 5125), 'material': len(mats)})
     mats.append({'pbrMetallicRoughness': {'baseColorTexture': {'index': len(mats)}, 'metallicFactor': 0}})
 ib = np.stack([ibm[joints.index(j)].T for j in keep]).astype(np.float32).reshape(-1, 16); ibA = put(ib, 'MAT4', 5126); nodes.append({'name': 'body', 'mesh': 0, 'skin': 0}); nodes[0]['children'].append(len(nodes) - 1)

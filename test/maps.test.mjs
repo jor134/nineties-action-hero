@@ -59,7 +59,7 @@ const T = JSON.parse(readFileSync(at('assets/texels.json'), 'utf8')), cost = v =
 const glbs = []; const walk = d => { for (const f of readdirSync(d)) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.glb')) glbs.push(p); } };
 walk(new URL('static/assets', ROOT).pathname);
 const base = new URL('static/', ROOT).pathname;
-const missing = glbs.map(p => p.slice(base.length)).filter(f => !(f in T) && !/(^|\/)(lo|mid)\//.test(f) && !f.startsWith('assets/anim'));
+const missing = glbs.map(p => p.slice(base.length)).filter(f => !(f in T) && !/(^|\/)(lo|mid|far)\//.test(f) && !f.startsWith('assets/anim'));
 assert(!missing.length, `models not counted in the texture atlas yet: ${missing.join(', ')} - run python3 tools/texel_table.py`);
 // a map's textures are freed when you leave it (game.js dropMap), so the atlas holds everything else plus ONE map at a time
 // (texels.json counts the atlas's 64 px tiles and borders; 10% more is kept spare for packing, as measured on the runtime)

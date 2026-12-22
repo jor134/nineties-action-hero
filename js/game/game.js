@@ -31,7 +31,7 @@ import { planBoxes } from './mapplan.js';
 import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
-const ARENA = { full: 3, near: 9, half: 18, third: 32 };   // drawing 16 players (arenaRank): see the arena section
+const ARENA = { full: 3, near: 9, tiny: 14, half: 18, third: 32 };   // drawing 16 players (arenaRank): see the arena section
 const LOD_NEAR = 3, LOD_MAX = 5;   // metres to a pedestal before its full hero shows; how many full heroes at once (18 Dec, Jordan: 5 within 3 m, full)
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
@@ -78,7 +78,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), heroTest: store.get('heroTest', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), heroTest: store.get('heroTest', false), vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
@@ -872,6 +872,7 @@ export class Game {
       ...(this.opts.music ? [{ id: 'musvol-', label: 'MUSIC  -   ' + '#'.repeat(this.opts.musicVol / 10) + '.'.repeat(10 - this.opts.musicVol / 10) + '  ' + this.opts.musicVol + '%', note: 'QUIETER' },
         { id: 'musvol+', label: 'MUSIC  +   ' + '#'.repeat(this.opts.musicVol / 10) + '.'.repeat(10 - this.opts.musicVol / 10) + '  ' + this.opts.musicVol + '%', note: 'LOUDER' }] : []),
       ...(this.invadeOn() ? [{ id: 'invaders', label: 'ALLOW INVADERS: ' + (this.opts.invaders !== false ? 'ON' : 'OFF'), note: 'OTHER PLAYERS AS TERRORISTS IN YOUR MISSIONS' }] : []),
+      { id: 'vig', label: 'COMFORT VIGNETTE: ' + (this.opts.vignette ? 'ON' : 'OFF'), note: 'DARKER EDGES WHILE YOU MOVE, ANY HERO' },
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
       { id: 'main', label: '< BACK' },
@@ -1096,6 +1097,7 @@ export class Game {
       if (!this.opts.music && this.music && this.mode === 'dojo') { this.music.stop(); this.music = null; } else if (this.opts.music && this.mode === 'dojo') this.dojoMusic(); this.menuSettings(); }
     else if (id === 'musvol-' || id === 'musvol+') { const v = Math.round((this.opts.musicVol + (id === 'musvol+' ? 10 : -10)) / 10) * 10; this.opts.musicVol = Math.max(0, Math.min(100, v)); store.set('musicVol', this.opts.musicVol);
       if (this.music && this.music.gain && !this.musicDuck) this.music.gain(this.musicGain()); this.menuSettings(); }
+    else if (id === 'vig') { this.opts.vignette = !this.opts.vignette; store.set('vignette', this.opts.vignette); this.menuSettings(); }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuSettings(); }
     else if (id === 'moves') this.showMoves(true);
     else if (id === 'map') { if (this.movesBoard) this.movesBoard.show(false); this.showMap(); }
@@ -2904,7 +2906,8 @@ export class Game {
 
   // ---------- the arena (levels/cave.js) and its 16-hero frame-rate test ----------
   // 15 heroes walk, aim and fire about you, drawn by the same code as real teammates (poseRemotes). What 16 on a headset needs:
-  //  - models: the three nearest within ARENA.near metres show the detailed copy (30-60k triangles), everyone else the light one (15-47k)
+  //  - models: the three nearest within ARENA.near metres show the detailed copy (30-60k triangles), everyone else the light one (15-47k), and past
+  //    ARENA.tiny metres a 5k one (models/far/; 22 Dec: Jordan's first run, 16 heroes at 67 fps, the GPU at 91-98% whatever the sharpness)
   //  - bones: only heroes you can see are posed; past ARENA.half metres every second frame, past ARENA.third every third
   // The test steps through 0, 7, 11 and 15 of them and keeps the frame rate of each (pause menu, and on your wrist)
   arenaTick(dt) {
@@ -2931,6 +2934,7 @@ export class Game {
   async arenaLoad() {
     const A = this.arena; this.say('LOADING 15 HEROES'); while (this.arena === A && Object.values(HEROES).some(H => !H.hidden && this.prefabs['lo_' + H.rig] === undefined)) await new Promise(r => setTimeout(r, 200)); if (this.arena !== A) return;   /* the light copies come with the dojo */
     for (const H of Object.values(HEROES)) { if (H.hidden || this.prefabs['mid_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/mid/')); if (this.arena !== A) { if (pf && pf.destroy) try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['mid_' + H.rig] = pf; A.got.push('mid_' + H.rig); } catch (e) { console.warn('no mid copy', H.rig, e); } }
+    for (const H of Object.values(HEROES)) { if (H.hidden || !H.rig || this.prefabs['far_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/far/')); if (this.arena !== A) { try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['far_' + H.rig] = pf; A.got.push('far_' + H.rig); } catch (e) { console.warn('no far copy', H.rig, e); } }
     A.ready = true; this.needTune = true; this.arenaNext();
   }
   arenaEnd() {
@@ -2942,7 +2946,7 @@ export class Game {
     let i = 0; for (const r of this.remotes.values()) { if (!r.pose || !r.pose.h) continue; const v = sub(r.pose.h, h); r.far = len(v); r.seenBy = r.far < 3 || (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / r.far > 0.25; r.slot = i++; L.push(r); }
     L.sort((a, b) => a.far - b.far).forEach((r, k) => { r.close = k < (r.close ? ARENA.full + 1 : ARENA.full) && r.far < (r.close ? ARENA.near + 2 : ARENA.near); });
   }
-  arenaModel(r, rig) { const P = this.prefabs, mid = P['mid_' + rig] && 'mid_' + rig, lo = P['lo_' + rig] && 'lo_' + rig; return (r.close && (!this.arena || this.arena.det === 'auto') ? mid || lo : lo || mid) || (P[rig] ? rig : null); }
+  arenaModel(r, rig) { const P = this.prefabs; r.tiny = r.far > (r.tiny ? ARENA.tiny - 2 : ARENA.tiny); if (r.tiny && P['far_' + rig]) return 'far_' + rig; const mid = P['mid_' + rig] && 'mid_' + rig, lo = P['lo_' + rig] && 'lo_' + rig; return (r.close && (!this.arena || this.arena.det === 'auto') ? mid || lo : lo || mid) || (P[rig] ? rig : null); }
   arenaRests(r) { if (!r.show.posed) { r.show.posed = true; return false; } return !r.seenBy || (r.far > ARENA.third ? (this.arenaFrame + r.slot) % 3 !== 0 : r.far > ARENA.half && (this.arenaFrame + r.slot) % 2 !== 0); }
   arenaLines() { const A = this.arena; return [`${A.n + 1} PLAYERS  ${A.det === 'auto' ? 'NEAR ONES DETAILED' : 'ALL LIGHT'}`, A.fps ? `${A.fps} FRAMES A SECOND  LOW ${A.low}` : A.ready ? 'SETTLING...' : 'LOADING...', `SHARPNESS ${A.sharp || 100}%${A.run ? `  TEST ${A.run.i + 1} OF 5` : ''}`]; }
   menuArena() {
@@ -3027,9 +3031,10 @@ export class Game {
     if (!this.twinMark) this.twinMark = this.gfx.draw(null, new Geo().ring([0, 0, 0], 0.32, 0.4, 24).ring([0, 0, 0], 0, 0.06, 12), this.mat.laser, 'twin-order');
     const K = this.twinPick; setActive(this.twinMark, !!K); if (K) this.twinMark.setPositionWorld(add(K.at, [0, 0.06, 0]));
   }
-  // The Rapture's comfort (VR): the edges of the view darkened while you run at his speed, and black for a moment as you swap
+  // Comfort (VR): the edges of the view darkened while you move, with any hero, if SETTINGS > COMFORT VIGNETTE is on (off to start with:
+  // 22 Dec, Jordan); and black for a moment as The Rapture swaps bodies
   blink(dt) {
-    this.blinkT = Math.max(0, (this.blinkT || 0) - dt); const xr = this.input.xr && this.hero.pair, v = this.blinkAt ? distXZ(this.p.body, this.blinkAt) / Math.max(dt, 1e-3) : 0; this.blinkAt = this.p.body.slice(); this.dim = (this.dim || 0) + ((xr && v > 1.2 && v < 20 ? 1 : 0) - (this.dim || 0)) * Math.min(1, dt * 6);
+    this.blinkT = Math.max(0, (this.blinkT || 0) - dt); const xr = this.input.xr, vg = xr && this.opts.vignette && !this.paused, v = this.blinkAt ? distXZ(this.p.body, this.blinkAt) / Math.max(dt, 1e-3) : 0; this.blinkAt = this.p.body.slice(); this.dim = (this.dim || 0) + ((vg && v > 1.2 && v < 20 ? 1 : 0) - (this.dim || 0)) * Math.min(1, dt * 6);
     const show = xr && (this.blinkT > 0 || this.dim > 0.02); if (!show) { if (this.blinkMesh) for (const o of this.blinkMesh) setActive(o, false); return; }
     if (!this.blinkMesh) { const mt = this.gfx.glow([0, 0, 0, 1]); if (this.fog) Gfx.set(mt, 'fogColor', [0, 0, 0, 0]); this.blinkMesh = [new Geo().ring([0, 0, 0], 0.36, 3, 48), new Geo().ring([0, 0, 0], 0, 3, 24)].map(g => this.gfx.draw(null, g, mt, 'blink')); }
     const q = this.headQuat(), h = this.headWorld(), f = qrot(q, [0, 0, -1]), black = this.blinkT > 0;

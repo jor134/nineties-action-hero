@@ -7,7 +7,8 @@ import { COLLIDERS, TRUNKS, P } from './cave_layout.js';
 export const CAVE = {
   id: 'cave', title: 'PVP: THE CAVE', time: 3600, arena: true,
   terrain: 'assets/cave.glb', height: 'assets/cave_height.bin',
-  sky: [0.66, 0.78, 0.86, 1], fog: 0.006, sun: { dir: [-0.45, -0.8, 0.35], color: [1, 0.95, 0.84], intensity: 1.0, set: true },
+  sky: [0.66, 0.78, 0.86, 1], fog: 0.004, sun: { dir: [-0.45, -0.8, 0.35], color: [1, 0.95, 0.84], intensity: 1.0, set: true },
+  sunShadow: { range: 60, cascades: 2 },   // every cascade draws the whole scene once more: two, not three (22 Dec: 16 heroes kept the GPU at 91-98%)
   start: P.points.filter(p => Math.hypot(p[0], p[2]) < 40).slice(0, 3), startYaw: 0, lz: P.points[0],
   bases: { north: P.north, south: P.south }, ffa: P.ffa, points: P.points,
   hostageCount: 0, sight: 40, chargeWord: 'NONE', brief: 'FRAME TEST: STAND STILL AND LOOK ROUND SLOWLY', winMsg: '', targets: [], hostageSlots: [], enemies: [], ways: { nodes: { LZ: P.points[0] }, links: '' },
