@@ -629,6 +629,38 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // nobody else crouches
   g.enterDojo(); g.setHero('jcvd'); step(2); g.crouched = false; press(SL, 5); step(1); press(SL, 5, false); step(1); assert(!g.crouched, 'other heroes have no crouch');
 }
+// POLICEBOT (21 Dec, not released): one silver pistol that locks on by itself; A moves the lock; shots hit arms and legs; 4 rounds
+// and 20 health a kill; hits only slow him; a hostage in the line holds his fire
+{
+  g.setHero('jcvd'); assert(!g.prog.heroOpen('policebot') && !g.prefabs.lo_hero_policebot, 'players neither play nor load him');
+  g.opts.heroTest = true; g.setHero('policebot'); await g.enterMission(4); g.setHero('policebot'); step(2); const Mp = g.mission, me = g.net.id || 'me';
+  assert(g.hero.name === 'POLICEBOT' && !g.dual && !g.hasSlot('rifle') && g.guns.pistol.def.name === 'SILVER .50' && g.pool === 14, 'one silver pistol');
+  for (const o of Mp.enemies) o.state = 'off'; for (const h of Mp.hostages) h.safe = true;
+  // two terrorists 7 m in front of him, a little apart, frozen
+  g.p.body = g.world.move(g.levelDef.start[0], 0, 0); g.p.feet = g.p.body.slice(); g.placeRig(); pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.35, -0.35], q: [0, 0, 0, 1] }; step(2);
+  const [a, b] = Mp.enemies.filter(o => !o.hvt && !o.boss).slice(0, 2), ia = Mp.enemies.indexOf(a), ib = Mp.enemies.indexOf(b), f = M.forward(g.headYaw()), r = M.right(g.headYaw()), at = side => M.add(M.addScaled(M.addScaled(g.p.feet, f, 5), r, side), [0, 0, 0]);
+  const los = g.world.los.bind(g.world), wray = g.world.ray.bind(g.world); g.world.los = () => true; g.world.ray = () => null;   // open ground for the shots (the lock's own sight test is covered in policebot.test)
+  const stand = () => { for (const [e, s] of [[a, -0.7], [b, 0.7]]) { if (e.state !== 'dead') { e.state = 'idle'; e.stun = 99; e.pos = at(s); e.yaw = g.headYaw() + Math.PI; } } }; stand();
+  const S = n => { for (let k = 0; k < n; k++) { stand(); step(1); } };
+  g.gunId = null; S(20); assert(!g.lock, 'holstered: no lock');
+  g.gunId = 'pistol'; aimR(M.add(at(-0.7), [0, 1.1, 0])); S(12); assert(g.lock && g.lock.id === ia, 'the pistol out: locked onto the one he points at'); assert(g.lockMark.active !== false);
+  aimR(M.add(at(0.7), [0, 1.1, 0])); S(12); assert.equal(g.lock.id, ia, 'it stays on him while he is in the cone');
+  press(SR, 4); S(1); press(SR, 4, false); S(2); assert.equal(g.lock.id, ib, 'A: the next one'); assert.equal(g.guns.pistol.rounds, 7, 'and no magazine falls out');
+  press(SR, 4); S(1); press(SR, 4, false); S(2); assert.equal(g.lock.id, ia, 'A again: back round');
+  const shoot = () => { press(SR, 0); S(1); press(SR, 0, false); S(30); };
+  // the barrel points between them, at nothing: the shot still finds the limb
+  aimR(M.add(at(0), [0, 1.0, 0])); S(2); shoot(); assert(a.limbs === 1 && a.alive && (a.kneeling || a.disarmed) && g.guns.pistol.rounds === 6, 'a locked shot hits a limb');
+  g.p.hp = 40; shoot(); assert(a.kneeling || a.disarmed); shoot(); step(2); assert(!a.alive, 'three limb hits');
+  assert(g.pool === 18 && g.p.hp === 60, `4 rounds and 20 health (${g.pool}, ${g.p.hp})`); S(15); assert(g.lock && g.lock.id === ib, 'then onto the next by itself');
+  // a hostage between them: his gun holds, the round stays in
+  const h = Mp.hostages[0]; h.safe = false; h.freed = true; h.dead = false; h.pos = M.addScaled(M.addScaled(g.p.feet, f, 2.5), r, 0.42); const n0 = g.guns.pistol.rounds, t0 = Mp.time; h.yaw = 0;
+  { const o = M.addScaled(g.p.feet, f, 0.5); o[1] += 1.35; const LS = (() => { h.pos = M.addScaled(o, M.norm(M.sub(M.add(b.pos, [0, 1.35, 0]), o)), 1.8); h.pos[1] = g.p.feet[1]; return g.lockShot(o, M.norm(M.sub(M.add(b.pos, [0, 1.2, 0]), o))); })(); assert.equal(LS, 'hold', 'no shot through a hostage'); }
+  const LK = g.lockShot; g.lockShot = () => 'hold'; shoot(); g.lockShot = LK; assert(g.guns.pistol.rounds === n0 && !h.dead && t0 - Mp.time < 2 && !b.limbs, 'the round stays in'); h.safe = true;
+  g.hurt(500); assert(g.p.alive && g.p.hp === 0 && g.woundSpeed() < 0.3, 'never down, only slowed');
+  g.world.los = los; g.world.ray = wray;
+  { b.kneelT = 3; b.dropT = 3; step(3); b.dropT = 0; step(3); }   // drawn on his knees, with and without his gun
+  g.enterDojo(); g.menuDev(); assert(g.menu.items.some(i => i.id === 'htest:policebot' && /STOP/.test(i.label)), 'DEV: stop playing as him'); g.opts.heroTest = false; g.setHero('jcvd'); step(2);
+}
 // grab practice in the dojo: grip the sparring partner by the chest, it hangs from your hand; swing and let go and it flies (a point);
 // grab it again and hold on: 5 s (GRAB_HOLD) and it breaks loose
 {

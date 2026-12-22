@@ -59,6 +59,11 @@ export const HEROES = {
     bleed: { rate: 100 / 45, heal: 5 },              // HP a second once shot (dead in about 45 s from full), HP back per kill (and the bleeding stops)
     thermal: { time: 10 },                           // tap the right wrist (with the left hand): 10 s of heat vision
   },
+  // Policebot (21 Dec, Jordan; not released yet - hidden: DEV > PLAY AS POLICEBOT only, no pedestal, never one of Castor's faces):
+  // one silver pistol that locks on by itself and shoots arms and legs (pickLock / limbPoints below, game.js lockTick, mission.js LIMB)
+  policebot: { name: 'POLICEBOT', tag: '"PART MAN, PART MACHINE, ALL PAPERWORK"', rig: 'hero_policebot', base: true, hidden: true, unkillable: { slowest: 0.5 },
+    primary: 'none', sidearm: 'silver', killRounds: 4, killHeal: 20, pool: 14,
+    lock: { range: 45, get: 0.87, keep: 0.77, lost: 0.6 } },   // locks a terrorist within `range` m and 30 degrees of the barrel (get: its cosine), keeps him to 40 degrees (keep) and `lost` s out of sight
   // Neo: everything the martial-arts hero has, and flight
   neo: {
     name: 'KEY NEO', tag: '"THE ONE"', rig: 'neo',
@@ -70,6 +75,29 @@ export const HEROES = {
   },
 
 };
+
+// ---- Policebot's lock-on. Pure, so the tests run it ----
+// the four limbs a locked shot can go for, where they are on a terrorist standing or down on his knees
+export function limbPoints(e) {
+  const y = e.yaw || 0, r = [Math.cos(y), 0, -Math.sin(y)], f = [-Math.sin(y), 0, -Math.cos(y)], k = !!e.kneeling, P = (side, up, fw) => [e.pos[0] + r[0] * side + f[0] * fw, e.pos[1] + up, e.pos[2] + r[2] * side + f[2] * fw];
+  return [{ part: 'arm', at: P(0.24, k ? 0.8 : 1.25, 0.05) }, { part: 'arm', at: P(-0.24, k ? 0.8 : 1.25, 0.05) }, { part: 'leg', at: P(0.11, k ? 0.3 : 0.5, k ? 0.1 : 0) }, { part: 'leg', at: P(-0.11, k ? 0.3 : 0.5, k ? 0.1 : 0) }];
+}
+// the terrorists he could lock, left to right as he sees them: [{ id, c (cosine off the barrel), side }]. sees(e): in sight of him
+export function lockables(L, o, d, enemies, sees, cone = L.get) {
+  const out = [];
+  enemies.forEach((e, id) => {
+    if (!e.alive || e.boss || e.held || e.thrown || e.thrownC) return;
+    const v = [e.pos[0] - o[0], e.pos[1] + (e.kneeling ? 0.6 : 1.0) - o[1], e.pos[2] - o[2]], l = Math.hypot(v[0], v[1], v[2]); if (l > L.range || l < 1e-3) return;
+    const c = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l; if (c < cone || !sees(e)) return;
+    out.push({ id, c, side: Math.atan2(d[0] * v[2] - d[2] * v[0], d[0] * v[0] + d[2] * v[2]) });
+  });
+  return out.sort((a, b) => a.side - b.side);
+}
+// the limb a shot goes for: the one nearest the barrel's line, one kind he hasn't hit yet first when they are close to even
+export function pickLimb(e, o, d) {
+  return limbPoints(e).map(p => { const v = [p.at[0] - o[0], p.at[1] - o[1], p.at[2] - o[2]], l = Math.hypot(v[0], v[1], v[2]) || 1, c = Math.min(1, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l);
+    return { ...p, w: Math.acos(c) + ((p.part === 'leg' ? e.kneeling : e.disarmed) ? 0.08 : 0) }; }).sort((a, b) => a.w - b.w);
+}
 
 // a hero without abilities of his own yet gets the martial-arts hero's
 for (const h of Object.values(HEROES)) if (h.base) for (const k of ['sprint', 'kick', 'punch']) if (h[k] === undefined) h[k] = HEROES.jcvd[k];
@@ -86,7 +114,10 @@ export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
   if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
   if (h.dual === true && h.sidearm === 'silver') out.push(['SILVER PISTOLS', `one on each side: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a sidearm's punch (no one-shot kills). Holster a pistol to reload it from your spare rounds (${h.pool} to start)`, '']);
-  else if (h.dual === true) out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
+  if (h.lock) out.push(['ONE PISTOL', `a silver pistol on your hip, no attachments. 7 rounds and ${h.pool} spare; holster it to reload`, ''],
+    ['TARGETING', 'draw the pistol and it locks onto a terrorist by itself; every shot goes to an arm or a leg. Press A (X for left-handed) for the next target', ''],
+    ['DISABLE', 'a leg hit drops him to his knees, an arm hit makes him drop his gun for a few seconds, and 3 of them finish him', '']);
+  if (h.dual === true && h.sidearm !== 'silver') out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
   if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
   if (h.hp && h.hp !== 100 && !h.startHp) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.startHp) out.push(['VAMPIRE BLOOD', `starts with ${h.startHp} health and can heal up to ${h.hp}`, '']);
@@ -95,11 +126,11 @@ export function heroMoves(id) {
   if (h.primary === 'mg') out.push(['MACHINE GUN', `150 rounds on full auto, no reloading, every kill feeds ${h.killAmmo || 1} rounds back in (up to 150) - empty: the knife; free hand on the wooden handle on top`, '']);
   if (h.primary === 'sword') out.push(['SWORD', 'reach over your shoulder with either hand and grip to draw it from your back; swing it through a terrorist: two slashes kill. Swing it across the path of incoming bullets to stop them', 'G']);
   if (h.sidearm === 'smg') out.push(['SMG', 'on your hip like the pistol, magazines in the pouch: 50 rounds, full auto. With the SMG in one hand, reach over your shoulder with the other and grip: sword and SMG together. Put the sword back to reload', '']);
-  if (h.killHeal) out.push(['KILLS HEAL HIM', `${h.killHeal} health back for every kill, up to his ${h.hp || 100} (in any face)`, '']);
+  if (h.killHeal && !h.unkillable) out.push(['KILLS HEAL HIM', `${h.killHeal} health back for every kill, up to his ${h.hp || 100} (in any face)`, '']);
   if (h.regen) out.push(['HEALING', `${h.regen.amount || 1} health back every ${h.regen.every} s, up to ${h.hp || 100}`, '']);
   if (h.sidearm === 'knife') out.push(['KNIFE', 'draw it from the hip like the pistol; drive the blade in: one stab kills, silent', 'G']);
   if (h.thermal) out.push(['HEAT VISION', `tap your right wrist (the orange button) with your left hand: ${h.thermal.time} s of thermal vision - the living glow`, 'T']);
-  if (h.unkillable) out.push(['WON\'T STAY DOWN', `bullets can't kill you, but every hit slows you, down to 1 m every 2 s after 100 damage. Freeing a hostage puts you back on your feet`, '']);
+  if (h.unkillable) out.push(['WON\'T STAY DOWN', `bullets can't kill you, but every hit slows you, down to 1 m every 2 s after 100 damage. ${h.killHeal ? `Every kill gives back ${h.killHeal} health, and freeing` : 'Freeing'} a hostage puts you back on your feet`, '']);
   if (h.dpGuns) out.push(['EARN YOUR GUNS', `no guns at first: your first death-punch kill gives you a rifle and a pistol (a magazine each), and every death-punch kill after that ${h.dpGuns.rounds} rifle rounds`, '']);
   if (h.block) out.push(['BLOCK', `hold a forearm across your face as a punch comes in: it does nothing to you, but that arm can't block again for ${h.block.cool} s (the other one still can)`, 'B']);
   if (h.killRounds) out.push(['SCAVENGER', h.sidearm === 'silver' ? `every kill gives you ${h.killRounds} pistol rounds` : `you start with the pistol; your first kill gives you a rifle, and every kill gives it ${h.killRounds} rounds`, '']);

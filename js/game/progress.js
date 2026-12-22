@@ -29,6 +29,8 @@ export class Progress {
   static paid = () => true;
   // Progress.bought: the add-on really bought (game.js sets it with paid); false where nothing sets it, so the tests' progression is the plain one
   static bought = () => false;
+  // Progress.test(): heroes not released yet (heroes.js hidden) open on this headset (DEV > PLAY AS ...)
+  static test = () => false;
   constructor(saved = null) { this.done = new Set(); this.all = false; if (saved) this.merge(saved); }
   // the purchase part alone: free missions and heroes, or the full game (DEV > UNLOCK EVERYTHING counts as owning it)
   mapPaid(id) { return this.all || !MISSIONS[id] || FREE_MAPS.includes(id) || Progress.paid(); }
@@ -42,12 +44,12 @@ export class Progress {
   mapOpen(id) { const M = MISSIONS[id]; return this.all || !M || (this.mapPaid(id) && (M.after.every(a => this.done.has(a)) || (BOUGHT_OPENS.includes(id) && Progress.bought()))); }
   mapNeed(id) { const M = MISSIONS[id]; return M ? M.after.filter(a => !this.done.has(a)).map(a => NAMES[a]) : []; }
   // heroes: the three to start, plus every mission's heroes once it's finished
-  heroOpen(id) { return this.all || (this.heroPaid(id) && this.openHeroes().has(id)); }
+  heroOpen(id) { if (HEROES[id] && HEROES[id].hidden) return Progress.test(); return this.all || (this.heroPaid(id) && this.openHeroes().has(id)); }
   openHeroes() {
     const s = new Set(START_HEROES);
     if (Progress.bought()) for (const m of BOUGHT_OPENS) MISSIONS[m].heroes.forEach(h => s.add(h));
     for (const [m, M] of Object.entries(MISSIONS)) if (this.done.has(m) && M.heroes !== 'rest') M.heroes.forEach(h => s.add(h));
-    if ([...Object.entries(MISSIONS)].some(([m, M]) => M.heroes === 'rest' && this.done.has(m))) Object.keys(HEROES).forEach(h => s.add(h));
+    if ([...Object.entries(MISSIONS)].some(([m, M]) => M.heroes === 'rest' && this.done.has(m))) Object.keys(HEROES).filter(h => !HEROES[h].hidden).forEach(h => s.add(h));
     return s;
   }
   // which mission opens a hero (for his pedestal's sign)

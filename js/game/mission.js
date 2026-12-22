@@ -19,7 +19,9 @@ export class Enemy {
     this.boss = d.boss || null; this.melee = d.melee || null; this.home = this.pos.slice(); this.fightOn = false; this.ledge = null; this.captured = false;
   }
   get alive() { return this.state !== 'dead' && this.state !== 'off'; }   // 'off': a backup terrorist not called in yet
-  eye() { return [this.pos[0], this.pos[1] + EYE, this.pos[2]]; }
+  get kneeling() { return this.kneelT > 0; }
+  get disarmed() { return this.dropT > 0; }
+  eye() { return [this.pos[0], this.pos[1] + EYE - (this.kneeling ? 0.5 : 0), this.pos[2]]; }
 }
 
 // a terrorist's punch up close: reach (m), wind-up (s), damage, then `cool` s before the next
@@ -27,6 +29,9 @@ export const MELEE = { reach: 1.0, wind: 0.6, dmg: 15, cool: 1.6 };
 // a rooftop boss over the edge: hangs `catch` s for someone to grab him; a holder has `hold` s to pull him up before going over too.
 // hang: his hands' height below the parapet top; out: how far outside the edge he hangs
 export const GRAB_HOLD = 5;    // seconds a grabbed terrorist (or the dojo's sparring partner) stays in your grip before he breaks loose (16 Dec, Jordan: 10 s, then 5)
+// Policebot's limb hits (21 Dec): a leg: on his knees `kneel` s (dazed for the first `daze` s); an arm: his gun on the floor for `drop` s;
+// the `kill`th finishes him
+export const LIMB = { kneel: 6, daze: 0.8, drop: 4, kill: 3 };
 export const LEDGE = { near: 0.65, catch: 4.4, hold: 8, reach: 1.3, hang: 0.15, out: 0.5 };
 // hanging on his own he tries to pull himself back up, twice, and loses his grip (Jordan, 17 Dec): [start s, end s, height m]
 export const LEDGE_TRIES = [[0.8, 2.0, 0.65], [2.6, 3.7, 0.45]];
@@ -117,6 +122,7 @@ export class Mission {
   // it (Game 'epunch': his forearms are on his headset). e.melee (a boss) overrides the numbers
   // the punch: winding up (then the strike if he's still within reach), or starting one at `best` within reach. True: busy punching
   meleeTick(e, dt, best, players) {
+    if (e.disarmed) { e.punchT = 0; return false; }   // a hand shot by Policebot: no punches till he's over it
     const ML = e.melee || MELEE; e.meleeCool = Math.max(0, (e.meleeCool || 0) - dt);
     if (e.punchT > 0) {
       e.punchT -= dt; e.moving = false;
@@ -267,6 +273,7 @@ export class Mission {
       return;
     }
     if (e.state === 'off') return;
+    if (e.kneelT > 0) e.kneelT = Math.max(0, e.kneelT - dt); if (e.dropT > 0) e.dropT = Math.max(0, e.dropT - dt);   // shot in a leg / an arm (LIMB)
     if (e.held) { this.heldTick(e, players, dt); return; }   // in Jean-Claude Dam's grip: a human shield
     if (e.thrown) { this.thrownTick(e, dt); return; }      // thrown: flying, then down
     if (e.boss && e.boss.sun && e.fightOn && this.sunPower(e, dt)) return;   // GP-T800: his power runs down in the shade (even dazed)
@@ -318,12 +325,14 @@ export class Mission {
     if (e.moving) e.walkPhase += dt * 7;
   }
   walk(e, to, dt, speed) {
+    if (e.kneeling) return;
     const d = sub(to, e.pos); d[1] = 0; const l = Math.hypot(d[0], d[2]); if (l < 0.05) return;
     const want = yawOf([d[0] / l, 0, d[2] / l]); e.yaw += clamp(wrapAngle(want - e.yaw), -TURN * dt, TURN * dt);
     const st = Math.min(l, speed * dt), np = this.world.move(e.pos, d[0] / l * st, d[2] / l * st, 0.3, 1.8);
     e.moving = Math.abs(np[0] - e.pos[0]) + Math.abs(np[2] - e.pos[2]) > 1e-4; e.pos = np;
   }
   shoot(e, p, d) {
+    if (e.disarmed) return;   // his gun is on the floor
     e.burst++; e.cool = e.burst % 3 === 0 ? 0.9 + this.r() * 0.9 : 0.13;
     // hit chance: worse with distance and on the first shots after spotting you
     const settle = clamp(e.alertT / 2.5, 0.35, 1), chance = e.accuracy * settle * clamp(1.15 - d / 45, 0.15, 1);
@@ -402,6 +411,11 @@ export class Mission {
         if (e.roundHits >= F.hits) { e.round++; e.roundHits = 0; if (e.round < F.rounds) { this.takeOff(e); return true; } dmg = e.hp + 1; }
         else return true;
       } }
+    if ((part === 'arm' || part === 'leg') && !e.boss) {   // Policebot: three limb hits finish anyone, whatever his health
+      e.limbs = (e.limbs || 0) + 1; dmg = e.limbs >= LIMB.kill ? e.hp : Math.ceil(e.maxHp / LIMB.kill);
+      if (part === 'leg') { e.kneelT = LIMB.kneel; stun = Math.max(stun, LIMB.daze); e.moving = false; } else { e.dropT = LIMB.drop; e.punchT = 0; }
+      this.events.push({ t: 'limb', e: id, part, by });
+    }
     if (stun) e.stun = Math.max(e.stun || 0, stun);
     if (push) e.pos = this.world.move(e.pos, push[0], push[2], 0.3, 1.7);
     e.hp -= dmg; e.state = e.state === 'dead' ? 'dead' : 'alert'; e.react = Math.min(e.react, 0.25);
@@ -497,14 +511,14 @@ export class Mission {
   }
   // his move: where he says he is, as far as the floor lets him get there from where he was at INVADE.speed (a cheat can't teleport)
   invMove(pid, to, yaw, dt) {
-    const I = this.inv.get(pid), e = I && this.enemies[I.e]; if (!e || e.pc !== pid || !e.alive || e.stun > 0 || e.held || e.thrown || !Array.isArray(to)) return;
+    const I = this.inv.get(pid), e = I && this.enemies[I.e]; if (!e || e.pc !== pid || !e.alive || e.stun > 0 || e.kneeling || e.held || e.thrown || !Array.isArray(to)) return;
     const d = [to[0] - e.pos[0], 0, to[2] - e.pos[2]], l = Math.hypot(d[0], d[2]), st = Math.min(l, INVADE.speed * Math.min(0.25, Math.max(dt, 0.02)) * 1.25);
     if (l > 0.01) { const np = this.world.move(e.pos, d[0] / l * st, d[2] / l * st, 0.3, 1.8); e.moving = Math.abs(np[0] - e.pos[0]) + Math.abs(np[2] - e.pos[2]) > 1e-3; e.pos = np; if (e.moving) e.pcStill = 0; }
     if (Number.isFinite(yaw)) e.yaw = yaw; e.lastSeen = null;
   }
   // his shot: from his terrorist's eye along `dir`; it hits the hero nearest the line within INVADE.aimR (his body, not through walls)
   invFire(pid, dir, players) {
-    const I = this.inv.get(pid), e = I && this.enemies[I.e]; if (!e || e.pc !== pid || !e.alive || e.stun > 0 || e.held || e.thrown) return null;
+    const I = this.inv.get(pid), e = I && this.enemies[I.e]; if (!e || e.pc !== pid || !e.alive || e.stun > 0 || e.disarmed || e.held || e.thrown) return null;
     if (!Array.isArray(dir) || !dir.every(Number.isFinite)) return null; const L = Math.hypot(...dir); if (L < 1e-6) return null; const u = dir.map(v => v / L);
     const now = this.clock || 0; if (now - (e.pcShot || -9) < INVADE.rof * 0.8) return null; e.pcShot = now;
     const o = e.eye(); o[1] -= 0.25; let hit = null, hd = INVADE.range;
@@ -527,14 +541,14 @@ export class Mission {
     return {
       ph: this.phase, tm: r2(this.time), rs: this.reason, x: r2(this.extractT),
       rd: this.radioDown ? 1 : 0,
-      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0, e.ledge ? 1 + e.ledge.side : e.captured ? -1 : 0, e.ledge && e.ledge.by ? e.ledge.by : 0, e.pc ? 1 : 0]),
+      en: this.enemies.map(e => [r2(e.pos[0]), r2(e.pos[1]), r2(e.pos[2]), r2(e.yaw), e.state === 'dead' ? 2 : e.state === 'alert' ? 1 : e.state === 'off' ? 3 : 0, e.moving ? 1 : 0, Math.max(0, e.hp), e.dk || 0, e.held || 0, e.thrown ? 1 : 0, e.stun > 0 ? 1 : 0, e.punchT > 0 ? 1 : 0, e.ledge ? 1 + e.ledge.side : e.captured ? -1 : 0, e.ledge && e.ledge.by ? e.ledge.by : 0, e.pc ? 1 : 0, (e.kneeling ? 1 : 0) + (e.disarmed ? 2 : 0)]),
       ch: this.charges.map(c => [c.armed ? 1 : 0, r2(c.prog), c.boomed ? 1 : 0, r2(c.fuse), c.cut[0] + 2 * c.cut[1] + 4 * c.cut[2], c.wrong, c.clue ? 1 : 0]),
       hs: this.hostages.map(h => [r2(h.pos[0]), r2(h.pos[1]), r2(h.pos[2]), r2(h.yaw), h.dead ? 2 : h.safe ? 3 : h.freed ? 1 : 0, r2(h.prog)]),
     };
   }
   applySnapshot(s) {
     this.phase = s.ph; this.time = s.tm; this.reason = s.rs; this.extractT = s.x;
-    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.pcOn = !!a[14]; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; const lg = a[12] || 0; e.captured = lg === -1; e.ledge = lg >= 1 ? Object.assign(e.ledge || { t: 0, held: 0 }, { side: lg - 1, by: a[13] || null }) : null; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
+    s.en.forEach((a, i) => { const e = this.enemies[i]; if (!e) return; const wasDead = e.state === 'dead'; e.pos = [a[0], a[1], a[2]]; e.yaw = a[3]; e.pcOn = !!a[14]; e.kneelT = a[15] & 1 ? 1 : 0; e.dropT = a[15] & 2 ? 1 : 0; e.state = a[4] === 2 ? 'dead' : a[4] === 1 ? 'alert' : a[4] === 3 ? 'off' : 'idle'; e.moving = !!a[5]; const lg = a[12] || 0; e.captured = lg === -1; e.ledge = lg >= 1 ? Object.assign(e.ledge || { t: 0, held: 0 }, { side: lg - 1, by: a[13] || null }) : null; if (a[11] && !(e.punchT > 0)) e.punchT = (e.melee || MELEE).wind; else if (!a[11]) e.punchT = 0; e.hp = a[6]; e.dk = a[7] || 0; e.held = a[8] || null; e.thrownC = !!a[9]; e.down = !!a[10]; if (e.state === 'dead' && !wasDead) e.deadT = 0; });
     s.ch.forEach((a, i) => { const c = this.charges[i]; if (c) { c.armed = !!a[0]; c.prog = a[1]; c.boomed = !!a[2]; c.fuse = a[3] || 0; const k = a[4] || 0; c.cut = [k & 1, (k >> 1) & 1, (k >> 2) & 1]; c.wrong = a[5] || 0; c.clue = !!a[6]; } }); this.radioDown = !!s.rd;
     s.hs.forEach((a, i) => { const h = this.hostages[i]; if (!h) return; h.pos = [a[0], a[1], a[2]]; h.yaw = a[3]; h.dead = a[4] === 2; h.safe = a[4] === 3; h.freed = a[4] >= 1 && a[4] !== 2; h.prog = a[5]; });
   }

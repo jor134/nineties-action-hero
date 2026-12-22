@@ -16,7 +16,7 @@ import { Rag, ragsBusy, CHEST as RAG_CHEST, HEAD as RAG_HEAD } from './ragdoll.j
 import { Gun, WEAPONS } from './weapons.js';
 import { hitPerson } from './hits.js';
 import { Net, newCode, CODE_CHARS } from './net.js';
-import { Abilities, HEROES , heroMoves } from './heroes.js';
+import { Abilities, HEROES , heroMoves, lockables, pickLimb } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
 import { DynRes } from './dynres.js';
@@ -74,13 +74,14 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), heroTest: store.get('heroTest', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
     // the full-game add-on (unlock.js, 17 Dec): asked of Meta at launch; menus, signs and locks refresh once it answers
+    Progress.test = () => !!this.opts.heroTest;   // heroes not released yet (DEV)
     if (typeof document !== 'undefined') { this.unlock = makeUnlock(store); Progress.paid = Progress.bought = () => this.unlock.full();
       this.unlock.ready.then(() => { if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); if (this.mode === 'dojo' && this.menu && this.menu.page === 'main') this.menuMain(); }).catch(() => { }); }
     else this.unlock = null;
@@ -878,6 +879,7 @@ export class Game {
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
       { id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' },
+      ...Object.entries(HEROES).filter(([, h]) => h.hidden).map(([k, h]) => ({ id: 'htest:' + k, label: (this.heroId === k ? 'STOP PLAYING AS ' : 'PLAY AS ') + h.name + ' (TEST)', note: 'NOT RELEASED: ONLY ON THIS HEADSET' })),
       { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -902,7 +904,7 @@ export class Game {
     if (what === 'near') P.near = P.near % 9 + 1;
     if (what === 'dist') P.dist = { 3: 5, 5: 8, 8: 12, 12: 15, 15: 3 }[P.dist] || 5;
     store.set('ped2', P); this.menuPed();
-    if (what === 'tier') { this.menu.status = 'LOADING...'; this.menu.draw(); for (const H of Object.values(HEROES)) if (H.rig && RIGS[H.rig]) await this.pedTierLoad(H.rig); this.needTune = true; this.addDisplays(); this.menu.status = ''; this.menuPed(); }
+    if (what === 'tier') { this.menu.status = 'LOADING...'; this.menu.draw(); for (const H of Object.values(HEROES)) if (H.rig && !H.hidden && RIGS[H.rig]) await this.pedTierLoad(H.rig); this.needTune = true; this.addDisplays(); this.menu.status = ''; this.menuPed(); }
   }
   // the page you're on, drawn again (the room changed)
   menuRefresh() {
@@ -1068,6 +1070,7 @@ export class Game {
     else if (id === 'pok') this.devUnlock();
     else if (id === 'invade') this.invadeStart();
     else if (id === 'invaders') { this.opts.invaders = this.opts.invaders === false; store.set('invaders', this.opts.invaders); this.roomInfo(); this.menuSettings(); }
+    else if (id.startsWith('htest:')) { const k = id.slice(6), off = this.heroId === k; this.opts.heroTest = !off; store.set('heroTest', !off); this.setHero(off ? START_HEROES[0] : k); this.menuDev(); }
     else if (id === 'invtest') { this.opts.invTest = !this.opts.invTest; store.set('invTest', this.opts.invTest); this.roomInfo(); this.menuDev(); }
     else if (id === 'invleave') this.invadeLeave();
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
@@ -1137,12 +1140,23 @@ export class Game {
     N.on('revive', () => { if (!this.p.alive) { this.p.alive = true; this.p.hp = this.maxHp / 2; if (this.hero.power) this.power = Math.max(this.power || 0, 60); this.say('BACK ON YOUR FEET'); } });
     N.on('shot', m => { this.shotFx(m.o, m.h, m.w, false); this.sfx.play(WEAPONS[m.w] ? WEAPONS[m.w].sound : 'rifle_1', m.o, m.q ? 0.2 : 0.9); });
   }
-  // a terrorist or hostage: full model within NPC_NEAR metres, the light copy (models/lo/, where there is one) beyond
+  // a terrorist Policebot shot in a limb: `down` m lower than standing (on his knees). Gun dropped: it lies on the floor in front of him
+  // and he clutches his arm; otherwise he aims it from where he is
+  limbArms(e, ec, c, down) {
+    const f = forward(e.yaw), r = right(e.yaw), at = (fw, side, up) => add(addScaled(addScaled(e.pos, f, fw), r, side), [0, up, 0]);
+    if (e.disarmed) {
+      ec.gun.setPositionWorld(at(0.55, 0.3, 0.06)); ec.gun.setRotationWorld(qmul(qlook(norm(add(f, scale(r, 0.8)))), qaxis([0, 0, 1], Math.PI / 2)));
+      const pole = at(-0.6, 0, 0.9 - down); c.reach('R', at(0.16, 0.2, 0.98 - down), pole); c.reach('L', at(0.2, 0.17, 1.16 - down), pole); return;
+    }
+    const grip = at(0.3, 0.14, 1.33 - down), L = e.lastSeen ? norm(sub(e.lastSeen, grip)) : f, aim = L[0] * f[0] + L[2] * f[2] < 0.4 ? f : L;
+    ec.gun.setPositionWorld(grip); ec.gun.setRotationWorld(qlook(aim)); c.holdGun(grip, gunPoint(ec.gun, RIFLE.fore));
+  }
   // a terrorist's rifle shown or hidden (only when that changes: the rifle is 32 parts), the near or the far copy
   showGun(ec, on) {
     if (ec.shown === on) return; ec.shown = on; setActive(ec.gun, on);
     if (on && ec.gunFar && ec.gunHi) { setActive(ec.gunHi, ec.gunNear); setActive(ec.gunFar, !ec.gunNear); }
   }
+  // a terrorist or hostage: full model within NPC_NEAR metres, the light copy (models/lo/, where there is one) beyond
   lodChar(kind) {
     const hi = new Character(this.gfx, this.prefabs[kind], kind, this.levelRoot), lp = this.prefabs['lo_' + kind];
     return new LodChar(hi, lp ? new Character(this.gfx, lp, kind, this.levelRoot) : null, NPC_NEAR);
@@ -1182,7 +1196,7 @@ export class Game {
   // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
   async loadHeroes() {
     for (const H of Object.values(HEROES)) {
-      if (!H.rig || !RIGS[H.rig] || this.prefabs['lo_' + H.rig] !== undefined) continue;
+      if (H.hidden || !H.rig || !RIGS[H.rig] || this.prefabs['lo_' + H.rig] !== undefined) continue;
       // the pedestals show a light copy (10k triangles, 512 px: tools/hero_pack.py on the hero itself, in models/lo/); nine full
       // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
       try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + H.rig] = null; /* no light copy: the full one */ }
@@ -1597,7 +1611,7 @@ export class Game {
     } else tap = I.keyPressed('KeyM');
     if (!tap || this.morphFrom || !this.p.alive) return;
     if (this.morphCool > 0) { this.sfx.play('click', this.headWorld(), 0.4); return; }
-    const pool = Object.keys(HEROES).filter(k => k !== this.heroId && !HEROES[k].morph), pick = pool[Math.floor(this.r() * pool.length)];
+    const pool = Object.keys(HEROES).filter(k => k !== this.heroId && !HEROES[k].morph && !HEROES[k].hidden), pick = pool[Math.floor(this.r() * pool.length)];
     const from = this.heroId; this.morphFrom = from; this.morphT = M.time; this.setHero(pick, true); this.morphFrom = from;
     this.sfx.play('power_1', this.headWorld(), 0.7); this.say('FACE OFF: ' + this.hero.name + ' FOR ' + M.time + ' S');
   }
@@ -1964,7 +1978,7 @@ export class Game {
     if (this.abil.stopping) { this.sfx.play('impact_3', this.headWorld(), 0.35); return; }   // Neo's bullet time: they stop short of him   // GP-T800: bullets ping off (not Castor wearing his face)
     if (this.hero.bleed && !this.morphFrom && amt > 0.05 && !this.bleeding) { this.bleeding = true; this.say('YOU ARE BLEEDING - KILL TO HEAL'); }
     this.p.hp -= amt; this.sfx.play(['hurt_1', 'hurt_2', 'hurt_3'], null, 0.8); this.input.haptic(this.input.L, 0.9, 80); this.input.haptic(this.input.R, 0.9, 80);
-    if (this.p.hp <= 0 && this.hero.unkillable && !this.morphFrom) { if (this.p.hp + amt > 0) this.say('DOWN TO A CRAWL - FREE A HOSTAGE'); this.p.hp = 0; return; }   // John Mcellans: never down, just slower
+    if (this.p.hp <= 0 && this.hero.unkillable && !this.morphFrom) { if (this.p.hp + amt > 0) this.say(this.hero.killHeal ? 'DOWN TO A CRAWL - KILL TO RECOVER' : 'DOWN TO A CRAWL - FREE A HOSTAGE'); this.p.hp = 0; return; }   // John Mcellans: never down, just slower
     if (this.p.hp <= 0) { this.p.hp = 0; this.p.alive = false; this.say(this.net.online && this.net.peers.size ? 'YOU ARE DOWN - A TEAMMATE CAN REVIVE YOU' : 'YOU ARE DOWN'); }
   }
 
@@ -2063,7 +2077,7 @@ export class Game {
       for (const id of ['rifle', 'pistol']) { if (!this.hasSlot(id)) continue; const d = dist(pos, this.holsterPose(id).pos), r = id === 'rifle' ? (this.longSpec().sword ? 0.25 : 0.22) : 0.2; if (d < r && d < bd) { bd = d; best = id; } }
       return best;
     }
-    if (this.heldMag || this.support || this.rackG || this.hero.dual) return null;   // Castor: that hand has its own pistol, no magazines
+    if (this.heldMag || this.support || this.rackG || this.hero.dual || this.hero.lock) return null;   /* Policebot: no magazines either */   // Castor: that hand has its own pistol, no magazines
     if (obj && spec.rack && !spec.knife && dist(pos, gunPoint(obj, spec.rack)) < 0.11) return 'rack';
     if (obj && spec.fore && this.gunId === 'rifle' && dist(pos, gunPoint(obj, spec.fore)) < (spec.pump ? 0.14 : 0.2)) return 'fore';
     if (dist(pos, this.bodyPt(HOLSTER.pouch)) < 0.17) return 'pouch';
@@ -2076,7 +2090,7 @@ export class Game {
     if (this.unarmed()) {   // the Predator carries no guns: claws and darts (tryPunch); the hand editor needs both hands free
       this.gunId = null; this.offBlade = false; this.support = false; this.rackG = null; if (this.heldMag) { this.guns[this.heldMag].putBackMag(); this.heldMag = null; }
       for (const k of ['rifle', 'pistol']) setActive(this.gunObj[k], false); if (this.dual) { this.dual.out = false; setActive(this.dual.obj, false); }
-      setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.flashlight(null, null); this.reticleTick(null, null); this.zoneHint(null); this.magDrops(dt); return;
+      this.lockTick(dt, null, null); setActive(this.magObj, false); setActive(this.heldRifleMag, false); this.flashlight(null, null); this.reticleTick(null, null); this.zoneHint(null); this.magDrops(dt); return;
     }
     if (!xr && !this.gunId) this.gunId = this.hasSlot('rifle') ? 'rifle' : 'pistol';   // desktop: always a gun in hand
     const id = this.gunId, G = id && this.guns[id], obj = id && this.gunObj[id];
@@ -2101,7 +2115,7 @@ export class Game {
     const zg = xr ? this.zoneFor(true, gh.pos) : null, zh = xr && !id ? this.zoneFor(true, oh.pos) : null, zo = xr ? (offSword ? 'rifle' : this.offBlade ? null : (zh || this.zoneFor(false, oh.pos))) : null;   // empty-handed, the other hand can draw too
     if (zg !== this.zoneG && zg) I.haptic(this.gunHand, 0.25, 15); if (zo !== this.zoneO && zo) I.haptic(this.offHand, 0.25, 15); this.zoneG = zg; this.zoneO = zo;
     this.zoneHint(zo || zg);
-    this.dualGun(dt);
+    this.dualGun(dt); this.lockTick(dt, obj, pose);
     if (this.menuActive()) { if (G) G.held = xr ? I.down(this.gunHand, 'trigger') : I.mouse.down; return; }   // a menu press must not also fire
     if (xr) {
       // gun hand grip: holster the gun (unless working an objective with it), or draw the gun it is on
@@ -2232,12 +2246,14 @@ export class Game {
   // near plane is 3 cm and the dot sits 4 cm from the eye, beyond it.
   fire(obj, spec, G, hand = this.gunHand, D = null) {   // D: Castor's second pistol (its own hand and recoil)
     if (G.def.pellets && !this.invader) return this.fireShotgun(obj, spec, G);
-    const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8);
-    const d = norm([d0[0] + (this.r() - 0.5) * 2 * s, d0[1] + (this.r() - 0.5) * 2 * s, d0[2] + (this.r() - 0.5) * 2 * s]);
+    const o = gunPoint(obj, spec.muzzle), d0 = gunDir(obj), s = G.def.spread * (this.support || !this.input.xr ? 1 : 1.8), LS = this.lock && this.hero.lock ? this.lockShot(addScaled(o, d0, spec.muzzle[2]), d0) : null;
+    if (LS === 'hold') { G.addRounds(1); this.sfx.play('error', o, 0.4); if (!(this.holdSaid > performance.now())) { this.holdSaid = performance.now() + 3000; this.say('HOSTAGE IN THE WAY'); } return; }   /* Policebot: his gun won't fire through a hostage; the round stays in */
+    const d = LS ? norm(sub(addScaled(addScaled(o, d0, spec.muzzle[2]), LS.d, LS.t), o)) : norm([d0[0] + (this.r() - 0.5) * 2 * s, d0[1] + (this.r() - 0.5) * 2 * s, d0[2] + (this.r() - 0.5) * 2 * s]);
     if (this.invader) { if (!this.p.alive || this.invader.e < 0) return; this.sfx.play(G.def.sound, o, 1); this.input.haptic(hand, 1, 50); this.kick += 0.07 * G.def.recoil; this.shotFx(o, addScaled(o, d, 40), this.gunId, true); this.net.send({ t: 'ef', d: d.map(r3) }); return; }   /* an invader: the host decides what it hit (mission.js invFire) */
     // the shot is traced from the back of the bore line (level with the grip), not the muzzle: point blank, the muzzle can already be
     // inside a terrorist, and a barrel poking through a wall must not shoot through it
-    const back = -spec.muzzle[2], o0 = addScaled(o, d, -back), hit0 = this.raycastShot(o0, d, G.def.range + back), hit = hit0 && { ...hit0, t: hit0.t - back };
+    const back = -spec.muzzle[2], o0 = addScaled(o, d, -back), hit0 = this.raycastShot(o0, d, G.def.range + back), hit = LS ? { kind: 'enemy', id: LS.id, part: LS.part, t: Math.max(0.02, LS.t - back) } : hit0 && { ...hit0, t: hit0.t - back };
+    if (hit && this.hero.lock && hit.part === 'limb') hit.part = 'leg';   /* his own aim at a leg counts the same */
     const hp = addScaled(o, d, hit ? Math.max(0.02, hit.t) : G.def.range);
     this.sfx.play(G.def.sound, o, spec.silent ? 0.22 : 1); this.input.haptic(hand, 1, 50); if (this.support && !D) this.input.haptic(this.offHand, 0.5, 40);
     const k_ = (this.support && !D ? 0.03 : 0.07) * G.def.recoil; if (D) D.kick += k_; else this.kick += k_; const w = D ? 'pistol' : this.gunId; this.shotFx(o, hp, w, true);
@@ -2252,6 +2268,43 @@ export class Game {
     else if (hit.kind === 'target') { const t = this.targets[hit.id]; this.sfx.play('kick_1', hp, 0.8); t.hits++; if (this.drill && this.drill.state === 'run') { if (this.drill.hit(hit.id)) this.say('HIT'); } else if (!t.mover) { t.up = false; t.downT = 2.5; } }
     else this.sfx.play(['impact_3', 'impact_4'], hp, 0.6);
     if (this.drill && this.drill.state === 'run') this.drill.shots++;
+  }
+  // Policebot's targeting (heroes.js lock): with his pistol in hand it holds one terrorist - the one nearest the barrel's line - until
+  // he's down, out of its cone or out of sight; A / X on the gun hand (desktop V) moves to the next one along. A red bracket sits on
+  // the limb the next shot goes for. Not in menus; bosses can't be locked (guns do nothing to them)
+  lockTick(dt, obj, pose) {
+    const L = this.hero.lock, m = this.mission, on = !!(L && obj && pose && m && this.p.alive && this.gunId === 'pistol' && !this.menuActive());
+    if (!on) { this.lock = null; if (this.lockMark) setActive(this.lockMark, false); return; }
+    const o = gunPoint(obj, pose.spec.muzzle), d = gunDir(obj), head = this.headWorld(), I = this.input;
+    const sees = e => { const k = e.kneeling ? 0.45 : 0; return this.world.los(head, [e.pos[0], e.pos[1] + 1.25 - k, e.pos[2]]) || this.world.los(head, [e.pos[0], e.pos[1] + 0.6 - k * 0.5, e.pos[2]]); };
+    const was = this.lock && this.lock.id; this.lockLook = (this.lockLook || 0) - dt;
+    if (this.lock) { const e = m.enemies[this.lock.id], ok = e && lockables(L, o, d, [e], () => true, L.keep).length; if (!ok) this.lock = null; }
+    if (this.lockLook <= 0) {   /* sight checks ten times a second, not every frame */
+      this.lockLook = 0.1;
+      if (this.lock) { this.lock.gone = sees(m.enemies[this.lock.id]) ? 0 : this.lock.gone + 0.1; if (this.lock.gone > L.lost) this.lock = null; }
+      if (!this.lock) { const c = lockables(L, o, d, m.enemies, sees); if (c.length) this.lock = { id: c.reduce((a, b) => (b.c > a.c ? b : a)).id, gone: 0 }; }
+    }
+    if (I.xr ? I.pressed(this.gunHand, 'a') : I.keyPressed('KeyV')) {
+      const c = lockables(L, o, d, m.enemies, sees, L.keep), i = this.lock ? c.findIndex(x => x.id === this.lock.id) : -1;
+      if (c.length > (i >= 0 ? 1 : 0)) this.lock = { id: c[(i + 1) % c.length].id, gone: 0 };
+    }
+    if (this.lock && this.lock.id !== was) { this.sfx.play('ui_1', head, 0.35); I.haptic(this.gunHand, 0.35, 25); }
+    if (!this.lockMark) this.lockMark = this.gfx.draw(null, new Geo().ring([0, 0, 0], 0.07, 0.085, 4).ring([0, 0, 0], 0, 0.012, 12), this.mat.laser, 'lock-on');
+    setActive(this.lockMark, !!this.lock); if (!this.lock) return;
+    const e = m.enemies[this.lock.id], P = pickLimb(e, o, d)[0]; this.lock.at = P.at;
+    const v = sub(P.at, head), l = len(v), n = norm(v), at = addScaled(head, n, Math.max(0.3, l - 0.3)), k = Math.max(1, l / 6);   /* just in front of him, and never smaller than it looks at 6 m */
+    this.lockMark.setPositionWorld(at); this.lockMark.setRotationWorld(qmul(qlook(n), qaxis([1, 0, 0], Math.PI / 2))); this.lockMark.setScalingLocal([k, k, k]);
+  }
+  // where a locked shot goes: { d, t, part } to the first limb with a clear line, 'hold' with a hostage in the way (it won't fire
+  // through one), null with a wall in the way (the shot then flies where the barrel points)
+  lockShot(o, d) {
+    const e = this.lock && this.mission && this.mission.enemies[this.lock.id]; if (!e || !e.alive) return null; let hold = false;
+    for (const P of pickLimb(e, o, d)) {
+      const v = sub(P.at, o), t = len(v), u = norm(v), w = this.world.ray(o, u, t); if (w && w.t < t - 0.12) continue;
+      if (this.mission.hostages.some(h => !h.dead && !h.safe && hitPerson(o, u, h.pos, h.yaw, h.freed ? 'stand' : 'kneel', t))) { hold = true; continue; }
+      return { d: u, t, part: P.part, id: this.lock.id };
+    }
+    return hold ? 'hold' : null;
   }
   // the shotgun: pellets in a cone, each hurting less past `near` m down to nothing at `far`; hits on one terrorist add up
   fireShotgun(obj, spec, G) {
@@ -2277,7 +2330,7 @@ export class Game {
   raycastShot(o, d, range) {
     const w = this.world.ray(o, d, range); let best = w ? { t: w.t, kind: 'world' } : null; const near = h => (!best || h.t < best.t);
     if (this.mission) {
-      this.mission.enemies.forEach((e, i) => { if (!e.alive) return; const h = hitPerson(o, d, e.pos, e.yaw, 'stand', range); if (h && near(h)) best = { t: h.t, kind: 'enemy', id: i, part: h.part }; });
+      this.mission.enemies.forEach((e, i) => { if (!e.alive) return; const h = hitPerson(o, d, e.pos, e.yaw, e.kneeling ? 'kneel' : 'stand', range); if (h && near(h)) best = { t: h.t, kind: 'enemy', id: i, part: h.part }; });
       this.mission.hostages.forEach((hs, i) => { if (hs.dead || hs.safe) return; const h = hitPerson(o, d, hs.pos, hs.yaw, hs.freed ? 'stand' : 'kneel', range); if (h && near(h)) best = { t: h.t, kind: 'hostage', id: i }; });
     }
     if (this.mode === 'dojo' && this.targets) this.targets.forEach((tg, i) => {
@@ -2419,6 +2472,7 @@ export class Game {
       { const KH = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).killHeal; if (KH && e.by === (this.net.id || 'me') && this.p.alive && this.p.hp < this.maxHp) { this.p.hp = Math.min(this.maxHp, this.p.hp + KH); this.say('+' + KH + ' HEALTH'); } }   // Castor Trays: a kill heals him, in any face
       if (this.hero.bleed && e.by === (this.net.id || 'me') && this.p.alive) { this.p.hp = Math.min(this.maxHp, this.p.hp + this.hero.bleed.heal); if (this.bleeding) this.say('BLEEDING STOPPED'); this.bleeding = false; }   // the Predator heals on a kill
     }
+    else if (e.t === 'limb') { const en = m && m.enemies[e.e]; if (en) { this.sfx.play(e.part === 'arm' ? 'clink_1' : 'impact_2', en.pos, 0.9); this.sfx.play(['hurt_1', 'hurt_2'], en.pos, 0.5); } }   // Policebot: a gun dropped, or a man on his knees
     else if (e.t === 'shout') { /* the terrorist spotted someone */ }
     else if (e.t === 'disarmed') this.sfx.play('ok', m && m.charges[e.id].pos);
     else if (e.t === 'thrown') { const ec = this.enemyChars && this.enemyChars[e.e]; if (ec && ec.rag) { ec.rag.setPin(null); ec.rag.launch(e.v); } if (m && m.enemies[e.e] && !this.net.isHost) m.enemies[e.e].held = null; }
@@ -2709,6 +2763,9 @@ export class Game {
       }
       if (ec.gunFar && ec.gunHi) { const nearG = d < (ec.gunNear ? NPC_NEAR + 1 : NPC_NEAR); if (nearG !== ec.gunNear) { ec.gunNear = nearG; if (ec.shown) { setActive(ec.gunHi, nearG); setActive(ec.gunFar, !nearG); } } }
       if (c) { c.setVisible(e.state !== 'off' && (!far || e.state === 'dead')); if (far || e.state === 'off') { this.showGun(ec, false); return; } c.place(e.pos, e.yaw); }
+      if (e.kneeling && c && e.alive && !e.held && !e.thrown && !e.thrownC && !ec.rag) {   // shot in the leg (Policebot): down on his knees, still shooting unless he dropped his gun
+        c.place(add(e.pos, [0, -(c.len.legL ? c.len.legL[1] * 0.92 + 0.1 : 0.5), 0]), e.yaw); c.kneel(); this.showGun(ec, true); this.limbArms(e, ec, c, 0.45); return;
+      }
       if (e.captured && c) { this.showGun(ec, false); c.kneel(); c.handsOnHead(); return; }   // pulled back up off the ledge: on his knees
       if (e.state === 'dead' && e.fell && e.boss && c) { ec.ragTried = true; c.place(e.pos, e.yaw); c.dieAnim(Math.min(e.deadT, 3), 0); this.showGun(ec, false); return; }   // off the roof (mission.js): the fall, then his death where he lands
       // (18 Dec, Jordan: one held and shot hung dead, upright in the air) the ragdoll that hung from your hand keeps its pin when he
@@ -2736,6 +2793,7 @@ export class Game {
         c.animate(dt, e.pos[1], { parts: 'legs', aim: false }); c.fistsUp(pk, st, ec.punchSide || 'R'); return;
       }
       this.showGun(ec, true);
+      if (e.disarmed && c) { c.animate(dt, e.pos[1], { parts: 'legs', aim: false }); this.limbArms(e, ec, c, 0); return; }
       const f = forward(e.yaw), r = right(e.yaw), alert = e.state === 'alert'; ec.strikeT = Math.max(0, (ec.strikeT || 0) - dt);
       const pk = e.punchT > 0 ? clamp(1 - e.punchT / (e.melee || MELEE).wind, 0, 1) : 0, st = ec.strikeT / 0.25;   // wind-up 0..1, strike 1..0
       const grip = add(addScaled(addScaled(e.pos, f, (alert ? 0.3 : 0.22) - 0.2 * pk + 0.45 * st), r, 0.14), [0, (alert ? 1.33 : 1.08) + 0.12 * pk, 0]);
@@ -2894,6 +2952,7 @@ export class Game {
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0.045, -0.01, 0.12]))); this.wrist.obj.setRotationWorld(qmul(W.quat, WRIST_Q)); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     let ammo = this.hero.dpGuns && !this.dpGunsFound ? 'NO GUNS: A DEATH-PUNCH KILL EARNS THEM' : this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.swordOut ? 'SWORD' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
+    if (this.hero.lock && !this.hero.noGuns) ammo = `SILVER ${this.gunId === 'pistol' ? this.guns.pistol.rounds : '-'}  SPARE ${this.pool || 0}  ${this.gunId === 'pistol' ? (this.lock ? 'LOCKED ON' : 'NO TARGET') : 'HOLSTERED'}`;
     if (this.dual && !this.morphFrom) {   // Castor: both gold pistols, by hand (- = on the hip), and Face Off
       const main = this.gunId === 'pistol' ? this.guns.pistol.rounds : '-', off = this.dual.out ? this.dual.G.rounds : '-', gs = this.gunSide;
       ammo = this.hero.sidearm === 'silver' ? `SILVER  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  SPARE ${this.pool || 0}` : `GOLD  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  FACE OFF ${this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY'}`;

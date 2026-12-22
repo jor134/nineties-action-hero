@@ -19,7 +19,7 @@ got = P.complete('prison'); assert.deepEqual(got.heroes.sort(), ['noir'], 'the P
 got = P.complete('futurecity'); assert.deepEqual(got.heroes, ['neo'], 'Future City opens Key Neo'); assert(got.maps.includes('THE FUTURE BATTLEFIELD'), 'and the Battlefield');
 assert(P.heroFrom('t800') === 'THE FUTURE BATTLEFIELD' && !P.heroOpen('t800'));
 assert.deepEqual(P.complete('battlefield').heroes, ['t800'], 'the Battlefield opens GP-T800 (17 Dec)');
-assert(Object.keys(HEROES).every(h => P.heroOpen(h)), 'all nine');
+assert(Object.keys(HEROES).filter(h => !HEROES[h].hidden).every(h => P.heroOpen(h)), 'all nine');
 assert.deepEqual(P.complete('prison'), { maps: [], heroes: [] }, 'again: nothing new');
 // DEV > UNLOCK EVERYTHING: opens it all, saves nothing; off again: back as it was
 const Q = new Progress(); Q.all = true; assert(Q.mapOpen('prison') && Q.heroOpen('neo')); Q.all = false; assert(!Q.mapOpen('dam'));
