@@ -64,6 +64,7 @@ export class Mission {
   update(dt, players) { this.clock = (this.clock || 0) + dt; this.players = players; this.events.splice(0, this.served || 0); const r = this.step(dt, players); this.served = this.events.length; return r; }
   step(dt, players) {
     if (this.phase === PHASE.WON || this.phase === PHASE.LOST) return this.events;
+    if (this.def.arena) return this.events;   // a PvP map: no clock, terrorists or helicopter
     this.time -= dt;
     // (18 Dec, Jordan) out of time ends every mission now, bombs or not (so a hostage's 5 minutes always count); each mission got 5 more
     if (this.time <= 0) { const armed = this.charges.some(c => c.armed); return this.end(false, armed || this.def.timeoutAny ? (this.def.timeoutMsg || 'THE DAM WAS DESTROYED') : 'OUT OF TIME - THEY GOT AWAY'); }

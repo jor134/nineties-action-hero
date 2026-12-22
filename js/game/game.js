@@ -18,6 +18,7 @@ import { hitPerson } from './hits.js';
 import { Net, newCode, CODE_CHARS } from './net.js';
 import { Raptor } from './wle/raptor.js';
 import { Twin } from './twin.js';
+import { Crowd } from './crowd.js';
 import { Abilities, HEROES , heroMoves, lockables, pickLimb } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
@@ -30,6 +31,7 @@ import { planBoxes } from './mapplan.js';
 import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
+const ARENA = { full: 3, near: 9, half: 18, third: 32 };   // drawing 16 players (arenaRank): see the arena section
 const LOD_NEAR = 3, LOD_MAX = 5;   // metres to a pedestal before its full hero shows; how many full heroes at once (18 Dec, Jordan: 5 within 3 m, full)
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
@@ -176,6 +178,7 @@ export class Game {
 
   // ---------- levels ----------
   clearLevel() {
+    this.arenaEnd();
     this.twinDrop(); this.corpses = [];
     this.rags = new Set(); this.barrage = null; this.skyMats = [];
     for (const h of this.levelLoops || []) h.stop(); this.levelLoops = [];
@@ -957,6 +960,7 @@ export class Game {
   }
   menuPause() {
     if (this.invader) return this.menuInvader();
+    if (this.arena) return this.menuArena();
     const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : ((this.levelDef && this.levelDef.title) || 'THE DOJO');
     M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'map', label: 'MAP & OBJECTIVES' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' }, { id: 'restart', label: 'RESTART MISSION', disabled: !host }, { id: 'dojo', label: 'ABORT TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS' }]); M.draw();
   }
@@ -1074,6 +1078,9 @@ export class Game {
     else if (id === 'invade') this.invadeStart();
     else if (id === 'invaders') { this.opts.invaders = this.opts.invaders === false; store.set('invaders', this.opts.invaders); this.roomInfo(); this.menuSettings(); }
     else if (id.startsWith('htest:')) { const k = id.slice(6), off = this.heroId === k; this.opts.heroTest = !off; store.set('heroTest', !off); this.setHero(off ? START_HEROES[0] : k); this.menuDev(); }
+    else if (id === 'arun') { this.arena.run = { i: -1, t: 0 }; this.arena.res = {}; this.arenaNext(); this.paused = false; this.menu.show(false); }
+    else if (id === 'anum') { const N = [15, 11, 7, 0]; this.arenaCrowd(N[(N.indexOf(this.arena.n) + 1) % N.length]); this.arena.run = null; this.menuArena(); }
+    else if (id === 'adet') { this.arena.det = this.arena.det === 'auto' ? 'light' : 'auto'; this.arena.run = null; this.arenaReset(); this.menuArena(); }
     else if (id === 'invtest') { this.opts.invTest = !this.opts.invTest; store.set('invTest', this.opts.invTest); this.roomInfo(); this.menuDev(); }
     else if (id === 'invleave') this.invadeLeave();
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
@@ -1350,7 +1357,7 @@ export class Game {
   }
   // the hand editor's SAVE: this hero's hand kept on this headset (null: forget it, the server has it now)
   saveHandsLocal(rig, data) { const L = store.get('handsLocal', {}); if (data) L[rig] = data; else delete L[rig]; store.set('handsLocal', L); if (data) HANDSET[rig] = data; }
-  dropRemoteVisual(r) { if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show.dual && r.show.dual.destroy(); r.show.tw && r.show.tw.root.destroy(); r.show = null; } }
+  dropRemoteVisual(r) { if (r.shows) { const S = r.shows, on = r.show; r.shows = null; for (const k in S) if (S[k] !== on) { r.show = S[k]; this.dropRemoteVisual(r); } r.show = on; } if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show.dual && r.show.dual.destroy(); r.show.tw && r.show.tw.root.destroy(); r.show = null; } }
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
 
   // ---------- player ----------
@@ -2639,7 +2646,7 @@ export class Game {
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
     this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt; if (this.blockSaid > 0) this.blockSaid -= dt;
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
-    this.twinTick(dt);
+    this.twinTick(dt); this.arenaTick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     // GP-T800's power: runs down in a mission; at zero he shuts down (down, a teammate can revive him: he comes back with a minute)
     if (this.hero.power && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {
@@ -2895,6 +2902,55 @@ export class Game {
     if (O) c.armYCH(os, O.pos, O.quat, gun && twoHand ? POSE.fore : (poses.off || open), dt, offHolds ? HOLD : 1.3);
   }
 
+  // ---------- the arena (levels/cave.js) and its 16-hero frame-rate test ----------
+  // 15 heroes walk, aim and fire about you, drawn by the same code as real teammates (poseRemotes). What 16 on a headset needs:
+  //  - models: the three nearest within ARENA.near metres show the detailed copy (30-60k triangles), everyone else the light one (15-47k)
+  //  - bones: only heroes you can see are posed; past ARENA.half metres every second frame, past ARENA.third every third
+  // The test steps through 0, 7, 11 and 15 of them and keeps the frame rate of each (pause menu, and on your wrist)
+  arenaTick(dt) {
+    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (!on) { if (this.arena) this.arenaEnd(); return; }
+    if (!this.arena) { this.arena = { n: 0, det: 'auto', res: {}, run: { i: -1, t: 0 }, got: [], T: [], wait: 0 }; this.arenaLoad(); }
+    const A = this.arena, now = performance.now(); if (this.paused || !A.ready) return;
+    if (A.crowd) { const shots = A.crowd.tick(Math.min(dt, 0.05)); for (const b of A.crowd.bots) { let r = this.remotes.get(b.id); if (!r) this.remotes.set(b.id, r = { id: b.id, show: null }); r.pose = A.crowd.pose(b); r.seen = now; } for (const s of shots) { this.shotFx(s.o, s.h, s.w, false); this.sfx.play(WEAPONS[s.w].sound, s.o, 0.7); } }
+    // the frame rate: frames shown over the time they took, and the slowest one in twenty
+    if (A.wait > 0) A.wait -= dt; else if (dt > 0 && dt < 0.5) { A.T.push(dt); if (A.T.length > 1200) A.T.shift(); }
+    if ((A.showT = (A.showT || 0) - dt) <= 0 && A.T.length > 20) { A.showT = 0.5; const s = A.T.slice().sort((a, b) => b - a), sum = s.reduce((a, b) => a + b, 0), k = Math.max(1, Math.floor(s.length / 20)); A.fps = Math.round(s.length / sum); A.low = Math.round(k / s.slice(0, k).reduce((a, b) => a + b, 0)); A.sharp = Math.round(this.dynres.scale * 100); }
+    if (A.run) { A.run.t += dt; if (A.run.t > 15) { A.res[A.n + ' ' + A.det] = { n: A.n, det: A.det, fps: A.fps, low: A.low, sharp: A.sharp }; this.arenaNext(); } }
+  }
+  arenaNext() {
+    const A = this.arena, STEPS = [[0, 'auto'], [7, 'auto'], [11, 'auto'], [15, 'auto'], [15, 'light']]; A.run.i++; A.run.t = 0; const s = STEPS[A.run.i];
+    if (!s) { A.run = null; this.say('TEST DONE - PAUSE TO SEE THE RESULTS'); return; }
+    A.det = s[1]; this.arenaCrowd(s[0]); this.say(`TEST ${A.run.i + 1} OF ${STEPS.length}: ${s[0] + 1} PLAYERS${s[1] === 'light' ? ', LIGHT MODELS' : ''}`);
+  }
+  arenaReset() { const A = this.arena; A.T = []; A.wait = 4; A.fps = 0; A.low = 0; }   // 4 s to settle before it counts
+  arenaCrowd(n) {
+    const A = this.arena; for (const [id, r] of [...this.remotes]) if (id.startsWith('bot:')) { this.dropRemoteVisual(r); this.remotes.delete(id); }
+    const ids = Object.keys(HEROES).filter(k => !HEROES[k].hidden), near = this.levelDef.points.filter(p => Math.hypot(p[0], p[2]) < 42); A.n = n; A.crowd = n ? new Crowd(this.world, near, ids, n, this.r) : null; this.arenaReset();
+  }
+  // the detailed copies of the heroes in it, loaded with the map and let go with it
+  async arenaLoad() {
+    const A = this.arena; this.say('LOADING 15 HEROES'); while (this.arena === A && Object.values(HEROES).some(H => !H.hidden && this.prefabs['lo_' + H.rig] === undefined)) await new Promise(r => setTimeout(r, 200)); if (this.arena !== A) return;   /* the light copies come with the dojo */
+    for (const H of Object.values(HEROES)) { if (H.hidden || this.prefabs['mid_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/mid/')); if (this.arena !== A) { if (pf && pf.destroy) try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['mid_' + H.rig] = pf; A.got.push('mid_' + H.rig); } catch (e) { console.warn('no mid copy', H.rig, e); } }
+    A.ready = true; this.needTune = true; this.arenaNext();
+  }
+  arenaEnd() {
+    const A = this.arena; if (!A) return; this.arena = null; for (const [id, r] of [...this.remotes]) if (id.startsWith('bot:')) { this.dropRemoteVisual(r); this.remotes.delete(id); }
+    if (A.got.length) this.dropPrefabs(A.got);
+  }
+  arenaRank() {
+    const h = this.headWorld(), f = qrot(this.headQuat(), [0, 0, -1]); this.arenaFrame = (this.arenaFrame || 0) + 1; const L = [];
+    let i = 0; for (const r of this.remotes.values()) { if (!r.pose || !r.pose.h) continue; const v = sub(r.pose.h, h); r.far = len(v); r.seenBy = r.far < 3 || (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / r.far > 0.25; r.slot = i++; L.push(r); }
+    L.sort((a, b) => a.far - b.far).forEach((r, k) => { r.close = k < (r.close ? ARENA.full + 1 : ARENA.full) && r.far < (r.close ? ARENA.near + 2 : ARENA.near); });
+  }
+  arenaModel(r, rig) { const P = this.prefabs, mid = P['mid_' + rig] && 'mid_' + rig, lo = P['lo_' + rig] && 'lo_' + rig; return (r.close && (!this.arena || this.arena.det === 'auto') ? mid || lo : lo || mid) || (P[rig] ? rig : null); }
+  arenaRests(r) { if (!r.show.posed) { r.show.posed = true; return false; } return !r.seenBy || (r.far > ARENA.third ? (this.arenaFrame + r.slot) % 3 !== 0 : r.far > ARENA.half && (this.arenaFrame + r.slot) % 2 !== 0); }
+  arenaLines() { const A = this.arena; return [`${A.n + 1} PLAYERS  ${A.det === 'auto' ? 'NEAR ONES DETAILED' : 'ALL LIGHT'}`, A.fps ? `${A.fps} FRAMES A SECOND  LOW ${A.low}` : A.ready ? 'SETTLING...' : 'LOADING...', `SHARPNESS ${A.sharp || 100}%${A.run ? `  TEST ${A.run.i + 1} OF 5` : ''}`]; }
+  menuArena() {
+    const M = this.menu, A = this.arena; M.page = 'pause'; M.title = 'FRAME TEST'; M.sub = Object.keys(A.res).length ? 'WANTED: 72 OR MORE. TELL CLAUDE THESE NUMBERS' : 'HOW MANY HEROES CAN THIS HEADSET DRAW?';
+    M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'arun', label: 'RUN THE WHOLE TEST AGAIN', note: '75 SECONDS: LOOK ROUND SLOWLY', disabled: !A.ready }, { id: 'anum', label: 'PLAYERS: ' + (A.n + 1), note: 'TRY ONE NUMBER BY HAND', disabled: !A.ready }, { id: 'adet', label: 'NEAR HEROES: ' + (A.det === 'auto' ? 'DETAILED' : 'LIGHT'), disabled: !A.ready },
+      ...Object.values(A.res).map((q, i) => ({ id: 'ares' + i, label: `${q.n + 1} PLAYERS${q.det === 'light' ? ' (LIGHT)' : ''}: ${q.fps}  LOW ${q.low}`, note: `SHARPNESS ${q.sharp}%`, disabled: true })), { id: 'dojo', label: 'BACK TO THE DOJO' }]); M.draw();
+  }
+
   // ---------- The Rapture (heroes.js raptor, twin.js, wle/raptor.js) ----------
   // your own raptor: his shoulders just behind your eyes (his head and neck hidden), his claws on your controllers
   poseRaptor(dt) {
@@ -2980,16 +3036,19 @@ export class Game {
     setActive(this.blinkMesh[0], !black); setActive(this.blinkMesh[1], black); const o = this.blinkMesh[black ? 1 : 0], k = black ? 1 : 1 + (1 - this.dim) * 3;   /* the ring slides in from outside your view */
     o.setPositionWorld(addScaled(h, f, 0.5)); o.setRotationWorld(qmul(q, qaxis([1, 0, 0], Math.PI / 2))); o.setScalingLocal([k, 1, k]);
   }
-  poseRemotes(dt) {
+  poseRemotes(dtF) {
+    const AR = this.levelDef && this.levelDef.arena && this.mode === 'mission'; if (AR) this.arenaRank();
     for (const r of this.remotes.values()) {
+      let dt = dtF;
       const P = r.pose; if (!P || !P.h) continue;
       if (HEROES[P.hk] && RIGS[HEROES[P.hk].rig] && RIGS[HEROES[P.hk].rig].raptor) { this.remoteRaptor(r, P, HEROES[P.hk].rig, dt); continue; }
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') this.needTune = true;
       // (17 Dec, Jordan: friends looked low to each other) a friend is his hero's full model, loaded when he's first seen playing him;
       // the mid (or light) copy only stands in while it loads. Only the heroes someone is playing stay loaded (dropIdleHeroes)
       const HR = HEROES[P.hk] && HEROES[P.hk].rig, fk = HR && (this.prefabs[HR] ? HR : this.prefabs['mid_' + HR] ? 'mid_' + HR : this.prefabs['lo_' + HR] ? 'lo_' + HR : null);
-      if (HR && !this.prefabs[HR]) this.wantHero(HR);
-      const rk = P.dg && this.prefabs['hero_' + P.dg] ? 'hero_' + P.dg : fk || 'hero', rig = rk === fk ? HR : rk;   // P.dg: Ethan Prey disguised as that terrorist
+      if (HR && !AR && !this.prefabs[HR]) this.wantHero(HR);
+      const rk = AR && HR ? this.arenaModel(r, HR) || 'hero' : P.dg && this.prefabs['hero_' + P.dg] ? 'hero_' + P.dg : fk || 'hero', rig = (AR && HR && rk !== 'hero') || rk === fk ? HR : rk;   // P.dg: Ethan Prey disguised as that terrorist
+      if (AR && r.show && r.show.rk !== rk) { const S = r.shows = r.shows || {}, o = r.show; S[o.rk] = o; o.c.setVisible(false); setActive(o.gun, false); if (o.dual) setActive(o.dual, false); r.show = S[rk] || null; }   /* a 16-player match: his near and far models both kept, one shown */
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rig, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };
       if (!r.show) continue;
@@ -3007,6 +3066,7 @@ export class Game {
       }
       if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; r.crawlAt = null; r.crawlV = 0; r.crawlCT = 0; r.crawlYaw = undefined; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
       c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
+      if (AR) { r.held = (r.held || 0) + dt; if (this.arenaRests(r)) continue; dt = r.held; r.held = 0; }
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
       if (r.splitT !== null && r.splitT !== undefined) { r.splitT += dt; const w = splitsAmount(r.splitT, HEROES.jcvd.deathPunch.splits); if (w > 0 && c.splits) c.splits(w, P.b[1]); else if (r.splitT > 2) r.splitT = null; }
       const gs = P.hand || 'R', os = gs === 'R' ? 'L' : 'R', gp = gs === 'R' ? P.r : P.l, op = os === 'R' ? P.r : P.l, gpose = P.g || gp;   // P.g: the gun's own pose (two-handed, tilted pistol)
@@ -3052,7 +3112,8 @@ export class Game {
       const main = this.gunId === 'pistol' ? this.guns.pistol.rounds : '-', off = this.dual.out ? this.dual.G.rounds : '-', gs = this.gunSide;
       ammo = this.hero.sidearm === 'silver' ? `SILVER  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  SPARE ${this.pool || 0}` : `GOLD  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  FACE OFF ${this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY'}`;
     }
-    if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}${m.enemies.some(e => e.hvt) ? (m.enemies.some(e => e.hvt && e.state !== 'dead') ? '  BOSS UP' : '  BOSS DOWN') : ''}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
+    if (this.arena) this.wrist.set(this.arenaLines(), {});
+    else if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}${m.enemies.some(e => e.hvt) ? (m.enemies.some(e => e.hvt && e.state !== 'dead') ? '  BOSS UP' : '  BOSS DOWN') : ''}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo, ...this.abil.labelLines()]); }   // the ability lines (meters and cool-downs) in the dojo too
     // banner in front of the head
     if (this.msgs.length) {

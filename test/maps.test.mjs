@@ -48,7 +48,7 @@ for (const [key, LV] of Object.entries(LEVELS)) {
     if (seed === 1) {
       const m = new Mission(L.def, w, seed), pl = { id: 'a', head: [L.start[0][0], L.start[0][1] + 1.6, L.start[0][2]], feet: L.start[0].slice(), alive: true };
       try { for (let t = 0; t < 120; t += 0.1) m.update(0.1, [pl]); } catch (e) { assert.fail(`${tag}: the mission threw while running: ${e.stack}`); }
-      assert(m.enemies.length > 0, `${tag}: no terrorists`);
+      assert(m.enemies.length > 0 || D.arena, `${tag}: no terrorists`);
     }
   }
   console.log(`${tag}: ok (${D.title}, ${D.enemies.length} terrorists, ${Math.round(D.time / 60)} min)`);
