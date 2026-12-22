@@ -156,10 +156,10 @@ this list (newest first within each section), then remove items as they're done 
 ## Released (22 Dec 2026)
 - **Out on the Meta Horizon Store** (22 Dec, Jordan): https://www.meta.com/experiences/1802225711300215/ (Early Access, free, Full Game add-on approved).
 - **PvP step 1 passed (22 Dec, Jordan's second cave test, bigger map)**: 16 players 72 fps, low 72, sharpness 100%; all light 72 / low 64 / 95%; 12 players 71 / low 58 / 94%; 8: 72 / 67 / 100%. GPU 100% in the overlay at times, so little headroom for effects. Go for 16; next is step 2, the server. Fixed from his video: a thin green line in the dirt (solid-dirt squares sat 2.4 cm low), the raptor's arm through the wrist screen.
-- **Discord server set up (22 Dec)**: "Danger Back", owned by vrfuture, hordan84 = Manager, a Quest role, invite https://discord.gg/MDKKxPfyX (never expires), webhook "In-game feedback" in #game-feedback (staff only). Jordan still has to: upload the icon, paste the webhook URL into the Worker secret `DISCORD_FEEDBACK_WEBHOOK`. JOIN OUR DISCORD is in the game's main menu (opens beside the game, like You Can't Hide's) and on the studio site (22 Dec): check it in the headset.
+- **Discord server set up (22 Dec)**: "Danger Back", owned by vrfuture, hordan84 = Manager, a Quest role, invite https://discord.gg/MDKKxPfyX (never expires), webhook "In-game feedback" in #game-feedback (staff only). Icon uploaded and the webhook secret `DISCORD_FEEDBACK_WEBHOOK` added (both 22 Dec, Jordan); still to do: one test message from the game. JOIN OUR DISCORD is in the game's main menu (opens beside the game, like You Can't Hide's) and on the studio site (22 Dec): check it in the headset.
 - **Launch campaign**: 10 days, one post a day on Instagram and YouTube, 22 Dec 6 pm to 31 Dec (Metricool; loaded as drafts, live once Jordan says yes). Videos are
   in the studio site's /media (danger-back-*.mp4). Stages: opening film, film + gameplay, all the AI films.
-- **Still to do after release**: one real purchase test; the Discord server and its feedback webhook (feedback can't send until then) ; invaders in a headset (on for everyone since 22 Dec).
+- **Still to do after release**: one real purchase test; a test feedback message from the game; invaders in a headset (on for everyone since 22 Dec).
 
 ## Before the store release
 - **Free game + add-on (17 Dec)**: Meta add-on "Full Game: The Whole Crew", SKU `full_game`, durable, US$14.99 (draft). Free: dojo,
