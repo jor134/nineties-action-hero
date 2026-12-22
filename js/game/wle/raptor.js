@@ -1,7 +1,7 @@
 // The Rapture's body (22 Dec): a two-legged animal can't use the heroes' human skeleton (chars.js Character), so he has his own: the clips
 // from his model (tools/raptor_make.py: idle, walk, run, roar) blended by how fast he moves over the ground, his arms put on your
 // controllers, his jaw opened on a slash. Same calls as Character where the game shares them.
-import { setActive } from './gfx.js';
+import { setActive, Gfx } from './gfx.js';
 import { sub, add, norm, scale, addScaled, cross, dot, qrot, qmul, qfromTo, qyaw, qaxis, qnorm, ikElbow, forward, right, dist, clamp } from '../math.js';
 
 const P = o => o.getPositionWorld([0, 0, 0]), Q = o => o.getRotationWorld([0, 0, 0, 1]);
@@ -15,6 +15,7 @@ export class Raptor {
     this.kind = kind; this.raptor = true; this.ok = true; this.gfx = gfx; this.b = {}; this.len = {}; this.visible = true;
     this.root = gfx.node(parent, kind); this.holder = gfx.node(this.root, kind + '-model'); this.holder.setRotationLocal(qyaw(Math.PI));   // the model faces +Z; ours face -Z
     const inst = gfx.engine.scene.instantiate(prefab).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = this.holder; inst.setTransformLocal(t); this.inst = inst;
+    { const sh = o => { for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, 0.3, 18); for (const c of o.children) sh(c); }; sh(inst); }   // wet hide, as in his film
     this.by = new Map(); const walk = o => { if (o.name && !this.by.has(o.name)) this.by.set(o.name, o); for (const c of o.children) walk(c); }; walk(inst);
     this.w = { idle: 1, walk: 0, run: 0, roar: 0 }; this.ph = { idle: Math.random(), walk: 0, run: 0, roar: 0 }; this.v = 0; this.last = null; this.bite = 0; this.downT = 0; this.yaw = 0; this.pos = [0, 0, 0];
     Raptor.ready();

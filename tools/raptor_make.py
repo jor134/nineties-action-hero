@@ -98,10 +98,23 @@ for k, j in enumerate(keep):
     p = par[j]
     while p not in keep and p in joints: p = par[p]
     nodes[(keep.index(p) + 2) if p in keep else 1].setdefault('children', []).append(k + 2)
-def recolour(pic):   # (22 Dec, Jordan: "green and blue instead" of purple and blue) his teal hide green, his purple stripes blue; belly, mouth, teeth and claws as they were; all lighter: in shade he read as black
-    a = np.asarray(pic, np.float32) / 255; mx, mn = a.max(-1), a.min(-1); d = mx - mn + 1e-6; r, g, b = a[..., 0], a[..., 1], a[..., 2]; h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60; s = d / (mx + 1e-6)
+def fbm(h, w, cells, seed):   # soft blotches: value noise, three sizes
+    r = np.random.default_rng(seed); o = np.zeros((h, w), np.float32); k = 0
+    for m, a in ((1, .55), (2.3, .3), (5, .15)): n = int(cells * m); o += a * np.asarray(Image.fromarray((r.random((n, n)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 255
+    return o
+def scales(h, w, cell, seed):   # small pebbled scales: light in the middle, dark seams (distance to the nearest of a jittered grid's points)
+    r = np.random.default_rng(seed); gy, gx = h // cell + 3, w // cell + 3; P = r.random((gy, gx, 2)) * .7 + .15; Y, X = np.mgrid[0:h, 0:w].astype(np.float32) / cell; cy, cx = Y.astype(int) + 1, X.astype(int) + 1; d = np.full((2, h, w), 9., np.float32)
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1): q = P[cy + a, cx + b]; e = np.hypot(cy + a - 1 + q[..., 0] - Y, cx + b - 1 + q[..., 1] - X); d[1] = np.minimum(d[1], np.maximum(e, d[0])); d[0] = np.minimum(d[0], e)
+    return np.clip((d[1] - d[0]) / .35, 0, 1)
+def recolour(pic):   # (22 Dec, Jordan: "match the rapture model colour to the video"; was green with blue stripes) his film's raptor: wet charcoal hide with bronze-brown blotches, near-black stripes, a dusty brown-grey belly, amber eyes; mouth, teeth and claws as they were. Lighter than the film's dusk: in shade he'd read as black
+    a = np.asarray(pic, np.float32) / 255; H, W = a.shape[:2]; mx, mn = a.max(-1), a.min(-1); d = mx - mn + 1e-6; r, g, b = a[..., 0], a[..., 1], a[..., 2]; h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60; s = d / (mx + 1e-6)
     st = lambda x, lo, hi: (lambda t: t * t * (3 - 2 * t))(np.clip((x - lo) / (hi - lo), 0, 1)); hide = st(h, 165, 185) * (1 - st(h, 318, 335)) * st(s, .16, .32); stripe = st(h, 222, 242); v = mx ** .55 * 1.12
-    green = np.stack([v * .28, v * .95, v * .30], -1); blue = np.stack([v * .10, v * .55, v * 1.4], -1); base = a ** .8 * 1.12; out = base * (1 - hide[..., None]) + (green * (1 - stripe[..., None]) + blue * stripe[..., None]) * hide[..., None]
+    c = lambda *k: np.array(k, np.float32); k = W / 1024; n = fbm(H, W, 16, 3); sc = scales(H, W, max(3, round(7 * k)), 5)[..., None]; bronze = st(n, .47, .62)[..., None]
+    skin = c(.37, .365, .37) * (1 - bronze) + c(.43, .325, .25) * bronze; tone = (.45 + .75 * v)[..., None] * (.66 + .42 * sc); dark = c(.135, .125, .125) * (.75 + .5 * sc)
+    base = a ** .8 * 1.12; teeth = st(mx, .72, .84) * (1 - st(s, .5, .7)); red = st(s, .45, .6) * ((h < 20) | (h > 335)); eye = ((h > 30) & (h < 60) & (s > .55)).astype(np.float32); belly = ((1 - hide) * (1 - teeth) * (1 - red) * (1 - eye) * st(mx, .12, .25))[..., None]
+    out = base * (1 - belly) + base * c(.80, .70, .60) * (.74 + .34 * sc) * belly; out = out * (1 - eye[..., None]) + c(1, .52, .08) * mx[..., None] ** .5 * 1.1 * eye[..., None]
+    out = out * (1 - hide[..., None]) + (skin * tone * (1 - stripe[..., None]) + dark * stripe[..., None]) * hide[..., None]
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
 remap = np.array([keep.index(up(j)) for j in joints], np.uint16); prims, mats, imgs = [], [], []
 for q, p in prim:

@@ -67,7 +67,7 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 export const INVADE_ON = true;
 export const DISCORD = 'https://discord.gg/MDKKxPfyX';   // the Danger Back server (22 Dec), never expires
 export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4',
-  raptor: 'media/heroes/raptor.mp4' };   // all nine, and The Rapture's (22 Dec; not released: his pedestal shows with DEV open)
+  policebot: 'media/heroes/policebot.mp4', raptor: 'media/heroes/raptor.mp4' };   // all nine, and Policebot's and The Rapture's (22 Dec; not released: their pedestals show with DEV open)
 export const HERO_SCREEN = { w: 2.0, h: 1.125, x: 1.7, y: 1.6, wallZ: -0.8, depth: 0.1 };   // 16:9, the films' shape (21 Dec, Jordan: no black bars)
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
