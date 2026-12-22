@@ -62,9 +62,9 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 // (20 Dec, Jordan) the screen on the wall beside each hero: black until you grip him, then his moves. Local to the pedestal, turned to
 // face you (yaw + pi): x = to your right, y = up, z = out from the wall (the wall's face is 0.8 m behind him, posts stand 5 cm proud)
 // (20 Dec, Jordan) each hero's ability film, played on his wall screen when you grip him (then his moves); heroes without one show their moves
-// (21 Dec, Jordan) play as a terrorist ("invade"): off for players until the game is approved (the store build runs this site);
-// DEV > INVADERS (TEST) turns it on for one headset to try it with a friend. mission.js INVADE has the rules
-export const INVADE_ON = false;
+// (21 Dec, Jordan) play as a terrorist ("invade"): on for everyone since 22 Dec (Jordan, after the store release);
+// false here turns it off for players again (DEV > INVADERS (TEST) then tries it on one headset). mission.js INVADE has the rules
+export const INVADE_ON = true;
 export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4' };   // all nine
 export const HERO_SCREEN = { w: 2.0, h: 1.125, x: 1.7, y: 1.6, wallZ: -0.8, depth: 0.1 };   // 16:9, the films' shape (21 Dec, Jordan: no black bars)
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
@@ -885,7 +885,7 @@ export class Game {
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
-      { id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' },
+      ...(INVADE_ON ? [] : [{ id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' }]),
       ...Object.entries(HEROES).filter(([, h]) => h.hidden).map(([k, h]) => ({ id: 'htest:' + k, label: (this.heroId === k ? 'STOP PLAYING AS ' : 'PLAY AS ') + h.name + ' (TEST)', note: 'NOT RELEASED: ONLY ON THIS HEADSET' })),
       { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
@@ -3108,7 +3108,7 @@ export class Game {
     // wrist display over the left forearm (desktop: low left of the view)
     // VR: on the inside of the left wrist (15 Dec, Jordan: it sat on top, by the thumb): turn the palm up and read it, its face out
     // of the inner wrist, its top toward the fingers (WRIST_Q: panel x, y, z = the controller's -y, -z, +x)
-    if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [0.045, -0.01, 0.12]))); this.wrist.obj.setRotationWorld(qmul(W.quat, WRIST_Q)); }
+    if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [this.heroId === 'raptor' ? 0.105 : 0.045, -0.01, 0.12]))); this.wrist.obj.setRotationWorld(qmul(W.quat, WRIST_Q)); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     let ammo = this.hero.dpGuns && !this.dpGunsFound ? 'NO GUNS: A DEATH-PUNCH KILL EARNS THEM' : this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.swordOut ? 'SWORD' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
     if (this.hero.pair) ammo = this.twin ? `TWIN  HP ${Math.ceil(this.twin.hp)}  ${{ follow: 'FOLLOWING', stay: 'STAYING', go: 'ON HIS WAY', kill: 'HUNTING', work: 'WORKING' }[this.twin.order.k]}` : 'TWIN DEAD';

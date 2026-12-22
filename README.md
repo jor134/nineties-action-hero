@@ -82,8 +82,8 @@ served by a **Cloudflare Worker**, installable as a web app.
 terrorists (as Ramon's body with his machine gun), up to 2 invaders a mission on top of the 3 heroes; free players can invade any map.
 The host's mission (`mission.js` INVADE) drives the terrorist from your moves (`ep`) and decides your shots (`ef`), so no cheating
 past walls or speed; you can't touch hostages or bombs; downed, you come back in another terrorist out of the heroes' sight after
-3 s; the end screen shows your score. Hosts can turn it off: SETTINGS > ALLOW INVADERS. Switched off for players until the store
-approval (`INVADE_ON` in game.js); DEV > INVADERS (TEST) turns it on for one headset or browser.
+3 s; the end screen shows your score. Hosts can turn it off: SETTINGS > ALLOW INVADERS. On for
+everyone since 22 Dec (`INVADE_ON` in game.js; `false` turns it off again, and DEV > INVADERS (TEST) then tries it on one headset).
 
 **Feedback:** FEEDBACK & IDEAS (main menu, pause menu, end of a mission) posts to the game's Discord staff channel through `/api/feedback` on the Worker, which needs the secret `DISCORD_FEEDBACK_WEBHOOK` (a Discord webhook URL; without it the game says feedback isn't on yet). 3 messages per 10 minutes and 12 a day per address.
 

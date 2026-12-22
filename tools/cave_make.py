@@ -135,7 +135,7 @@ for j in range(0, nz - B_ + 1, B_):
         if hide[j:j + B_, i:i + B_].all(): continue
         c = [(j, i), (j + B_, i), (j + B_, i + B_), (j, i + B_)]; P = np.array([[VX[b], VH[a, b], VZ[a]] for a, b in c]); N = np.array([VN[a, b] for a, b in c]); T = [[0, 1, 2], [0, 2, 3]] if abs(P[0, 1] - P[2, 1]) < abs(P[1, 1] - P[3, 1]) else [[0, 1, 3], [1, 2, 3]]
         W = F3[:, j:j + B_ + 1, i:i + B_ + 1]; am = W.argmax(0); base = int(am[0, 0]) if (am == am[0, 0]).all() else (0 if (am == 0).any() else 1); ch = sq(P[:, 0].mean(), P[:, 2].mean())
-        M(NAMES[base], ch).tri_list(P[T], N[T], P[:, [0, 2]][T] / TILE[base])
+        M(NAMES[base], ch).tri_list(P[T] + [0, .012 * (base + 1) if base else 0, 0], N[T], P[:, [0, 2]][T] / TILE[base])   # (as high as the same kind laid on the next square: a step here showed the grass under it as a green line)
         for k in range(3):   # the other kinds laid on it: each little triangle (flat on the big one) cut where that kind takes over
             if k == base or not ((am >= 1) & (base == 0) if k == 1 else (am == k)).any(): continue   # (dirt lies under the bare rock too: no grass showing along their border)
             for t in T:
