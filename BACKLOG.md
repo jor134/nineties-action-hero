@@ -146,6 +146,12 @@ this list (newest first within each section), then remove items as they're done 
   real runtime 9 Dec). Revisit if a map needs more than ~18.9 M atlas texels (the room left per map).
 - **Bigger texture atlas (16384 px):** ~1 GB of texture memory on a Quest; not tried. Map freeing solved the budget instead.
 
+## Released (22 Dec 2026)
+- **Out on the Meta Horizon Store** (22 Dec, Jordan): https://www.meta.com/experiences/1802225711300215/ (Early Access, free, Full Game add-on approved).
+- **Launch campaign**: 10 days, one post a day on Instagram and YouTube, 22 Dec 6 pm to 31 Dec (Metricool; loaded as drafts, live once Jordan says yes). Videos are
+  in the studio site's /media (danger-back-*.mp4). Stages: opening film, film + gameplay, all the AI films.
+- **Still to do after release**: one real purchase test; the Discord server and its feedback webhook (feedback can't send until then); invaders headset test before INVADE_ON.
+
 ## Before the store release
 - **Free game + add-on (17 Dec)**: Meta add-on "Full Game: The Whole Crew", SKU `full_game`, durable, US$14.99 (draft). Free: dojo,
   The Jungle Base, Ramon / John McEllans / Ethan Prey. Built 17 Dec (js/game/unlock.js): the purchase check at launch, MENU > UNLOCK
