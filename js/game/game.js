@@ -3084,7 +3084,7 @@ export class Game {
       const HR = HEROES[P.hk] && HEROES[P.hk].rig, fk = HR && (this.prefabs[HR] ? HR : this.prefabs['mid_' + HR] ? 'mid_' + HR : this.prefabs['lo_' + HR] ? 'lo_' + HR : null);
       if (HR && !AR && !this.prefabs[HR]) this.wantHero(HR);
       const rk = AR && HR ? this.arenaModel(r, HR) || 'hero' : P.dg && this.prefabs['hero_' + P.dg] ? 'hero_' + P.dg : fk || 'hero', rig = (AR && HR && rk !== 'hero') || rk === fk ? HR : rk;   // P.dg: Ethan Prey disguised as that terrorist
-      if (AR && r.show && r.show.rk !== rk) { const S = r.shows = r.shows || {}, o = r.show; S[o.rk] = o; o.c.setVisible(false); setActive(o.gun, false); if (o.dual) setActive(o.dual, false); r.show = S[rk] || null; }   /* a 16-player match: his near and far models both kept, one shown */
+      if (AR && r.show && r.show.rk !== rk) { const S = r.shows = r.shows || {}, o = r.show; S[o.rk] = o; o.c.setVisible(false); setActive(o.gun, false); if (o.dual) setActive(o.dual, false); r.show = S[rk] || null; if (r.show) r.show.posed = false; }   /* a 16-player match: his near and far models both kept, one shown (and posed at once, not left as it last was) */
       if (r.show && r.show.rk !== rk) this.dropRemoteVisual(r);   // a friend switched heroes
       if (!r.show && this.prefabs.hero && this.mode !== 'loading') r.show = { rk, c: Object.assign(new Character(this.gfx, this.prefabs[rk], rig, this.levelRoot), { stretchArms: true }), gun: P.w === 'pistol' ? this.sideModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot) : this.longModel(HEROES[P.hk] || HEROES.jcvd, this.levelRoot, true), w: P.w };
       if (!r.show) continue;
@@ -3096,11 +3096,14 @@ export class Game {
       r.downT = down ? (r.downT || 0) + dt : 0;
       this.downBeacon(r, down && !this.mp, feetY, dt);
       if (down) {
-        r.wasDown = true;
+        r.wasDown = true; if (!r.show.folded) { r.show.folded = true; if (c.armsReal) c.armsReal(); }   // each model that lay on the ground is stood up again before it is next seen alive
         if (this.mp || !this.downCrawl(r, c, feetY, y, dt)) { if (r.rag && !this.mp) this.crawlDrag(r, feetY, dt); this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); }   // (no crawl clip: the ragdoll, dragged)
         setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue;
       }
-      if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; r.crawlAt = null; r.crawlV = 0; r.crawlCT = 0; r.crawlYaw = undefined; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
+      if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; r.crawlAt = null; r.crawlV = 0; r.crawlCT = 0; r.crawlYaw = undefined; }
+      // revived: every bone back up, then the animation (it only moves the legs). In a match he has a near and a far model: only the one
+      // on show at that moment used to stand up, so the other came back folded, arms stretched to the gun (22 Dec, Jordan's video)
+      if (r.show.folded) { r.show.folded = false; if (c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }
       const unseen = P.ck && !(this.mp && (r.far ?? 99) < HEROES.predator.cloak.see); c.setVisible(!unseen); if (unseen) {   /* PvP: a cloaked Apex shows within arm's reach */ setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
       if (AR) { r.held = (r.held || 0) + dt; if (this.arenaRests(r)) continue; dt = r.held; r.held = 0; }
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);

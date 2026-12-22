@@ -498,6 +498,8 @@ export class Character {
     if (this.lastF && t < 0.2) F = S.mix([[this.lastF, 1 - t / 0.2], [F, t / 0.2]]);
     this.root.setRotationWorld(qyaw(this.yaw ?? 0)); this.applyAnim(F, { parts: 'all', hipXZ: true });
   }
+  // arms his real length again: a friend's are stretched to his reach while he's up
+  armsReal() { for (const sd of ['L', 'R']) { const y = this.Y && this.Y[sd], r = this.rest && this.rest[sd], up = y ? y.rs[0] : r && r.up, hd = y ? y.rs[1] : r && r.hand; if (up) this.b['up' + sd].setScalingLocal(up); if (hd) this.b['hand' + sd].setScalingLocal(hd); } }
   // a downed friend on the floor (18 Dec, Jordan: Mixamo's "Crawling"): he falls face-down (the death clip, faded in from where he
   // stood over 0.2 s), then the crawl fades in as he reaches the floor (2.0-2.6 s). t: seconds since he went down; ct: the crawl's own clock
   // (the caller runs it as fast as he really moves, and stops it when he's still). His hips stay over where he is (the fall's
@@ -505,7 +507,7 @@ export class Character {
   downAnim(t, ct) {
     const S = Character.ANIM; if (!S || !this.A || !S.has('crawling')) return false;
     if (!this.downing) { this.downing = true; this.upF = this.lastF;
-      for (const sd of ['L', 'R']) { const y = this.Y && this.Y[sd], r = this.rest && this.rest[sd], up = y ? y.rs[0] : r && r.up, hd = y ? y.rs[1] : r && r.hand; if (up) this.b['up' + sd].setScalingLocal(up); if (hd) this.b['hand' + sd].setScalingLocal(hd); }   // arms his real length again (a friend's are stretched to his reach: the gun hand went through the floor)
+      this.armsReal();   // (the gun hand went through the floor)
       this.armReach = undefined; }
     const D = S.has(DOWN_FALL) ? DOWN_FALL : null, dd = D ? S.clips[D].dur : 0, w = D ? Math.max(0, Math.min(1, (t - Math.min(dd - 0.6, 2.0)) / 0.6)) : 1;   // (that fall: on his knees at 1.4 s, down on the floor 2.0-2.6 s)
     let F = S.frame('crawling', ct);
