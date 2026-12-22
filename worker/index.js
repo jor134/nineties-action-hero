@@ -11,6 +11,9 @@
 //   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
 //   Variables and Secrets). No PIN set: writing is refused.
 
+import { ticket, goodTicket } from './match.js';
+export { PvpRoom } from './match.js';
+
 const MAX_PLAYERS = 3, MAX_INVADERS = 2;   // heroes; players as terrorists (21 Dec, invade) on top
 
 export const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'],
@@ -26,6 +29,15 @@ export default {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
       const id = env.ROOMS.idFromName(m[1]), r = new Request(req); r.headers.set('x-room', m[1]);
       return env.ROOMS.get(id).fetch(r);
+    }
+    // PvP (22 Dec, Jordan: under the dev lock for now): /ws/pvp/<CODE>, a match for up to 16 (worker/match.js); /api/pvp/quick, the code of the
+    // fullest match with room. Both want the ticket the DEV PIN gives (?k=)
+    const pv = url.pathname.match(/^\/(?:ws\/pvp\/([A-Z0-9]{4})|api\/pvp\/(quick))$/);
+    if (pv) {
+      if (!await goodTicket(env.DEV_PIN || env.HANDS_PIN, url.searchParams.get('k'))) return new Response('{"error":"dev only"}', { status: 403, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+      if (pv[2]) return env.LOBBY.get(env.LOBBY.idFromName('pvp')).fetch('https://lobby/quick?max=16');
+      if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
+      const r = new Request(req); r.headers.set('x-room', pv[1]); return env.PVP.get(env.PVP.idFromName(pv[1])).fetch(r);
     }
     // Digital Asset Links: proves the Quest app (com.jordanbreccia.ninetiesactionhero, signed with the release key) owns this site,
     // so the app opens it full-screen in VR instead of in a browser tab
@@ -60,7 +72,7 @@ export default {
       let pin = ''; try { pin = String((await req.json()).pin || ''); } catch (e) { /* no body */ }
       const enc = new TextEncoder(), x = enc.encode(pin), y = enc.encode(String(want)); let diff = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
       if (diff) { await new Promise(r => setTimeout(r, 1000)); return new Response('{"ok":false}', { status: 403, headers: h }); }
-      return new Response('{"ok":true}', { headers: h });
+      return new Response(JSON.stringify({ ok: true, ticket: await ticket(want) }), { headers: h });   // ticket: what PvP's server asks for
     }
     // a player's progression (js/game/progress.js): which missions they've finished. One Store object per player id (made on the headset)
     const pg = url.pathname.match(/^\/api\/progress\/([a-z0-9]{16,40})$/);
@@ -167,11 +179,11 @@ export class Lobby {
     if (req.method === 'POST' && url.pathname === '/update') {
       let b; try { b = await req.json(); } catch (e) { return new Response('bad', { status: 400 }); }
       if (!/^[A-Z0-9]{4}$/.test(String(b.code))) return new Response('bad', { status: 400 });
-      if (b.n > 0 && (b.open || b.inv)) rooms[b.code] = { n: Math.min(MAX_PLAYERS, +b.n || 0), e: Math.min(MAX_INVADERS, +b.e || 0), open: b.open !== false, inv: !!b.inv, at: now }; else delete rooms[b.code];
+      if (b.n > 0 && (b.open || b.inv)) rooms[b.code] = { n: Math.min(b.max === 16 ? 16 : MAX_PLAYERS, +b.n || 0), e: Math.min(MAX_INVADERS, +b.e || 0), open: b.open !== false, inv: !!b.inv, at: now }; else delete rooms[b.code];
       await this.state.storage.put('rooms', rooms); return new Response('ok');
     }
     const enemy = url.searchParams.get('as') === 'enemy';   // an invader: a mission on, invaders let in, a slot free; the busiest first
-    const best = Object.entries(rooms).filter(([, r]) => enemy ? r.inv && (r.e || 0) < MAX_INVADERS : r.open !== false && r.n < MAX_PLAYERS).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
+    const best = Object.entries(rooms).filter(([, r]) => enemy ? r.inv && (r.e || 0) < MAX_INVADERS : r.open !== false && r.n < (url.searchParams.get('max') === '16' ? 16 : MAX_PLAYERS)).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
     return new Response(JSON.stringify({ code: best ? best[0] : null, rooms: Object.keys(rooms).length }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 }

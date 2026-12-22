@@ -26,6 +26,10 @@ class_name = "Store"
 name = "LOBBY"
 class_name = "Lobby"   # quick play: which co-op rooms are open to strangers
 
+[[durable_objects.bindings]]
+name = "PVP"
+class_name = "PvpRoom"   # PvP matches, up to 16 (worker/match.js): DEV only for now
+
 # models uploaded from /upload.html for the mesh editor and rig room
 [[r2_buckets]]
 binding = "MODELS"
@@ -42,6 +46,10 @@ new_sqlite_classes = ["Store"]   # the hand editor's saved settings (/api/hands)
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Lobby"]   # quick play (/api/quick)
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["PvpRoom"]   # PvP (/ws/pvp/<CODE>)
 
 [observability]
 enabled = true

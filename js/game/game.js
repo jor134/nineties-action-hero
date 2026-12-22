@@ -19,6 +19,7 @@ import { Net, newCode, CODE_CHARS } from './net.js';
 import { Raptor } from './wle/raptor.js';
 import { Twin } from './twin.js';
 import { Crowd } from './crowd.js';
+import { PVP_METHODS } from './pvp.js';
 import { Abilities, HEROES , heroMoves, lockables, pickLimb } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
@@ -442,7 +443,7 @@ export class Game {
     if (D.loops) { const lv = D.id; this.sfx.load(D.loops.map(l => l.name)).then(() => { if (this.levelId !== lv || this.mode !== 'mission') return;
       for (const l of D.loops) { if (l.music && !this.opts.music) continue; const h = this.sfx.bgLoop(l.name, l.gain); if (h) (this.levelLoops = this.levelLoops || []).push(h); } }).catch(() => {}); }
     if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
-    this.say(D.title); setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
+    if (this.mp) this.say('THE CAVE'); else this.say(D.title); if (!this.mp) setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
   }
   // Imported models come in with no ambient light and every material has black fog at full density by default:
@@ -755,10 +756,10 @@ export class Game {
   // MISSIONS (the drill and the missions; a mission opens its map: areas, the way through and the exit), SETTINGS, DEV.
   menuMain() {
     const M = this.menu, online = this.net.online, host = this.net.isHost;
-    M.page = 'main'; M.title = 'DANGER BACK: NEVER LOOK BACK'; M.sub = online ? `CO-OP ROOM ${this.net.code}  -  ${this.net.peers.size + 1}/3 HEROES${host ? '  -  YOU ARE HOST' : ''}` : 'SOLO  -  OPEN THE LOBBY TO PLAY WITH OTHERS';
+    M.page = 'main'; M.title = 'DANGER BACK: NEVER LOOK BACK'; M.sub = this.mp ? `IN PVP MATCH ${this.mp.code}` : online ? `CO-OP ROOM ${this.net.code}  -  ${this.net.peers.size + 1}/3 HEROES${host ? '  -  YOU ARE HOST' : ''}` : 'SOLO  -  OPEN THE LOBBY TO PLAY WITH OTHERS';
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
-      { id: 'lobby', label: 'LOBBY', note: online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
+      { id: 'lobby', label: 'LOBBY', note: this.mp ? 'YOUR PVP MATCH' : online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
       { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, JUNGLE, DAM, DOWNTOWN, PRISON, FUTURE CITY, BATTLEFIELD' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },
@@ -787,6 +788,7 @@ export class Game {
     ]); M.status = status; M.draw();
   }
   menuLobby() {
+    if (this.mp) return this.menuPvp();
     const M = this.menu, N = this.net, online = N.online, host = N.isHost; M.page = 'lobby'; M.title = 'LOBBY'; this.hidePreview();
     if (!online) {
       M.sub = 'UP TO 3 HEROES  -  ROOMS ARE OPEN TO STRANGERS UNLESS THE HOST CLOSES THEM';
@@ -891,6 +893,7 @@ export class Game {
   menuDev() {
     const M = this.menu; M.page = 'dev'; M.title = 'DEV'; M.sub = 'TOOLS FOR BUILDING THE GAME'; this.hidePreview();
     M.setItems([
+      { id: 'pvp', label: 'PVP: UP TO 16 PLAYERS', note: 'TEAMS, FREE FOR ALL, BOTS' },
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
@@ -961,15 +964,16 @@ export class Game {
   }
   async devUnlock() {
     const pin = this.devPin; this.menu.status = 'CHECKING...'; this.menuDevLock(); let ok = false;
-    try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); ok = !!(r && r.ok && (await r.json()).ok); } catch (e) { /* offline: stays locked */ }
+    try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); const j = r && r.ok ? await r.json() : null; ok = !!(j && j.ok); if (ok && j.ticket) store.set('devTicket', j.ticket); /* what PvP's server asks for */ } catch (e) { /* offline: stays locked */ }
     if (this.menu.page !== 'devlock') return;
-    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; this.menuDev(); if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
+    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; if (this.pinFor === 'pvp') this.menuPvp(); else this.menuDev(); this.pinFor = null; if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
   }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
     M.setItems([...CODE_CHARS.split('').map(c => ({ id: 'k' + c, label: c, cell: true })), { id: 'back', label: '<', cell: true }, { id: 'cancel', label: 'X', cell: true }]); M.draw();
   }
   menuPause() {
+    if (this.mp) return this.menuPvpPause();
     if (this.invader) return this.menuInvader();
     if (this.arena) return this.menuArena();
     const M = this.menu, host = this.net.isHost; M.page = 'pause'; M.title = 'PAUSED'; M.sub = this.net.online ? 'THE MISSION KEEPS RUNNING IN CO-OP' : ((this.levelDef && this.levelDef.title) || 'THE DOJO');
@@ -1058,6 +1062,7 @@ export class Game {
   pick(item) {
     if (!item) return; this.sfx.play('ui_1');
     const id = item.id;
+    if (id === 'pvp' || id.startsWith('pvp:')) return this.pvpPick(id);
     if (id === 'drill') { this.drill.start(); this.drillShots = 0; this.say('DRILL: SHOOT THE TARGETS'); this.sfx.play('power_1'); }
     else if (id === 'main') { this.menu.status = ''; this.menuMain(); }
     else if (id === 'fb') this.menuFeedback(this.menu.page === 'end' ? 'end' : this.menu.page === 'pause' ? 'pause' : 'main');
@@ -1081,8 +1086,8 @@ export class Game {
     else if (id.startsWith('go:') || id === 'dam' || id === 'jungle') { const lv = id.replace(/^go:/, ''); if (this.net.online && !this.net.isHost) return; if (!this.prog.mapOpen(lv)) { const why = this.prog.mapLock(lv); this.say('LOCKED: ' + why); if (why === 'FULL GAME') this.menuFull(); return; } const seed = 1 + ((this.r() * 1e6) | 0); const night = !!(LEVELS[lv] && LEVELS[lv].L.night && this.nightPick); if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); if (this.mapBoard) this.mapBoard.show(false); this.enterMission(seed, lv, night); }
     else if (id === 'host') { this.net.connect(newCode(this.r), this.hero.name, this.heroId); this.menu.status = 'CONNECTING...'; this.menuLobby(); }
     else if (id === 'leave') { this.net.close(); this.dropRemotes(); this.menuLobby(); }
-    else if (id === 'join') { this.joinCode = ''; this.menuJoin(); }
-    else if (id[0] === 'k' && this.menu.page === 'join') { this.joinCode += id.slice(1); if (this.joinCode.length >= 4) { this.net.connect(this.joinCode, this.hero.name, this.heroId); this.menu.status = 'JOINING ' + this.joinCode + '...'; this.menuLobby(); } else this.menuJoin(); }
+    else if (id === 'join') { this.joinPvp = false; this.joinCode = ''; this.menuJoin(); }
+    else if (id[0] === 'k' && this.menu.page === 'join') { this.joinCode += id.slice(1); if (this.joinCode.length >= 4) { if (this.joinPvp) { this.joinPvp = false; this.pvpConnect(this.joinCode); return; } this.net.connect(this.joinCode, this.hero.name, this.heroId); this.menu.status = 'JOINING ' + this.joinCode + '...'; this.menuLobby(); } else this.menuJoin(); }
     else if (id === 'back') { this.joinCode = this.joinCode.slice(0, -1); this.menuJoin(); }
     else if (id[0] === 'p' && /^p\d$/.test(id) && this.menu.page === 'devlock') { if (this.devPin.length < 12) this.devPin += id.slice(1); this.menuDevLock(); }
     else if (id === 'pback') { this.devPin = this.devPin.slice(0, -1); this.menuDevLock(); }
@@ -1098,9 +1103,9 @@ export class Game {
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
       if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
       if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
-    else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
+    else if (id === 'devlock') { if (this.mp) this.pvpLeave(); this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
     else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
-    else if (id === 'cancel') this.menuLobby();
+    else if (id === 'cancel') { if (this.joinPvp) { this.joinPvp = false; this.menuPvp(); } else this.menuLobby(); }
     else if (id === 'fit') this.menuFit();
     else if (id.startsWith('fit:')) { const k = id.slice(4); if (k === 'done') this.menuSettings(); else { this.fitStep(k); this.menuFit(); } }
     else if (id === 'unlockall') { this.prog.all = !this.prog.all; store.set('unlockAll', this.prog.all); this.platesRefresh(); this.menuDev(); }
@@ -1292,7 +1297,7 @@ export class Game {
     const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.startHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
     if (morph) return true;
     this.pool = this.hero.pool || 0;   // John Mcellans' spare pistol rounds
-    this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && ['main', 'lobby', 'settings'].includes(this.menu.page)) this.menuRefresh(); this.showMoves(); return true;
+    if (this.mp && this.mp.net) this.mp.net.raw({ t: 'hero', hero: id }); this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && ['main', 'lobby', 'settings'].includes(this.menu.page)) this.menuRefresh(); this.showMoves(); return true;
   }
   // the moves board: your hero's abilities and how to do them, in front of you (beside the menu when the menu is up); it goes
   // away when you walk off (3 m) or start a mission
@@ -1383,7 +1388,7 @@ export class Game {
   }
   // the hand editor's SAVE: this hero's hand kept on this headset (null: forget it, the server has it now)
   saveHandsLocal(rig, data) { const L = store.get('handsLocal', {}); if (data) L[rig] = data; else delete L[rig]; store.set('handsLocal', L); if (data) HANDSET[rig] = data; }
-  dropRemoteVisual(r) { if (r.shows) { const S = r.shows, on = r.show; r.shows = null; for (const k in S) if (S[k] !== on) { r.show = S[k]; this.dropRemoteVisual(r); } r.show = on; } if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show.dual && r.show.dual.destroy(); r.show.tw && r.show.tw.root.destroy(); r.show = null; } }
+  dropRemoteVisual(r) { if (r.mark) this.pvpMarkDrop(r); if (r.shows) { const S = r.shows, on = r.show; r.shows = null; for (const k in S) if (S[k] !== on) { r.show = S[k]; this.dropRemoteVisual(r); } r.show = on; } if (r.show) { r.show.c && r.show.c.root.destroy(); r.show.gun && r.show.gun.destroy(); r.show.dual && r.show.dual.destroy(); r.show.tw && r.show.tw.root.destroy(); r.show = null; } }
   dropRemotes() { for (const r of this.remotes.values()) this.dropRemoteVisual(r); this.remotes.clear(); }
 
   // ---------- player ----------
@@ -1432,7 +1437,7 @@ export class Game {
     // sprint burst: click the move stick (desktop: Shift); it drains a meter and stops when you let go of the stick
     const moveHand = this.opts.hand === 'R' ? I.L : I.R, l = Math.hypot(mx, mz);
     const boost = this.abil.sprint(dt, this.p.alive && (xr ? I.pressed(moveHand, 'stickBtn') : I.keyPressed('ShiftLeft') || I.keyPressed('ShiftRight')), this.p.alive && l > 0.3);
-    let sp = this.p.alive ? SPEED * boost * (this.hero.pace || 1) * this.woundSpeed() * (this.crouched ? 0.5 : 1) : 0.4;
+    let sp = this.p.alive ? SPEED * boost * (this.hero.pace || 1) * this.woundSpeed() * (this.crouched ? 0.5 : 1) : this.mp ? 0 : 0.4;
     // John Mcellans: crouch (off-hand B / Y, desktop X) to fit through the vents; no standing up under a low ceiling
     if (this.hero.crawl && this.p.alive && (xr ? I.pressed(this.offHand, 'b') : I.keyPressed('KeyX'))) this.setCrouch(!this.crouched);
     // flight (Neo): hold B on the right controller (desktop: Space); fly where you look with the stick, hover without it; let go and you fall
@@ -1707,10 +1712,10 @@ export class Game {
   }
   // Ethan Prey: the wrist button puts on one of the map's terrorists (a random one's look), or takes it off
   toggleDisguise() {
-    const was = this.abil.disguised, models = this.mission ? [...new Set(this.mission.enemies.filter(e => e.state !== 'dead' && !e.hvt).map(e => e.model))].filter(k => this.prefabs[k]) : ['thug', 'gunman'].filter(k => this.prefabs[k]);
+    const was = this.abil.disguised, models = this.mp && this.mission ? [...this.mp.pl.values()].filter(q => this.pvpFoe(q.slot) && q.hero !== 'raptor').map(q => q.hero) : this.mission ? [...new Set(this.mission.enemies.filter(e => e.state !== 'dead' && !e.hvt).map(e => e.model))].filter(k => this.prefabs[k]) : ['thug', 'gunman'].filter(k => this.prefabs[k]);
     if (was) { this.dropDisguise('DISGUISE OFF'); return; }
     if (!this.abil.toggleDisguise(models)) { this.sfx.play('error', this.headWorld(), 0.5); this.say(this.abil.dgCool > 0 ? 'DISGUISE IN ' + Math.ceil(this.abil.dgCool) + ' S' : 'NO ONE TO COPY'); return; }
-    this.makeBody(); this.sfx.play('power_1', this.headWorld(), 0.6); this.say('DISGUISED: STAY ' + this.hero.disguise.see + ' M FROM THEM'); if (this.input.xr) { this.input.haptic(this.input.L, 0.6, 60); this.input.haptic(this.input.R, 0.6, 60); }
+    this.makeBody(); this.sfx.play('power_1', this.headWorld(), 0.6); this.say(this.mp ? 'THEY SEE ' + (HEROES[this.abil.dg] || this.hero).name + ' - UNTIL YOU HIT SOMEONE' : 'DISGUISED: STAY ' + this.hero.disguise.see + ' M FROM THEM'); if (this.input.xr) { this.input.haptic(this.input.L, 0.6, 60); this.input.haptic(this.input.R, 0.6, 60); }
   }
   dropDisguise(msg) { if (!this.abil.breakDisguise()) return; this.makeBody(); this.sfx.play('power_2', this.headWorld(), 0.6); this.say(msg + ' - ' + this.hero.disguise.cool + ' S TO RECHARGE'); }
   // Cloaked, your own arms and body turn to the cloak's look: dark glass with a hard white sheen that ripples, like the film's
@@ -1886,7 +1891,7 @@ export class Game {
       if (dist(this.hand(h).pos, chest) < 0.55) { take(side); I.haptic(h, 0.8, 60); break; }
     } else if (I.keyPressed('KeyH') && dist(addScaled(add(this.headWorld(), [0, -0.35, 0]), forward(this.headYaw()), 0.6), chest) < 1.6) take('R');
   }
-  takeHold(e, side) { if (this.invader) return;
+  takeHold(e, side) { if (this.invader || this.mp) return;   /* nobody drags a real player about */
     this.grab = { id: e.id, side, t: 0, last: null, v: null }; this.sfx.play('impact_1', add(e.pos, [0, 1.3, 0]), 0.7); this.say('GOT HIM - A HUMAN SHIELD - ' + GRAB_HOLD + ' S');
     if (this.net.isHost || !this.net.online) this.mission.work('grab', e.id, this.net.id || 'me', 0); else this.net.send({ t: 'work', k: 'grab', id: e.id, dt: 0 });
   }
@@ -2004,7 +2009,7 @@ export class Game {
     if (this.net.isHost || !this.net.online) this.mission.hitEnemy(t.id, 'body', k.dmg, me, k.stun, k.push, k.kv || null, true);
     else this.net.send({ t: 'hit', e: t.id, part: 'body', dmg: k.dmg, stun: k.stun, push: k.push, kv: k.kv || undefined, m: 1 });   // m: a punch or kick (only those hurt a hand-to-hand boss)
   }
-  hurt(amt, o = null, at = null, melee = false) { if (this.invader) return;   /* an invader's health is his terrorist's, on the host */
+  hurt(amt, o = null, at = null, melee = false) { if (this.invader || this.mp) return;   /* PvP: the server keeps everyone's health */   /* an invader's health is his terrorist's, on the host */
     if (!this.p.alive || this.mode !== 'mission') return;
     if (this.invulnT > 0) return;   // Jean-Claude Dam after the splits: untouchable
     const bp = this.swordBlocks(o, at);
@@ -2352,7 +2357,7 @@ export class Game {
       const o0 = addScaled(o, d, -back), h0 = this.raycastShot(o0, d, D.range + back), hit = h0 && { ...h0, t: h0.t - back }, hp = addScaled(o, d, hit ? Math.max(0.02, hit.t) : D.range);
       if (k < 3) this.shotFx(o, hp, this.gunId, true); if (!hit) continue; any = any || hp;
       const fall = hit.t <= D.near ? 1 : Math.max(0, 1 - (hit.t - D.near) / (D.far - D.near));
-      if (hit.kind === 'enemy' && fall > 0) { const e = dmgTo.get(hit.id) || { dmg: 0, part: hit.part, at: hp }; e.dmg += D.dmg * fall * (hit.part === 'head' ? D.headMul : 1); if (hit.part === 'head') e.part = 'head'; dmgTo.set(hit.id, e); }
+      if (hit.kind === 'enemy' && fall > 0) { const e = dmgTo.get(hit.id) || { dmg: 0, part: hit.part, at: hp }; e.dmg += D.dmg * fall * (hit.part === 'head' ? D.headMul : 1); e.n = (e.n || 0) + 1; if (hit.part === 'head') { e.part = 'head'; e.nh = (e.nh || 0) + 1; } dmgTo.set(hit.id, e); }
       else if (hit.kind === 'hostage' && fall > 0) { if (this.net.isHost) this.mission.hitHostage(hit.id, 'me'); else this.net.send({ t: 'hhit', h: hit.id }); }
       else if (hit.kind === 'target') { const t = this.targets[hit.id]; t.hits++; if (this.drill && this.drill.state === 'run') this.drill.hit(hit.id); else if (!t.mover) { t.up = false; t.downT = 2.5; } }
     }
@@ -2360,7 +2365,7 @@ export class Game {
     this.kick += (this.support ? 0.05 : 0.1) * D.recoil;
     if (this.net.online) this.net.send({ t: 'shot', o: o.map(r3), h: (any || addScaled(o, d0, 6)).map(r3), w: this.gunId });
     if (this.mission) { if (this.net.isHost) this.mission.heard(o); else this.net.send({ t: 'noise', p: o.map(r3) }); }
-    for (const [id, e] of dmgTo) { this.sfx.play(['impact_1', 'impact_2'], e.at, 0.8); if (this.net.isHost) this.mission.hitEnemy(id, e.part, e.dmg, this.net.id || 'me'); else this.net.send({ t: 'hit', e: id, part: e.part, dmg: e.dmg }); }
+    for (const [id, e] of dmgTo) { this.sfx.play(['impact_1', 'impact_2'], e.at, 0.8); if (this.net.isHost) this.mission.hitEnemy(id, e.part, e.dmg, this.net.id || 'me'); else this.net.send({ t: 'hit', e: id, part: e.part, dmg: e.dmg, ...(this.mp ? { n: e.n, nh: e.nh || 0, at: e.at.map(r3) } : null) }); }
     if (this.drill && this.drill.state === 'run') this.drill.shots++;
   }
   // nearest thing a bullet hits: world, terrorists, hostages, dojo targets
@@ -2456,7 +2461,7 @@ export class Game {
     });
     this.mission.hostages.forEach((h, i) => { if (!h.freed && !h.dead) check('free', i, add(h.pos, [0, 0.9, 0]), h.prog, 'HOSTAGE - FREE', add(h.pos, [0, 2.1, 0])); });   // grip at his chest; the label over his head (it was inside him)
     // revive a downed teammate
-    for (const r of this.remotes.values()) {
+    if (!this.mp) for (const r of this.remotes.values()) {
       if (!r.pose || r.pose.alive !== false || (HEROES[r.pose.hk] || {}).pair) continue; const bp = r.rag ? r.rag.get(0) : r.pose.b, hp = [bp[0], (r.beacon ? r.beacon.getPositionWorld([0, 0, 0])[1] : bp[1]) + 0.35, bp[2]];   // his body on the ground, not his head in his room
       if (dist(head, hp) < 4) shown = shown || { pos: hp, prog: (r.revive || 0) / 2, txt: 'TEAMMATE DOWN - HOLD GRIP TO REVIVE' };
       if (hands.some(H => dist(this.input.xr ? H.pos : head, hp) < (this.input.xr ? 0.7 : 2.2) && holding(H.h))) { r.revive = (r.revive || 0) + dt; if (r.revive > 2) { r.revive = 0; this.net.send({ t: 'revive', to: r.id }); this.say('TEAMMATE REVIVED'); } }
@@ -2663,8 +2668,8 @@ export class Game {
     if (this.barrage && this.mode === 'mission') this.barrageTick(dt);
     if (this.levelDef && (this.levelDef.lifts || this.levelDef.links) && this.mode === 'mission') this.liftTick(dt);
     if (this.mode !== 'loading') this.weapons(dt);
-    if (this.hero.regen && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
-    if (this.bleeding && this.hero.bleed && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
+    if (this.hero.regen && !this.mp && this.mode === 'mission' && this.p.alive && !this.paused && this.p.hp < this.maxHp) this.p.hp = Math.min(this.maxHp, this.p.hp + dt * (this.hero.regen.amount || 1) / this.hero.regen.every);   // West Pipes heals 2 every 10 s
+    if (this.bleeding && this.hero.bleed && !this.mp && this.mode === 'mission' && this.p.alive && !this.paused) { this.p.hp -= this.hero.bleed.rate * dt; if (this.p.hp <= 0) this.hurt(0.01); }
     if (this.movesBoard && this.movesBoard.visible && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) this.movesBoard.show(false);
     if (this.heroScreenOn && this.heroScreen && this.movesAt && distXZ(this.p.body, this.movesAt) > 3) { this.heroScreen.show(false); this.heroScreenOn = null; this.heroFilmEnd(); }
     if (this.heroFilm) this.heroFilmTick();   // walked off: the screen goes black
@@ -2672,10 +2677,10 @@ export class Game {
     else if (this.mapBoard && this.mapBoard.visible) { if (!this.menu.visible || this.mode !== 'mission') this.mapBoard.show(false); else if ((this.mapT -= dt) <= 0) { this.mapT = 0.5; const d = this.mapData(); if (d) this.mapBoard.draw(d); } }
     this.blockCool = this.blockCool || { L: 0, R: 0 }; for (const sd of ['L', 'R']) this.blockCool[sd] = Math.max(0, this.blockCool[sd] - dt); if (this.immuneSaid > 0) this.immuneSaid -= dt; if (this.blockSaid > 0) this.blockSaid -= dt;
     this.abil.tick(dt); if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt); if ((this.mode === 'mission' || this.mode === 'dojo') && !this.paused) { this.tryKick(dt); this.tryPunch(dt); }
-    this.twinTick(dt); this.arenaTick(dt);
+    this.twinTick(dt); this.arenaTick(dt); if (this.mp) this.pvpTick(dt);
     if (this.mode === 'mission' && this.mission) this.tickMission(dt);
     // GP-T800's power: runs down in a mission; at zero he shuts down (down, a teammate can revive him: he comes back with a minute)
-    if (this.hero.power && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {
+    if (this.hero.power && !this.mp && !this.morphFrom && this.mode === 'mission' && this.p.alive && !this.paused) {   /* (PvP: no power clock) */
       if (this.power === undefined || this.power === null) this.power = this.hero.power.time;
       const mv = this.powerAt ? distXZ(this.p.feet, this.powerAt) / Math.max(dt, 1e-4) : 0; this.powerAt = this.p.feet.slice();   // walking (stick or room-scale) burns power twice as fast, running twice that again
       this.powerMoving = mv > 0.4 && mv < 20; const was = this.power;
@@ -2937,6 +2942,7 @@ export class Game {
   // The test steps through 0, 7, 11 and 15 of them and keeps the frame rate of each (pause menu, and on your wrist)
   arenaTick(dt) {
     const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (!on) { if (this.arena) this.arenaEnd(); return; }
+    if (this.mp) { if (!this.arena) { this.arena = { pvp: true, n: 0, det: 'auto', res: {}, run: null, got: [], T: [], wait: 0 }; this.arenaLoad(); } return; }   // a match: the models only
     if (!this.arena) { this.arena = { n: 0, det: 'auto', res: {}, run: { i: -1, t: 0 }, got: [], T: [], wait: 0 }; this.arenaLoad(); }
     const A = this.arena, now = performance.now(); if (this.paused || !A.ready) return;
     if (A.crowd) { const shots = A.crowd.tick(Math.min(dt, 0.05)); for (const b of A.crowd.bots) { let r = this.remotes.get(b.id); if (!r) this.remotes.set(b.id, r = { id: b.id, show: null }); r.pose = A.crowd.pose(b); r.seen = now; } for (const s of shots) { this.shotFx(s.o, s.h, s.w, false); this.sfx.play(WEAPONS[s.w].sound, s.o, 0.7); } }
@@ -2957,10 +2963,10 @@ export class Game {
   }
   // the detailed copies of the heroes in it, loaded with the map and let go with it
   async arenaLoad() {
-    const A = this.arena; this.say('LOADING 15 HEROES'); while (this.arena === A && Object.values(HEROES).some(H => !H.hidden && this.prefabs['lo_' + H.rig] === undefined)) await new Promise(r => setTimeout(r, 200)); if (this.arena !== A) return;   /* the light copies come with the dojo */
+    const A = this.arena; if (!A.pvp) this.say('LOADING 15 HEROES'); while (this.arena === A && Object.values(HEROES).some(H => !H.hidden && this.prefabs['lo_' + H.rig] === undefined)) await new Promise(r => setTimeout(r, 200)); if (this.arena !== A) return;   /* the light copies come with the dojo */
     for (const H of Object.values(HEROES)) { if (H.hidden || this.prefabs['mid_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/mid/')); if (this.arena !== A) { if (pf && pf.destroy) try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['mid_' + H.rig] = pf; A.got.push('mid_' + H.rig); } catch (e) { console.warn('no mid copy', H.rig, e); } }
     for (const H of Object.values(HEROES)) { if (H.hidden || !H.rig || this.prefabs['far_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/far/')); if (this.arena !== A) { try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['far_' + H.rig] = pf; A.got.push('far_' + H.rig); } catch (e) { console.warn('no far copy', H.rig, e); } }
-    A.ready = true; this.needTune = true; this.arenaNext();
+    A.ready = true; this.needTune = true; if (!A.pvp) this.arenaNext();
   }
   arenaEnd() {
     const A = this.arena; if (!A) return; this.arena = null; for (const [id, r] of [...this.remotes]) if (id.startsWith('bot:')) { this.dropRemoteVisual(r); this.remotes.delete(id); }
@@ -3027,7 +3033,7 @@ export class Game {
   twinTick(dt) {
     this.blink(dt); for (const c of this.corpses || []) if (c.root === this.levelRoot && c.c.downT < 3) { c.c.downT += dt; c.c.place(c.pos, c.yaw); c.c.animate(dt); }
     if (this.corpses && this.corpses.length && this.corpses[0].root !== this.levelRoot) this.corpses = [];
-    const on = this.hero.pair && !this.invader && (this.mode === 'mission' || this.mode === 'dojo'); if (!on) { if (this.twin || this.twinChar) this.twinDrop(); this.twinFor = null; return; }
+    const on = this.hero.pair && !this.invader && !this.mp && (this.mode === 'mission' || this.mode === 'dojo'); if (!on) { if (this.twin || this.twinChar) this.twinDrop(); this.twinFor = null; return; }
     const key = this.mode === 'mission' ? this.mission : this.world;
     if (this.twinFor !== key) { this.twinDrop(); this.twinFor = key; const r = right(this.headYaw()), p = this.world.move(this.p.body, r[0] * 1.8, r[2] * 1.8, 0.3, 1.5); this.twin = new Twin(this.world, p, this.headYaw(), this.hero.hp); }
     const T = this.twin, I = this.input, rig = this.hero.rig; if (!T) return;
@@ -3088,14 +3094,14 @@ export class Game {
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       r.downT = down ? (r.downT || 0) + dt : 0;
-      this.downBeacon(r, down, feetY, dt);
+      this.downBeacon(r, down && !this.mp, feetY, dt);
       if (down) {
         r.wasDown = true;
-        if (!this.downCrawl(r, c, feetY, y, dt)) { if (r.rag) this.crawlDrag(r, feetY, dt); this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); }   // (no crawl clip: the ragdoll, dragged)
+        if (this.mp || !this.downCrawl(r, c, feetY, y, dt)) { if (r.rag && !this.mp) this.crawlDrag(r, feetY, dt); this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); }   // (no crawl clip: the ragdoll, dragged)
         setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue;
       }
       if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; r.crawlAt = null; r.crawlV = 0; r.crawlCT = 0; r.crawlYaw = undefined; if (c && c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }   // revived: every bone back up, then the animation
-      c.setVisible(!P.ck); if (P.ck) { setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
+      const unseen = P.ck && !(this.mp && (r.far ?? 99) < HEROES.predator.cloak.see); c.setVisible(!unseen); if (unseen) {   /* PvP: a cloaked Apex shows within arm's reach */ setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
       if (AR) { r.held = (r.held || 0) + dt; if (this.arenaRests(r)) continue; dt = r.held; r.held = 0; }
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
       if (r.splitT !== null && r.splitT !== undefined) { r.splitT += dt; const w = splitsAmount(r.splitT, HEROES.jcvd.deathPunch.splits); if (w > 0 && c.splits) c.splits(w, P.b[1]); else if (r.splitT > 2) r.splitT = null; }
@@ -3136,13 +3142,14 @@ export class Game {
     if (this.input.xr) { const W = this.ray(this.input.L); this.wrist.obj.setPositionWorld(add(W.pos, qrot(W.quat, [this.heroId === 'raptor' ? 0.105 : 0.045, -0.01, 0.12]))); this.wrist.obj.setRotationWorld(qmul(W.quat, WRIST_Q)); }
     else { const q = this.headQuat(); this.wrist.obj.setPositionWorld(add(this.headWorld(), qrot(q, [-0.2, -0.13, -0.45]))); this.wrist.obj.setRotationWorld(q); }
     let ammo = this.hero.dpGuns && !this.dpGunsFound ? 'NO GUNS: A DEATH-PUNCH KILL EARNS THEM' : this.hero.noGuns ? (this.hero.dart ? (this.bleeding ? 'BLEEDING  ' : '') + 'CLAWS + DARTS' : 'UNARMED' + (this.hero.morph ? '  FACE OFF ' + (this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY') : '')) : this.knifeOut ? 'KNIFE' : this.swordOut ? 'SWORD' : this.gunId && G.def.pump ? `${G.def.name} ${G.rounds} + ${G.spare} RELOADS${G.rl > 0 ? ' LOADING' : ''}${this.hero.power && this.power !== null && this.power !== undefined ? '  POWER ' + fmt(this.power) : ''}` : this.gunId ? `${G.def.name} ${G.hasMag ? G.mag : '--'}${G.chambered ? '+1' : ''} / ${G.reserve} MAGS${G.def.auto ? (G.mode === 'auto' ? ' AUTO' : ' SEMI') : ''}${G.locked ? ' BOLT BACK' : ''}${this.light ? ' LIGHT' : ''}` : this.hero.power && this.power != null ? 'POWER ' + fmt(this.power) : 'HOLSTERED';
-    if (this.hero.pair) ammo = this.twin ? `TWIN  HP ${Math.ceil(this.twin.hp)}  ${{ follow: 'FOLLOWING', stay: 'STAYING', go: 'ON HIS WAY', kill: 'HUNTING', work: 'WORKING' }[this.twin.order.k]}` : 'TWIN DEAD';
+    if (this.hero.pair) ammo = this.mp ? 'CLAWS' : this.twin ? `TWIN  HP ${Math.ceil(this.twin.hp)}  ${{ follow: 'FOLLOWING', stay: 'STAYING', go: 'ON HIS WAY', kill: 'HUNTING', work: 'WORKING' }[this.twin.order.k]}` : 'TWIN DEAD';
     if (this.hero.lock && !this.hero.noGuns) ammo = `SILVER ${this.gunId === 'pistol' ? this.guns.pistol.rounds : '-'}  SPARE ${this.pool || 0}  ${this.gunId === 'pistol' ? (this.lock ? 'LOCKED ON' : 'NO TARGET') : 'HOLSTERED'}`;
     if (this.dual && !this.morphFrom) {   // Castor: both gold pistols, by hand (- = on the hip), and Face Off
       const main = this.gunId === 'pistol' ? this.guns.pistol.rounds : '-', off = this.dual.out ? this.dual.G.rounds : '-', gs = this.gunSide;
       ammo = this.hero.sidearm === 'silver' ? `SILVER  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  SPARE ${this.pool || 0}` : `GOLD  L ${gs === 'L' ? main : off}  R ${gs === 'R' ? main : off}  FACE OFF ${this.morphCool > 0 ? Math.ceil(this.morphCool) + 'S' : 'READY'}`;
     }
-    if (this.arena) this.wrist.set(this.arenaLines(), {});
+    if (this.mp && this.mode === 'mission') this.wrist.set(this.pvpLines(ammo), { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined });
+    else if (this.arena) this.wrist.set(this.arenaLines(), {});
     else if (this.mission) { const m = this.mission; this.wrist.set([`${fmt(Math.max(0, m.time))}  HP ${Math.max(0, Math.round(this.p.hp))}`, `${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}  HOSTAGES ${m.hostages.filter(h => h.freed).length}/${m.hostages.length}${m.enemies.some(e => e.hvt) ? (m.enemies.some(e => e.hvt && e.state !== 'dead') ? '  BOSS UP' : '  BOSS DOWN') : ''}`, ammo, ...this.abil.labelLines()], { color: this.p.hp < 0.35 * this.maxHp ? '#ff5544' : undefined }); }
     else if (this.drill) { const D = this.drill; this.wrist.set([D.state === 'run' ? `DRILL ${D.hits}/10  ${D.t.toFixed(1)} S` : 'DOJO', `BEST ${this.opts.best === null ? '-' : this.opts.best}`, ammo, ...this.abil.labelLines()]); }   // the ability lines (meters and cool-downs) in the dojo too
     // banner in front of the head
@@ -3162,4 +3169,5 @@ const r3 = v => Math.round(v * 1000) / 1000;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // a direction on the map (x east, z south) as a compass point
 const compass = (dx, dz) => ['NORTH', 'NORTH-EAST', 'EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST'][((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8];
+Object.assign(Game.prototype, PVP_METHODS);   // PvP (pvp.js)
 export { qslerp };
