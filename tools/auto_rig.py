@@ -19,7 +19,8 @@ CFG = {
     'predator': {'rigid': True, 'knuckle': True, 'rigid_max': 0.9},   # armour plates, wrist blades and claws: each piece moves as one (on the hand, not the fingers)
     'blade': {'steep_arms': True},                                                       # West Pipes: the MCU coat model (no swords in his hands; the sword on his back stays)
     't800': {'raw': True, 'rot': [90, 90, 0], 'drop': ['lewis-dieselgun'], 'rigid': True, 'rigid_max': 0.45, 'claw': True},   # claw off when built from rig-room joints (rig_build ... '{"claw": false}'): the fingers are placed by hand   # metal: every loose piece moves as one; the hands rigid (his metal fingers don't sit where finger bones can be fitted)
-    't2': {'only': ['Suit', 'unamed']},                                 # the Terminator out of his scene (posed on the bike: not usable yet)
+    't2': {'only': ['Suit', 'unamed']},
+    'policebot': {'rot': [0, -90, 0], 'rigid': True, 'rigid_max': 0.6},   # (21 Dec) Policebot, a future hero: armour plates; the Sketchfab file faces +X                                 # the Terminator out of his scene (posed on the bike: not usable yet)
 }
 hid, src, hero_p, out = sys.argv[1:5]; C = CFG.get(hid, {})
 if os.environ.get("AUTO_RIG_CFG"): C = {**C, **json.loads(os.environ["AUTO_RIG_CFG"])}   # extra options (tools/rigroom_add.py)
