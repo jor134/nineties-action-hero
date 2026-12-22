@@ -61,7 +61,7 @@ export const HEROES = {
   },
   // Policebot (21 Dec, Jordan; not released yet - hidden: DEV > PLAY AS POLICEBOT only, no pedestal, never one of Castor's faces):
   // one silver pistol that locks on by itself and shoots arms and legs (pickLock / limbPoints below, game.js lockTick, mission.js LIMB)
-  policebot: { name: 'POLICEBOT', tag: '"PART MAN, PART MACHINE, ALL PAPERWORK"', rig: 'hero_policebot', base: true, hidden: true, unkillable: { slowest: 0.5 },
+  policebot: { name: 'POLICEBOT', tag: '"PART MAN, PART MACHINE, ALL PAPERWORK"', rig: 'hero_policebot', base: true, hidden: true, unkillable: { slowest: 0.5 }, sprint: null,   // (22 Dec, Jordan) he never runs, to level him off
     primary: 'none', sidearm: 'silver', killRounds: 4, killHeal: 20, pool: 14,
     lock: { range: 45, get: 0.87, keep: 0.77, lost: 0.6 } },   // locks a terrorist within `range` m and 30 degrees of the barrel (get: its cosine), keeps him to 40 degrees (keep) and `lost` s out of sight
   // The Rapture (22 Dec, Jordan; not released yet): a raptor and his twin. Always twice as fast as anyone else, claws that kill in one
@@ -148,6 +148,7 @@ export function heroMoves(id) {
   if (h.disguise) out.push(['DISGUISE', `touch the button on your left wrist: you become one of the terrorists on the map, to them and to your friends. It holds until a terrorist gets within ${h.disguise.see} m of you, you kill one, or one sees you shoot; then ${h.disguise.cool} s until you can again. Touch it again to drop it`, 'C']);
   if (h.sidearm === 'spistol') out.push(['SILENCED PISTOL', 'a suppressor on your pistol: only terrorists who can see you notice the shot', '']);
   if (h.cloak) out.push(['CLOAK', `touch the glowing button on your left wrist: ${h.cloak.time} s unseen (beyond ${h.cloak.see} m); a dart, slash or kick drops it; recharges in ${h.cloak.recharge} s`, 'C']);
+  if (h.lock && !h.sprint) out.push(['NO RUNNING', 'too heavy to run: he only ever walks', '']);
   if (h.sprint) out.push([h.sprint.time >= 5 ? 'RUN' : 'SPRINT', `click the move stick while moving: ${h.sprint.time} s burst`, 'SHIFT']);
   if (h.stop) out.push(['STOP BULLETS', `touch the green button on your left wrist: no bullet touches you for ${h.stop.time} s, then ${h.stop.recharge} s to recharge`, 'V']);
   if (h.fly) out.push(['FLY', `hold B (right controller): up to ${h.fly.time} s, steer with the move stick, hover without it`, 'SPACE']);

@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
 import { buildJungle } from '../js/game/levels/jungle.js';
 import { Mission, LIMB } from '../js/game/mission.js';
-import { HEROES, lockables, pickLimb, limbPoints, heroMoves } from '../js/game/heroes.js';
+import { HEROES, Abilities, lockables, pickLimb, limbPoints, heroMoves } from '../js/game/heroes.js';
 import { Progress, MISSIONS } from '../js/game/progress.js';
 import { DOJO } from '../js/game/levels/dojo.js';
 
@@ -15,6 +15,8 @@ const H = HEROES.policebot, L = H.lock;
   assert(!DOJO.heroSlots.some(s => s.id === 'policebot'), 'no pedestal'); Progress.test = () => true; assert(p.heroOpen('policebot'), 'DEV opens him'); Progress.test = () => false; }
 assert(!H.dual && H.sidearm === 'silver' && H.primary === 'none' && H.killRounds === 4 && H.killHeal === 20 && H.unkillable, 'one pistol; 4 rounds and 20 health a kill; can\'t be killed');
 assert(heroMoves('policebot').some(m => m[0] === 'TARGETING') && !heroMoves('policebot').some(m => m[0] === 'SILVER PISTOLS' || m[0] === 'GOLD PISTOLS'));
+
+{ const A = new Abilities('policebot'); for (let k = 0; k < 30; k++) A.sprint(1 / 30, k === 0, true); assert(!A.sprinting && A.sprint(1 / 30, true, true) === 1 && !heroMoves('policebot').some(m => m[0] === 'RUN' || m[0] === 'SPRINT'), 'he never runs'); }
 
 // who he can lock: in the cone, in range, in sight, alive, not a boss; left to right
 const man = (x, z, o = {}) => ({ pos: [x, 0, z], yaw: Math.PI, alive: true, ...o }), o = [0, 1.4, 0], d = [0, 0, -1], all = () => true;
