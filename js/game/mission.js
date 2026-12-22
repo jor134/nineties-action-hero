@@ -102,7 +102,7 @@ export class Mission {
     if (this.phase === PHASE.PLAY && objectives) { this.phase = PHASE.EXTRACT; this.events.push({ t: 'say', msg: 'CHOPPER INBOUND - GET TO THE LZ' }); }
     if (this.phase === PHASE.EXTRACT) {
       this.extractT += dt;
-      const atLz = living.length && living.every(p => distXZ(p.feet, this.def.lz) < 6 && Math.abs(p.feet[1] - this.def.lz[1]) < 3);
+      const atLz = living.length && living.every(p => p.twin || distXZ(p.feet, this.def.lz) < 6 && Math.abs(p.feet[1] - this.def.lz[1]) < 3);
       if (atLz && this.extractT > 8) return this.end(true, this.hostages.some(h => h.dead) ? (this.def.winLossMsg || 'DAM SAVED - HOSTAGE LOST') : (this.def.winMsg || 'DAM SAVED'));
     }
     return this.events;
@@ -162,7 +162,7 @@ export class Mission {
   sunSpot(e) { let b = null, bd = 1e9; for (const sp of e.boss.sun.spots) { const d = distXZ(sp.at, e.pos); if (d < bd) { bd = d; b = sp; } } return b; }
   sunPower(e, dt) {
     const S = e.boss.sun;
-    if (e.drainT === undefined) { const n = Math.max(1, (this.players || []).filter(p => p.alive).length); if (e.pow === undefined) e.pow = 1; e.drainT = S.shade + (S.perPlayer || 0) * (n - 1); e.seek = !!e.seek; e.sunlit = false; if (S.startMsg) this.events.push({ t: 'say', msg: S.startMsg }); }
+    if (e.drainT === undefined) { const n = Math.max(1, (this.players || []).filter(p => p.alive && !p.twin).length); if (e.pow === undefined) e.pow = 1; e.drainT = S.shade + (S.perPlayer || 0) * (n - 1); e.seek = !!e.seek; e.sunlit = false; if (S.startMsg) this.events.push({ t: 'say', msg: S.startMsg }); }
     const lit = this.sunLit(e);
     if (lit && !e.sunlit && e.seek && (this.time < (this.sunSaid || 1e9) - 10)) { this.sunSaid = this.time; this.events.push({ t: 'say', msg: S.chargeMsg || 'HE\'S RECHARGING IN THE SUN - KNOCK HIM OUT OF THE LIGHT' }); }
     if (lit !== e.sunlit) this.events.push({ t: 'tsun', e: e.id, on: lit });
@@ -279,7 +279,7 @@ export class Mission {
     if (e.boss && e.boss.sun && e.fightOn && this.sunPower(e, dt)) return;   // GP-T800: his power runs down in the shade (even dazed)
     if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }   // kicked: down for a moment
     if (e.pc) { if (e.moving) e.walkPhase += dt * 7; if ((e.pcStill = (e.pcStill || 0) + dt) > 0.25) e.moving = false; return; }   // a player drives him (invade)
-    if (e.boss) { this.bossTick(e, dt, players); if (e.moving) e.walkPhase += dt * 7; return; }
+    if (e.boss) { this.bossTick(e, dt, players.filter(p => !p.twin)); if (e.moving) e.walkPhase += dt * 7; return; }
     e.cool = Math.max(0, e.cool - dt);
     if (e.blind && (this.noise.some(n => dist(n.pos, e.pos) < Math.max(e.hearing, 30)) || e.hp < e.maxHp)) e.blind = false;   // a shot (or being hit) wakes them
     // who can I see?

@@ -64,6 +64,12 @@ export const HEROES = {
   policebot: { name: 'POLICEBOT', tag: '"PART MAN, PART MACHINE, ALL PAPERWORK"', rig: 'hero_policebot', base: true, hidden: true, unkillable: { slowest: 0.5 },
     primary: 'none', sidearm: 'silver', killRounds: 4, killHeal: 20, pool: 14,
     lock: { range: 45, get: 0.87, keep: 0.77, lost: 0.6 } },   // locks a terrorist within `range` m and 30 degrees of the barrel (get: its cosine), keeps him to 40 degrees (keep) and `lost` s out of sight
+  // The Rapture (22 Dec, Jordan; not released yet): a raptor and his twin. Always twice as fast as anyone else, claws that kill in one
+  // slash, no guns, 300 health each and no way to get it back. You are one; the other follows you, hunts and takes orders (twin.js);
+  // Y puts you in the other. One dies: you carry on as the other. Both: out for good, no revive
+  raptor: { name: 'THE RAPTURE', tag: '"EXTINCT ONCE. NEVER AGAIN."', rig: 'hero_raptor', hidden: true, noGuns: true, hp: 300, pace: 2, pair: true, claws: true,
+    sprint: null, kick: null, grab: false, block: null,
+    punch: { dmg: 1000, speed: 1.5, reach: 0.55, cool: 0.3, stun: 0, push: 0.25, combo: 3 } },
   // Neo: everything the martial-arts hero has, and flight
   neo: {
     name: 'KEY NEO', tag: '"THE ONE"', rig: 'neo',
@@ -112,14 +118,18 @@ for (const h of Object.values(HEROES)) if (h.block === undefined) h.block = BLOC
 // numbers, so a new hero or a changed ability shows up without touching the text.
 export function heroMoves(id) {
   const h = HEROES[id] || HEROES.jcvd, out = [];
-  if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
+  if (h.pair) out.push(['SLASH', 'swing either hand through a terrorist: one slash kills', ''], ['ALWAYS RUNNING', `you move ${h.pace} times as fast as anyone else and never tire`, ''],
+    ['THE TWIN', 'a second raptor follows you and hunts terrorists who come near. Press Y (B for left-handed) to become him, and again to come back', ''],
+    ['ORDERS', 'hold A (X for left-handed) and point, then let go: a spot to go to, a terrorist to kill, a hostage to free, a bomb to stop (at half your speed). X (A for left-handed): stay or follow', ''],
+    ['TWO LIVES', `${h.hp} health each, and nothing brings it back. If one dies you carry on as the other. If both die you are out: nobody can revive you`, '']);
+  else if (h.noGuns) out.push(['NO GUNS', h.dart ? 'claws and darts only' : 'fists and feet only', '']);
   if (h.dual === true && h.sidearm === 'silver') out.push(['SILVER PISTOLS', `one on each side: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a sidearm's punch (no one-shot kills). Holster a pistol to reload it from your spare rounds (${h.pool} to start)`, '']);
   if (h.lock) out.push(['ONE PISTOL', `a silver pistol on your hip, no attachments. 7 rounds and ${h.pool} spare; holster it to reload`, ''],
     ['TARGETING', 'draw the pistol and it locks onto a terrorist by itself; every shot goes to an arm or a leg. Press A (X for left-handed) for the next target', ''],
     ['DISABLE', 'a leg hit drops him to his knees, an arm hit makes him drop his gun for a few seconds, and 3 of them finish him', '']);
   if (h.dual === true && h.sidearm !== 'silver') out.push(['GOLD PISTOLS', 'a gold Desert Eagle on each hip: grip with the hand on that side to draw it, grip again to put it back. Each hand fires its own (trigger). 7 rounds, a body shot kills. No magazines: holster a pistol and it comes back out full', 'CLICK / R']);
   if (h.morph) out.push(['FACE OFF', `touch the purple button on your left wrist with your right hand: you become a random hero for ${h.morph.time} s - their look, guns and abilities, but still your ${h.hp} health. Then ${h.morph.recharge} s to recharge`, 'M']);
-  if (h.hp && h.hp !== 100 && !h.startHp) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
+  if (h.hp && h.hp !== 100 && !h.startHp && !h.pair) out.push(['TOUGH', h.hp + ' health (everyone else 100)', '']);
   if (h.startHp) out.push(['VAMPIRE BLOOD', `starts with ${h.startHp} health and can heal up to ${h.hp}`, '']);
   if (h.power) out.push(['POWER', `bullets don't hurt you, but your power runs down: ${h.power.time / 60} minutes from full, every kill adds ${h.power.kill} s. At zero you shut down`, ''], ['SOLAR CHARGE', 'stand still in the sun (by day, out from under cover): 20 s of power for every 5 s, up to full', 'KEEP STILL']);
   if (h.primary === 'shotgun') out.push(['SHOTGUN', 'deadly up close (one shot within 5 m), useless past 15 m. 2 shells: cup the pump under the barrel with your other hand and slide it back and forward to reload both (10 reloads; or wait 2.4 s)', '']);
@@ -146,7 +156,7 @@ export function heroMoves(id) {
   if (h.deathPunch) out.push(['THE SPLITS', `press Y (B for left-handed): you drop into the splits. Your next punch is the DEATH PUNCH (kills outright, sends him flying), and nothing can hurt you for ${h.deathPunch.invuln} s. ${h.deathPunch.cool} s to come back`, 'J']);
   if (h.dance) out.push(['DANCE', `hold your left hand up in the air for ${h.dance.raise} s: the music starts (everyone hears it, the terrorists too: they come looking). Dance - head and both hands moving - and you heal ${h.dance.heal} a second. Stop for ${h.dance.stop} s and the music stops`, '']);
   if (h.runProof) out.push(['UNTOUCHABLE RUNNER', 'bullets and blasts miss you while you run (punches still land)', ''])
-  if (h.punch) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
+  if (h.punch && !h.pair) out.push(h.punch.dmg >= 100 ? ['CLAWS', 'make a fist (grip + trigger) and swing it into a terrorist: one slash kills', 'G']
     : ['PUNCH', 'make a fist (grip + trigger) and swing it into a terrorist: 3 punches drop him', 'G']);
   if (h.kick) out.push(['KICK', 'pull the trigger of the hand without a gun' + (h.punch && h.punch.dmg < 100 ? '; 2 punches then a kick finishes him' : ''), 'F']);
   if (h.bleed) out.push(['WEAKNESS', `once shot you bleed (about ${Math.round(100 / h.bleed.rate)} s to empty); every kill heals ${h.bleed.heal} and stops it`, '']);
@@ -263,7 +273,7 @@ export class Abilities {
   slashTick(dt) { if (this.slashCools) for (const [k, v] of this.slashCools) { if (v - dt <= 0) this.slashCools.delete(k); else this.slashCools.set(k, v - dt); } }
   // the terrorist a kick from `at` facing `yaw` (0 = -z) lands on, or null. enemies: [{ id, pos, alive }]
   kickTarget(at, yaw, enemies) {
-    const K = this.hero.kick, fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = null, bd = Infinity;
+    const K = this.hero.kick; if (!K) return null; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = null, bd = Infinity;
     for (const e of enemies) {
       if (!e.alive) continue;
       const dx = e.pos[0] - at[0], dz = e.pos[2] - at[2], d = Math.hypot(dx, dz), dy = Math.abs(e.pos[1] - at[1]);
@@ -275,7 +285,7 @@ export class Abilities {
   }
   // try a kick: returns { target, dmg, stun, push:[x,0,z] } or { target: null } for a whiff, or null while it is cooling down
   kick(at, yaw, enemies) {
-    if (this.kickCool > 0) return null;
+    if (this.kickCool > 0 || !this.hero.kick) return null;
     const K = this.hero.kick; this.kickCool = K.cool;
     const t = this.kickTarget(at, yaw, enemies); if (!t) return { target: null }; this.uncloak();
     const dx = t.pos[0] - at[0], dz = t.pos[2] - at[2], d = Math.hypot(dx, dz) || 1;
@@ -292,7 +302,7 @@ export class Abilities {
     const st = this.hero.stop ? '  STOP ' + (this.stopT > 0 ? 'ON ' + Math.ceil(this.stopT) + 'S' : this.stopCool > 0 ? 'IN ' + Math.ceil(this.stopCool) + 'S' : 'READY') : '';
     const dg = this.hero.disguise ? '  DISGUISE ' + (this.dg ? 'ON' : this.dgCool > 0 ? 'IN ' + Math.ceil(this.dgCool) + 'S' : 'READY') : '';
     const th = this.hero.thermal ? (this.thermalT > 0 ? '  HEAT ' + Math.ceil(this.thermalT) + 'S' : '') : '';
-    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}KICK ${this.kickCool > 0 ? '..' : 'OK'}${fly}${ck}${dg}${dt_}${th}${st}`;
+    return `${this.hero.sprint ? 'RUN ' + bar + '  ' : ''}${this.hero.kick === null ? '' : 'KICK ' + (this.kickCool > 0 ? '..' : 'OK')}${fly}${ck}${dg}${dt_}${th}${st}`;
   }
   // the cool-down strip at the top of your view: [{ label, icon, color, frac 0..1, state ready | wait | on }]
   bars(power = null) {

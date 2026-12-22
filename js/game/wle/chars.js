@@ -26,6 +26,7 @@ export const RIGS = {
   hero_rambo: { file: 'assets/models/hero_rambo.glb', k: 1.0, roles: MIXAMO },
   hero_mcclane: { file: 'assets/models/hero_mcclane.glb', k: 1.0, roles: MIXAMO },
   hero_policebot: { file: 'assets/models/hero_policebot.glb', k: 1.0, roles: MIXAMO },   // not released yet (heroes.js hidden)
+  hero_raptor: { file: 'assets/models/hero_raptor.glb', k: 1, raptor: true, roles: {} },   // The Rapture: his own body (raptor.js). Not released yet
   hero_t800: { file: 'assets/models/hero_t800.glb', k: 1.0, roles: MIXAMO },
   hero_noir: { file: 'assets/models/hero_noir.glb', k: 1.0, roles: MIXAMO },
   hero_cruise: { file: 'assets/models/hero_cruise.glb', k: 1.0, roles: MIXAMO },

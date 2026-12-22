@@ -14,13 +14,17 @@ const h = HEROES[{json.dumps(hid)}]; if (!h) {{ console.error('no hero ' + {json
 console.log(JSON.stringify({{ name: h.name, tag: h.tag, rig: h.rig, hp: h.hp || 100, startHp: h.startHp, primary: h.primary || (h.noGuns ? 'none' : 'rifle'), sidearm: h.sidearm || (h.noGuns ? 'none' : 'pistol'), dpGuns: !!h.dpGuns, killRounds: h.killRounds || 0, moves: heroMoves({json.dumps(hid)}) }}));"""]))
 
 # ---- renders: standing (idle), facing -z at (0, 0, -3.1) ----
-run(['node', '--import', './test/stub-loader.mjs', 'tools/hand_pose.mjs'], {'NPC': info['rig'], 'CLIP': 'idle', 'T': '0.6'})
-import struct
-pose = json.load(open('/tmp/pose.json'))['hero']; g = open(os.path.join(ROOT, 'static', pose['file']), 'rb').read(); jl = struct.unpack('<I', g[12:16])[0]
-gn = [n.get('name', '') for n in json.loads(g[20:20 + jl])['nodes']]; hx, hy, hz = pose['nodes'][str(next(i for i, n in enumerate(gn) if n.endswith(':Head')))]['t']
-cy = (hy + 0.1) / 2   # the middle of him, feet to the top of his head
-views = {'front': (f'0.6,{cy + 0.15},-8.6,0,{cy},-3.1', 26), 'back': (f'-2.2,{cy + 0.35},2.0,0,{cy},-3.1', 26),
-         'head': (f'{hx + 0.42},{hy + 0.1},{hz - 0.85},{hx},{hy + 0.06},{hz}', 30)}
+if info['rig'] == 'hero_raptor':   # The Rapture: his own skeleton and size (4 m long)
+    run(['node', '--import', './test/stub-loader.mjs', 'tools/raptor_pose.mjs', 'idle'])
+    views = {'front': ('2.2,1.5,-8.2,0,0.95,0', 27), 'back': ('-1.8,2.0,8.2,0.1,0.95,0', 27), 'head': ('1.3,1.75,-3.3,0,1.5,-1.3', 30)}
+else:
+    run(['node', '--import', './test/stub-loader.mjs', 'tools/hand_pose.mjs'], {'NPC': info['rig'], 'CLIP': 'idle', 'T': '0.6'})
+    import struct
+    pose = json.load(open('/tmp/pose.json'))['hero']; g = open(os.path.join(ROOT, 'static', pose['file']), 'rb').read(); jl = struct.unpack('<I', g[12:16])[0]
+    gn = [n.get('name', '') for n in json.loads(g[20:20 + jl])['nodes']]; hx, hy, hz = pose['nodes'][str(next(i for i, n in enumerate(gn) if n.endswith(':Head')))]['t']
+    cy = (hy + 0.1) / 2   # the middle of him, feet to the top of his head
+    views = {'front': (f'0.6,{cy + 0.15},-8.6,0,{cy},-3.1', 26), 'back': (f'-2.2,{cy + 0.35},2.0,0,{cy},-3.1', 26),
+             'head': (f'{hx + 0.42},{hy + 0.1},{hz - 0.85},{hx},{hy + 0.06},{hz}', 30)}
 run(['python3', 'tools/hand_render.py'] + [f'{v},{tmp}/{k}.png,{f}' for k, (v, f) in views.items()])
 crop = lambda im, w: im.crop(((im.width - w) // 2, 0, (im.width + w) // 2, im.height))
 front, back = crop(Image.open(f'{tmp}/front.png'), 430), crop(Image.open(f'{tmp}/back.png'), 430)

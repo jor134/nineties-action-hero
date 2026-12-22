@@ -178,7 +178,7 @@ await g.enterMission(2); step(2);
     delete H0.jcvd.noGuns; step(2); }
   // every hero can grab: the robot (shotgun in his right hand) takes a terrorist by the collar with his empty left hand
   { const { heroMoves: HM } = await import('../js/game/heroes.js');
-    for (const id of Object.keys(H0)) assert(H0[id].grab && HM(id).some(r => r[0] === 'HUMAN SHIELD'), id + ' can grab (and his moves say how)');
+    for (const id of Object.keys(H0).filter(x => !H0[x].pair)) assert(H0[id].grab && HM(id).some(r => r[0] === 'HUMAN SHIELD'), id + ' can grab (and his moves say how)');
     g.setHero('t800'); step(30); const e = g.mission.enemies.find(x => x.alive && x.state !== 'dead' && !x.held); e.stun = 0; e.hp = 100;
     const f2 = M.forward(g.headYaw()); e.pos = [g.p.body[0] + f2[0] * 0.8, g.p.body[1], g.p.body[2] + f2[2] * 0.8];
     const ec = [e.pos[0], e.pos[1] + 1.3, e.pos[2]], pd2 = M.norm([g.headWorld()[0] - ec[0], 0, g.headWorld()[2] - ec[2]]);
@@ -628,6 +628,28 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
       assert(through(1.7) < -0.1, k + ': the palisade stops a standing man'); assert(through(0.75) > 0.6, k + ': crouched, under the logs into the camp'); } }
   // nobody else crouches
   g.enterDojo(); g.setHero('jcvd'); step(2); g.crouched = false; press(SL, 5); step(1); press(SL, 5, false); step(1); assert(!g.crouched, 'other heroes have no crouch');
+}
+// THE RAPTURE (22 Dec, not released): twice the speed, slashes without a fist, a twin who follows; Y swaps, A points an order, X stay /
+// follow; one dies: you're the other; both: down for good
+{
+  g.opts.heroTest = true; g.setHero('raptor'); for (let k = 0; k < 60 && !(g.body && g.body.raptor); k++) { await new Promise(r => setTimeout(r, 50)); step(1); }
+  assert(g.body.raptor && g.maxHp === 300, 'his own body'); step(20); assert(g.twin && g.twinChar, 'the twin is there in the dojo too');
+  await g.enterMission(4); step(3); const Mr = g.mission, me = g.net.id || 'me'; assert(g.twin && g.p.hp === 300 && g.twin.hp === 300);
+  for (const o of Mr.enemies) o.state = 'off'; pose.head = { p: [0, 1.7, 0], q: [0, 0, 0, 1] }; pose.R = { p: [0.2, 1.35, -0.35], q: [0, 0, 0, 1] }; pose.L = { p: [-0.2, 1.35, -0.35], q: [0, 0, 0, 1] };
+  const tap = (S, b) => { press(S, b); step(1); press(S, b, false); step(1); };
+  { const p0 = g.p.body.slice(); SL.gamepad.axes[3] = -1; step(72); SL.gamepad.axes[3] = 0; step(1); const d = M.distXZ(p0, g.p.body); assert(d > 4.6 && d < 5.6, 'a second of walking: ' + d.toFixed(1) + ' m (twice anyone else)'); step(150); assert(M.distXZ(g.twin.pos, g.p.body) < 4, 'the twin came along'); }
+  // an open hand swung through a terrorist
+  { const e = Mr.enemies.find(o => !o.hvt && !o.boss), f = M.forward(g.headYaw()); g.twin.command({ k: 'stay', at: g.twin.pos.slice() }); g.twin.skip.set(Mr.enemies.indexOf(e), 1e9); e.state = 'idle'; e.stun = 9; e.pos = M.addScaled(g.p.feet, f, 0.75); step(1); for (let k = 0; k < 8 && e.alive; k++) { e.pos = M.addScaled(g.p.feet, f, 0.75); pose.R.p = [0.2 - k * 0.03, 1.3, -0.35 - k * 0.05]; step(1); } assert(!e.alive, 'one slash, no fist needed'); pose.R.p = [0.2, 1.35, -0.35]; step(5); }
+  // Y: the other one's place, health and view
+  { const tp = g.twin.pos.slice(), mp = g.p.body.slice(); g.twin.hp = 210; tap(SL, 5); assert(M.distXZ(g.p.body, tp) < 0.3 && M.distXZ(g.twin.pos, mp) < 1 && g.p.hp === 210 && g.twin.hp === 300, 'changed places'); const h = g.headWorld(); assert(Math.hypot(h[0] - g.p.body[0], h[2] - g.p.body[2]) < 0.05, 'your head over your new feet'); assert(g.blinkMesh && g.blinkMesh[1].active !== false, 'behind a blink of black'); step(40); assert(g.blinkMesh[1].active === false); }
+  tap(SL, 4); assert(['follow', 'stay'].includes(g.twin.order.k)); if (g.twin.order.k === 'stay') tap(SL, 4); assert.equal(g.twin.order.k, 'follow');
+  // an order: point at the floor ahead, let go of A
+  pose.R.q = M.qaxis([1, 0, 0], -0.5); press(SR, 4); step(2); assert(g.twinPick && g.twinMark.active !== false, 'a ring where you point'); press(SR, 4, false); step(2); assert(['go', 'stay'].includes(g.twin.order.k), 'off he goes: ' + g.twin.order.k); g.twin.command({ k: 'follow' }); pose.R.q = [0, 0, 0, 1];
+  // shot: your health and his are apart; a dead one stays dead; you go on as the other; then both
+  g.onEvent({ t: 'eshot', e: 0, o: [0, 0, 0], to: [0, 0, 0], hit: me + '~t', dmg: 50 }); assert(g.twin.hp === 250 && g.p.hp === 210, 'the twin took it');
+  const tp2 = g.twin.pos.slice(); g.hurt(500); assert(g.p.alive && !g.twin && g.p.hp === 250 && M.distXZ(g.p.body, tp2) < 0.3, 'you died: now you are the other'); step(30); assert(!g.twin && g.corpses.length === 1, 'he stays dead, his body where he fell');
+  g.hurt(500); assert(!g.p.alive, 'both dead'); step(3);
+  g.enterDojo(); step(5); assert(g.twin && g.p.alive !== false, 'both back in the dojo'); g.opts.heroTest = false; g.setHero('jcvd'); step(3); assert(!g.twin && !g.twinChar && !g.body.raptor, 'gone with him');
 }
 // POLICEBOT (21 Dec, not released): one silver pistol that locks on by itself; A moves the lock; shots hit arms and legs; 4 rounds
 // and 20 health a kill; hits only slow him; a hostage in the line holds his fire
