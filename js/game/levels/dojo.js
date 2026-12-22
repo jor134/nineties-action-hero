@@ -35,13 +35,21 @@ export function wingFrame(w) {
   return { w, len, at, rect, U, slots, bay };
 }
 const FRAMES = WINGS.map(wingFrame);
+// heroes not released yet (22 Dec, Jordan): pedestals only a headset with DEV open sees (game.js testHeroes builds them, not buildDojo,
+// so players never see an empty one). In the east wing: Policebot in the free alcove across from GP-T800; The Rapture at the far end
+// (4 m long: he stands clear of the end wall, facing you), wall = metres from his pedestal back to his screen's wall
+const TEST_SLOTS = (() => {
+  const F = FRAMES.find(F => F.bay), n = F.w.heroes.length, u = WING.first + Math.floor(n / 2) * WING.step, v = (n % 2 ? 1 : -1) * (WING.width / 2 - 0.9), p = F.at(u, v), f = F.at(u, 0), e = F.at(F.len - 3, -0.8), yaw = (x, z) => Math.atan2(-x, -z);
+  return [{ id: 'policebot', wing: F.w.id, test: true, pos: [p[0], 0, p[1]], yaw: yaw(f[0] - p[0], f[1] - p[1]) },
+    { id: 'raptor', wing: F.w.id, test: true, pos: [e[0], 0, e[1]], yaw: yaw(-F.U[0], -F.U[1]), wall: 2.9 }];
+})();
 
 export const DOJO = {
   id: 'dojo', hall: HALL, range: RANGE, ring: RING,
   size: { x0: Math.min(HALL.x0, RANGE.x0), x1: Math.max(HALL.x1, RANGE.x1), z0: RANGE.z0, z1: HALL.z1, h: HALL.h },
   start: [[0, 0, 13.5], [-1.2, 0, 14.2], [1.2, 0, 14.2]], startYaw: 0,          // south end of the hall, facing the ring
   menu: { pos: [HALL.x0 + 0.3, 1.75, 12], yaw: -Math.PI / 2, w: 3.2, h: 2.0 },   // faces +X (into the hall)
-  heroSlots: FRAMES.flatMap(F => F.slots),
+  heroSlots: FRAMES.flatMap(F => F.slots), testSlots: TEST_SLOTS,
   rigBay: (FRAMES.find(F => F.bay) || {}).bay || null,   // (the retired rig bay: an empty stretch now)
   wings: FRAMES.map(F => ({ id: F.w.id, title: F.w.title, side: F.w.side, len: F.len, sign: F.at(0.6, 0) })),
   firingLine: -6.2,

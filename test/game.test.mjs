@@ -69,7 +69,7 @@ g.pick({ id: 'credits' }); assert(g.menu.page === 'credits' && g.menu.items.some
   g.pick({ id: 'dev' }); g.pick({ id: 'ped' }); assert(g.menu.page === 'ped' && g.menu.info[0].startsWith('TEXTURE ATLAS'), 'the pedestals page');
   assert(g.opts.ped.tier === 'full' && g.opts.ped.near === 5 && g.opts.ped.dist === 3, 'pedestals default: FULL, 5 at once, within 3 m (18 Dec)');
   const d0 = g.opts.ped.dist; g.pick({ id: 'ped:dist' }); assert(g.opts.ped.dist !== d0, 'distance changes'); g.pick({ id: 'ped:near' });
-  g.opts.ped.tier = 'full'; await g.pedChange('tier'); assert(g.opts.ped.tier === 'lo' && g.displays.every(D => !D.hi), 'light: no detailed copies');
+  g.opts.ped.tier = 'full'; await g.pedChange('tier'); assert(g.opts.ped.tier === 'lo' && g.displays.every(D => !D.hi || D.c.raptor), 'light: no detailed copies (the Rapture has one copy only)');
   await g.pedChange('tier'); assert(g.opts.ped.tier === 'mid' && g.displays.some(D => D.hi), 'back to mid');
   g.opts.ped = { tier: 'mid', near: 2, dist: 5 }; g.pick({ id: 'main' }); }
 step(g, 30);

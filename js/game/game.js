@@ -66,7 +66,8 @@ const WRIST_Q = [-0.5, 0.5, -0.5, 0.5];   // the wrist panel in the left control
 // false here turns it off for players again (DEV > INVADERS (TEST) then tries it on one headset). mission.js INVADE has the rules
 export const INVADE_ON = true;
 export const DISCORD = 'https://discord.gg/MDKKxPfyX';   // the Danger Back server (22 Dec), never expires
-export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4' };   // all nine
+export const HERO_FILMS = { rambo: 'media/heroes/rambo.mp4', mcclane: 'media/heroes/mcclane.mp4', cruise: 'media/heroes/cruise.mp4', predator: 'media/heroes/predator.mp4', jcvd: 'media/heroes/jcvd.mp4', noir: 'media/heroes/noir.mp4', neo: 'media/heroes/neo.mp4', t800: 'media/heroes/t800.mp4', blade: 'media/heroes/blade.mp4',
+  raptor: 'media/heroes/raptor.mp4' };   // all nine, and The Rapture's (22 Dec; not released: his pedestal shows with DEV open)
 export const HERO_SCREEN = { w: 2.0, h: 1.125, x: 1.7, y: 1.6, wallZ: -0.8, depth: 0.1 };   // 16:9, the films' shape (21 Dec, Jordan: no black bars)
 export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)];   // helicopter size; rotor turns per second (main, tail): You Can't Hide's 7 and 30 rad/s
 const ATLAS_M = 16384 * 16384 / 1e6;
@@ -86,7 +87,7 @@ export class Game {
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
     // the full-game add-on (unlock.js, 17 Dec): asked of Meta at launch; menus, signs and locks refresh once it answers
-    Progress.test = () => !!this.opts.heroTest;   // heroes not released yet (DEV)
+    this.devOk = !!store.get('devOk', false); Progress.test = () => !!this.opts.heroTest || this.devOk;   // heroes not released yet (DEV open on this headset)
     if (typeof document !== 'undefined') { this.unlock = makeUnlock(store); Progress.paid = Progress.bought = () => this.unlock.full();
       this.unlock.ready.then(() => { if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); if (this.mode === 'dojo' && this.menu && this.menu.page === 'main') this.menuMain(); }).catch(() => { }); }
     else this.unlock = null;
@@ -291,7 +292,7 @@ export class Game {
     // every hero on his pedestal in the wings, holding a rifle at the ready, his name over him; a sign over each wing's doorway
     this.displays = []; this.plates = new Map(); this.heroScreens = new Map();
     this.heroScreen = new MovesBoard(this.gfx, this.levelRoot, HERO_SCREEN.w - 0.06, HERO_SCREEN.h - 0.06, 'hero-screen'); this.heroScreen.show(false); this.heroScreenOn = null;   // one texture for all nine
-    this.addDisplays();
+    this.addDisplays(); if (this.devOk && this.heroesDone) this.testHeroes();   // (after a mission: their models were freed)
     this.display = this.displays[0] ? this.displays[0].c : null;
     for (const w of DOJO.wings) { const sg = new TextPanel(this.gfx, this.levelRoot, 2.6, 0.4, 1024, 'wing-sign', 'wing-sign:' + w.side + ':' + w.title), yaw = w.side === 'east' ? -Math.PI / 2 : w.side === 'west' ? Math.PI / 2 : Math.PI;
       const off = w.side === 'east' ? [-0.9, 0] : w.side === 'west' ? [0.9, 0] : [0, -0.9]; sg.place([w.sign[0] + off[0], 4.7, w.sign[1] + off[1]], yaw); sg.set([w.title], { center: true }); sg.flush(); }
@@ -962,7 +963,7 @@ export class Game {
     const pin = this.devPin; this.menu.status = 'CHECKING...'; this.menuDevLock(); let ok = false;
     try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); ok = !!(r && r.ok && (await r.json()).ok); } catch (e) { /* offline: stays locked */ }
     if (this.menu.page !== 'devlock') return;
-    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; this.menuDev(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
+    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; this.menuDev(); if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
   }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
@@ -1097,7 +1098,7 @@ export class Game {
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
       if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
       if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
-    else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); this.menuMain(); }
+    else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
     else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
     else if (id === 'cancel') this.menuLobby();
     else if (id === 'fit') this.menuFit();
@@ -1188,17 +1189,18 @@ export class Game {
   // nearest you within LOD_NEAR metres show the full one, the rest the light one (nine full heroes kept the dojo at 30 fps).
   addDisplays() {
     if (this.mode !== 'dojo') return;
-    for (const sl of DOJO.heroSlots) {
-      const H = HEROES[sl.id] || {}, lo = this.prefabs['lo_' + H.rig], T = this.opts.ped.tier, hi = T === 'lo' ? null : T === 'mid' ? (this.prefabs['mid_' + H.rig] || null) : this.prefabs[H.rig];
+    for (const sl of this.pedSlots()) {
+      const H = HEROES[sl.id] || {}, rap = !!(RIGS[H.rig] || {}).raptor, lo = this.prefabs['lo_' + H.rig], T = this.opts.ped.tier, hi = rap ? this.prefabs[H.rig] /* one copy only */ : T === 'lo' ? null : T === 'mid' ? (this.prefabs['mid_' + H.rig] || null) : this.prefabs[H.rig];
       let D = this.displays.find(D => D.slot === sl);
       if (!D) {
         if (!lo && !hi) continue;
         const plate = new TextPanel(this.gfx, this.levelRoot, 1.4, 0.3, 512, 'nameplate', 'nameplate:' + sl.id); plate.place([sl.pos[0], 2.35, sl.pos[2]], sl.yaw + Math.PI);
         this.plates = this.plates || new Map(); this.plates.set(sl.id, plate); this.plateText(sl.id);
         this.addHeroScreen(sl);
+        if (sl.test) { const st = new Geo(); st.cyl([0, 0, 0], 0.75, 0.25, 24); this.gfx.draw(this.levelRoot, st, this.mat.stone, 'pedestal:' + sl.id).setPositionWorld(sl.pos); this.world.addBox([sl.pos[0] - 0.7, 0, sl.pos[2] - 0.7], [sl.pos[0] + 0.7, 0.25, sl.pos[2] + 0.7], 'stone'); }   // (the nine's are part of the dojo)
         D = { slot: sl, lo: null, hi: null, c: null, near: false }; this.displays.push(D);   // no rifle on display: the full rifle is 116k triangles
       }
-      const make = pf => { const c = new Character(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw); c.setVisible(false); return c; };
+      const make = pf => { const c = new (rap ? Raptor : Character)(this.gfx, pf, H.rig, this.levelRoot); c.place([sl.pos[0], 0.25, sl.pos[2]], sl.yaw); c.setVisible(false); return c; };
       if (lo && !D.lo) D.lo = make(lo);
       if (D.hi && D.hiPf !== hi) { D.hi.root.destroy(); if (D.c === D.hi) D.c = null; D.hi = null; }   // the tier changed
       if (hi && !D.hi && hi !== lo) { D.hi = make(hi); D.hiPf = hi; }
@@ -1206,6 +1208,17 @@ export class Game {
     }
     this.display = this.displays[0] ? this.displays[0].c : null;
     this.needTune = true;
+  }
+  // the pedestals this headset has: the nine, and with DEV open the heroes not released yet
+  pedSlots() { return this.devOk ? DOJO.heroSlots.concat(DOJO.testSlots) : DOJO.heroSlots; }
+  // DEV open: their models, one at a time (the Rapture has one copy only; Policebot his light one, then the near one)
+  async testHeroes() {
+    for (const sl of DOJO.testSlots) {
+      const H = HEROES[sl.id], rig = H && H.rig, R = RIGS[rig]; if (!R || !H.hidden) continue;
+      if (!R.raptor && this.prefabs['lo_' + rig] === undefined) { try { this.prefabs['lo_' + rig] = await this.engine.loadGLTF(R.file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + rig] = null; } this.addDisplays(); }
+      if (R.raptor) { if (!this.prefabs[rig]) try { this.prefabs[rig] = await this.engine.loadGLTF(R.file); } catch (e) { console.warn('no model', rig, e); } } else await this.pedTierLoad(rig);
+      this.addDisplays();
+    }
   }
   pickLod(D) {
     const c = (D.near && D.hi) || D.lo || D.hi; if (!c || c === D.c) return;
@@ -1233,6 +1246,7 @@ export class Game {
       if (!want.length) break;
       const rig = want[0][1]; await this.pedTierLoad(rig); (this.pedTried = this.pedTried || new Set()).add(rig + ':' + this.opts.ped.tier); this.addDisplays();
     }
+    if (this.devOk) await this.testHeroes();
     // (the full heroes otherwise load only when someone plays them, wantHero)
     // the terrorists rigged like the heroes (tools/auto_rig.py), for Ethan Prey's disguise: his own arms and what his friends see
     for (const k of ['hero_thug', 'hero_gunman']) if (!this.prefabs[k]) { try { this.prefabs[k] = await this.engine.loadGLTF(RIGS[k].file); } catch (e) { console.error('disguise model failed', k, e); } }
@@ -1308,7 +1322,7 @@ export class Game {
   }
   // the black wall screen beside a pedestal: a dark frame flat on the wall and a black face; the shared panel sits on the face when on
   addHeroScreen(sl) {
-    const S = HERO_SCREEN, q = qyaw(sl.yaw + Math.PI), at = v => add(sl.pos, qrot(q, v));
+    const S = Object.assign({}, HERO_SCREEN, sl.wall ? { wallZ: -sl.wall } : null), q = qyaw(sl.yaw + Math.PI), at = v => add(sl.pos, qrot(q, v));
     const fr = new Geo(); fr.box([-S.w / 2 - 0.06, -S.h / 2 - 0.06, -S.depth], [S.w / 2 + 0.06, S.h / 2 + 0.06, 0], 1);
     const face = new Geo(); face.box([-S.w / 2, -S.h / 2, 0], [S.w / 2, S.h / 2, 0.008], 1);
     const dk = this.gfx.color([0.06, 0.05, 0.05, 1], { key: 'ring-howto-dark' }), bl = this.gfx.color([0.004, 0.005, 0.006, 1], { key: 'hero-screen-off' });
@@ -1325,7 +1339,7 @@ export class Game {
     B.set(H.name + '  ' + (H.tag || ''), line, heroMoves(hid));
     const h = this.headWorld(), y = this.headYaw(), f = forward(y), r = right(y), off = besideMenu ? 2.5 : 0.75, d = besideMenu ? 1.9 : 1.5;
     let pos = add(addScaled(addScaled(h, f, d), r, off), [0, besideMenu ? -0.1 : -0.25, 0]);
-    const sl = !besideMenu && this.mode === 'dojo' ? DOJO.heroSlots.find(s => s.id === (id || this.morphFrom || this.heroId)) : null;
+    const sl = !besideMenu && this.mode === 'dojo' ? this.pedSlots().find(s => s.id === (id || this.morphFrom || this.heroId)) : null;
     const scr = sl && distXZ(sl.pos, this.p.body) < 5 && this.mode === 'dojo' && this.heroScreen && this.heroScreens && this.heroScreens.get(sl.id);
     if (scr) {   // at his pedestal: on his wall screen (the floating board stays shut)
       const P = this.heroScreen; P.set(H.name + '  ' + (H.tag || ''), line, heroMoves(hid)); P.place(scr.pos, scr.yaw); this.heroScreenOn = sl.id;
@@ -2708,17 +2722,18 @@ export class Game {
     if (this.displays && this.displays.length) this.tickLod();
     for (const D of this.displays || []) {   // each hero stands relaxed on his pedestal, arms at his sides, turning a little
       const y = D.slot.yaw + Math.sin(performance.now() / 3000 + D.slot.pos[0]) * 0.35, base = [D.slot.pos[0], 0.25, D.slot.pos[2]];
+      if (D.c && D.c.raptor) { D.c.place(base, D.slot.yaw); D.c.animate(dt); continue; }   // (4 m long: he breathes, he doesn't turn)
       D.c.place(base, y); D.c.legs(0, false); D.c.armsDown();
     }
     // grip a hero on his pedestal (an empty hand within reach of his chest) to become him
     for (const D of this.displays || []) {
-      const chest = [D.slot.pos[0], 1.55, D.slot.pos[2]];
+      const rap = !!(D.c && D.c.raptor), fw = rap ? forward(D.slot.yaw) : null, chest = rap ? [D.slot.pos[0] + fw[0] * 0.8, 1.35, D.slot.pos[2] + fw[2] * 0.8] : [D.slot.pos[0], 1.55, D.slot.pos[2]], near = rap ? 0.9 : 0.7;   // the Rapture: his shoulders and neck
       // without a headset (desktop E): the hero on the nearest pedestal within 1.8 m
       if (!this.input.xr && this.input.keyPressed('KeyE') && D === this.nearPed(1.8)) {
         if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why); this.showMoves(false, D.slot.id); }
         else if (!this.setHero(D.slot.id)) this.showMoves(false, D.slot.id);
       }
-      for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < 0.7) {
+      for (const h of [this.input.L, this.input.R]) if (this.input.pressed(h, 'squeeze') && (h !== this.gunHand || !this.gunId) && dist(this.hand(h).pos, chest) < near) {
         if (!this.prog.heroOpen(D.slot.id)) { const why = this.prog.heroLock(D.slot.id); this.say(why === 'FULL GAME' ? ((HEROES[D.slot.id] || {}).name || '') + ' IS IN THE FULL GAME - MENU > UNLOCK THE FULL GAME' : 'LOCKED: ' + why + ' TO PLAY ' + ((HEROES[D.slot.id] || {}).name || '')); this.sfx.play('click', chest, 0.5); this.showMoves(false, D.slot.id); continue; }
         if (!this.setHero(D.slot.id)) this.showMoves(false, D.slot.id);   // already him: just his board
       }

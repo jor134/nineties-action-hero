@@ -129,4 +129,16 @@ for (const D of g.displays) {
     assert(!g.heroFilm && g.heroScreen.visible, other.slot.id + ' has no film yet: straight to his moves'); }
   delete globalThis.document; console.log('hero films ok', vids.length, 'videos');
 }
+// (22 Dec, Jordan) heroes not released yet: no pedestal for players; with DEV open, Policebot's and The Rapture's, each with his wall
+// screen and (once made) his film; gripping one plays as him; LOCK DEV takes them away
+{ const { DOJO } = await import('../js/game/levels/dojo.js'), { HERO_FILMS } = await import('../js/game/game.js'), T = DOJO.testSlots, fwd = s => [s.pos[0] + Math.sin(s.yaw) * -1.6, 0, s.pos[2] + Math.cos(s.yaw) * -1.6];
+  assert(!g.devOk && !g.displays.some(D => D.slot.test) && !g.prog.heroOpen('raptor'), 'players: nine pedestals');
+  const n0 = g.world.boxes.length; g.devOk = true; await g.testHeroes(); step(g, 5);
+  const D = T.map(s => g.displays.find(d => d.slot === s)); assert(g.displays.length === 11 && D.every(d => d && d.c && g.heroScreens.get(d.slot.id)), 'DEV: eleven, each with a hero and a wall screen'); assert(D[1].c.raptor && D[0].lo && D[0].hi, 'the raptor his own body, Policebot light and full'); assert.equal(g.world.boxes.length, n0 + 2, 'both plinths solid');
+  for (const s of T) for (const o of DOJO.heroSlots) assert(distXZ(s.pos, o.pos) > 3.5, s.id + ' clear of ' + o.id);
+  await g.testHeroes(); assert.equal(g.displays.length, 11, 'asked again: no doubles');
+  let film = null; const hf = g.heroFilmStart; g.heroFilmStart = (id) => { film = HERO_FILMS[id]; return true; };
+  for (const id of ['policebot', 'raptor']) { const s = T.find(s => s.id === id); film = null; g.p.body = fwd(s); g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2); g.input.pressedKeys.add('KeyE'); step(g, 1); assert.equal(g.heroId, id, 'E at his pedestal plays as him'); assert.equal(film, HERO_FILMS[id] || null, id + ': film'); assert.equal(g.heroScreenOn, id, 'his own screen'); }
+  g.heroFilmStart = hf; assert(HERO_FILMS.raptor && readFileSync(ROOT + '/static/' + HERO_FILMS.raptor).length > 1e6, 'the film is there');
+  g.pick({ id: 'devlock' }); step(g, 3); assert(g.displays.length === 9 && !g.heroScreens.has('raptor') && g.heroId !== 'raptor' && !g.prog.heroOpen('raptor'), 'LOCK DEV: gone again'); console.log('test pedestals ok'); }
 process.exit(0);
