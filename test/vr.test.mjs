@@ -410,6 +410,10 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   for (let k = 0; k <= 12 && !(g.abil.stabCool > 0); k++) { pose.R = { p: toLocal(M.add(from, M.scale(M.sub(at, from), k / 10))), q }; step(1); }
   press(SR, 0, false);
   assert(g.abil.stabCool > 0, 'the knife stab lands on the dummy'); assert.equal(g.guns.pistol.mag, m1, 'the knife fires nothing');
+  { const { gunPoint } = await import('../js/game/wle/chars.js'), h = g.gunObj.pistol.getPositionWorld([0, 0, 0]), tip = gunPoint(g.gunObj.pistol, KNIFE.tip); assert(Math.abs(M.dist(h, tip) - 0.42) < 0.01, 'the big blade');
+    // point blank: the point already past him, the middle of the blade in him
+    step(60); const near = M.add(at, [0, 0, 0.3]), down = M.qmul(q, M.qaxis([1, 0, 0], -1.13)); pose.R = { p: toLocal(near), q: down }; step(3); g.abil.stabCool = 0;
+    for (let k = 0; k <= 8 && !(g.abil.stabCool > 0); k++) { pose.R = { p: toLocal(M.add(near, [0, 0, -0.03 * k])), q: down }; step(1); } assert(g.abil.stabCool > 0, 'a stab point blank lands too'); }
   g.gunId = null; g.setHero('jcvd'); step(2); assert.equal(g.sideSpec(), PISTOLSPEC, 'the others carry the pistol');
   assert.equal(g.gunSpec('rifle').file, 'assets/models/rifle.glb', 'back to the M4 for the others');
 }

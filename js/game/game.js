@@ -1578,7 +1578,7 @@ export class Game {
     const kn = this.knifeOut && this.gunObj.pistol, tip = kn ? gunPoint(kn, KNIFE.tip) : null, lastTip = this.tipLast; this.tipLast = tip && I.xr ? qrot(qconj(qyaw(this.p.yaw)), sub(tip, this.toWorld([0, 0, 0]))) : null;
     if (tip && this.p.alive && dt > 0) {
       let k = null;
-      if (I.xr && lastTip) k = this.abil.stab(tip, qrot(qyaw(this.p.yaw), scale(sub(this.tipLast, lastTip), 1 / dt)), this.strikeTargets());
+      if (I.xr && lastTip) { const v = qrot(qyaw(this.p.yaw), scale(sub(this.tipLast, lastTip), 1 / dt)), T = this.strikeTargets(); k = this.abil.stab(tip, v, T) || this.abil.stab(gunPoint(kn, KNIFE.mid), v, T); }   // (mid: someone so close the point is already past him)
       else if (!I.xr && (I.keyPressed('KeyG') || I.mouse.clicked)) { const f = forward(this.headYaw()), hw = this.headWorld(); k = this.abil.stab([hw[0] + f[0] * 0.6, hw[1] - 0.3, hw[2] + f[2] * 0.6], scale(f, 4), this.strikeTargets()); }
       if (k) { I.haptic(this.gunHand, 1, 60); this.landStrike(k, 'impact_2'); if (k.target.alive === false || this.mode === 'mission') this.say('KNIFE KILL'); }
       return;
