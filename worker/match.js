@@ -4,13 +4,14 @@
 // Unlike the co-op rooms these sockets don't hibernate: the clock runs as long as someone is in, and stops with the last one out.
 import { Match, PVP } from '../js/game/pvpmatch.js';
 import { Heightfield, World } from '../js/game/world.js';
-import { CAVE, buildCave } from '../js/game/levels/cave.js';
+import { PVP_MAPS } from '../js/game/levels/pvpmaps.js';
 
 export class PvpRoom {
   constructor(state, env) { this.env = env; this.m = null; this.timer = null; this.fast = false; this.said = ''; this.code = null; }
-  // the map as the server needs it: its ground and colliders (the same files the headset loads)
+  // the maps as the server needs them: their ground and colliders (the same files the headset loads)
   async match() {
-    if (!this.loading) this.loading = (async () => { const r = await this.env.ASSETS.fetch(new Request('https://assets/' + CAVE.height)); if (!r.ok) throw new Error('no map'); const w = new World({ hf: new Heightfield(new Uint8Array(await r.arrayBuffer())) }); buildCave(w); return this.m = new Match(w, { bases: CAVE.bases, points: CAVE.points }); })().catch(e => { this.loading = null; throw e; });
+    if (!this.loading) this.loading = (async () => { const maps = {}; await Promise.all(Object.entries(PVP_MAPS).map(async ([id, { L, build }]) => { const r = await this.env.ASSETS.fetch(new Request('https://assets/' + L.height)); if (!r.ok) throw new Error('no map ' + id); const world = new World({ hf: new Heightfield(new Uint8Array(await r.arrayBuffer())) }); build(world); maps[id] = { world, map: L }; }));
+      return this.m = new Match(maps.cave.world, maps.cave.map, { maps }); })().catch(e => { this.loading = null; throw e; });
     return this.loading;
   }
   async fetch(req) {

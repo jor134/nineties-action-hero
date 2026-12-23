@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
 import { CAVE, buildCave } from '../js/game/levels/cave.js';
+import { JUNGLEPVP, buildJunglepvp } from '../js/game/levels/junglepvp.js';
+import { PVP_MAPS } from '../js/game/levels/pvpmaps.js';
 import { Match, PVP, packPose, openPose, goodPose, gunOf, meleeMax, F, HERO_IDS } from '../js/game/pvpmatch.js';
 import { HEROES } from '../js/game/heroes.js';
 import { distXZ } from '../js/game/math.js';
@@ -69,4 +71,19 @@ for (const mode of ['teams', 'ffa']) {
 }
 // the ticket: only the right PIN's, not for ever, not made up
 { const t = await ticket('2468'); assert(await goodTicket('2468', t)); assert(!await goodTicket('1111', t) && !await goodTicket('2468', t.replace(/.$/, c => c === '0' ? '1' : '0')) && !await goodTicket('2468', '') && !await goodTicket('', t) && !await goodTicket('2468', t, Date.now() + 31 * 864e5)); }
-void HERO_IDS; console.log('pvp: all passed');
+void HERO_IDS; // the Jungle Base (23 Dec, Jordan): the host picks the map; everyone loads it again; the teams change ends each round; a full match of bots there
+{ const J = new World({ hf: new Heightfield(new Uint8Array(readFileSync(new URL('../static/' + JUNGLEPVP.height, import.meta.url)))) }); buildJunglepvp(J); const maps = { cave: { world: w, map: CAVE }, junglepvp: { world: J, map: JUNGLEPVP } }; assert.deepEqual(Object.keys(PVP_MAPS), Object.keys(maps));
+  const m = new Match(w, CAVE, { r, now: () => T, maps }), a = add(m), b = add(m); m.message(b, { t: 'cfg', mode: 'teams', fill: 0, map: 'junglepvp' }); assert.equal(m.cfg.map, 'cave', 'only the host'); m.message(a, { t: 'cfg', mode: 'teams', fill: 0, map: 'toString' }); assert.equal(m.cfg.map, 'cave', 'only real maps'); m.message(a, { t: 'cfg', mode: 'teams', fill: 0, map: 'junglepvp' });
+  m.message(a, { t: 'start' }); assert(m.w === J && m.map === JUNGLEPVP); m.message(a, { t: 'ready', map: 'cave' }); assert(!a.ready, 'still on the last map'); for (const p of [a, b]) m.message(p, { t: 'ready', map: 'junglepvp' }); run(m, PVP.count + 1); assert.equal(m.phase, 'play');
+  const end = p => p.at[2] < -120 ? 'n' : p.at[2] > 5 ? 's' : '?', e1 = [end(a), end(b)]; assert.deepEqual(e1.slice().sort(), ['n', 's'], 'an end each: ' + [a.at, b.at]); assert(a.got.filter(q => q.t === 'roster').at(-1).cfg.map === 'junglepvp');
+  for (let i = 0; i < 40; i++) for (const p of [a, b]) { p.alive = false; m.spawn(p); const s0 = m.end(p) === 0 ? -1 : 1; assert((p.at[2] + 62) * s0 > 40 && distXZ(p.at, (p === a ? b : a).at) > 28, 'back on his own side: ' + p.at); }
+  // the camp's log fence stops a shot; the gate lets one through
+  a.hist = []; b.hist = []; put(m, a, [20, J.ground(20, -24, 5), -24]); put(m, b, [20, J.ground(20, -31, 5), -31]); T += 500; assert.equal(shoot(m, a, b), 'wall', 'the fence'); put(m, a, [0, J.ground(0, -24, 5), -24]); put(m, b, [0, J.ground(0, -31, 5), -31]); T += 500; assert.equal(shoot(m, a, b), 'hit', 'through the gate');
+  m.score[0] = 50; run(m, 0.1); assert.equal(m.phase, 'end'); run(m, PVP.end + PVP.count + 1); assert(m.phase === 'play' && a.ready); assert.deepEqual([end(a), end(b)], e1.slice().reverse(), 'the ends change');
+  // back to the cave for the next round: nobody plays until he has it
+  m.message(a, { t: 'cfg', mode: 'ffa', fill: 0, map: 'cave' }); assert.equal(m.next.map, 'cave'); m.score[1] = 50; run(m, 0.1); run(m, PVP.end + 0.2); assert(m.phase === 'warm' && m.w === w && !a.ready && !a.alive && a.at === null); m.message(a, { t: 'ready', map: 'cave' }); m.message(b, { t: 'ready', map: 'cave' }); run(m, PVP.count + 1); assert(m.phase === 'play' && a.alive && b.alive);
+  for (const mode of ['teams', 'ffa']) { const M = new Match(J, JUNGLEPVP, { r, now: () => T, maps }), h = add(M); M.message(h, { t: 'cfg', mode, fill: 16 }); M.message(h, { t: 'start' }); M.message(h, { t: 'ready' }); const far = new Map(), was = new Map(), z = [0, 0, 0]; let t0 = performance.now(), worst = 0, n = 0;
+    run(M, PVP.count + 0.5); while (M.phase === 'play' && n < 620 * PVP.hz) { const q = performance.now(); T += 1000 / PVP.hz; M.tick(1 / PVP.hz); worst = Math.max(worst, performance.now() - q); n++; for (const p of M.all) if (p.bot && p.at) { const l = was.get(p.slot); if (l && distXZ(l, p.at) < 3) far.set(p.slot, (far.get(p.slot) || 0) + distXZ(l, p.at)); was.set(p.slot, p.at.slice()); z[p.at[2] < -100 ? 0 : p.at[2] < -28 ? 1 : 2]++; assert(p.at[2] < 34 && Math.abs(p.at[0]) < 50, 'nobody leaves the map: ' + p.at); } }
+    assert(M.phase === 'end' && [...far.values()].every(v => v > 100), 'every bot plays: ' + [...far.values()].map(Math.round)); console.log(`jungle ${mode}: ${Math.round(n / PVP.hz)} s, score ${M.score}, kills ${M.all.map(p => p.k)}, north / camp / south ${z.map(v => Math.round(v / (z[0] + z[1] + z[2]) * 100))}%, ${((performance.now() - t0) / n).toFixed(2)} ms a tick (worst ${worst.toFixed(0)})`); }
+}
+console.log('pvp: all passed');

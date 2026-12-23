@@ -47,12 +47,19 @@ export function meleeMax(h) { let m = 0; if (h.punch) m = Math.max(m, h.punch.dm
 function lineToBody(o, d, at, range) { const h = segSeg(o, addScaled(o, d, range), [at[0], at[1] + 0.15, at[2]], [at[0], at[1] + 1.75, at[2]]); return h.d; }
 
 export class Match {
-  // world: the map's colliders and ground (world.js); map: { bases: { north, south }, points }; send(player, text): to one headset
-  constructor(world, map, { r = Math.random, now = () => Date.now() } = {}) {
-    this.w = world; this.map = map; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', fill: 8 }; this.next = null;
+  // world: the map's colliders and ground (world.js); map: { id, bases: { north, south }, points } and, where it isn't the cave: spots (where
+  // people come back; else the points), mid, reach (how far from it counts), fwd (teams come back at least this far from it), sight (the
+  // bots'), uneven (the teams change ends every round). maps: { id: { world, map } }, all the host can choose; send(player, text): to one headset
+  constructor(world, map, { r = Math.random, now = () => Date.now(), maps = null } = {}) {
+    this.maps = maps || { [map.id || 'cave']: { world, map } }; this.flip = 0; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', fill: 8, map: map.id || 'cave' }; this.next = null;
     this.score = [0, 0]; this.ev = []; this.frame = 0; this.dirty = true; this.turn = 0; this.joins = 0;
-    this.near = map.points.filter(p => Math.hypot(p[0], p[2]) < 60).map(p => [p[0], world.ground(p[0], p[2], p[1] + 1), p[2]]);
+    this.useMap(world, map);
   }
+  useMap(world, map) {
+    this.w = world; this.map = map; const M = this.mid = map.mid || [0, 0, 0], near = L => L.filter(p => Math.hypot(p[0] - M[0], p[2] - M[2]) < (map.reach || 60)).map(p => [p[0], world.ground(p[0], p[2], p[1] + 1), p[2]]);
+    this.near = near(map.points); this.spots = map.spots ? near(map.spots) : this.near;
+  }
+  end(p) { return p.team ^ this.flip; }   // 0: he starts in the north, 1: in the south
   get humans() { return this.P.filter(p => p && !p.bot); }
   get all() { return this.P.filter(Boolean); }
   get host() { return this.humans.reduce((a, b) => (!a || b.join < a.join ? b : a), null); }
@@ -88,15 +95,18 @@ export class Match {
     if (m.t === 'fx') { if (['kick', 'splits', 'dance', 'puff'].includes(m.k) && this.spend(p, 'fx', 24, 24)) this.ev.push(['fx', p.slot, m.k, m.k === 'puff' ? (nums(m.v, 3) ? m.v.map(r2) : p.at || [0, 0, 0]) : m.v ? 1 : 0, typeof m.s === 'string' ? m.s.slice(0, 12) : '']); return; }
     if (m.t === 'hello') { p.paid = !!m.paid; p.hero = p.hk = this.heroFor(p, m.hero); this.dirty = true; if (m.resume && host && this.phase === 'lobby') { this.setCfg(m.resume); this.go(); } return; }   // resume: the server restarted under a match: its first player back sets it going again
     if (m.t === 'hero') { const h = this.heroFor(p, m.hero); if (p.alive && this.phase === 'play') p.want = h; else { p.hero = p.hk = h; p.want = null; } this.dirty = true; return; }
-    if (m.t === 'ready') { p.ready = true; this.dirty = true; if (this.phase === 'warm' || this.phase === 'play') this.spawn(p, true); return; }
+    if (m.t === 'ready') { if (m.map && m.map !== this.cfg.map) return; /* he's still on the last one */ p.ready = true; this.dirty = true; if (this.phase === 'warm' || this.phase === 'play') this.spawn(p, true); return; }
     if (m.t === 'team' && this.phase === 'lobby') { p.team ^= 1; this.balance(); this.dirty = true; return; }
     if (!host) return;
-    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else this.next = { mode: m.mode, fill: m.fill }; this.dirty = true; return; }
+    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else this.next = { mode: m.mode, fill: m.fill, map: m.map }; this.dirty = true; return; }
     if (m.t === 'start' && this.phase === 'lobby') return this.go();
     if (m.t === 'lobby' && this.phase !== 'lobby') { this.phase = 'lobby'; for (const q of this.all) { q.alive = false; q.ready = q.bot; } this.dirty = true; }
   }
-  setCfg(c) { if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (PVP.fill.includes(c.fill)) this.cfg.fill = c.fill; this.balance(); this.dirty = true; }
-  go() { this.phase = 'warm'; this.t = PVP.load; this.score = [0, 0]; for (const p of this.all) { p.k = p.d = 0; if (p.bot) this.spawn(p, true); } this.balance(); this.dirty = true; }
+  setCfg(c) { if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (PVP.fill.includes(c.fill)) this.cfg.fill = c.fill; if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
+  go() {
+    const N = this.maps[this.cfg.map]; if (N.map !== this.map) { this.useMap(N.world, N.map); this.flip = 0; for (const p of this.all) { p.at = null; p.pose = null; p.raw = null; p.hist = []; p.alive = false; if (!p.bot) p.ready = false; } }   // another map: everyone loads it
+    else if (this.map.uneven) this.flip ^= 1; else this.flip = 0;
+    this.phase = 'warm'; this.t = PVP.load; this.score = [0, 0]; for (const p of this.all) { p.k = p.d = 0; if (p.bot) this.spawn(p, true); } this.balance(); this.dirty = true; }
   // a spender: at most `max` at once, refilled `rate` a second (how fast a gun can fire, a fist can swing)
   spend(p, k, rate, max, n = 1) { const t = this.now() / 1000, T = p.tok[k] || (p.tok[k] = { v: max, t }); T.v = Math.min(max, T.v + (t - T.t) * rate); T.t = t; if (T.v < n) return false; T.v -= n; return true; }
   moved(p, a) {
@@ -163,16 +173,16 @@ export class Match {
   // teams: your base to start with, then the nearest spot to the middle on your side with no enemy near or looking at it; free for all: the
   // spot furthest from everyone
   spot(p, first) {
-    const foes = this.all.filter(q => q.alive && q.at && this.foes(p, q)), mates = this.all.filter(q => q.at && q !== p && q.alive), base = p.team === 0 ? this.map.bases.north : this.map.bases.south, side = p.team === 0 ? -1 : 1, on = a => [a[0], this.w.ground(a[0], a[2], a[1] + 1), a[2]];
+    const foes = this.all.filter(q => q.alive && q.at && this.foes(p, q)), mates = this.all.filter(q => q.at && q !== p && q.alive), north = this.end(p) === 0, base = north ? this.map.bases.north : this.map.bases.south, side = north ? -1 : 1, Z = this.mid[2], on = a => [a[0], this.w.ground(a[0], a[2], a[1] + 1), a[2]];
     const gap = a => Math.min(99, ...foes.map(q => distXZ(q.at, a))), free = a => !mates.some(q => distXZ(q.at, a) < 1.6);
     if (this.cfg.mode === 'teams') {
-      const B = base.map(on); if (!first) { const fwd = this.near.filter(a => a[2] * side > 24).concat(B).filter(a => free(a) && gap(a) > 28 && !foes.some(q => this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0])))).sort((a, b) => Math.abs(a[2]) - Math.abs(b[2])); if (fwd.length) return fwd[Math.floor(this.r() * Math.min(3, fwd.length))]; }
+      const B = base.map(on); if (!first) { const fwd = this.spots.filter(a => (a[2] - Z) * side > (this.map.fwd || 24)).concat(B).filter(a => free(a) && gap(a) > 28 && !foes.some(q => this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0])))).sort((a, b) => Math.abs(a[2] - Z) - Math.abs(b[2] - Z)); if (fwd.length) return fwd[Math.floor(this.r() * Math.min(3, fwd.length))]; }
       const F = B.filter(free); return (F.length ? F : B)[Math.floor(this.r() * (F.length || B.length))];
     }
-    const L = this.near.filter(free).map(a => ({ a, g: gap(a) + this.r() * 6 - (foes.some(q => distXZ(q.at, a) < 50 && this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0]))) ? 25 : 0) })).sort((x, y) => y.g - x.g); return (L[0] || { a: this.near[0] }).a;
+    const L = this.spots.filter(free).map(a => ({ a, g: gap(a) + this.r() * 6 - (foes.some(q => distXZ(q.at, a) < 50 && this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0]))) ? 25 : 0) })).sort((x, y) => y.g - x.g); return (L[0] || { a: this.spots[0] }).a;
   }
   spawn(p, first = false) {
-    if (p.want) { p.hero = p.want; p.want = null; this.dirty = true; } p.hk = p.hero; const H = HEROES[p.hero], a = this.spot(p, first), mid = this.near[0];
+    if (p.want) { p.hero = p.want; p.want = null; this.dirty = true; } p.hk = p.hero; const H = HEROES[p.hero], a = this.spot(p, first), mid = this.spots[0];
     p.at = a.slice(); p.yaw = yawOf(norm([mid[0] - a[0] || 0.01, 0, mid[2] - a[2]])); p.alive = true; p.hp = H.startHp || maxHp(H); p.safe = PVP.safe; p.bleed = false; p.lastBy = null; p.guard = {}; p.blockT = 0; p.hist = []; p.pose = null; p.raw = null; p.poseT = this.now(); p.acc = 0;
     if (p.brain) Object.assign(p.brain, { path: [], find: null, wait: this.r() * 0.8, foe: null, burst: 0 });
     this.ev.push(['spawn', p.slot, a.map(r2), r3(p.yaw)]);
@@ -213,7 +223,7 @@ export class Match {
     for (const p of B) {
       const b = p.brain, H = HEROES[p.hero], slot = gunOf(H, 'rifle') ? 'rifle' : 'pistol', G = gunOf(H, slot), eye = add(p.at, [0, 1.6, 0]); let go = null, sp = 2.6;
       if ((b.look -= dt) <= 0) {
-        b.look = 0.3; let best = null, bd = 48; for (const q of this.all) { if (!q.alive || !q.at || !this.foes(p, q) || (q.pose && q.pose[0] & F.cloaked && distXZ(q.at, p.at) > 2)) continue; const d = distXZ(q.at, p.at) * (q === b.foe ? 0.7 : 1); if (d < bd && this.w.los(eye, add(q.at, [0, 1.4, 0]))) { bd = d; best = q; } }
+        b.look = 0.3; let best = null, bd = this.map.sight || 48; for (const q of this.all) { if (!q.alive || !q.at || !this.foes(p, q) || (q.pose && q.pose[0] & F.cloaked && distXZ(q.at, p.at) > 2)) continue; const d = distXZ(q.at, p.at) * (q === b.foe ? 0.7 : 1); if (d < bd && this.w.los(eye, add(q.at, [0, 1.4, 0]))) { bd = d; best = q; } }
         if (best !== b.foe) { b.foe = best; b.react = 0.45 + this.r() * 0.5; }
       }
       const q = b.foe && b.foe.alive && this.P[b.foe.slot] === b.foe ? b.foe : null; if (!q) b.foe = null;
@@ -229,7 +239,7 @@ export class Match {
         }
       } else if (b.wait > 0) b.wait -= dt;
       else if (b.path.length) { while (b.path.length > 1 && distXZ(b.path[0], p.at) < 0.5) b.path.shift(); const to = b.path[0], v = [to[0] - p.at[0], 0, to[2] - p.at[2]], l = Math.hypot(v[0], v[2]); if (l < 0.5) { b.path.shift(); if (!b.path.length) b.wait = this.r() * 1.2; } else { go = [v[0] / l, 0, v[2] / l]; p.yaw += clamp(wrapAngle(yawOf(go) - p.yaw), -5 * dt, 5 * dt); } }
-      else if (!b.find) { const side = p.team === 0 ? 1 : -1, C = this.near.filter(a => { const d = distXZ(a, p.at); return d > 8 && d < 62; }), F = this.cfg.mode === 'teams' ? C.filter(a => a[2] * side > p.at[2] * side - 5) : C, L = F.length ? F : C; b.find = new Pather(this.w, p.at, L[Math.floor(this.r() * L.length)] || this.near[0], 16000); }
+      else if (!b.find) { const side = this.end(p) === 0 ? 1 : -1, C = this.near.filter(a => { const d = distXZ(a, p.at); return d > 8 && d < 62; }), F = this.cfg.mode === 'teams' ? C.filter(a => a[2] * side > p.at[2] * side - 5) : C, L = F.length ? F : C; b.find = new Pather(this.w, p.at, L[Math.floor(this.r() * L.length)] || this.near[0], 16000); }
       let mv = false; if (go) { const l = Math.hypot(go[0], go[2]); if (l > 0.1) { const s = sp * dt, n = this.w.move(p.at, go[0] / l * s, go[2] / l * s, 0.25, 1.7); if (Number.isFinite(n[1])) { mv = distXZ(n, p.at) > s * 0.3; if (!mv && !q && (b.stuck += dt) > 0.8) { b.stuck = 0; b.path = []; b.wait = 0.2; } else if (mv) b.stuck = 0; p.at = n; } } }
       p.hist.push({ t: this.now(), at: p.at.slice(), yaw: p.yaw }); if (p.hist.length > 14) p.hist.shift();
       p.pose = packPose({ ...Crowd.prototype.pose.call(null, { pos: p.at, yaw: p.yaw, hero: p.hero, w: slot, path: mv ? [1] : [] }) }); p.raw = null;

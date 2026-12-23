@@ -348,7 +348,7 @@ export class Game {
     this.clearLevel(); this.mode = 'mission'; this.missionAt = performance.now(); this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.pool = this.hero.pool || 0; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
-    for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); }
+    for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); if (D.hide) { const cut = o => { for (const c of o.children.slice()) if (D.hide.test(c.name || '')) c.destroy(); else cut(c); }; cut(t); } }   /* hide: parts of the model this map leaves out (the Jungle's long road, in PvP) */
     if (D.backdrop) this.buildBackdrop(this.night && D.backdrop.night ? { backdrop: { ...D.backdrop, tex: D.backdrop.night } } : D); /* (21 Dec) the night panorama on a night run */ this.barrage = D.barrage ? this.makeBarrage(D.barrage) : null;   // the Battlefield's painted, burning skyline
     for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); const pi = this.engine.scene.instantiate(pf).root; pi.parent = o; this.noteMapTex(pi); }
     // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
@@ -443,7 +443,7 @@ export class Game {
     if (D.loops) { const lv = D.id; this.sfx.load(D.loops.map(l => l.name)).then(() => { if (this.levelId !== lv || this.mode !== 'mission') return;
       for (const l of D.loops) { if (l.music && !this.opts.music) continue; const h = this.sfx.bgLoop(l.name, l.gain); if (h) (this.levelLoops = this.levelLoops || []).push(h); } }).catch(() => {}); }
     if (D.music) this.sfx.load([D.music.name]).then(() => { if (this.levelId === D.id && this.mode === 'mission' && !this.music) this.music = this.sfx.loop(D.music.name, D.music.pos, D.music.gain || 1, D.music.ref || 6); });   // the club's DJ set
-    if (this.mp) this.say('THE CAVE'); else this.say(D.title); if (!this.mp) setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
+    if (this.mp) this.say(LV.name); else this.say(D.title); if (!this.mp) setTimeout(() => this.say(D.brief || `DISARM ${L.def.charges.length} CHARGES - FREE ${L.def.hostages.length} HOSTAGES`), 3500);
     this.sfx.hum(false);
   }
   // Imported models come in with no ambient light and every material has black fog at full density by default:
@@ -2960,7 +2960,7 @@ export class Game {
   arenaReset() { const A = this.arena; A.T = []; A.wait = 4; A.fps = 0; A.low = 0; }   // 4 s to settle before it counts
   arenaCrowd(n) {
     const A = this.arena; for (const [id, r] of [...this.remotes]) if (id.startsWith('bot:')) { this.dropRemoteVisual(r); this.remotes.delete(id); }
-    const ids = Object.keys(HEROES).filter(k => !HEROES[k].hidden), near = this.levelDef.points.filter(p => Math.hypot(p[0], p[2]) < 42); A.n = n; A.crowd = n ? new Crowd(this.world, near, ids, n, this.r) : null; this.arenaReset();
+    const ids = Object.keys(HEROES).filter(k => !HEROES[k].hidden), near = this.levelDef.points.filter(p => Math.hypot(p[0] - this.levelDef.points[0][0], p[2] - this.levelDef.points[0][2]) < 42); A.n = n; A.crowd = n ? new Crowd(this.world, near, ids, n, this.r) : null; this.arenaReset();
   }
   // the detailed copies of the heroes in it, loaded with the map and let go with it
   async arenaLoad() {
