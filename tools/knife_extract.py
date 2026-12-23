@@ -18,7 +18,8 @@ pos, nor, uv, idx = acc(at['POSITION']), acc(at['NORMAL']), acc(at['TEXCOORD_0']
 S, GRIP = 0.15, -0.62                                   # 2 units -> 30 cm; the middle of the handle
 R = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], np.float32)   # (x, y, z) -> (x, -z, y): blade +Z, edge -Y
 pos = ((pos - [0, GRIP, 0]) @ R.T * S).astype(np.float32); nor = (nor @ R.T).astype(np.float32)
-BIG = 2; m = pos[:, 2] > 0.0645; pos[m] = (pos[m] - [0, 0, 0.065]) * BIG + [0, 0, 0.065]   # (23 Dec, Jordan: 2x bigger) the blade and guard, from where they meet the handle; the handle stays the size of a hand
+BIG, HANDLE = 2, 4 / 3; m = pos[:, 2] > 0.0645   # (23 Dec, Jordan) the blade and guard 2x, the handle a third bigger, about the middle of the grip
+pos[m] = (pos[m] - [0, 0, 0.065]) * BIG + [0, 0, 0.065 * HANDLE]; pos[~m] *= HANDLE
 v = J['bufferViews'][J['images'][J['textures'][J['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']]
 img = Image.open(io.BytesIO(B[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGB').resize((512, 512), Image.LANCZOS)
 jb = io.BytesIO(); img.save(jb, 'JPEG', quality=88); jpg = jb.getvalue()
