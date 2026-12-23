@@ -66,7 +66,11 @@ export const MG = { file: 'assets/models/mg.glb', k: 1, offset: [0, 0, 0], muzzl
 export const SHOTGUN = { file: 'assets/models/shotgun.glb', k: 1, offset: [0, 0, 0], muzzle: [0, 0.0651, -0.685], fore: [0, 0.012, -0.445], supportDrop: 0.045, sight: [0, 0.075, -0.1], pump: true };
 export const RIFLE = { file: 'assets/models/rifle.glb', k: 0.01, offset: [0, 0, -0.143], muzzle: [0, 0.064, -0.665], light: [0.036, 0.064, -0.54], well: [0, -0.02, -0.14], rack: [0, 0.09, 0.03], fore: [0, -0.03, -0.31], win: { y: 0.153, hx: 0.02, hy: 0.014, z: -0.043 }, sight: [0, 0.151, 0.045] };
 // Rambo's knife (tools/knife_extract.py): grip at the origin, blade along -Z in the file, held blade up out of the fist (tilt); tip: the point
-export const KNIFE = { file: 'assets/models/knife.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.24], muzzle: [0, 0, -0.24], sight: [0, 0.02, 0], tilt: Math.PI / 2, roll: 0.5, knife: true };   // (18 Dec, Jordan) held like the sword: the grip across the fingers, the blade straight up out of the fist (was -0.3: forward, like a pistol); roll: turned 29 degrees back toward the thumb, so it stands straight up in his natural fist (it leaned out to the right)
+export const KNIFE = { file: 'assets/models/knife.glb', k: 1, offset: [0, 0, 0], tip: [0, 0, -0.24], muzzle: [0, 0, -0.24], sight: [0, 0.02, 0], tilt: 1.13, roll: -0.28, hold: [-0.012, -0.018, 0.012], fist: { i: 0.95, g: 0.95, t: 0.85, thumb: [[-0.75, -0.1, -0.65], [-0.45, -0.3, -0.85], [0.1, -0.45, -0.9]] }, knife: true };
+// (23 Dec, measured from Jordan's headset photo: his fingers and blade give the controller's tilt, the dojo's pillars the vertical) in a natural
+// fist, straight up is 16 degrees to the outside of the controller and 26 degrees toward where it points, about the line of the knuckles:
+// roll and tilt put the blade there. (18 Dec had turned it 29 degrees the other way.) hold: the handle's middle, from the controller (right
+// hand, the left mirrored); fist: every finger and the thumb closed round the handle (the others hold like a pistol: index out)
 // West Pipes' sword (tools/prop_import.py, "Blade's Daywalker Sword" by Vxcl, CC BY 4.0): 1 m, the hand 5 cm behind the guard at the
 // origin, blade along -Z in the file; held at right angles to the controller's pointing line (up out of the fist). base/tip: the
 // ends of the cutting edge, sampled along between them for slashes and for blocking bullets.
@@ -254,6 +258,8 @@ export class Character {
     };
     Y.fingers.forEach((ch, fi) => ch.forEach((J, n) => setJ(J, fi + 1, n, J.bend)));
     Y.thumb.forEach((J, n) => setJ(J, 0, n, 0));
+    // wrapped round a handle, over the fingers: each thumb joint pointed along want.thumb (the controller's frame, right hand; the left mirrored)
+    if (want.thumb) this.fingers[s].thumb.slice(0, 3).forEach((j, n) => { const v = want.thumb[n]; aim(j, this.fingers[s].thumb[n + 1], qrot(quat, [sx * v[0], v[1], v[2]])); });
   }
   // hand frame from the bones: forward = wrist to middle knuckle, palm = the side the fingers curl towards
   handFrame(s) {

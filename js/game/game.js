@@ -2105,11 +2105,12 @@ export class Game {
       const up = qrot(gh.quat, [0, 1, 0]), d = sub(addScaled(oh.pos, up, -(spec.supportDrop ?? 0.02)), gh.pos);
       if (len(d) > 0.15) q = qlook(norm(d), up);
     } else if ((this.gunId === 'pistol' || spec.sword) && xr) {
-      if (spec.roll) q = qmul(q, qaxis([0, 0, 1], this.gunSide === 'R' ? spec.roll : -spec.roll));   // turned about the pointing line (a knife held up out of the fist: the controller sits canted outward in a fist)
+      if (spec.roll) q = qmul(q, qaxis([0, 0, 1], this.gunSide === 'R' ? spec.roll : -spec.roll));   // turned about the pointing line (a knife straight up out of the fist: chars.js KNIFE)
       q = qmul(q, qaxis([1, 0, 0], spec.tilt));   // a controller is held steeper than a pistol grip (a sword: tilted up)
     }
     q = qmul(q, qaxis([1, 0, 0], this.kick));                                                // recoil: muzzle up, gun back into the hand
-    return { pos: addScaled(gh.pos, qrot(q, [0, 0, 1]), this.kick * 0.25), quat: q, spec };
+    const at = spec.hold && xr ? add(gh.pos, qrot(gh.quat, [this.gunSide === 'R' ? spec.hold[0] : -spec.hold[0], spec.hold[1], spec.hold[2]])) : gh.pos;   // where the handle sits in the palm
+    return { pos: addScaled(at, qrot(q, [0, 0, 1]), this.kick * 0.25), quat: q, spec };
   }
   // what a hand is next to (the same lookup draws the green marker, so you grab exactly what is lit)
   zoneFor(isGunHand, pos) {
@@ -2930,7 +2931,7 @@ export class Game {
     if (gun && !gh) { const gq = gun.getRotationWorld([0, 0, 0, 1]); G = { pos: gun.getPositionWorld([0, 0, 0]), quat: pistol ? qmul(gq, qaxis([1, 0, 0], -spec.tilt)) : gq }; if (twoHand) O = { pos: gunPoint(gun, spec.supportDrop ? add(spec.fore, [0, 0.02, 0]) : [0, 0.02, -0.33]), quat: gq }; }
     // a hand on the gun (or holding a magazine or the charging handle) stretches as far as it must to stay on it
     const HOLD = 2.2, offHolds = (gun && twoHand) || !!this.heldMag || !!this.rackG;
-    if (G) c.armYCH(gs, G.pos, G.quat, gun ? (poses.gun || POSE.gun) : (poses.gunEmpty || open), dt, gun ? HOLD : 1.3);
+    if (G) c.armYCH(gs, G.pos, G.quat, gun ? (spec.fist || poses.gun || POSE.gun) : (poses.gunEmpty || open), dt, gun ? HOLD : 1.3);
     if (O) c.armYCH(os, O.pos, O.quat, gun && twoHand ? POSE.fore : (poses.off || open), dt, offHolds ? HOLD : 1.3);
   }
 

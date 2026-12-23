@@ -395,6 +395,13 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   // his sidearm is the knife: drawn, the blade driven into a dummy lands a stab (one stab kills a terrorist), no shot, no magazine
   const { KNIFE } = await import('../js/game/wle/chars.js');
   assert.equal(g.sideSpec(), KNIFE, 'Rambo carries the knife'); g.support = false; g.gunId = 'pistol'; step(2);
+  // held as in Jordan's headset photo (23 Dec): the blade straight up, the handle inside the closed fingers, the thumb over them; either hand
+  for (const sd of ['R', 'L']) { const m = sd === 'R' ? 1 : -1; g.gunSide = sd; const keep = pose[sd]; pose[sd] = { p: [m * 0.1, 1.4, -0.45], q: M.qmul(M.qmul(M.qaxis([0, 1, 0], m * 0.227), M.qaxis([1, 0, 0], 0.397)), M.qaxis([0, 0, 1], m * 0.28)) }; step(40);
+    const kn = g.gunObj.pistol, kq = kn.getRotationWorld([0, 0, 0, 1]), up = M.qrot(kq, [0, 0, -1]), hp = kn.getPositionWorld([0, 0, 0]), F = g.body.fingers[sd], P = o => o.getPositionWorld([0, 0, 0]);
+    assert(up[1] > 0.98, sd + ' knife straight up: ' + up.map(v => v.toFixed(2)));
+    for (const f of ['index', 'middle', 'ring']) { const off = P(F[f][2]).map((v, i) => v - hp[i]), al = M.dot(off, up), d = Math.hypot(...off.map((v, i) => v - up[i] * al)); assert(d < 0.05, sd + ' ' + f + ' round the handle: ' + d.toFixed(3)); }
+    assert(M.dist(P(F.thumb[3]), P(F.index[2])) < 0.045, sd + ' thumb over the fingers: ' + M.dist(P(F.thumb[3]), P(F.index[2])).toFixed(3)); pose[sd] = keep; }
+  g.gunSide = 'R'; step(5);
   assert(g.knifeOut, 'knife in hand'); const dm = g.dummies[0]; assert(dm, 'a dummy to stab');
   const at = [dm.pos[0], 1.25, dm.pos[2]], from = M.add(at, [0, 0, 0.75]), yawTo = Math.atan2(-(at[0] - from[0]), -(at[2] - from[2]));
   g.p.feet = [from[0], 0, from[2] + 0.35]; g.p.body = g.p.feet.slice(); g.p.yaw = 0; g.placeRig();

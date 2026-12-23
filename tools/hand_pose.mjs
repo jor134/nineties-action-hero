@@ -28,6 +28,7 @@ g.dpGunsFound = true;   // Jean-Claude Dam earns his guns in a mission (heroes.j
 if (process.env.DISGUISE) { await g.heroesLoaded; g.abil.dg = process.env.DISGUISE; g.makeBody(); }   // DISGUISE=thug: Ethan Prey dressed as that terrorist
 g.p.body = [0, 0, -3]; g.p.feet = [0, 0, -3]; g.p.yaw = 0; g.placeRig(); step(5);
 if (mode === 'pistol') { g.gunId = 'pistol'; }
+if (process.env.CTRL) { const [px, py, pz, pit, yaw, rol] = process.env.CTRL.split(',').map(Number); pose.R = { p: [px, py, pz], q: M.qmul(M.qmul(yawQ(yaw), pitch(pit)), M.qaxis([0, 0, 1], rol)) }; }   // CTRL=x,y,z,pitch,yaw,roll: where the right controller is
 if (mode === 'dual') {   // Castor (HERO=noir): a gold pistol in each hand, both aimed forward
   pose.L = { p: [-0.16, 1.38, -0.28], q: M.qmul(yawQ(-0.05), pitch(-0.1)) }; g.gunId = 'pistol'; if (g.dual) g.dual.out = true; }
 // open / fist: no gun, both hands up in front of the chest, palms in (fist: grip and trigger held on both)
