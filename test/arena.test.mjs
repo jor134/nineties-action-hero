@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { Heightfield, World } from '../js/game/world.js';
 import { CAVE, buildCave } from '../js/game/levels/cave.js';
 import { JUNGLEPVP, buildJunglepvp } from '../js/game/levels/junglepvp.js';
+import { BATTLEPVP, buildBattlepvp } from '../js/game/levels/battlepvp.js';
 import { Pather } from '../js/game/twin.js';
 import { Crowd } from '../js/game/crowd.js';
 import { distXZ } from '../js/game/math.js';
@@ -17,7 +18,7 @@ const CAVE0 = CAVE, build0 = buildCave;
     if (/^cv-grass/.test(q.name)) for (let t = 0; t < I.length; t += 3) { const c = [0, 1, 2].map(k => (P[I[t] * 3 + k] + P[I[t + 1] * 3 + k] + P[I[t + 2] * 3 + k]) / 3), g = w.ground(c[0], c[2], 99); if (g < c[1] + 2) { seen++; if (Math.abs(g - c[1]) > 0.45) off++; } }
     if (/^cv-forest/.test(q.name)) continue; void open; }
   assert(seen > 3000 && off / seen < 0.01, `the grass and the floor agree: ${off} of ${seen} apart`); }
-for (const [CAVE, buildCave] of [[CAVE0, build0], [JUNGLEPVP, buildJunglepvp]]) { const w = new World({ hf: new Heightfield(new Uint8Array(readFileSync(ROOT + '/static/' + CAVE.height))) }); buildCave(w);
+for (const [CAVE, buildCave] of [[CAVE0, build0], [JUNGLEPVP, buildJunglepvp], [BATTLEPVP, buildBattlepvp]]) { const w = new World({ hf: new Heightfield(new Uint8Array(readFileSync(ROOT + '/static/' + CAVE.height))) }); buildCave(w);
   assert(CAVE.bases.north.length === 8 && CAVE.bases.south.length === 8 && (CAVE.spots || CAVE.ffa).length >= 16, '8 a side, 16 for free-for-all');
   const mid = [CAVE.points[0][0], w.ground(CAVE.points[0][0], CAVE.points[0][2], CAVE.points[0][1] + 1), CAVE.points[0][2]], lens = {}; for (const [k, L] of [['north', CAVE.bases.north], ['south', CAVE.bases.south], ['ffa', CAVE.spots || CAVE.ffa], ['points', CAVE.points]]) for (const p of L) {
     const g = w.ground(p[0], p[2], p[1] + 1); assert(Math.abs(g - p[1]) < 0.7 && !w.blockedAt(p[0], p[2], g, 0.25, 1.7), `${k} ${p}: open ground`);

@@ -12,6 +12,7 @@ import { FUTURECITY, buildFuturecity } from './futurecity.js';
 import { BATTLEFIELD, buildBattlefield } from './battlefield.js';
 import { CAVE, buildCave } from './cave.js';
 import { JUNGLEPVP, buildJunglepvp } from './junglepvp.js';
+import { BATTLEPVP, buildBattlepvp } from './battlepvp.js';
 
 export const LEVELS = {
   jungle: { L: JUNGLE, build: buildJungle, name: 'THE JUNGLE BASE' },   // in the order they open (progress.js): the Jungle first,
@@ -22,4 +23,5 @@ export const LEVELS = {
   battlefield: { L: BATTLEFIELD, build: buildBattlefield, name: 'THE FUTURE BATTLEFIELD' },
   cave: { L: CAVE, build: buildCave, dev: true, name: 'THE CAVE ARENA' },   // PvP only (being built)
   junglepvp: { L: JUNGLEPVP, build: buildJunglepvp, dev: true, name: 'THE JUNGLE BASE' },   // the Jungle without its mission, for PvP (pvpmaps.js)
+  battlepvp: { L: BATTLEPVP, build: buildBattlepvp, dev: true, name: 'THE FUTURE BATTLEFIELD' },   // the middle of the Battlefield, for PvP
 };

@@ -383,7 +383,9 @@ export class Game {
     this.fcShine(this.levelRoot);
     for (const l of this.lods) { setActive(l.o, false); l.on = false; }
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
-    this.drawGeo(L.geo, k => this.mat[k]);
+    // (mapMats: pieces added in code that wear one of the map's own materials: { kind: the name of a node that has it })
+    const own = k => { const re = D.mapMats && D.mapMats[k]; let m = null; const find = o => { if (re.test(o.name || '')) for (const c of o.getComponents('mesh')) if (c.material) { m = c.material; return; } for (const c of o.children) if (!m) find(c); }; if (re && this.mapRoot) find(this.mapRoot); return m; };
+    this.drawGeo(L.geo, k => own(k) || this.mat[k]);
     this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true, D.sunShadow);
     this.mission = new Mission(L.def, this.world, seed);
     // (invade) the host takes in the invaders already in the room; an invader waits for his terrorist (out of sight, not at the heroes' start)
