@@ -230,7 +230,8 @@ Quest app. To play in a browser while developing, open `/?app=1` once. Everythin
 The store app is free: the dojo, The Jungle Base and Ramon / John McEllans / Ethan Prey (progress.js `FREE_MAPS`, `START_HEROES`).
 The durable add-on `full_game` ("Full Game: The Whole Crew", US$14.99) opens the rest; the progression order still applies on top.
 `js/game/unlock.js` asks Meta at launch (Digital Goods API `listPurchases`), opens Meta's purchase dialog (PaymentRequest) from
-MENU > UNLOCK THE FULL GAME, and has RESTORE PURCHASE. Outside the store app (a browser) only the free part plays unless DEV >
+MENU > UNLOCK THE FULL GAME, and has RESTORE PURCHASE
+(connects to the store again). Only Meta's answer unlocks it; the last answer stands while Meta can't be reached. Outside the store app (a browser) only the free part plays unless DEV >
 UNLOCK EVERYTHING is on. In co-op, a guest without the full game leaves the room when the host starts a full-game mission.
 
 ## Sending big videos (trailer footage)

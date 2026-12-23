@@ -783,7 +783,7 @@ export class Game {
     const store = !!(U && U.store);
     M.setItems(this.fullGame() ? [{ id: 'fullback', label: 'YOU HAVE THE FULL GAME', note: 'BACK' }] : [
       { id: 'buyfull', label: 'BUY  ' + (U ? U.price : 'US$14.99'), note: store ? 'ONE PURCHASE, YOURS TO KEEP' : 'ONLY IN THE APP FROM THE META HORIZON STORE', disabled: !store },
-      { id: 'restorefull', label: 'RESTORE PURCHASE', note: 'ALREADY BOUGHT IT? CHECK AGAIN', disabled: !store },
+      { id: 'restorefull', label: 'RESTORE PURCHASE', note: 'ALREADY BOUGHT IT? CHECK AGAIN', disabled: !(U && U.app) },
       { id: 'fullback', label: 'BACK', note: '' },
     ]); M.status = status; M.draw();
   }

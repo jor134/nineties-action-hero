@@ -35,9 +35,14 @@ const kv = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.ge
   assert(U.store && !U.full(), 'the store app, not bought yet'); assert(/19\.99/.test(U.price), 'the local price from Meta');
   assert.equal(await U.buy(), true, 'bought through Meta'); assert(shown === 1 && U.full() && store.m.get('fullGame') === true);
   const U2 = makeUnlock(store, win); await U2.ready; assert(U2.full(), 'the next launch asks Meta and still owns it');
-  // the game closed during Meta's purchase dialog and Meta can't be asked at the next launch: believed on this headset
-  const s3 = kv(); s3.set('fullPending', Date.now()); const U3 = makeUnlock(s3, { getDigitalGoodsService: async () => { throw new Error('clientAppUnavailable'); } }); await U3.ready;
-  assert(U3.full() && U3.claimed, 'a purchase cut short is believed while Meta cannot answer');
-  const s4 = kv(); s4.set('fullPending', Date.now()); bought = false; const U4 = makeUnlock(s4, win); await U4.ready; assert(!U4.full(), 'but when Meta answers, its answer wins');
+  // the game closed during Meta's purchase dialog and Meta can't be asked at the next launch: nothing is unlocked by itself (23 Dec)
+  let up = false; const off = { getDigitalGoodsService: async () => { if (!up) throw new Error('clientAppUnavailable'); return svc; }, PaymentRequest: PR };
+  const s3 = kv(); s3.set('fullPending', Date.now()); bought = true; const U3 = makeUnlock(s3, off); await U3.ready; assert(!U3.full() && U3.app && !U3.store, 'a purchase cut short unlocks nothing by itself');
+  await assert.rejects(U3.restore(), 'Meta still silent: said so, not "no purchase"'); up = true; assert.equal(await U3.restore(), true, 'RESTORE connects again and finds it'); assert(U3.store && s3.m.get('fullGame') === true);
+  // already unlocked: stays so while Meta can't answer; when it answers, its answer wins
+  up = false; const s4 = kv(); s4.set('fullGame', true); const U4 = makeUnlock(s4, off); await U4.ready; assert(U4.full(), 'a headset already unlocked is left alone');
+  bought = false; const s5 = kv(); s5.set('fullPending', Date.now()); const U5 = makeUnlock(s5, win); await U5.ready; assert(!U5.full(), 'not bought');
+  // closing the dialog without paying
+  const U6 = makeUnlock(kv(), { ...win, PaymentRequest: class { async show() { throw Object.assign(new Error('closed'), { name: 'AbortError' }); } } }); await U6.ready; await assert.rejects(U6.buy()); assert(!U6.full());
 }
 console.log('ok');
