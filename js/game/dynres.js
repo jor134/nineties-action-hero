@@ -10,7 +10,7 @@ export const DYNRES = { min: 0.65, max: 1, down: 0.05, up: 0.02, late: 1.2, calm
 
 export class DynRes {
   constructor(opts = {}) {
-    this.o = { ...DYNRES, ...opts }; this.scale = 1; this.ema = 0; this.calmT = 0; this.coolT = 0; this.hz = 72; this.on = true; this.supported = false;
+    this.o = { ...DYNRES, ...opts }; this.scale = 1; this.ema = 0; this.calmT = 0; this.coolT = 0; this.hz = 72; this.on = true; this.supported = false; this.steady = false; this.win = []; this.ceil = 1; this.ceilT = 0; this.upAt = 99;
   }
   // patch XRFrame.getViewerPose once (no XRFrame outside a WebXR browser: nothing to do)
   install(XRFrameClass = globalThis.XRFrame, XRViewClass = globalThis.XRView) {
@@ -29,7 +29,7 @@ export class DynRes {
   // dt: seconds since the last frame (one call per rendered frame)
   tick(dt) {
     if (!(dt > 0) || dt > 0.25) return this.scale;   // a pause, a loading hitch: not a measure of load
-    const o = this.o, target = 1 / this.hz;
+    const o = this.o, target = 1 / this.hz; if (this.steady) return this.share(dt, target);
     this.ema = this.ema ? this.ema + (dt - this.ema) * 0.15 : dt; this.coolT = Math.max(0, this.coolT - dt);
     if (this.ema > target * o.late) {
       this.calmT = 0;
@@ -38,6 +38,17 @@ export class DynRes {
       this.calmT += dt;
       if (this.calmT > o.calmFor && this.scale < o.max) { this.scale = Math.min(o.max, +(this.scale + o.up).toFixed(3)); this.calmT = o.calmFor - 1; }   // then a step a second
     } else this.calmT = 0;
+    return this.scale;
+  }
+  // steady (24 Dec, the PvP maps; Jordan's frame tests): the average above falls for a hiccup. One missed frame a second, which a crowd's
+  // game code can cause by itself, took the sharpness to its floor and kept it there while the GPU had a third of its time free. Here
+  // each second is judged by how many of its frames were missed: many (the GPU can't keep up) lowers it, few lets it rise. A rise that
+  // turns out too much marks a ceiling, tried again after 20 s, so it doesn't swing back and forth.
+  share(dt, target) {
+    const o = this.o, W = this.win; W.push(dt); this.ceilT = Math.max(0, this.ceilT - dt); this.upAt += dt; if (W.length < this.hz * 0.75) return this.scale;
+    const late = W.filter(d => d > target * 1.5).length / W.length; W.length = 0; this.late = late;
+    if (late > 0.15) { this.scale = Math.max(o.min, +(this.scale - (late > 0.4 ? 0.1 : 0.05)).toFixed(3)); if (this.upAt < 4) { this.ceil = this.scale; this.ceilT = 20; } }
+    else if (late <= 0.06) { const top = this.ceilT > 0 ? this.ceil : o.max; if (this.scale < top) { this.scale = Math.min(top, +(this.scale + 0.03).toFixed(3)); this.upAt = 0; } }
     return this.scale;
   }
 }

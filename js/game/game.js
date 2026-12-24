@@ -33,6 +33,7 @@ import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
 const ARENA = { full: 3, near: 9, tiny: 14, tinyHeavy: 9, heavy: ['hero_t800', 'hero_blade'], half: 18, third: 32, hz: 72 };   // drawing 16 players (arenaRank): see the arena section. heavy: rigs whose light copy is itself big (47,000 and 26,000 triangles): the smallest one from 9 m, never the detailed one
+const ARENA_GUNS = { mg: 'mg', deagle: 'deagle', silver: 'deagle_silver', sword: 'sword', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', rifleLo: 'rifle_lo' };   // prefab: its light copy (static/assets/models/arena)
 const LOD_NEAR = 3, LOD_MAX = 5;   // metres to a pedestal before its full hero shows; how many full heroes at once (18 Dec, Jordan: 5 within 3 m, full)
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
@@ -2043,7 +2044,10 @@ export class Game {
   gunSpec(id = this.gunId) { return id === 'pistol' ? this.sideSpec() : this.longSpec(); }
   // the 'pistol' slot: the pistol, or the hero's own sidearm (Rambo: the knife)
   sideSpec(hero = this.hero) { return hero.sidearm === 'knife' && this.prefabs.knife ? KNIFE : hero.sidearm === 'deagle' && this.prefabs.deagle ? DEAGLE : hero.sidearm === 'silver' && this.prefabs.silver ? SILVER : hero.sidearm === 'smg' && this.prefabs.smg ? SMG : hero.sidearm === 'spistol' ? SPISTOL : PISTOL; }
-  sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero); return gunModel(this.gfx, sp === KNIFE ? this.prefabs.knife : sp === DEAGLE ? this.prefabs.deagle : sp === SILVER ? this.prefabs.silver : sp === SMG ? this.prefabs.smg : this.prefabs.pistol, sp, parent, sp === SPISTOL ? [this.prefabs.pistol_supp] : []); }
+  // someone else's weapon in a 16-player match: its light copy (24 Dec, Jordan: their guns were heavier than they were; tools/gun_lo.py),
+  // once arenaLoad has it. Yours, and everyone's in co-op, stay full.
+  gunPf(key, other) { return (other && this.arena && this.prefabs['ag_' + key]) || this.prefabs[key]; }
+  sideModel(hero = this.hero, parent = null) { const sp = this.sideSpec(hero), pf = k => this.gunPf(k, !!parent); return gunModel(this.gfx, pf(sp === KNIFE ? 'knife' : sp === DEAGLE ? 'deagle' : sp === SILVER ? 'silver' : sp === SMG ? 'smg' : 'pistol'), sp, parent, sp === SPISTOL ? [this.prefabs.pistol_supp] : []); }
   sideGunId(hero = this.hero) { return hero.sidearm === 'deagle' || hero.sidearm === 'silver' || hero.sidearm === 'smg' ? hero.sidearm : 'pistol'; }   // the gun state in the 'pistol' slot (the knife keeps the pistol's)
   // the other hand's own gun (dualGun), made or dropped with the hero: Castor's second gold pistol, West Pipes' SMG (his sword in the
   // gun hand, the SMG in the other at the same time)
@@ -2089,7 +2093,7 @@ export class Game {
   }
   // the long gun in the 'rifle' slot: the M4, or the hero's own (Rambo: the machine gun)
   longSpec(hero = this.hero) { return hero.primary === 'mg' && this.prefabs.mg ? MG : hero.primary === 'shotgun' && this.prefabs.shotgun ? SHOTGUN : hero.primary === 'sword' && this.prefabs.sword ? SWORD : RIFLE; }
-  longModel(hero = this.hero, parent = null, lo = false) { const sp = this.longSpec(hero); return gunModel(this.gfx, sp === MG ? this.prefabs.mg : sp === SHOTGUN ? this.prefabs.shotgun : sp === SWORD ? this.prefabs.sword : (lo && this.prefabs.rifleLo) || this.prefabs.rifle, sp, parent); }
+  longModel(hero = this.hero, parent = null, lo = false) { const sp = this.longSpec(hero), pf = k => this.gunPf(k, lo); return gunModel(this.gfx, sp === MG ? pf('mg') : sp === SHOTGUN ? pf('shotgun') : sp === SWORD ? pf('sword') : (lo && pf('rifleLo')) || this.prefabs.rifle, sp, parent); }
   // a new hero's long gun: a fresh model and gun state in the rifle slot (holstered, full)
   swapLongGun() {
     const was = this.gunObj.rifle, held = this.gunId === 'rifle'; if (was) was.destroy();
@@ -2652,7 +2656,10 @@ export class Game {
   // ---------- frame ----------
   modal() { return this.menu.visible && (this.mode === 'loading' || this.paused || !!(this.mission && (this.mission.phase === PHASE.WON || this.mission.phase === PHASE.LOST))); }
   menuActive() { return this.modal() || (this.menu.visible && this.aimingMenu); }
-  tick(dt) {
+  tick(dt) {   // (the frame test also times the game's own code: arenaTick)
+    const t0 = performance.now(); this.tickAll(dt); if (this.arena && !this.arena.pvp && this.arena.W && !(this.arena.wait > 0)) { const W = this.arena.W; W.push(performance.now() - t0); if (W.length > 1200) W.shift(); }
+  }
+  tickAll(dt) {
     this.frameDt = dt; if (this.input.xr) this.dynres.tick(dt);
     const I = this.input; I.update();
     if (this.mode === 'boot') { I.endFrame(); return; }
@@ -2951,22 +2958,22 @@ export class Game {
     if (on) { this.rateWas = { ses, hz: ses.frameRate || 0 }; if (ses.frameRate !== ARENA.hz) go(ARENA.hz); } else { this.rateWas = null; if (ses === W.ses && W.hz && W.hz !== ARENA.hz) go(W.hz); }
   }
   arenaTick(dt) {
-    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (on || this.mode !== 'loading') this.arenaRate(on); if (!on) { if (this.arena) this.arenaEnd(); return; }
+    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (on || this.mode !== 'loading') this.arenaRate(on); this.dynres.steady = on; if (!on) { if (this.arena) this.arenaEnd(); return; }
     if (this.mp) { if (!this.arena) { this.arena = { pvp: true, n: 0, det: 'auto', res: {}, run: null, got: [], T: [], wait: 0 }; this.arenaLoad(); } return; }   // a match: the models only
     if (!this.arena) { this.arena = { n: 0, det: 'auto', res: {}, run: { i: -1, t: 0 }, got: [], T: [], wait: 0 }; this.arenaLoad(); }
     const A = this.arena, now = performance.now(); if (this.paused || !A.ready) return;
     if (A.crowd) { const shots = A.crowd.tick(Math.min(dt, 0.05)); for (const b of A.crowd.bots) { let r = this.remotes.get(b.id); if (!r) this.remotes.set(b.id, r = { id: b.id, show: null }); r.pose = A.crowd.pose(b); r.seen = now; } for (const s of shots) { this.shotFx(s.o, s.h, s.w, false); this.sfx.play(WEAPONS[s.w].sound, s.o, 0.7); } }
     // the frame rate: frames shown over the time they took, and the slowest one in twenty
     if (A.wait > 0) A.wait -= dt; else if (dt > 0 && dt < 0.5) { A.T.push(dt); if (A.T.length > 1200) A.T.shift(); }
-    if ((A.showT = (A.showT || 0) - dt) <= 0 && A.T.length > 20) { A.showT = 0.5; const s = A.T.slice().sort((a, b) => b - a), sum = s.reduce((a, b) => a + b, 0), k = Math.max(1, Math.floor(s.length / 20)); A.fps = Math.round(s.length / sum); A.low = Math.round(k / s.slice(0, k).reduce((a, b) => a + b, 0)); A.sharp = Math.round(this.dynres.scale * 100); }
-    if (A.run) { A.run.t += dt; if (A.run.t > 15) { A.res[A.n + ' ' + A.det] = { n: A.n, det: A.det, fps: A.fps, low: A.low, sharp: A.sharp, hz: Math.round(this.dynres.hz) }; this.arenaNext(); } }
+    if ((A.showT = (A.showT || 0) - dt) <= 0 && A.T.length > 20) { A.showT = 0.5; const s = A.T.slice().sort((a, b) => b - a), sum = s.reduce((a, b) => a + b, 0), k = Math.max(1, Math.floor(s.length / 20)); A.fps = Math.round(s.length / sum); A.low = Math.round(k / s.slice(0, k).reduce((a, b) => a + b, 0)); A.sharp = Math.round(this.dynres.scale * 100); const w = (A.W || []).slice().sort((a, b) => b - a), j = Math.max(1, Math.floor(w.length / 20)); if (w.length) { A.work = w.reduce((a, b) => a + b, 0) / w.length; A.peak = w.slice(0, j).reduce((a, b) => a + b, 0) / j; } }
+    if (A.run) { A.run.t += dt; if (A.run.t > 15) { A.res[A.n + ' ' + A.det] = { n: A.n, det: A.det, fps: A.fps, low: A.low, sharp: A.sharp, hz: Math.round(this.dynres.hz), work: A.work || 0, peak: A.peak || 0 }; this.arenaNext(); } }
   }
   arenaNext() {
     const A = this.arena, STEPS = [[0, 'auto'], [7, 'auto'], [11, 'auto'], [15, 'auto'], [15, 'light']]; A.run.i++; A.run.t = 0; const s = STEPS[A.run.i];
     if (!s) { A.run = null; this.say('TEST DONE - PAUSE TO SEE THE RESULTS'); return; }
     A.det = s[1]; this.arenaCrowd(s[0]); this.say(`TEST ${A.run.i + 1} OF ${STEPS.length}: ${s[0] + 1} PLAYERS${s[1] === 'light' ? ', LIGHT MODELS' : ''}`);
   }
-  arenaReset() { const A = this.arena; A.T = []; A.wait = 4; A.fps = 0; A.low = 0; }   // 4 s to settle before it counts
+  arenaReset() { const A = this.arena; A.T = []; A.W = []; A.wait = 4; A.fps = 0; A.low = 0; }   // 4 s to settle before it counts
   arenaCrowd(n) {
     const A = this.arena; for (const [id, r] of [...this.remotes]) if (id.startsWith('bot:')) { this.dropRemoteVisual(r); this.remotes.delete(id); }
     const ids = Object.keys(HEROES).filter(k => !HEROES[k].hidden), near = this.levelDef.points.filter(p => Math.hypot(p[0] - this.levelDef.points[0][0], p[2] - this.levelDef.points[0][2]) < 42); A.n = n; A.crowd = n ? new Crowd(this.world, near, ids, n, this.r) : null; this.arenaReset();
@@ -2974,6 +2981,8 @@ export class Game {
   // the detailed copies of the heroes in it, loaded with the map and let go with it
   async arenaLoad() {
     const A = this.arena; if (!A.pvp) this.say('LOADING 15 HEROES'); while (this.arena === A && Object.values(HEROES).some(H => !H.hidden && this.prefabs['lo_' + H.rig] === undefined)) await new Promise(r => setTimeout(r, 200)); if (this.arena !== A) return;   /* the light copies come with the dojo */
+    for (const [k, f] of Object.entries(ARENA_GUNS)) { try { const pf = await this.engine.loadGLTF('assets/models/arena/' + f + '.glb'); if (this.arena !== A) { try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['ag_' + k] = pf; A.got.push('ag_' + k); } catch (e) { console.warn('no light copy', f, e); } }
+    for (const r of this.remotes.values()) for (const q of new Set([r.show, ...Object.values(r.shows || {})])) if (q) { q.w = null; q.dualKind = null; }   // anyone already here swaps to them
     for (const H of Object.values(HEROES)) { if (H.hidden || this.prefabs['mid_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/mid/')); if (this.arena !== A) { if (pf && pf.destroy) try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['mid_' + H.rig] = pf; A.got.push('mid_' + H.rig); } catch (e) { console.warn('no mid copy', H.rig, e); } }
     for (const H of Object.values(HEROES)) { if (H.hidden || !H.rig || this.prefabs['far_' + H.rig]) continue; try { const pf = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/far/')); if (this.arena !== A) { try { pf.destroy(); } catch (e) { /* gone */ } return; } this.prefabs['far_' + H.rig] = pf; A.got.push('far_' + H.rig); } catch (e) { console.warn('no far copy', H.rig, e); } }
     A.ready = true; this.needTune = true; if (!A.pvp) this.arenaNext();
@@ -2993,7 +3002,7 @@ export class Game {
   menuArena() {
     const M = this.menu, A = this.arena; M.page = 'pause'; M.title = 'FRAME TEST'; M.sub = Object.keys(A.res).length ? 'WANTED: 72 OR MORE. TELL CLAUDE THESE NUMBERS' : 'HOW MANY HEROES CAN THIS HEADSET DRAW?';
     M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'arun', label: 'RUN THE WHOLE TEST AGAIN', note: '75 SECONDS: LOOK ROUND SLOWLY', disabled: !A.ready }, { id: 'anum', label: 'PLAYERS: ' + (A.n + 1), note: 'TRY ONE NUMBER BY HAND', disabled: !A.ready }, { id: 'adet', label: 'NEAR HEROES: ' + (A.det === 'auto' ? 'DETAILED' : 'LIGHT'), disabled: !A.ready },
-      ...Object.values(A.res).map((q, i) => ({ id: 'ares' + i, label: `${q.n + 1} PLAYERS${q.det === 'light' ? ' (LIGHT)' : ''}: ${q.fps}  LOW ${q.low}`, note: `SHARPNESS ${q.sharp}%  SCREEN ${q.hz}`, disabled: true })), { id: 'dojo', label: 'BACK TO THE DOJO' }]); M.draw();
+      ...Object.values(A.res).map((q, i) => ({ id: 'ares' + i, label: `${q.n + 1} PLAYERS${q.det === 'light' ? ' (LIGHT)' : ''}: ${q.fps}  LOW ${q.low}`, note: `SHARP ${q.sharp}%  CODE ${q.work.toFixed(1)} / ${q.peak.toFixed(1)} MS  AT ${q.hz}`, disabled: true })), { id: 'dojo', label: 'BACK TO THE DOJO' }]); M.draw();
   }
 
   // ---------- The Rapture (heroes.js raptor, twin.js, wle/raptor.js) ----------
@@ -3122,7 +3131,7 @@ export class Game {
       if (armed) { r.show.gun.setPositionWorld(gpose.slice(0, 3)); r.show.gun.setRotationWorld(gpose.slice(3, 7)); }
       if (P.d) {   // his other hand's gun, where his game has it
         const kind = P.d[7] === 1 && this.prefabs.smg ? 1 : P.d[7] === 2 ? 2 : 0, HH = HEROES[P.hk] || HEROES.jcvd; if (r.show.dual && r.show.dualKind !== kind) { r.show.dual.destroy(); r.show.dual = null; }
-        if (!r.show.dual) { r.show.dual = kind === 1 ? gunModel(this.gfx, this.prefabs.smg, SMG, this.levelRoot) : kind === 2 ? this.longModel(HH, this.levelRoot, true) : this.sideModel(HH, this.levelRoot); r.show.dualKind = kind; this.needTune = true; }
+        if (!r.show.dual) { r.show.dual = kind === 1 ? gunModel(this.gfx, this.gunPf('smg', true), SMG, this.levelRoot) : kind === 2 ? this.longModel(HH, this.levelRoot, true) : this.sideModel(HH, this.levelRoot); r.show.dualKind = kind; this.needTune = true; }
         setActive(r.show.dual, true); r.show.dual.setPositionWorld(P.d.slice(0, 3)); r.show.dual.setRotationWorld(P.d.slice(3, 7));
       } else if (r.show.dual) setActive(r.show.dual, false);
       this.poseHands(c, y, gs, os, armed ? r.show.gun : null, P.w === 'pistol' ? this.sideSpec(HEROES[P.hk] || HEROES.jcvd) : this.longSpec(HEROES[P.hk] || HEROES.jcvd), { pos: gp.slice(0, 3), quat: gp.slice(3, 7) }, { pos: op.slice(0, 3), quat: op.slice(3, 7) }, !!P.th, P.w === 'pistol');

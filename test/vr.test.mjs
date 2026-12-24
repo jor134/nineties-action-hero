@@ -748,5 +748,8 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   for (let i = 0; i < 72 * 60; i++) D.tick(1 / 72); assert.equal(D.scale, 1, 'up to full');
   for (let i = 0; i < 10; i++) D.tick(1 / 36); const pose = new FFrame().getViewerPose(); assert(pose.views.every(v => v.s === D.scale) && D.scale < 1, 'every eye view gets the scale');
   assert(g.dynres && typeof g.dynres.tick === 'function', 'the game runs it');
+  // steady (the PvP maps): hiccups don't blur it; a GPU that can't keep up does, and it settles just under what it can do
+  const S = new DynRes(); S.steady = true; S.setRate(72); S.scale = 0.65; for (let i = 0; i < 72 * 30; i++) S.tick(i % 24 === 0 ? 2 / 72 : 1 / 72); assert.equal(S.scale, 1, 'three hiccups a second: full sharpness (' + S.scale + ')');
+  const G = new DynRes(); G.steady = true; G.setRate(72); let sum = 0, n = 0, late = 0; for (let i = 0; i < 72 * 90; i++) { const ms = 13.9 * (0.35 + 0.65 * (G.scale / 0.82) ** 2), miss = ms > 13.9 && i % 2 === 0; G.tick(miss ? 2 / 72 : 1 / 72); if (i > 72 * 20) { sum += G.scale; n++; late += miss ? 1 : 0; } } assert(sum / n > 0.7 && sum / n < 0.83 && late / n < 0.06, `it settles: ${(sum / n).toFixed(2)}, missed ${(late / n * 100).toFixed(1)}%`);
 }
 console.log('ok');
