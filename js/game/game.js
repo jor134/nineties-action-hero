@@ -32,7 +32,8 @@ import { planBoxes } from './mapplan.js';
 import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
-const ARENA = { full: 3, near: 9, tiny: 14, tinyHeavy: 9, heavy: ['hero_t800', 'hero_blade'], half: 18, third: 32, hz: 72 };   // drawing 16 players (arenaRank): see the arena section. heavy: rigs whose light copy is itself big (47,000 and 26,000 triangles): the smallest one from 9 m, never the detailed one
+const ARENA = { full: 3, near: 9, tiny: 14, tinyHeavy: 9, heavy: ['hero_t800', 'hero_blade'], half: 18, third: 32 };   // drawing 16 players (arenaRank): see the arena section. heavy: rigs whose light copy is itself big (47,000 and 26,000 triangles): the smallest one from 9 m, never the detailed one
+const SCREEN_HZ = 72;   // pictures a second the game asks the headset for (screenRate)
 const ARENA_GUNS = { mg: 'mg', deagle: 'deagle', silver: 'deagle_silver', sword: 'sword', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', rifleLo: 'rifle_lo' };   // prefab: its light copy (static/assets/models/arena)
 const LOD_NEAR = 3, LOD_MAX = 5;   // metres to a pedestal before its full hero shows; how many full heroes at once (18 Dec, Jordan: 5 within 3 m, full)
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
@@ -2660,7 +2661,7 @@ export class Game {
     const t0 = performance.now(); this.tickAll(dt); if (this.arena && !this.arena.pvp && this.arena.W && !(this.arena.wait > 0)) { const W = this.arena.W; W.push(performance.now() - t0); if (W.length > 1200) W.shift(); }
   }
   tickAll(dt) {
-    this.frameDt = dt; if (this.input.xr) this.dynres.tick(dt);
+    this.frameDt = dt; if (this.input.xr) { this.screenRate(dt); this.dynres.tick(dt); }
     const I = this.input; I.update();
     if (this.mode === 'boot') { I.endFrame(); return; }
     if (this.introTick(dt)) { I.endFrame(); return; }   // the opening film: nothing else runs while it plays
@@ -2950,15 +2951,17 @@ export class Game {
   //    ARENA.tiny metres a 5k one (models/far/; 22 Dec: Jordan's first run, 16 heroes at 67 fps, the GPU at 91-98% whatever the sharpness)
   //  - bones: only heroes you can see are posed; past ARENA.half metres every second frame, past ARENA.third every third
   // The test steps through 0, 7, 11 and 15 of them and keeps the frame rate of each (pause menu, and on your wrist)
-  // 16 players at 72 pictures a second (24 Dec): Jordan's headset had moved on to 90, which leaves each picture a fifth less time, and the
-  // sharpness fell to its floor of 65 %. Asked for while a PvP map is on; what the headset ran at before comes back after.
-  arenaRate(on) {
-    const ses = this.engine.xr && this.engine.xr.session, W = this.rateWas; if (on ? !ses || (W && W.ses === ses) : !W) return;
-    const go = hz => { try { const L = ses.supportedFrameRates; if (!ses.updateTargetFrameRate || !L || !Array.from(L).includes(hz)) return; Promise.resolve(ses.updateTargetFrameRate(hz)).then(() => this.dynres.setRate(ses.frameRate || hz)).catch(() => {}); } catch (e) { /* the headset keeps its own */ } };
-    if (on) { this.rateWas = { ses, hz: ses.frameRate || 0 }; if (ses.frameRate !== ARENA.hz) go(ARENA.hz); } else { this.rateWas = null; if (ses === W.ses && W.hz && W.hz !== ARENA.hz) go(W.hz); }
+  // The whole game at 72 pictures a second (24 Dec, Jordan: "update the whole game so it runs at 72"): every map was tuned at 72, but his
+  // headset had moved on to 90, which leaves each picture a fifth less time and cost the sharpness. Asked for as soon as the session is
+  // on, the opening film included; if the headset moves off it later, asked again, three tries in all, 5 s apart.
+  screenRate(dt) {
+    const ses = this.engine.xr && this.engine.xr.session; if (!ses) return; let R = this.rate; if (!R || R.ses !== ses) R = this.rate = { ses, left: 3, wait: 0 };
+    if ((R.wait -= dt) > 0) return; R.wait = 5; const hz = SCREEN_HZ, now = ses.frameRate; if (now && now !== this.dynres.hz) this.dynres.setRate(now);   // the sharpness is judged by the rate it really runs at
+    if (!now || now === hz || !R.left) return;
+    try { const L = ses.supportedFrameRates; if (!ses.updateTargetFrameRate || !L || !Array.from(L).includes(hz)) { R.left = 0; return; } R.left--; Promise.resolve(ses.updateTargetFrameRate(hz)).then(() => this.dynres.setRate(ses.frameRate || hz)).catch(() => {}); } catch (e) { R.left = 0; /* the headset keeps its own */ }
   }
   arenaTick(dt) {
-    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (on || this.mode !== 'loading') this.arenaRate(on); this.dynres.steady = on; if (!on) { if (this.arena) this.arenaEnd(); return; }
+    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); this.dynres.steady = on; if (!on) { if (this.arena) this.arenaEnd(); return; }
     if (this.mp) { if (!this.arena) { this.arena = { pvp: true, n: 0, det: 'auto', res: {}, run: null, got: [], T: [], wait: 0 }; this.arenaLoad(); } return; }   // a match: the models only
     if (!this.arena) { this.arena = { n: 0, det: 'auto', res: {}, run: { i: -1, t: 0 }, got: [], T: [], wait: 0 }; this.arenaLoad(); }
     const A = this.arena, now = performance.now(); if (this.paused || !A.ready) return;
