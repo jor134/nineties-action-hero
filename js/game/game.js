@@ -32,7 +32,7 @@ import { planBoxes } from './mapplan.js';
 import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
 import { TREES } from './levels/dam_trees.js';
-const ARENA = { full: 3, near: 9, tiny: 14, half: 18, third: 32 };   // drawing 16 players (arenaRank): see the arena section
+const ARENA = { full: 3, near: 9, tiny: 14, tinyHeavy: 9, heavy: ['hero_t800', 'hero_blade'], half: 18, third: 32, hz: 72 };   // drawing 16 players (arenaRank): see the arena section. heavy: rigs whose light copy is itself big (47,000 and 26,000 triangles): the smallest one from 9 m, never the detailed one
 const LOD_NEAR = 3, LOD_MAX = 5;   // metres to a pedestal before its full hero shows; how many full heroes at once (18 Dec, Jordan: 5 within 3 m, full)
 const NPC_NEAR = 15;              // terrorists and hostages: full detail within this many metres, the light copy beyond
 const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front of your eyes, seconds up
@@ -576,7 +576,7 @@ export class Game {
     if (!this.lods || !this.lods.length || !this.p) return; this.lodT -= dt; if (this.lodT > 0) return; this.lodT = 0.3;
     const f = this.p.feet || this.p.body || [0, 0, 0];
     for (const l of this.lods) {
-      const r = l.r || CAR_NEAR, b = l.box, d2 = b ? Math.max(b[0] - f[0], 0, f[0] - b[2]) ** 2 + Math.max(b[1] - f[2], 0, f[2] - b[3]) ** 2 : (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = l.inside = d2 < (l.inside ? (r + 4) * (r + 4) : r * r);   // 4 m of slack once inside: no flicker at the edge (a near / far pair stays in step)
+      const r = l.r || (this.levelDef && this.levelDef.carNear) || CAR_NEAR, b = l.box, d2 = b ? Math.max(b[0] - f[0], 0, f[0] - b[2]) ** 2 + Math.max(b[1] - f[2], 0, f[2] - b[3]) ** 2 : (l.x - f[0]) ** 2 + (l.z - f[2]) ** 2, inside = l.inside = d2 < (l.inside ? (r + Math.min(4, r / 4)) ** 2 : r * r);   // 4 m of slack once inside: no flicker at the edge (a near / far pair stays in step)
       const on = l.near ? inside : !inside; if (on !== l.on) { l.on = on; setActive(l.o, on); }
     }
   }
@@ -2943,8 +2943,15 @@ export class Game {
   //    ARENA.tiny metres a 5k one (models/far/; 22 Dec: Jordan's first run, 16 heroes at 67 fps, the GPU at 91-98% whatever the sharpness)
   //  - bones: only heroes you can see are posed; past ARENA.half metres every second frame, past ARENA.third every third
   // The test steps through 0, 7, 11 and 15 of them and keeps the frame rate of each (pause menu, and on your wrist)
+  // 16 players at 72 pictures a second (24 Dec): Jordan's headset had moved on to 90, which leaves each picture a fifth less time, and the
+  // sharpness fell to its floor of 65 %. Asked for while a PvP map is on; what the headset ran at before comes back after.
+  arenaRate(on) {
+    const ses = this.engine.xr && this.engine.xr.session, W = this.rateWas; if (on ? !ses || (W && W.ses === ses) : !W) return;
+    const go = hz => { try { const L = ses.supportedFrameRates; if (!ses.updateTargetFrameRate || !L || !Array.from(L).includes(hz)) return; Promise.resolve(ses.updateTargetFrameRate(hz)).then(() => this.dynres.setRate(ses.frameRate || hz)).catch(() => {}); } catch (e) { /* the headset keeps its own */ } };
+    if (on) { this.rateWas = { ses, hz: ses.frameRate || 0 }; if (ses.frameRate !== ARENA.hz) go(ARENA.hz); } else { this.rateWas = null; if (ses === W.ses && W.hz && W.hz !== ARENA.hz) go(W.hz); }
+  }
   arenaTick(dt) {
-    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (!on) { if (this.arena) this.arenaEnd(); return; }
+    const on = !!(this.levelDef && this.levelDef.arena && this.mode === 'mission'); if (on || this.mode !== 'loading') this.arenaRate(on); if (!on) { if (this.arena) this.arenaEnd(); return; }
     if (this.mp) { if (!this.arena) { this.arena = { pvp: true, n: 0, det: 'auto', res: {}, run: null, got: [], T: [], wait: 0 }; this.arenaLoad(); } return; }   // a match: the models only
     if (!this.arena) { this.arena = { n: 0, det: 'auto', res: {}, run: { i: -1, t: 0 }, got: [], T: [], wait: 0 }; this.arenaLoad(); }
     const A = this.arena, now = performance.now(); if (this.paused || !A.ready) return;
@@ -2952,7 +2959,7 @@ export class Game {
     // the frame rate: frames shown over the time they took, and the slowest one in twenty
     if (A.wait > 0) A.wait -= dt; else if (dt > 0 && dt < 0.5) { A.T.push(dt); if (A.T.length > 1200) A.T.shift(); }
     if ((A.showT = (A.showT || 0) - dt) <= 0 && A.T.length > 20) { A.showT = 0.5; const s = A.T.slice().sort((a, b) => b - a), sum = s.reduce((a, b) => a + b, 0), k = Math.max(1, Math.floor(s.length / 20)); A.fps = Math.round(s.length / sum); A.low = Math.round(k / s.slice(0, k).reduce((a, b) => a + b, 0)); A.sharp = Math.round(this.dynres.scale * 100); }
-    if (A.run) { A.run.t += dt; if (A.run.t > 15) { A.res[A.n + ' ' + A.det] = { n: A.n, det: A.det, fps: A.fps, low: A.low, sharp: A.sharp }; this.arenaNext(); } }
+    if (A.run) { A.run.t += dt; if (A.run.t > 15) { A.res[A.n + ' ' + A.det] = { n: A.n, det: A.det, fps: A.fps, low: A.low, sharp: A.sharp, hz: Math.round(this.dynres.hz) }; this.arenaNext(); } }
   }
   arenaNext() {
     const A = this.arena, STEPS = [[0, 'auto'], [7, 'auto'], [11, 'auto'], [15, 'auto'], [15, 'light']]; A.run.i++; A.run.t = 0; const s = STEPS[A.run.i];
@@ -2980,13 +2987,13 @@ export class Game {
     let i = 0; for (const r of this.remotes.values()) { if (!r.pose || !r.pose.h) continue; const v = sub(r.pose.h, h); r.far = len(v); r.seenBy = r.far < 3 || (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / r.far > 0.25; r.slot = i++; L.push(r); }
     L.sort((a, b) => a.far - b.far).forEach((r, k) => { r.close = k < (r.close ? ARENA.full + 1 : ARENA.full) && r.far < (r.close ? ARENA.near + 2 : ARENA.near); });
   }
-  arenaModel(r, rig) { const P = this.prefabs; r.tiny = r.far > (r.tiny ? ARENA.tiny - 2 : ARENA.tiny); if (r.tiny && P['far_' + rig]) return 'far_' + rig; const mid = P['mid_' + rig] && 'mid_' + rig, lo = P['lo_' + rig] && 'lo_' + rig; return (r.close && (!this.arena || this.arena.det === 'auto') ? mid || lo : lo || mid) || (P[rig] ? rig : null); }
+  arenaModel(r, rig) { const P = this.prefabs, big = ARENA.heavy.includes(rig), T = big ? ARENA.tinyHeavy : ARENA.tiny; r.tiny = r.far > (r.tiny ? T - 2 : T); if (r.tiny && P['far_' + rig]) return 'far_' + rig; const mid = P['mid_' + rig] && 'mid_' + rig, lo = P['lo_' + rig] && 'lo_' + rig; return (r.close && !big && (!this.arena || this.arena.det === 'auto') ? mid || lo : lo || mid) || (P[rig] ? rig : null); }
   arenaRests(r) { if (!r.show.posed) { r.show.posed = true; return false; } return !r.seenBy || (r.far > ARENA.third ? (this.arenaFrame + r.slot) % 3 !== 0 : r.far > ARENA.half && (this.arenaFrame + r.slot) % 2 !== 0); }
   arenaLines() { const A = this.arena; return [`${A.n + 1} PLAYERS  ${A.det === 'auto' ? 'NEAR ONES DETAILED' : 'ALL LIGHT'}`, A.fps ? `${A.fps} FRAMES A SECOND  LOW ${A.low}` : A.ready ? 'SETTLING...' : 'LOADING...', `SHARPNESS ${A.sharp || 100}%${A.run ? `  TEST ${A.run.i + 1} OF 5` : ''}`]; }
   menuArena() {
     const M = this.menu, A = this.arena; M.page = 'pause'; M.title = 'FRAME TEST'; M.sub = Object.keys(A.res).length ? 'WANTED: 72 OR MORE. TELL CLAUDE THESE NUMBERS' : 'HOW MANY HEROES CAN THIS HEADSET DRAW?';
     M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'arun', label: 'RUN THE WHOLE TEST AGAIN', note: '75 SECONDS: LOOK ROUND SLOWLY', disabled: !A.ready }, { id: 'anum', label: 'PLAYERS: ' + (A.n + 1), note: 'TRY ONE NUMBER BY HAND', disabled: !A.ready }, { id: 'adet', label: 'NEAR HEROES: ' + (A.det === 'auto' ? 'DETAILED' : 'LIGHT'), disabled: !A.ready },
-      ...Object.values(A.res).map((q, i) => ({ id: 'ares' + i, label: `${q.n + 1} PLAYERS${q.det === 'light' ? ' (LIGHT)' : ''}: ${q.fps}  LOW ${q.low}`, note: `SHARPNESS ${q.sharp}%`, disabled: true })), { id: 'dojo', label: 'BACK TO THE DOJO' }]); M.draw();
+      ...Object.values(A.res).map((q, i) => ({ id: 'ares' + i, label: `${q.n + 1} PLAYERS${q.det === 'light' ? ' (LIGHT)' : ''}: ${q.fps}  LOW ${q.low}`, note: `SHARPNESS ${q.sharp}%  SCREEN ${q.hz}`, disabled: true })), { id: 'dojo', label: 'BACK TO THE DOJO' }]); M.draw();
   }
 
   // ---------- The Rapture (heroes.js raptor, twin.js, wle/raptor.js) ----------

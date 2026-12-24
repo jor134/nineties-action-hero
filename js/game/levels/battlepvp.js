@@ -14,7 +14,7 @@ export const MID = [-4, 0, 20], BOX = [-78, -90, 78, 126];   // the middle; the 
 const M = BATTLEFIELD.models;
 export const BATTLEPVP = {
   id: 'battlepvp', title: 'PVP: THE FUTURE BATTLEFIELD', time: 3600, arena: true,
-  terrain: BATTLEFIELD.terrain, height: BATTLEFIELD.height, models: { bfveh: M.bfveh, bfveh_lo: M.bfveh_lo }, carModels: BATTLEFIELD.carModels,
+  terrain: BATTLEFIELD.terrain, height: BATTLEFIELD.height, models: { bfveh: M.bfveh, bfveh_lo: M.bfveh_lo }, carModels: BATTLEFIELD.carModels, carNear: 12,   // the full tanks and trucks (18,000 triangles each) only this near: beyond, the light ones
   sky: BATTLEFIELD.sky, fog: BATTLEFIELD.fog, ambient: BATTLEFIELD.ambient, sun: BATTLEFIELD.sun, sunShadow: { range: 60, cascades: 2 }, backdrop: BATTLEFIELD.backdrop, barrage: BATTLEFIELD.barrage,
   loops: [{ name: 'bf_war', gain: 0.25 }],   // the battle all round, at half the mission's volume (you listen for each other), and no music
   mapMats: { hesco: /^bf-hesco/, sack: /^bf-sack/, rust: /^bf-rust/ },   // the added pieces wear the map's own materials
