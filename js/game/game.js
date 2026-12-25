@@ -1039,6 +1039,8 @@ export class Game {
   // You Can't Hide: from the main menu, the pause menu and the end of a mission. Pick a topic, type on the headset's own keyboard (the
   // Quest browser shows it for a text field in VR; elsewhere the page's own prompt), SEND: worker/index.js /api/feedback posts it to
   // the game's Discord staff channel. The Quest keyboard starts fresh each time it opens, so typing again replaces the message.
+  // ENTER sends too (25 Dec, Jordan: "after I hit enter on the keyboard nothing happens": it only added a line to the text box). The
+  // Quest promises no key events, only the text itself, so a new line in the text counts as Enter as well as the key
   menuFeedback(from) {
     const M = this.menu, F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }); if (from) F.from = from;
     M.page = 'fb'; M.title = 'FEEDBACK & IDEAS'; M.sub = 'BUGS, IDEAS, MISSIONS OR HEROES YOU WANT: IT GOES STRAIGHT TO THE STUDIO'; this.hidePreview();
@@ -1056,26 +1058,30 @@ export class Game {
     if (id === 'fbback') { F.status = ''; this.fbBlur(); if (F.from === 'end' && this.endArgs) return this.menuEnd(...this.endArgs); if (F.from === 'pause') return this.menuPause(); return this.menuMain(); }
     if (id === 'fbtype') {
       if (typeof document === 'undefined') return;
-      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('textarea'); el.maxLength = 500; el.setAttribute('aria-label', 'Your feedback'); el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
-        document.body.appendChild(el); el.addEventListener('input', () => { F.text = el.value.slice(0, 500); F.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); }); }
+      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('textarea'); el.maxLength = 501; el.enterKeyHint = 'send'; el.setAttribute('aria-label', 'Your feedback'); el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
+        document.body.appendChild(el); el.addEventListener('keydown', e => { if (e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); this.fbEnter(); } });
+        el.addEventListener('input', () => { if (/[\r\n]/.test(el.value)) return this.fbEnter(); F.text = el.value.slice(0, 500); F.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); }); }
       const ses = this.engine.xr && this.engine.xr.session;
       if (!ses) { const t = typeof prompt === 'function' ? prompt('Your feedback or idea (up to 500 characters):', F.text) : null; if (t != null) { F.text = t.slice(0, 500); F.status = ''; } return this.menuFeedback(); }
       if (!ses.isSystemKeyboardSupported) { F.status = 'THIS HEADSET HAS NO KEYBOARD IN VR - SORRY!'; return this.menuFeedback(); }
       el.value = F.text; this.fbWant = true; try { el.focus(); } catch (e) { /* needs the trigger's release: fbSelect */ }
-      F.status = 'TYPE ON THE KEYBOARD, THEN CLOSE IT TO COME BACK'; return this.menuFeedback();
+      F.status = 'TYPE ON THE KEYBOARD, THEN PRESS ENTER TO SEND'; return this.menuFeedback();
     }
     if (id === 'fbsend') {
       if ((F.text || '').trim().length < 3) { F.status = 'TYPE A MESSAGE FIRST'; return this.menuFeedback(); }
-      F.status = 'SENDING...'; this.menuFeedback();
+      if (F.busy) return; F.busy = true; F.status = 'SENDING...'; this.menuFeedback();
       const body = { topic: F.topic, text: F.text, map: this.mode === 'mission' ? this.levelId : 'dojo', hero: this.hero && this.hero.name, plat: this.unlock && this.unlock.store ? 'Quest app' : this.input.xr ? 'VR browser' : 'desktop', full: this.fullGame(), coop: !!(this.net.online && this.net.peers.size), where: F.from };
-      const done = r => { if (r && r.ok) { F.text = ''; if (this.fbEl) this.fbEl.value = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
-        else F.status = r && r.why === 'slow' ? 'THAT IS A LOT AT ONCE - TRY AGAIN IN A FEW MINUTES' : r && r.why === 'off' ? 'FEEDBACK ISN\'T SWITCHED ON YET - SORRY!' : r && r.why === 'empty' ? 'TYPE A MESSAGE FIRST' : 'COULDN\'T SEND IT (NO CONNECTION?) - TRY AGAIN LATER';
+      const done = r => { F.busy = false; if (r && r.ok) { F.text = ''; if (this.fbEl) this.fbEl.value = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
+        else F.status = r && r.why === 'slow' ? 'THAT IS A LOT AT ONCE - TRY AGAIN IN A FEW MINUTES' : r && r.why === 'off' ? 'FEEDBACK ISN\'T SWITCHED ON YET - SORRY!' : r && r.why === 'empty' ? 'TYPE A MESSAGE FIRST' : r && r.why === 'discord' ? 'OUR MESSAGE BOX ISN\'T ANSWERING (' + r.code + ') - TRY AGAIN LATER' : 'COULDN\'T SEND IT (NO CONNECTION?) - TRY AGAIN LATER';
         if (this.menu.page === 'fb') this.menuFeedback(); };
       return fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false, why: 'net' })).then(done);
     }
   }
   fbSelect() { if (this.fbWant && this.fbEl) { this.fbWant = false; try { this.fbEl.focus(); } catch (e) { /* no keyboard */ } } }   // the keyboard wants a user's action: the trigger's release
-  fbVisible() { const F = this.fb; if (!F || !this.fbEl) return; this.fbWant = false; F.text = this.fbEl.value.slice(0, 500); if (F.status.startsWith('TYPE ON')) F.status = ''; this.fbBlur(); if (this.menu.page === 'fb') this.menuFeedback(); }   // keyboard closed: back in the game
+  fbVisible() { const F = this.fb; if (!F || !this.fbEl) return; this.fbWant = false; F.text = this.fbEl.value.slice(0, 500); if (F.status.startsWith('TYPE ON')) F.status = F.text.trim().length < 3 ? '' : 'NOT SENT YET: PICK SEND'; this.fbBlur(); if (this.menu.page === 'fb') this.menuFeedback(); }   // keyboard closed: back in the game
+  fbEnter() {   // Enter on the keyboard: put it away and send
+    const F = this.fb, el = this.fbEl; if (!F || !el || F.busy) return; F.text = el.value.replace(/[\r\n]+/g, ' ').trim().slice(0, 500); el.value = F.text; this.fbWant = false; F.status = ''; this.fbBlur(); return this.fbAct('fbsend');
+  }
   fbBlur() { try { this.fbEl && this.fbEl.blur(); } catch (e) { /* gone */ } }
   menuFront() {   // bring the terminal in front of the player
     const h = this.headWorld(), f = forward(this.headYaw()); this.menu.place([h[0] + f[0] * 1.8, h[1] - 0.1, h[2] + f[2] * 1.8], this.headYaw());

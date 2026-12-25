@@ -666,6 +666,15 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(G.fb.text === '' && /SENT/.test(G.fb.status), 'sent: cleared, thanked');
   globalThis.fetch = async () => ({ json: async () => ({ ok: false, why: 'off' }) }); G.fb.text = 'again'; G.menuFeedback(); await G.pick(item('fbsend')); await new Promise(r => setTimeout(r, 5));
   assert(/ISN'T SWITCHED ON YET/.test(G.fb.status) && G.fb.text === 'again', 'no Discord yet: says so, keeps the text');
+  // the headset keyboard: Enter sends, as a new line in the text or as a key; once; closed without Enter: the text stays, not sent
+  { const d0 = globalThis.document, L = {}, el = { style: {}, value: '', setAttribute() { }, addEventListener: (t, f) => { L[t] = f; }, focus() { this.on = true; }, blur() { this.on = false; } }, x0 = G.engine.xr, w = () => new Promise(r => setTimeout(r, 5));
+    globalThis.document = { createElement: () => el, body: { appendChild() { } } }; G.engine.xr = { session: { isSystemKeyboardSupported: true } }; sent.length = 0; globalThis.fetch = async (u, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true }) }; };
+    G.pick(item('fbtype')); assert(el.on && /ENTER TO SEND/.test(G.fb.status), 'the keyboard, and how to send'); el.value = 'More maps'; L.input(); assert.equal(G.fb.text, 'More maps'); assert.equal(sent.length, 0);
+    el.value = 'More maps\n'; L.input(); L.keydown({ key: 'Enter' }); G.fbVisible(); assert(!el.on, 'the keyboard goes away'); await w(); assert.deepEqual(sent.map(b => b.text), ['More maps'], 'Enter sends it, once'); assert(/SENT/.test(G.fb.status) && !G.fb.text && !el.value, 'and says so');
+    G.pick(item('fbtype')); el.value = 'A boat'; L.input(); L.keydown({ key: 'Enter', preventDefault() { } }); await w(); assert.equal(sent.length, 2, 'the Enter key too');
+    G.pick(item('fbtype')); el.value = '\n'; L.input(); await w(); assert(sent.length === 2 && /TYPE A MESSAGE/.test(G.fb.status), 'nothing typed: not sent');
+    G.pick(item('fbtype')); el.value = 'Later'; L.input(); G.fb.status = 'TYPE ON'; G.fbVisible(); assert(sent.length === 2 && G.fb.text === 'Later' && /PICK SEND/.test(G.fb.status), 'closed without Enter: kept, not sent');
+    globalThis.fetch = async () => ({ json: async () => ({ ok: false, why: 'discord', code: 404 }) }); await G.pick(item('fbsend')); await w(); assert(/404/.test(G.fb.status) && G.fb.text === 'Later', 'Discord refused: says which way'); G.engine.xr = x0; globalThis.document = d0; }
   G.pick(item('fbback')); assert.equal(M.page, 'main', 'BACK: the main menu');
   G.menuPause(); assert(item('fb'), 'on the pause menu'); G.pick(item('fb')); G.pick(item('fbback')); assert.equal(M.page, 'pause', 'BACK: the pause menu');
   G.menuEnd(true, 'MISSION COMPLETE'); assert(item('fb'), 'on the end screen'); G.pick(item('fb')); G.pick(item('fbback')); assert(M.page === 'end' && M.title === 'MISSION COMPLETE', 'BACK: the end screen, as it was');

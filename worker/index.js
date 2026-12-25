@@ -62,7 +62,7 @@ export default {
       const meta = [clip(b.map, 24) && 'Map: ' + clip(b.map, 24), clip(b.hero, 24) && 'Hero: ' + clip(b.hero, 24), clip(b.plat, 16) && 'On: ' + clip(b.plat, 16), b.full != null && (b.full ? 'Full game' : 'Free'), b.coop ? 'Co-op' : 'Solo', clip(b.where, 12) && 'From: ' + clip(b.where, 12)].filter(Boolean).join('  ·  ');
       const res = await fetch(env.DISCORD_FEEDBACK_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'Danger Back feedback', allowed_mentions: { parse: [] },
         embeds: [{ title: topic, description: text, footer: { text: meta.slice(0, 2000) }, color: { Bug: 0xe05050, Idea: 0x50c878, 'Map / hero request': 0x5090e0, Other: 0xb0b0b0 }[topic], timestamp: new Date().toISOString() }] }) }).catch(() => null);
-      return out({ ok: !!(res && res.ok) });
+      return out(res && res.ok ? { ok: true } : { ok: false, why: 'discord', code: res ? res.status : 0 });   // code: 401 or 404 = the webhook was deleted or pasted wrong
     }
     // the DEV menu's lock (17 Dec, Jordan): the headset sends the PIN typed on its keypad; the Worker checks it against the secret
     // DEV_PIN (or, without it, the uploader's HANDS_PIN). A wrong PIN waits a second before answering (no fast guessing)
