@@ -23,6 +23,7 @@ import { PVP_METHODS } from './pvp.js';
 import { Abilities, HEROES , heroMoves, lockables, pickLimb } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
+import { applyBake } from './bake.js';
 import { DynRes } from './dynres.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
 const CAR_NEAR = 35;   // metres: full cars within this of you
@@ -83,7 +84,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), heroTest: store.get('heroTest', false), vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), bakedDojo: store.get('bakedDojo', false), heroTest: store.get('heroTest', false), vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
@@ -284,11 +285,26 @@ export class Game {
     if (!this.opts.music) return;
     this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music && this.opts.music) { this.music = this.sfx.bgLoop('dojo_music', this.musicGain()); this.musicDuck = false; } }).catch(() => {});
   }
+  // the dojo's walls and floors, lit by the lamps (live) or with the light baked in (DEV > BAKED DOJO LIGHT, 25 Dec, while Jordan
+  // compares). Both are kept once drawn, so the switch is instant; anything missing (file, pipeline, point colours) leaves the live ones
+  dojoLight() {
+    const W = this.dojoWalls, want = !!(this.opts.bakedDojo && this.devOk);
+    if (want && !W.baked && !this.bakeBad) {
+      if (!this.bakeBuf) { if (!this.bakeLoad) this.bakeLoad = fetch('assets/dojo_light.bin').then(r => { if (r.ok === false) throw new Error('dojo light ' + r.status); return r.arrayBuffer(); }).then(b => { this.bakeBuf = b; }).catch(e => { this.bakeBad = 'NO LIGHT FILE'; console.warn('baked light', e); }).then(() => { this.bakeLoad = null; if (this.mode === 'dojo') { this.dojoLight(); if (this.menu.page === 'dev') this.menuDev(); } }); }
+      else {
+        const b = applyBake(this.dojoGeo, this.bakeBuf), TX = { red: 'carpaint' }, set = []; if (!b) this.bakeBad = 'LIGHT FILE IS OUT OF DATE';
+        else for (const [k, g] of Object.entries(b.meshes)) { const mat = this.gfx.baked(this.tex[TX[k] || k], 'baked-' + k), mesh = mat && this.gfx.mesh(g); if (!mesh) { this.bakeBad = mat ? 'NO POINT COLOURS IN THIS BUILD' : 'NOT IN THIS BUILD'; break; } set.push([mesh, mat, k]); }
+        if (!this.bakeBad) W.baked = set.map(([mesh, mat, k]) => this.gfx.draw(this.levelRoot, mesh, mat, 'baked-' + k));
+      }
+    }
+    const on = want && !!W.baked; if (!on && !W.live) W.live = Object.entries(this.dojoGeo).filter(([, g]) => g.count).map(([k, g]) => this.gfx.draw(this.levelRoot, g, this.mat[k] || this.mat.concrete, k));
+    for (const o of W.live || []) setActive(o, !on); for (const o of W.baked || []) setActive(o, on);
+  }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.pool = this.hero.pool || 0; this.crouched = false;
     this.clearLevel(); this.dropMap(); this.mode = 'dojo'; this.paused = false; this.roomInfo(); this.menuHeld = false; this.dojoMusic();
     this.world = new World({ floorY: 0 }); const L = buildDojo(this.world); this.dummies = L.dummies || [];
-    this.drawGeo(L.geo, k => this.mat[k]);
+    this.dojoGeo = L.geo; this.dojoWalls = {}; this.dojoLight();
     this.engine.scene.clearColor = DOJO.sky; this.levelSky = DOJO.sky.slice(); this.sunShadows(false);
     for (const p of DOJO.lights) { const o = this.gfx.node(this.levelRoot, 'lamp'); o.setPositionWorld(p); const l = o.addComponent('light', { lightType: 0 }); if (l) { l.intensity = 1.9; l.color = [1, 0.9, 0.75]; } }   // 3 bleached the tatami, the guns and your hands white near the lamps
     const m = DOJO.menu; this.menu.show(true); this.menu.place(m.pos, Math.PI / 2); this.menuMain();
@@ -901,6 +917,7 @@ export class Game {
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
+      { id: 'bakedojo', label: 'BAKED DOJO LIGHT: ' + (this.opts.bakedDojo ? 'ON' : 'OFF'), note: this.opts.bakedDojo && this.bakeBad ? this.bakeBad + ': SHOWING THE OLD LIGHT' : 'COMPARE THE NEW LIGHT WITH THE OLD (ONLY THIS HEADSET)' },
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
       ...(INVADE_ON ? [] : [{ id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' }]),
       ...Object.entries(HEROES).filter(([, h]) => h.hidden).map(([k, h]) => ({ id: 'htest:' + k, label: (this.heroId === k ? 'STOP PLAYING AS ' : 'PLAY AS ') + h.name + ' (TEST)', note: 'NOT RELEASED: ONLY ON THIS HEADSET' })),
@@ -970,7 +987,7 @@ export class Game {
     const pin = this.devPin; this.menu.status = 'CHECKING...'; this.menuDevLock(); let ok = false;
     try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); const j = r && r.ok ? await r.json() : null; ok = !!(j && j.ok); if (ok && j.ticket) store.set('devTicket', j.ticket); /* what PvP's server asks for */ } catch (e) { /* offline: stays locked */ }
     if (this.menu.page !== 'devlock') return;
-    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; if (this.pinFor === 'pvp') this.menuPvp(); else this.menuDev(); this.pinFor = null; if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
+    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); if (this.mode === 'dojo') this.dojoLight(); this.menu.status = ''; if (this.pinFor === 'pvp') this.menuPvp(); else this.menuDev(); this.pinFor = null; if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
   }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
@@ -1102,12 +1119,13 @@ export class Game {
     else if (id === 'arun') { this.arena.run = { i: -1, t: 0 }; this.arena.res = {}; this.arenaNext(); this.paused = false; this.menu.show(false); }
     else if (id === 'anum') { const N = [15, 11, 7, 0]; this.arenaCrowd(N[(N.indexOf(this.arena.n) + 1) % N.length]); this.arena.run = null; this.menuArena(); }
     else if (id === 'adet') { this.arena.det = this.arena.det === 'auto' ? 'light' : 'auto'; this.arena.run = null; this.arenaReset(); this.menuArena(); }
+    else if (id === 'bakedojo') { this.opts.bakedDojo = !this.opts.bakedDojo; store.set('bakedDojo', this.opts.bakedDojo); if (this.mode === 'dojo') this.dojoLight(); this.menuDev(); }
     else if (id === 'invtest') { this.opts.invTest = !this.opts.invTest; store.set('invTest', this.opts.invTest); this.roomInfo(); this.menuDev(); }
     else if (id === 'invleave') this.invadeLeave();
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
       if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
       if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
-    else if (id === 'devlock') { if (this.mp) this.pvpLeave(); this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
+    else if (id === 'devlock') { if (this.mp) this.pvpLeave(); this.devOk = false; store.set('devOk', false); if (this.mode === 'dojo') this.dojoLight(); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
     else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
     else if (id === 'cancel') { if (this.joinPvp) { this.joinPvp = false; this.menuPvp(); } else this.menuLobby(); }
     else if (id === 'fit') this.menuFit();

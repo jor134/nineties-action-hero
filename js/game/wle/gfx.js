@@ -55,6 +55,11 @@ export class Gfx {
     if (m) { Gfx.set(m, 'flatTexture', tex) || (Gfx.set(m, 'diffuseTexture', tex) && Gfx.set(m, 'ambientColor', [1, 1, 1, 1])); Gfx.set(m, 'color', [1, 1, 1, 1]); }   // Flat's colour defaults to black
     return m;
   }
+  // a texture times the light baked into the mesh's points, no lamps (js/game/bake.js); null if this build lacks the pipeline
+  baked(tex, key) {
+    if (this.mats.has(key)) return this.mats.get(key); const m = tex && this.newMat(['Baked Textured']);
+    if (m) { Gfx.set(m, 'flatTexture', tex); Gfx.set(m, 'color', [1, 1, 1, 1]); } this.mats.set(key, m || null); return m || null;
+  }
   // canvasTexels: what the canvases take of the texture atlas (each its size plus a 1 px border, in 64 px tiles), for the readout
   canvasTexture(canvas) {
     try { const t = this.engine.textures.create(canvas); this.canvasTexels = (this.canvasTexels || 0) + Math.ceil((canvas.width + 2) / 64) * 64 * Math.ceil((canvas.height + 2) / 64) * 64; return t; }
@@ -66,6 +71,7 @@ export class Gfx {
     m.attribute(MeshAttribute.Position).set(0, g.pos);
     const n = m.attribute(MeshAttribute.Normal); if (n) n.set(0, g.nrm);
     const t = m.attribute(MeshAttribute.TextureCoordinate); if (t) t.set(0, g.uv);
+    if (g.col) { const c = m.attribute(MeshAttribute.Color); if (!c) { if (m.destroy) m.destroy(); return null; } c.set(0, g.col); }   // light baked in; null: this build draws no point colours
     m.update(); return m;
   }
   node(parent = null, name = '') { const o = this.engine.scene.addObject(parent); if (name) o.name = name; return o; }

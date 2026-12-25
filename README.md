@@ -192,6 +192,8 @@ python3 tools/clear_sight.py /tmp/p.glb static/assets/models/pistol.glb 0.0085 0
 
 Credits and licences: [CREDITS.md](CREDITS.md).
 
+**The dojo's baked light** (DEV > BAKED DOJO LIGHT): `bash tools/bake_dojo.sh` traces it (tools/bake.c, about 5 minutes) into `static/assets/dojo_light.bin`, read by js/game/bake.js. Run it after any change to js/game/levels/dojo.js, or the game falls back to the live lamps and `npm test` says so.
+
 ## Pedestal detail (DEV > PEDESTALS)
 The dojo's hero pedestals show a light copy (10k triangles, 512 px, `models/lo/`) and, near you, a detailed one: MID (30k triangles,
 512 px, `models/mid/`: the same texture cost as the light one), FULL (the played model, 1024 px: about 1 M texels each, kept in the

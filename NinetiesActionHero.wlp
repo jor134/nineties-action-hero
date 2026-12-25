@@ -180,6 +180,13 @@
                         "mesh": "8",
                         "material": "1101"
                     }
+                },
+                {
+                    "type": "mesh",
+                    "mesh": {
+                        "mesh": "8",
+                        "material": "1102"
+                    }
                 }
             ]
         }
@@ -275,6 +282,18 @@
                 ]
             },
             "pipeline": "101"
+        },
+        "1102": {
+            "name": "KeepBakedTextured",
+            "Flat": {
+                "color": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "pipeline": "102"
         }
     },
     "shaders": {
@@ -633,6 +652,17 @@
             "blendDestRgb": "one minus source alpha",
             "blendSrcAlpha": "zero",
             "blendDestAlpha": "one"
+        },
+        "102": {
+            "link": {
+                "name": "Flat Opaque Textured",
+                "file": "default"
+            },
+            "features": {
+                "TEXTURED": true,
+                "VERTEX_COLORS": true
+            },
+            "name": "Baked Textured"
         }
     },
     "fonts": {

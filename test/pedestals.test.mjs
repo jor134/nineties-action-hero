@@ -141,4 +141,12 @@ for (const D of g.displays) {
   for (const id of ['policebot', 'raptor']) { const s = T.find(s => s.id === id); film = null; g.p.body = fwd(s); g.p.feet = g.p.body.slice(); g.placeRig(); step(g, 2); g.input.pressedKeys.add('KeyE'); step(g, 1); assert.equal(g.heroId, id, 'E at his pedestal plays as him'); assert.equal(film, HERO_FILMS[id] || null, id + ': film'); assert.equal(g.heroScreenOn, id, 'his own screen'); }
   g.heroFilmStart = hf; assert(HERO_FILMS.raptor && readFileSync(ROOT + '/static/' + HERO_FILMS.raptor).length > 1e6, 'the film is there');
   g.pick({ id: 'devlock' }); step(g, 3); assert(g.displays.length === 9 && !g.heroScreens.has('raptor') && g.heroId !== 'raptor' && !g.prog.heroOpen('raptor'), 'LOCK DEV: gone again'); console.log('test pedestals ok'); }
+// (25 Dec, Jordan) the dojo with its light baked in: DEV only, swapped in place, the old light for players or if anything is missing
+{ const mesh = o => (o.components || []).length, act = l => (l || []).length > 0 && l.every(o => o.active !== false), W = () => g.dojoWalls;
+  assert(!W().baked && act(W().live), 'players: the live lamps'); g.opts.bakedDojo = true; g.enterDojo(); assert(!W().baked && act(W().live), 'switched on but DEV locked: still the live lamps');
+  g.devOk = true; g.dojoLight(); if (g.bakeLoad) await g.bakeLoad; assert.equal(g.bakeBad, undefined, 'the light file is there and was made for this dojo (else: bash tools/bake_dojo.sh)'); assert(act(W().baked) && W().live.every(o => o.active === false), 'baked shown, the live walls hidden');
+  g.pick({ id: 'bakedojo' }); assert(act(W().live) && W().baked.every(o => o.active === false) && !g.opts.bakedDojo, 'off again'); g.pick({ id: 'bakedojo' }); assert(act(W().baked), 'and on');
+  g.pick({ id: 'devlock' }); assert(act(W().live) && !act(W().baked), 'LOCK DEV: the live lamps');
+  const { applyBake } = await import('../js/game/bake.js'), r = applyBake(g.dojoGeo, g.bakeBuf); let tris = 0; for (const m of Object.values(r.meshes)) { tris += m.idx.length / 3; assert(m.col.every(v => v >= 0 && v <= 1) && m.idx.every(i => i < m.vertexCount)); } assert(tris < 90000, 'triangles ' + tris);
+  const bad = g.bakeBuf.slice(0); new Uint8Array(bad)[5] ^= 1; g.bakeBuf = bad; g.devOk = true; g.enterDojo(); assert(!W().baked && act(W().live) && g.bakeBad, 'a file for another dojo: the live lamps'); g.devOk = false; g.opts.bakedDojo = false; console.log('test baked dojo ok', tris, 'triangles'); }
 process.exit(0);
