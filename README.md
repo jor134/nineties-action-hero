@@ -192,7 +192,7 @@ python3 tools/clear_sight.py /tmp/p.glb static/assets/models/pistol.glb 0.0085 0
 
 Credits and licences: [CREDITS.md](CREDITS.md).
 
-**The dojo's baked light** (DEV > BAKED DOJO LIGHT): `bash tools/bake_dojo.sh` traces it (tools/bake.c, about 5 minutes) into `static/assets/dojo_light.bin`, read by js/game/bake.js. Run it after any change to js/game/levels/dojo.js, or the game falls back to the live lamps and `npm test` says so.
+**Baked light** (for everyone; DEV > BAKED LIGHT switches it off on one headset). The dojo: `bash tools/bake_dojo.sh` traces it (tools/bake.c, 5 minutes) into `static/assets/dojo_light.bin`, read by js/game/bake.js; run it after any change to js/game/levels/dojo.js, or the game falls back to the live lamps and `npm test` says so. The maps: `python3 tools/bake_map.py [map]` (tools/bake_map.c, 15 minutes for all) writes a colour on every point of the map's .glb; run it on a freshly built map, then `python3 tools/texel_table.py`. The game swaps those pieces to the "Baked Lit" pipelines (game.js bakeMats). `tools/engine_check.mjs` (GitHub Actions, before every deploy) loads the packaged build in Chrome with the real engine and checks that baked light draws: a build that fails is not deployed.
 
 ## Pedestal detail (DEV > PEDESTALS)
 The dojo's hero pedestals show a light copy (10k triangles, 512 px, `models/lo/`) and, near you, a detailed one: MID (30k triangles,

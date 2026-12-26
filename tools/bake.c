@@ -27,7 +27,7 @@ static V dir1(V p,V n,unsigned*s){float w[64],T=0;for(int i=0;i<nl;i++){V c=sub(
 static V cosd(V n,unsigned*s){float a=6.28318f*rnd(s),r2=rnd(s),r=sqrtf(r2);V t=fabsf(n.x)>.5f?v(0,1,0):v(1,0,0),b=nrm(crs(n,t));t=crs(b,n);return nrm(add(add(mul(t,r*cosf(a)),mul(b,r*sinf(a))),mul(n,sqrtf(1-r2))));}
 // light falling on p; *in = the share of rays that start inside something solid
 static V gather(V p,V n,int M,unsigned*s,float*in){V sum=v(0,0,0);int bad=0;for(int k=0;k<M;k++){V o=p,nn_=n,th=v(1,1,1);for(int b=0;b<4;b++){V d=cosd(nn_,s);float t;int h=hit(o,d,99,0,&t,0,0);if(h<0)break;T*q=&tr[h];if(dot(q->n,d)>0){if(!b)bad++;break;}V A=ALB[q->k];o=add(add(o,mul(d,t)),mul(q->n,.004f));nn_=q->n;th=had(th,A);V Le=dir1(o,nn_,s);if(q->k==3)Le=add(Le,mul(GLOW,PAPER*.55f*3.14159f*lant(o.y)));sum=add(sum,had(th,Le));}}*in=bad/(float)M;return mul(sum,1.f/M);}
-static float tone(float e){e*=1.35f;e=e<0?0:e;float x=e<.55f?e:.55f+.45f*(1-expf(-(e-.55f)/.45f));return powf(x,1/2.2f);}   // a soft shoulder: never past the texture's own brightness
+static float tone(float e){e*=2.3f;e=e<0?0:e;float x=e<.55f?e:.55f+.45f*(1-expf(-(e-.55f)/.45f));return powf(x,1/2.2f);}   // a soft shoulder: never past the texture's own brightness
 static V shade(V E,int k,float y){if(k==3)E=add(mul(E,.8f),mul(GLOW,PAPER*3.14159f*lant(y)));return v(tone(E.x),tone(E.y),tone(E.z));}
 static float*F;static int bake(const char*in,const char*out){FILE*f=fopen(in,"rb");fseek(f,0,2);long sz=ftell(f);rewind(f);F=malloc(sz);if(fread(F,1,sz,f)!=(size_t)sz)return 1;fclose(f);float*p=F;nl=*p++;for(int i=0;i<nl;i++){L[i]=v(p[0],p[1],p[2]);p+=3;}int K=*p++;float*beg=p;tr=malloc(sizeof(T)*400000);
  #define P3(q) v((q)[0],(q)[1],(q)[2])

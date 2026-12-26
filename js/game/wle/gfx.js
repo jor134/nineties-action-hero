@@ -60,6 +60,15 @@ export class Gfx {
     if (this.mats.has(key)) return this.mats.get(key); const m = tex && this.newMat(['Baked Textured']);
     if (m) { Gfx.set(m, 'flatTexture', tex); Gfx.set(m, 'color', [1, 1, 1, 1]); } this.mats.set(key, m || null); return m || null;
   }
+  // a copy of an imported material that also draws the light baked into the map's points (COLOR_0, tools/bake_map.py), still lit by
+  // the sun and lamps; null if this build lacks the pipeline
+  bakedLit(src) {
+    const get = k => { try { return src.hasParameter && !src.hasParameter(k) ? null : src[k]; } catch (e) { return null; } }, tex = get('diffuseTexture');
+    const m = this.newMat([tex ? 'Baked Lit Textured' : 'Baked Lit']); if (!m) return null;
+    if (tex) Gfx.set(m, 'diffuseTexture', tex);
+    for (const k of ['diffuseColor', 'ambientColor', 'specularColor', 'emissiveColor', 'fogColor', 'shininess']) { const v = get(k); if (v !== null && v !== undefined) Gfx.set(m, k, typeof v === 'number' ? v : Array.from(v)); }
+    m.srcName = src.name; return m;
+  }
   // canvasTexels: what the canvases take of the texture atlas (each its size plus a 1 px border, in 64 px tiles), for the readout
   canvasTexture(canvas) {
     try { const t = this.engine.textures.create(canvas); this.canvasTexels = (this.canvasTexels || 0) + Math.ceil((canvas.width + 2) / 64) * 64 * Math.ceil((canvas.height + 2) / 64) * 64; return t; }

@@ -24,6 +24,7 @@ import { Abilities, HEROES , heroMoves, lockables, pickLimb } from './heroes.js'
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
 import { applyBake } from './bake.js';
+import { MeshAttribute } from '@wonderlandengine/api';
 import { DynRes } from './dynres.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
 const CAR_NEAR = 35;   // metres: full cars within this of you
@@ -42,6 +43,9 @@ const BANNER_D = 2.0, BANNER_T = 2.0;   // the message banner: metres in front o
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // how far into the splits t s after they start (0..1): down over 0.3 s, held, back up over the last 0.35 s of len (Jean-Claude Dam)
 const splitsAmount = (t, len = 1.4) => { if (t === null || t === undefined || !(len > 0) || t < 0 || t > len) return 0; const k = t < 0.3 ? t / 0.3 : t > len - 0.35 ? (len - t) / 0.35 : 1; return k * k * (3 - 2 * k); };
+// pieces with baked light get more ambient, so a map stays about as bright as before and only its corners and depths go darker
+// (Jordan, 25 Dec, on the dojo: "a little bit darker or dimmer"): 0.92 over the map's mean baked light, tools/bake_map.py prints it
+const BAKED_UP = { jungle: 1.35, junglepvp: 1.35, dam: 1.25, city: 1.5, prison: 1.55, futurecity: 1.4, battlefield: 1.4, battlepvp: 1.4, cave: 1.35 };
 const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
@@ -84,7 +88,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), bakedDojo: store.get('bakedDojo', false), heroTest: store.get('heroTest', false), vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), baked: store.get('baked', true), heroTest: store.get('heroTest', false), vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
@@ -272,6 +276,8 @@ export class Game {
   dropMap() {
     if (!this.mapLevel) return;
     this.dropPrefabs((this.mapModels || []).filter(k => k !== this.hero.rig && k !== this.bodyRig)); this.mapModels = [];   // (the Battlefield's GP-T800 is your own hero if you're playing him: he stays)
+    for (const [k, m] of this.bakedMats || []) if (m) { if (this.ambTuned) this.ambTuned.delete(m._index !== undefined ? m._index : m); try { if (m.destroy) m.destroy(); } catch (e) { /* older runtime */ } } this.bakedMats = null;   // the copies with baked light
+    this.farMat = null; this.decalMats = null;   // they hold the last map's textures, freed below: a second visit to the Dam showed a menu sign for its mountains (found 26 Dec)
     for (const t of this.mapTex || []) { try { t.destroy(); } catch (e) { /* already gone */ } }
     for (const k of this.mapKeys || []) { const pf = this.prefabs[k]; delete this.prefabs[k]; try { if (pf && pf.destroy) pf.destroy(); } catch (e) { /* older runtime */ } }
     for (const f of this.mapFiles || []) if (this.loadedFiles) this.loadedFiles.delete(f);   // the atlas readout: no longer loaded
@@ -285,20 +291,36 @@ export class Game {
     if (!this.opts.music) return;
     this.sfx.load(['dojo_music']).then(() => { if (this.mode === 'dojo' && !this.music && this.opts.music) { this.music = this.sfx.bgLoop('dojo_music', this.musicGain()); this.musicDuck = false; } }).catch(() => {});
   }
-  // the dojo's walls and floors, lit by the lamps (live) or with the light baked in (DEV > BAKED DOJO LIGHT, 25 Dec, while Jordan
-  // compares). Both are kept once drawn, so the switch is instant; anything missing (file, pipeline, point colours) leaves the live ones
+  // the dojo's walls and floors, with the light baked in (for everyone since 25 Dec) or lit by the lamps (live: DEV > BAKED LIGHT off). Both are kept once drawn, so the switch is instant; anything missing (file, pipeline, point colours) leaves the live ones
+  // baked light can't lift a surface past its own picture, so the floor's are painted lighter for it (Jordan, 25 Dec: "a little bit darker or dimmer")
+  bakeTex(k) {
+    const up = { wood: 0.5, tatami: 0.3, dark: 0.4, stone: 0.35 }[k]; if (!up) return null; const B = this.bakeTexs = this.bakeTexs || {}; if (k in B) return B[k];
+    try { const c = paint(k, 256), g = c.getContext('2d'); g.globalCompositeOperation = 'lighter'; g.globalAlpha = up; g.drawImage(c, 0, 0); B[k] = this.gfx.canvasTexture(c); } catch (e) { B[k] = null; } return B[k];
+  }
   dojoLight() {
-    const W = this.dojoWalls, want = !!(this.opts.bakedDojo && this.devOk);
+    const W = this.dojoWalls, want = this.opts.baked !== false;
     if (want && !W.baked && !this.bakeBad) {
       if (!this.bakeBuf) { if (!this.bakeLoad) this.bakeLoad = fetch('assets/dojo_light.bin').then(r => { if (r.ok === false) throw new Error('dojo light ' + r.status); return r.arrayBuffer(); }).then(b => { this.bakeBuf = b; }).catch(e => { this.bakeBad = 'NO LIGHT FILE'; console.warn('baked light', e); }).then(() => { this.bakeLoad = null; if (this.mode === 'dojo') { this.dojoLight(); if (this.menu.page === 'dev') this.menuDev(); } }); }
       else {
         const b = applyBake(this.dojoGeo, this.bakeBuf), TX = { red: 'carpaint' }, set = []; if (!b) this.bakeBad = 'LIGHT FILE IS OUT OF DATE';
-        else for (const [k, g] of Object.entries(b.meshes)) { const mat = this.gfx.baked(this.tex[TX[k] || k], 'baked-' + k), mesh = mat && this.gfx.mesh(g); if (!mesh) { this.bakeBad = mat ? 'NO POINT COLOURS IN THIS BUILD' : 'NOT IN THIS BUILD'; break; } set.push([mesh, mat, k]); }
+        else for (const [k, g] of Object.entries(b.meshes)) { const mat = this.gfx.baked(this.bakeTex(k) || this.tex[TX[k] || k], 'baked-' + k), mesh = mat && this.gfx.mesh(g); if (!mesh) { this.bakeBad = mat ? 'NO POINT COLOURS IN THIS BUILD' : 'NOT IN THIS BUILD'; break; } set.push([mesh, mat, k]); }
         if (!this.bakeBad) W.baked = set.map(([mesh, mat, k]) => this.gfx.draw(this.levelRoot, mesh, mat, 'baked-' + k));
       }
     }
     const on = want && !!W.baked; if (!on && !W.live) W.live = Object.entries(this.dojoGeo).filter(([, g]) => g.count).map(([k, g]) => this.gfx.draw(this.levelRoot, g, this.mat[k] || this.mat.concrete, k));
     for (const o of W.live || []) setActive(o, !on); for (const o of W.baked || []) setActive(o, on);
+  }
+  // a map's own light (tools/bake_map.py: a colour on every point): its pieces swap to copies of their materials that draw it. Right
+  // after a part of the map is put in the scene, before anything else looks at its materials; the copies go with the map (dropMap)
+  bakeMats(root) {
+    if (this.opts.baked === false) return; const C = this.bakedMats = this.bakedMats || new Map();
+    const walk = o => {
+      for (const m of o.getComponents('mesh')) {
+        let has = false; try { has = !!(m.mesh && m.mesh.attribute(MeshAttribute.Color)); } catch (e) { /* no such attribute */ } const src = m.material; if (!has || !src) continue;
+        const k = src._index !== undefined ? src._index : src; if (!C.has(k)) C.set(k, this.gfx.bakedLit(src)); const b = C.get(k); if (b) m.material = b;
+      }
+      o.children.forEach(walk);
+    }; walk(root);
   }
   enterDojo() {
     this.rifleFound = false; this.dpGunsFound = false; this.dpVictim = null; this.pool = this.hero.pool || 0; this.crouched = false;
@@ -366,9 +388,9 @@ export class Game {
     this.clearLevel(); this.mode = 'mission'; this.missionAt = performance.now(); this.paused = false; this.menu.show(false); this.abil = new Abilities(this.heroId); if (this.body && this.bodyRig !== (this.hero.rig || 'hero') && this.prefabs[this.hero.rig || 'hero']) this.makeBody();
     this.levelId = level; this.levelDef = D; this.night = !!(night && D.night); const SK = this.night ? D.night : D;   // the sky, haze and sun of the time of day this.rifleFound = false; this.pool = this.hero.pool || 0; this.dpGunsFound = false; this.dpVictim = null; this.crouched = false;   // John Mcellans: back to the pistol only, standing
     this.world = new World({ hf: this.hfs[level] }); const L = LV.build(this.world, seed); this.L = L; this.missionSeed = seed;
-    for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); if (D.hide) { const cut = o => { for (const c of o.children.slice()) if (D.hide.test(c.name || '')) c.destroy(); else cut(c); }; cut(t); } }   /* hide: parts of the model this map leaves out (the Jungle's long road, in PvP) */
+    for (const pf of [].concat(this.prefabs['map_' + level])) { const t = this.engine.scene.instantiate(pf).root; t.parent = this.levelRoot; this.bakeMats(t); this.glossMap(t); this.mapRoot = t; this.noteMapTex(t); if (D.hide) { const cut = o => { for (const c of o.children.slice()) if (D.hide.test(c.name || '')) c.destroy(); else cut(c); }; cut(t); } }   /* hide: parts of the model this map leaves out (the Jungle's long road, in PvP) */
     if (D.backdrop) this.buildBackdrop(this.night && D.backdrop.night ? { backdrop: { ...D.backdrop, tex: D.backdrop.night } } : D); /* (21 Dec) the night panorama on a night run */ this.barrage = D.barrage ? this.makeBarrage(D.barrage) : null;   // the Battlefield's painted, burning skyline
-    for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); const pi = this.engine.scene.instantiate(pf).root; pi.parent = o; this.noteMapTex(pi); }
+    for (const pr of D.props || []) { const pf = this.prefabs['prop_' + pr.model]; if (!pf) continue; const o = this.gfx.node(this.levelRoot, 'prop-' + pr.model); o.setPositionWorld(pr.pos); o.setRotationWorld(qyaw(pr.yaw || 0)); const pi = this.engine.scene.instantiate(pf).root; pi.parent = o; this.bakeMats(pi); this.noteMapTex(pi); }
     // parked cars (You Can't Hide's car pack), in two levels of detail: the full car (7,000 triangles, 7 draws) only within
     // CAR_NEAR of you; further off a 600-triangle copy in one draw (models/cars_lo.glb, tools/cars_lo.py), which the city has
     // baked into its map already (D.carsBaked). this.lods: what lodTick shows near you ({ o, x, z, near: true }) or far ({ near: false })
@@ -385,7 +407,7 @@ export class Game {
     if (D.buildings && this.prefabs['bld_' + level]) {
       const pics = {}; const walkP = o => { const m = /^ct-bldg-(pb\d+)$/.exec(o.name || ''); if (m) (pics[m[1]] = pics[m[1]] || []).push(o); o.children.forEach(walkP); }; walkP(this.mapRoot);
       for (const [kind, x, y, z, yaw, pb, cx, cz] of D.buildings) {
-        const o = this.gfx.node(this.levelRoot, 'bld-' + pb), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o; this.noteMapTex(inst);
+        const o = this.gfx.node(this.levelRoot, 'bld-' + pb), inst = this.engine.scene.instantiate(this.prefabs['bld_' + level]).root; inst.parent = o; this.bakeMats(inst); this.noteMapTex(inst);
         const keep = '-bld-' + kind; const prune = n => { for (const k of n.children.slice()) { if ((k.name || '').endsWith(keep)) continue; if (k.children.some(q => (q.name || '').endsWith(keep))) prune(k); else k.destroy(); } }; prune(inst);
         o.setPositionWorld([x, y, z]); o.setRotationWorld(qyaw(yaw));
         this.lods.push({ o, x: cx, z: cz, near: true, r: BLD_NEAR });
@@ -499,7 +521,7 @@ export class Game {
       'fcar-paint': [0.8, 90], 'fcar-gloss': [0.95, 110], 'fcar-pal': [0.3, 24] }, done = new Set();
     const walk = o => {
       for (const m of o.getComponents('mesh')) {
-        const mt = m.material, n = mt && mt.name;
+        const mt = m.material, nn = /-(glow-[0-9a-f]{6}|gloss|satin|pal|far|ground)-\d+$/.exec(o.name || ''), n = mt && (mt.name || mt.srcName || (nn && (o.name || '').startsWith('fc-') ? 'fc-' + nn[1] : null));   // (this engine drops the names of imported materials: the map's pieces carry them in their own)
         // the glow round the cars' head and tail lights (tools/fcar_make.py halos): three see-through shells, each fainter
         const h = n && /^fcar-halo(\d)-([0-9a-f]{6})/.exec(n);
         if (h) { const M = this.haloMat(h[1], h[2]); if (M) m.material = M; continue; }
@@ -559,7 +581,7 @@ export class Game {
       const mt = m.material, key = mt && (mt._index !== undefined ? mt._index : mt); if (!mt || seenM.has(key)) continue; seenM.add(key);
       const nm = ((o.name || '').match(/^ct-([a-z_]+?)(-|$)/) || [])[1]; if (!nm) continue;
       if (GROUND.has(nm)) Gfx.set(mt, 'diffuseColor', night ? [0.42, 0.42, 0.45, 1] : [1, 1, 1, 1]);
-      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', night ? [0.3, 0.29, 0.31, 1] : AMBIENT); }   // (18 Dec: 0.2 -> 0.3, the buildings readable away from the lamps)
+      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', this.bakedAmb(mt, night ? [0.3, 0.29, 0.31, 1] : AMBIENT)); }   // (18 Dec: 0.2 -> 0.3, the buildings readable away from the lamps)
     }
     for (const o of nodes) {
       const n = o.name || '';
@@ -653,11 +675,12 @@ export class Game {
     const near = C.pos.map(p => [p, (p[0] - f[0]) ** 2 + (p[2] - f[2]) ** 2 + 9 * (p[1] - 3 - f[1]) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, C.lights.length);
     near.forEach(([p], i) => { C.lights[i].setPositionWorld([p[0], p[1] - 0.6, p[2]]); const l = C.lights[i]._l; if (l) try { l.intensity = C.pos.indexOf(p) >= C.nStreet ? 0.6 : 1.2; } catch (e) { /* mock */ } });   // ceiling lights hang lower: dimmer
   }
+  bakedAmb(mt, A) { const k = m => m._index !== undefined ? m._index : m, up = this.bakedMats && [...this.bakedMats.values()].some(b => b && k(b) === k(mt)) ? BAKED_UP[this.levelId] || 1.3 : 1; return [A[0] * up, A[1] * up, A[2] * up, 1]; }
   tuneMaterials(fog) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
       // ambient: imported materials come with none; we give them the level's (dim at night) and keep track of them, so a later day
       // or night visit sets them again
-      try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if ((a && a[0] + a[1] + a[2] < 0.01) || this.ambTuned.has(k)) { this.ambTuned.add(k); mt.setAmbientColor(this.ambient || AMBIENT); } } } catch (e) { /* pipeline without these */ } } walk(c); } };
+      try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if ((a && a[0] + a[1] + a[2] < 0.01) || this.ambTuned.has(k)) { this.ambTuned.add(k); mt.setAmbientColor(this.bakedAmb(mt, this.ambient || AMBIENT)); } } } catch (e) { /* pipeline without these */ } } walk(c); } };
     this.ambTuned = this.ambTuned || new Set();
     walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); if (this.beaconMat) Gfx.set(this.beaconMat, 'fogColor', [0, 0, 0, 0]);   // the down beacon: seen across the map
     for (const m of this.skyMats || []) Gfx.set(m, 'fogColor', [0, 0, 0, 0]);   // the painted skyline and what hits it: their haze is painted in
@@ -917,7 +940,7 @@ export class Game {
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
-      { id: 'bakedojo', label: 'BAKED DOJO LIGHT: ' + (this.opts.bakedDojo ? 'ON' : 'OFF'), note: this.opts.bakedDojo && this.bakeBad ? this.bakeBad + ': SHOWING THE OLD LIGHT' : 'COMPARE THE NEW LIGHT WITH THE OLD (ONLY THIS HEADSET)' },
+      { id: 'baked', label: 'BAKED LIGHT: ' + (this.opts.baked !== false ? 'ON' : 'OFF'), note: this.opts.baked !== false && this.bakeBad ? this.bakeBad + ': SHOWING THE OLD LIGHT' : 'THE DOJO NOW, MAPS FROM THEIR NEXT START (ONLY THIS HEADSET)' },
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
       ...(INVADE_ON ? [] : [{ id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' }]),
       ...Object.entries(HEROES).filter(([, h]) => h.hidden).map(([k, h]) => ({ id: 'htest:' + k, label: (this.heroId === k ? 'STOP PLAYING AS ' : 'PLAY AS ') + h.name + ' (TEST)', note: 'NOT RELEASED: ONLY ON THIS HEADSET' })),
@@ -987,7 +1010,7 @@ export class Game {
     const pin = this.devPin; this.menu.status = 'CHECKING...'; this.menuDevLock(); let ok = false;
     try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); const j = r && r.ok ? await r.json() : null; ok = !!(j && j.ok); if (ok && j.ticket) store.set('devTicket', j.ticket); /* what PvP's server asks for */ } catch (e) { /* offline: stays locked */ }
     if (this.menu.page !== 'devlock') return;
-    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); if (this.mode === 'dojo') this.dojoLight(); this.menu.status = ''; if (this.pinFor === 'pvp') this.menuPvp(); else this.menuDev(); this.pinFor = null; if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
+    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; if (this.pinFor === 'pvp') this.menuPvp(); else this.menuDev(); this.pinFor = null; if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
   }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
@@ -1125,13 +1148,13 @@ export class Game {
     else if (id === 'arun') { this.arena.run = { i: -1, t: 0 }; this.arena.res = {}; this.arenaNext(); this.paused = false; this.menu.show(false); }
     else if (id === 'anum') { const N = [15, 11, 7, 0]; this.arenaCrowd(N[(N.indexOf(this.arena.n) + 1) % N.length]); this.arena.run = null; this.menuArena(); }
     else if (id === 'adet') { this.arena.det = this.arena.det === 'auto' ? 'light' : 'auto'; this.arena.run = null; this.arenaReset(); this.menuArena(); }
-    else if (id === 'bakedojo') { this.opts.bakedDojo = !this.opts.bakedDojo; store.set('bakedDojo', this.opts.bakedDojo); if (this.mode === 'dojo') this.dojoLight(); this.menuDev(); }
+    else if (id === 'baked') { this.opts.baked = this.opts.baked === false; store.set('baked', this.opts.baked); if (this.mode === 'dojo') this.dojoLight(); this.menuDev(); }
     else if (id === 'invtest') { this.opts.invTest = !this.opts.invTest; store.set('invTest', this.opts.invTest); this.roomInfo(); this.menuDev(); }
     else if (id === 'invleave') this.invadeLeave();
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
       if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
       if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
-    else if (id === 'devlock') { if (this.mp) this.pvpLeave(); this.devOk = false; store.set('devOk', false); if (this.mode === 'dojo') this.dojoLight(); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
+    else if (id === 'devlock') { if (this.mp) this.pvpLeave(); this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
     else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
     else if (id === 'cancel') { if (this.joinPvp) { this.joinPvp = false; this.menuPvp(); } else this.menuLobby(); }
     else if (id === 'fit') this.menuFit();
