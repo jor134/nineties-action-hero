@@ -47,7 +47,7 @@ served by a **Cloudflare Worker**, installable as a web app.
 
 
 **Adding a map:** non-coders start at `docs/FRIEND_START.md`; Claude follows `docs/MAKING_MAPS.md`. Maps are registered in
-`js/game/levels/index.js` (`dev: true` keeps one under DEV > MAP IN PROGRESS until it's ready).
+`js/game/levels/index.js` (`dev: true` keeps one out of MISSIONS until it's ready; the PvP maps stay so).
 
 ## Controls
 
@@ -83,7 +83,7 @@ terrorists (as Ramon's body with his machine gun), up to 2 invaders a mission on
 The host's mission (`mission.js` INVADE) drives the terrorist from your moves (`ep`) and decides your shots (`ef`), so no cheating
 past walls or speed; you can't touch hostages or bombs; downed, you come back in another terrorist out of the heroes' sight after
 3 s; the end screen shows your score. Hosts can turn it off: SETTINGS > ALLOW INVADERS. On for
-everyone since 22 Dec (`INVADE_ON` in game.js; `false` turns it off again, and DEV > INVADERS (TEST) then tries it on one headset).
+everyone since 22 Dec (`INVADE_ON` in game.js; `false` turns it off again).
 
 **Feedback:** FEEDBACK & IDEAS (main menu, pause menu, end of a mission) posts to the game's Discord staff channel through `/api/feedback` on the Worker, which needs the secret `DISCORD_FEEDBACK_WEBHOOK` (a Discord webhook URL; without it the game says feedback isn't on yet). 3 messages per 10 minutes and 12 a day per address.
 
@@ -192,7 +192,7 @@ python3 tools/clear_sight.py /tmp/p.glb static/assets/models/pistol.glb 0.0085 0
 
 Credits and licences: [CREDITS.md](CREDITS.md).
 
-**Baked light** (for everyone; DEV > BAKED LIGHT switches it off on one headset). The dojo: `bash tools/bake_dojo.sh` traces it (tools/bake.c, 5 minutes) into `static/assets/dojo_light.bin`, read by js/game/bake.js; run it after any change to js/game/levels/dojo.js, or the game falls back to the live lamps and `npm test` says so. After building the prison, `python3 tools/prison_holes.py` counts see-through gaps. The maps: `python3 tools/bake_map.py [map]` (tools/bake_map.c, 15 minutes for all) writes a colour on every point of the map's .glb; run it on a freshly built map, then `python3 tools/texel_table.py`. The game swaps those pieces to the "Baked Lit" pipelines (game.js bakeMats). `tools/engine_check.mjs` (GitHub Actions, before every deploy) loads the packaged build in Chrome with the real engine and checks that baked light draws: a build that fails is not deployed.
+**Baked light** (for everyone; DEV > BAKED LIGHT switches it off on one headset). The dojo: `bash tools/bake_dojo.sh` traces it (tools/bake.c, 5 minutes) into `static/assets/dojo_light.bin`, read by js/game/bake.js; run it after any change to js/game/levels/dojo.js, or the game falls back to the live lamps and `npm test` says so. The PvP prison is its own building: `python3 tools/prison_make.py <model> --pvp`, `node tools/pvp_points.mjs prison`, `python3 tools/bake_map.py prisonpvp`, `node tools/map_preview.mjs`, `python3 tools/texel_table.py`. After building the prison, `python3 tools/prison_holes.py` counts see-through gaps. The maps: `python3 tools/bake_map.py [map]` (tools/bake_map.c, 15 minutes for all) writes a colour on every point of the map's .glb; run it on a freshly built map, then `python3 tools/texel_table.py`. The game swaps those pieces to the "Baked Lit" pipelines (game.js bakeMats). `tools/engine_check.mjs` (GitHub Actions, before every deploy) loads the packaged build in Chrome with the real engine and checks that baked light draws: a build that fails is not deployed.
 
 ## Pedestal detail (DEV > PEDESTALS)
 The dojo's hero pedestals show a light copy (10k triangles, 512 px, `models/lo/`) and, near you, a detailed one: MID (30k triangles,

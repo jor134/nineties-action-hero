@@ -694,7 +694,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   g.hurt(500); assert(g.p.alive && g.p.hp === 0 && g.woundSpeed() < 0.3, 'never down, only slowed');
   g.world.los = los; g.world.ray = wray;
   { b.kneelT = 3; b.dropT = 3; step(3); b.dropT = 0; step(3); }   // drawn on his knees, with and without his gun
-  g.enterDojo(); g.menuDev(); assert(g.menu.items.some(i => i.id === 'htest:policebot' && /STOP/.test(i.label)), 'DEV: stop playing as him'); g.opts.heroTest = false; g.setHero('jcvd'); step(2);
+  g.enterDojo(); g.opts.heroTest = false; g.setHero('jcvd'); step(2);
 }
 // grab practice in the dojo: grip the sparring partner by the chest, it hangs from your hand; swing and let go and it flies (a point);
 // grab it again and hold on: 5 s (GRAB_HOLD) and it breaks loose

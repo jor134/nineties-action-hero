@@ -149,7 +149,7 @@ for (const D of g.displays) {
   const bad = g.bakeBuf.slice(0); new Uint8Array(bad)[5] ^= 1; g.bakeBuf = bad; g.enterDojo(); assert(!W().baked && act(W().live) && g.bakeBad, 'a file for another dojo: the live lamps'); console.log('test baked dojo ok', tris, 'triangles'); }
 // every map file carries its baked light (tools/bake_map.py), not all white, not black; its pieces swap to the baked materials
 { const fs = await import('node:fs');
-  for (const f of ['jungle', 'dam', 'city', 'city_bld', 'prison', 'futurecity', 'futurecity_near_a', 'futurecity_near_b', 'battlefield', 'cave']) {
+  for (const f of ['jungle', 'dam', 'city', 'city_bld', 'prison', 'prisonpvp', 'futurecity', 'futurecity_near_a', 'futurecity_near_b', 'battlefield', 'cave']) {
     const b = fs.readFileSync(ROOT + '/static/assets/' + f + '.glb'), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), at = 28 + n; let have = 0, all = 0, sum = 0, cnt = 0;
     for (const m of j.meshes) for (const p of m.primitives) { all++; const c = p.attributes.COLOR_0; if (c === undefined) continue; have++; const a = j.accessors[c], o = at + j.bufferViews[a.bufferView].byteOffset; assert.equal(a.count, j.accessors[p.attributes.POSITION].count); for (let i = 0; i < a.count; i += 7) { sum += b[o + i * 4 + 1]; cnt++; } }
     assert(have > all * 0.75, f + ': baked light missing (python3 tools/bake_map.py)'); const mean = sum / cnt / 255; assert(mean > 0.4 && mean < 0.97, f + ' mean light ' + mean.toFixed(2)); }

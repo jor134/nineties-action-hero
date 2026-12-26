@@ -49,7 +49,8 @@ function lineToBody(o, d, at, range) { const h = segSeg(o, addScaled(o, d, range
 export class Match {
   // world: the map's colliders and ground (world.js); map: { id, bases: { north, south }, points } and, where it isn't the cave: spots (where
   // people come back; else the points), mid, reach (how far from it counts), fwd (teams come back at least this far from it), sight (the
-  // bots'), uneven (the teams change ends every round). maps: { id: { world, map } }, all the host can choose; send(player, text): to one headset
+  // bots'), uneven (the teams change ends every round);
+  // in a building: lift, gap, pick, hop (levels/prisonpvp.js). maps: { id: { world, map } }, all the host can choose; send(player, text): to one headset
   constructor(world, map, { r = Math.random, now = () => Date.now(), maps = null } = {}) {
     this.maps = maps || { [map.id || 'cave']: { world, map } }; this.flip = 0; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', fill: 8, map: map.id || 'cave' }; this.next = null;
     this.score = [0, 0]; this.ev = []; this.frame = 0; this.dirty = true; this.turn = 0; this.joins = 0;
@@ -174,9 +175,9 @@ export class Match {
   // spot furthest from everyone
   spot(p, first) {
     const foes = this.all.filter(q => q.alive && q.at && this.foes(p, q)), mates = this.all.filter(q => q.at && q !== p && q.alive), north = this.end(p) === 0, base = north ? this.map.bases.north : this.map.bases.south, side = north ? -1 : 1, Z = this.mid[2], on = a => [a[0], this.w.ground(a[0], a[2], a[1] + 1), a[2]];
-    const gap = a => Math.min(99, ...foes.map(q => distXZ(q.at, a))), free = a => !mates.some(q => distXZ(q.at, a) < 1.6);
+    const lift = this.map.lift || 0, need = this.map.gap || 28, gap = a => Math.min(99, ...foes.map(q => distXZ(q.at, a) + Math.abs(q.at[1] - a[1]) * lift)), free = a => !mates.some(q => distXZ(q.at, a) < 1.6 && Math.abs(q.at[1] - a[1]) < 2);
     if (this.cfg.mode === 'teams') {
-      const B = base.map(on); if (!first) { const fwd = this.spots.filter(a => (a[2] - Z) * side > (this.map.fwd || 24)).concat(B).filter(a => free(a) && gap(a) > 28 && !foes.some(q => this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0])))).sort((a, b) => Math.abs(a[2] - Z) - Math.abs(b[2] - Z)); if (fwd.length) return fwd[Math.floor(this.r() * Math.min(3, fwd.length))]; }
+      const B = base.map(on); if (!first) { const fwd = this.spots.filter(a => (a[2] - Z) * side > (this.map.fwd || 24)).concat(B).filter(a => free(a) && gap(a) > need && !foes.some(q => this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0])))).sort((a, b) => Math.abs(a[2] - Z) - Math.abs(b[2] - Z)); if (fwd.length) return fwd[Math.floor(this.r() * Math.min(this.map.pick || 3, fwd.length))]; }
       const F = B.filter(free); return (F.length ? F : B)[Math.floor(this.r() * (F.length || B.length))];
     }
     const L = this.spots.filter(free).map(a => ({ a, g: gap(a) + this.r() * 6 - (foes.some(q => distXZ(q.at, a) < 50 && this.w.los(add(q.at, [0, 1.6, 0]), add(a, [0, 1.4, 0]))) ? 25 : 0) })).sort((x, y) => y.g - x.g); return (L[0] || { a: this.spots[0] }).a;
@@ -239,7 +240,7 @@ export class Match {
         }
       } else if (b.wait > 0) b.wait -= dt;
       else if (b.path.length) { while (b.path.length > 1 && distXZ(b.path[0], p.at) < 0.5) b.path.shift(); const to = b.path[0], v = [to[0] - p.at[0], 0, to[2] - p.at[2]], l = Math.hypot(v[0], v[2]); if (l < 0.5) { b.path.shift(); if (!b.path.length) b.wait = this.r() * 1.2; } else { go = [v[0] / l, 0, v[2] / l]; p.yaw += clamp(wrapAngle(yawOf(go) - p.yaw), -5 * dt, 5 * dt); } }
-      else if (!b.find) { const side = this.end(p) === 0 ? 1 : -1, C = this.near.filter(a => { const d = distXZ(a, p.at); return d > 8 && d < 62; }), F = this.cfg.mode === 'teams' ? C.filter(a => a[2] * side > p.at[2] * side - 5) : C, L = F.length ? F : C; b.find = new Pather(this.w, p.at, L[Math.floor(this.r() * L.length)] || this.near[0], 16000); }
+      else if (!b.find) { const side = this.end(p) === 0 ? 1 : -1, C = this.near.filter(a => { const d = distXZ(a, p.at) + Math.abs(a[1] - p.at[1]) * (this.map.lift || 0); return d > 8 && d < (this.map.hop || 62); }), F = this.cfg.mode === 'teams' ? C.filter(a => a[2] * side > p.at[2] * side - 5) : C, L = F.length ? F : C; b.find = new Pather(this.w, p.at, L[Math.floor(this.r() * L.length)] || this.near[0], 16000); }
       let mv = false; if (go) { const l = Math.hypot(go[0], go[2]); if (l > 0.1) { const s = sp * dt, n = this.w.move(p.at, go[0] / l * s, go[2] / l * s, 0.25, 1.7); if (Number.isFinite(n[1])) { mv = distXZ(n, p.at) > s * 0.3; if (!mv && !q && (b.stuck += dt) > 0.8) { b.stuck = 0; b.path = []; b.wait = 0.2; } else if (mv) b.stuck = 0; p.at = n; } } }
       p.hist.push({ t: this.now(), at: p.at.slice(), yaw: p.yaw }); if (p.hist.length > 14) p.hist.shift();
       p.pose = packPose({ ...Crowd.prototype.pose.call(null, { pos: p.at, yaw: p.yaw, hero: p.hero, w: slot, path: mv ? [1] : [] }) }); p.raw = null;

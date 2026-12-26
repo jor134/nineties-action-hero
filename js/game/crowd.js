@@ -25,7 +25,7 @@ export class Crowd {
         if (l < 0.35) { b.path.shift(); if (!b.path.length) b.wait = this.r() * 1.5; }
         else { b.yaw += clamp(wrapAngle(yawOf(d) - b.yaw), -5 * dt, 5 * dt); const s = Math.min(l, SPEED * dt), q = this.w.move(b.pos, d[0] / l * s, d[2] / l * s, 0.25, 1.7); if (!Number.isFinite(q[1]) || distXZ(q, b.pos) < s * 0.2) { if ((b.stuck += dt) > 1) { b.stuck = 0; b.path = []; } } else { b.stuck = 0; } if (Number.isFinite(q[1])) b.pos = q; }
       } else if (!b.find) {
-        const near = this.points.filter(p => { const d = distXZ(p, b.pos); return d > 6 && d < 45; }), to = near[Math.floor(this.r() * near.length)] || this.points[Math.floor(this.r() * this.points.length)];
+        const near = this.points.filter(p => { const up = Math.abs(p[1] - b.pos[1]), d = distXZ(p, b.pos) + (up > 2 ? up * 5 : 0); return d > 6 && d < (up > 2 ? 30 : 45);   /* another floor: only one near by */ }), to = near[Math.floor(this.r() * near.length)] || this.points[Math.floor(this.r() * this.points.length)];
         b.find = new Pather(this.w, b.pos, to, 5000);
       }
       if (b.w !== 'none' && (b.fire -= dt) <= 0) { b.fire = 1.5 + this.r() * 3; const f = forward(b.yaw), o = add(addScaled(b.pos, f, 0.7), [0, 1.35, 0]); shots.push({ o, h: addScaled(o, f, 25), w: b.w }); }

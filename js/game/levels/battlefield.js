@@ -1,4 +1,4 @@
-// Mission 06: THE FUTURE BATTLEFIELD (being built: DEV > MAP IN PROGRESS). An open wasteland of a war after the end, ~300 m square,
+// Mission 06: THE FUTURE BATTLEFIELD. An open wasteland of a war after the end, ~300 m square,
 // to take in any order (Jordan, 17 Dec): blow up the radio tower (north-east) and the ammo depot (east), free the prisoners of war
 // (the wire-fenced camp, west), and fight GP-T800 hand to hand in the concrete bunker (north) - he only dies if he can't recharge in
 // the sun: two holes in its roof throw shafts of sun on the floor; keep him in the shade (stage 4).

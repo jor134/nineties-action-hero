@@ -9,7 +9,7 @@ puts the map in the game.
 2. **Claude:** open **Claude Code** on the web (claude.ai/code), sign in to GitHub when it asks, and choose the repository
    `jor134/nineties-action-hero`.
 3. **The headset:** play the live game at https://nineties-action-hero.jor134.workers.dev. Maps you're building show up under
-   **DEV > MAP IN PROGRESS** until you say they're ready.
+   the code only (`dev: true`, not in MISSIONS) until you say they're ready.
 
 ## Start a map
 Paste this as your first message to Claude Code (change the idea):

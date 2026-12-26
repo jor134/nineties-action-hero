@@ -11,7 +11,7 @@
 #   static/assets/prison.glb           the map: nodes 'pr-<material>-<chunk>' (the quarter it's in, so the headset culls behind you)
 #   static/assets/prison_height.bin    the ground (flat; HFLD, as dam_height.bin)
 #   js/game/levels/prison_layout.js    colliders (boxes, rings, turned boxes) and named points for levels/prison.js
-# usage: python3 tools/prison_make.py panopticon_a_round_prison.glb
+# usage: python3 tools/prison_make.py panopticon_a_round_prison.glb [--pvp]
 import sys, io, json, struct, math, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFile
@@ -19,6 +19,9 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True   # the model's last picture is cut short
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 SRC = sys.argv[1]
+# --pvp: the building for PvP (26 Dec, levels/prisonpvp.js): a door at each end, two whole stairwells, the ground floor and three
+# galleries (the two above closed off), the same cover seen from either end. Written beside the mission's, which it doesn't touch
+PV = '--pvp' in sys.argv; NAME = 'prisonpvp' if PV else 'prison'
 rng = np.random.default_rng(20261216)
 D2R = math.pi / 180
 
@@ -54,6 +57,9 @@ def arcs_without(gaps, a0=0.0, a1=360.0):
     if cur < a1: out.append((cur, a1))
     return out
 def stair_bay(i): return N_BAY if i % 2 == 0 else S_BAY   # the stair from floor i up to floor i + 1
+FLOORS = 4 if PV else 6                                   # the floors you can be on; above them (PvP) only the shell
+DOORS = (90.0, 270.0) if PV else (S_BAY,)
+def stairs_from(i): return ((315.0, 135.0) if i < FLOORS - 1 else ()) if PV else ((stair_bay(i),) if i < 5 else ())
 STEPS, TREAD = 8, 0.28                   # steps per flight (two flights a floor, a landing between), their depth
 R_ST0 = 11.9                             # the stairs start at the arcade
 R_LAND = R_ST0 + STEPS * TREAD           # the landing (to the outer wall)
@@ -351,10 +357,10 @@ c = OUT.mean(1); OUT = OUT[(np.linalg.norm(c[:, [0, 2]], axis=1) > 16.0) & (c[:,
 BARS = whole(src_tris({18})); c = BARS.mean(1); BARS = BARS[(np.linalg.norm(c[:, [0, 2]], axis=1) > 16.5) & (c[:, 1] < 19.3)]
 # the entrance: cut a doorway 2.6 m high through the wall in the south bay (and its bars)
 DOOR_A = math.degrees(DOOR_W / 2 / R_OUT)
-def door_planes(top=2.6):
-    a0, a1 = (S_BAY - DOOR_A) * D2R, (S_BAY + DOOR_A) * D2R
-    return [(np.array([0, 1, 0.]), top), (np.array([math.sin(a0), 0, -math.cos(a0)]), 0.0), (np.array([-math.sin(a1), 0, math.cos(a1)]), 0.0), (np.array([0, 0, -1.]), -12.0)]
-OUT = drop_degenerate(cut_out(OUT, door_planes())); BARS = drop_degenerate(cut_out(BARS, door_planes()))
+def door_planes(top=2.6, bay=S_BAY):
+    a0, a1 = (bay - DOOR_A) * D2R, (bay + DOOR_A) * D2R
+    return [(np.array([0, 1, 0.]), top), (np.array([math.sin(a0), 0, -math.cos(a0)]), 0.0), (np.array([-math.sin(a1), 0, math.cos(a1)]), 0.0), (np.array([0, 0, -1. if bay == S_BAY else 1.]), -12.0)]
+for _b in DOORS: OUT = drop_degenerate(cut_out(OUT, door_planes(bay=_b))); BARS = drop_degenerate(cut_out(BARS, door_planes(bay=_b)))
 def arc_uv(P):
     a = np.arctan2(P[..., 2], P[..., 0]); c = P.mean(1); a0 = np.arctan2(c[:, 2], c[:, 0])[:, None]; da = (a - a0 + np.pi) % (2 * np.pi) - np.pi
     lv = np.array([max([l for l in LV if l <= y + 0.01] or [0]) for y in c[:, 1]])[:, None]
@@ -373,11 +379,12 @@ def inner_wall():
         for q in v[1:]: n = max(1, math.ceil((q - out[-1]) / GRID)); b = out[-1]; out += [b + (q - b) * e / n for e in range(1, n + 1)]
         return out
     for k in range(24):
-        a = k * BAY; door = a == S_BAY; ax, sd = np.array(pol(a, 1)), np.array(pol(a + 90, 1)); xs = cuts([x for w in WX for x in w] + ([-dw, dw] if door else []), -half, half); ys = cuts([y for w in WY for y in w] + LV + ([2.6] if door else []), 0.0, CEIL)
+        a = k * BAY; door = a in DOORS; ax, sd = np.array(pol(a, 1)), np.array(pol(a + 90, 1)); xs = cuts([x for w in WX for x in w] + ([-dw, dw] if door else []), -half, half); ys = cuts([y for w in WY for y in w] + LV + ([2.6] if door else []), 0.0, CEIL)
         P, U, N = [], [], []
         for x0, x1 in zip(xs, xs[1:]):
             for y0, y1 in zip(ys, ys[1:]):
                 mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+                if PV and my > LV[FLOORS]: continue   # above: blinds (below)
                 if any(p < mx < q for p, q in WX) and any(p < my < q for p, q in WY): continue
                 if door and abs(mx) < dw and my < 2.6: continue
                 lv = max(l for l in LV if l <= my); W = lambda x, y: list(ax * Z_IN + sd * x + np.array([0, y, 0])); V = lambda x, y: ((a * D2R * R_ARCH + x) / 3.0, -(y - lv) / 3.0)
@@ -395,21 +402,23 @@ inner_wall()
 # the window bars: the model's are one-sided too: both sides
 tri_add('iron', BARS, wall_uv(BARS, 0.5)); BB = BARS[:, ::-1].copy(); tri_add('iron', BB, wall_uv(BB, 0.5))
 # the doorway's reveals and lintel (the cut faces), a heavy stone frame
-for s in (-1, 1):
-    a = S_BAY + s * DOOR_A; p0, p1 = pol(a, R_IN - 0.05), pol(a, R_OUT + 0.05)
-    obox('concrete', [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2], [(R_OUT - R_IN) / 2 + 0.12, 0.22], a, 0, 2.75, t=1.0)
-p0, p1 = pol(S_BAY, R_IN - 0.05), pol(S_BAY, R_OUT + 0.05)
-obox('concrete', [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2], [(R_OUT - R_IN) / 2 + 0.12, DOOR_W / 2 + 0.22], S_BAY, 2.6, 2.95, t=1.0)
+for D_ in DOORS:
+    for s in (-1, 1):
+        a = D_ + s * DOOR_A; p0, p1 = pol(a, R_IN - 0.05), pol(a, R_OUT + 0.05)
+        obox('concrete', [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2], [(R_OUT - R_IN) / 2 + 0.12, 0.22], a, 0, 2.75, t=1.0)
+    p0, p1 = pol(D_, R_IN - 0.05), pol(D_, R_OUT + 0.05)
+    obox('concrete', [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2], [(R_OUT - R_IN) / 2 + 0.12, DOOR_W / 2 + 0.22], D_, 2.6, 2.95, t=1.0)
+if PV: cylwall('dark', Z_IN - 0.05, LV[FLOORS], CEIL, 0, 360, t=1.0)   # the closed floors' windows: dark behind their bars
 # the arcade of cell fronts (whitewashed; both faces: the model's is one-sided)
-ARC = whole(src_tris({16})); c = ARC.mean(1); ARC = ARC[(c[:, 1] < CEIL + 0.05) & (np.linalg.norm(c[:, [0, 2]], axis=1) < 12.3)]
+ARC = whole(src_tris({16})); c = ARC.mean(1); ARC = ARC[(c[:, 1] < (LV[FLOORS] if PV else CEIL + 0.05)) & (np.linalg.norm(c[:, [0, 2]], axis=1) < 12.3)]
 tri_add('cell', ARC, arc_uv(ARC))
 ARC2 = ARC[:, ::-1].copy(); tri_add('cell', ARC2, arc_uv(ARC2))
 print('shell from the model:', len(OUT), 'wall,', len(BARS), 'bars,', len(ARC) * 2, 'arcade triangles')
 
 # ---------------------------------------------------------------- the outside of the building: plinth, cornice, the parapet
 _dw = math.degrees(DOOR_W / 2 / R_OUT)   # (17 Dec, Jordan: "a band on the ground at the front entrance": the plinth ran across the doorway, and the
-cylwall('concrete', R_OUT + 0.06, 0, 0.45, S_BAY + _dw, S_BAY - _dw + 360, t=1.0)   # floor stopped at the wall's inner face) - a stone plinth, open at the door
-annulus('stone', R_IN - 0.05, R_OUT + 0.1, 0.0, S_BAY - math.degrees(DOOR_W / 2 / R_IN), S_BAY + math.degrees(DOOR_W / 2 / R_IN), t=3.0, seg_deg=1.0)   # the doorway's threshold
+for _a, _b in (((90 + _dw, 270 - _dw), (270 + _dw, 450 - _dw)) if PV else ((S_BAY + _dw, S_BAY - _dw + 360),)): cylwall('concrete', R_OUT + 0.06, 0, 0.45, _a, _b, t=1.0)   # floor stopped at the wall's inner face) - a stone plinth, open at the door
+for D_ in DOORS: annulus('stone', R_IN - 0.05, R_OUT + 0.1, 0.0, D_ - math.degrees(DOOR_W / 2 / R_IN), D_ + math.degrees(DOOR_W / 2 / R_IN), t=3.0, seg_deg=1.0)   # the doorway's threshold
 annulus('concrete', R_OUT, R_OUT + 0.06, 0.45, 0, 360, t=1.0)
 cylwall('brick', R_OUT, 19.5, DECK + PARA, 0, 360, t=1.8)            # the parapet's outside
 cylwall('brick', R_OUT - 0.42, DECK, DECK + PARA, 0, 360, inward=True, t=1.8)   # and inside
@@ -419,25 +428,29 @@ cylwall('concrete', R_OUT + 0.12, 19.3, 19.55, 0, 360, t=1.0)        # a cornice
 annulus('concrete', R_OUT, R_OUT + 0.12, 19.55, 0, 360, t=1.0)
 annulus('concrete', R_OUT, R_OUT + 0.12, 19.3, 0, 360, up=False, t=1.0)
 # the sign over the entrance
-sp = pol(S_BAY, R_OUT + 0.14); sa = S_BAY + 90
-obox('sign', [sp[0], sp[2]], [2.6, 0.04], sa, 3.25, 3.9, t=1.0, skip=('top', 'bottom'))
+for D_ in DOORS:
+    sp = pol(D_, R_OUT + 0.14); sa = D_ + 90
+    obox('sign', [sp[0], sp[2]], [2.6, 0.04], sa, 3.25, 3.9, t=1.0, skip=('top', 'bottom'))
 # fix the sign's UVs to the whole picture (its two big faces)
 # (17 Dec: its two triangles can land in different chunks - the other kept the 1 m repeat and showed the name five times over)
 for m in [M_ for k_, M_ in MESH.items() if k_[0] == 'sign']:
   for i in range(len(m.U)):
-      P_ = m.P[i]; cs, sn = math.cos(sa * D2R), math.sin(sa * D2R); lx = (P_[..., 0] - sp[0]) * cs + (P_[..., 2] - sp[2]) * sn
+      P_ = m.P[i]; D_ = 270.0 if P_[..., 2].mean() < 0 else 90.0; sp = pol(D_, R_OUT + 0.14); sa = D_ + 90; cs, sn = math.cos(sa * D2R), math.sin(sa * D2R); lx = (P_[..., 0] - sp[0]) * cs + (P_[..., 2] - sp[2]) * sn
       m.U[i] = np.stack([(2.6 - lx) / 5.2, -(P_[..., 1] - 3.25) / 0.65 + 1], -1)
 
 # ---------------------------------------------------------------- inside: floors, galleries, cells, stairs
 def gaps_for(level):
     """this floor's open bays (stairwells from below): (centre, width) degrees"""
     if level == 0: return []
-    return [(stair_bay(level - 1), BAY - 0.6)]
+    return [(b, BAY - 0.6) for b in stairs_from(level - 1)]
 def arch_gaps(level):
     return [(a, ARCH_OPEN) for a in range(0, 360, int(BAY))]
 def in_gap(a, gaps): return any(abs((a - c + 180) % 360 - 180) < w / 2 for c, w in gaps)
 
-for i, y in enumerate(LV):
+if PV:   # the closed floors: a ceiling over the top gallery and its cells, the well's wall on up to the roof
+    y = LV[FLOORS]; annulus('cell', R_RAIL - 0.08, R_IN + 0.06, y - 0.25, 0, 360, up=False, t=3.0); ring(R_RAIL - 0.08, R_IN + 0.1, y - 0.25, y, tag='ceiling'); ring(R_RAIL - 0.08, R_RAIL + 0.22, y, CEIL, tag='wall', walk=False)
+    cylwall('cell', R_RAIL - 0.08, y - 0.25, CEIL, 0, 360, inward=True, t=3.0)
+for i, y in enumerate(LV[:FLOORS]):
     top = LV[i + 1] if i + 1 < len(LV) else CEIL
     g = gaps_for(i)
     # the cells' floor (the outer ring), and the gallery (upper floors) or the hall (ground floor)
@@ -503,7 +516,7 @@ for i, y in enumerate(LV):
     # each cell: a bunk against its west wall and a slop bucket; the gates stand open (Castor let them all out)
     for k in range(24):
         a = k * BAY
-        if in_gap(a, g) or (i == 0 and a in (S_BAY, N_BAY)) or (a in (S_BAY, N_BAY) and any(abs(a - stair_bay(j)) < 1 and j == i for j in range(5))): continue
+        if in_gap(a, g) or (i == 0 and a in DOORS) or a in stairs_from(i): continue
         bp = pol(a - BAY / 2 + 2.6, 14.4); obox('wood', [bp[0], bp[2]], [1.0, 0.38], a, y + 0.42, y + 0.5, t=1.0)
         obox('blanket', [bp[0], bp[2]], [0.95, 0.34], a, y + 0.5, y + 0.58, t=1.0, skip=('bottom',))
         for e in (-0.9, 0.9):
@@ -522,8 +535,8 @@ annulus('stone', R_TOWER, R_ARCH, 0.0, 0, 360, t=3.0)   # (the tower's ground-fl
 
 # the stairs: two flights a floor in its stair bay (up and out on one side, a landing at the outer wall, back in on the other side)
 STAIRS = []
-for i in range(len(LV) - 1):
-    a = stair_bay(i); y0, y1 = LV[i], LV[i + 1]; h = (y1 - y0) / (2 * STEPS); ax = np.array(pol(a, 1)); sd = np.array(pol(a + 90, 1))
+for i, a in [(i, a) for i in range(FLOORS - 1) for a in stairs_from(i)]:
+    y0, y1 = LV[i], LV[i + 1]; h = (y1 - y0) / (2 * STEPS); ax = np.array(pol(a, 1)); sd = np.array(pol(a + 90, 1))
     pts = []
     def at(r, t, y): p = ax * r + sd * t; return [float(p[0]), y, float(p[2])]
     tm = (FLIGHT_T[0] + FLIGHT_T[1]) / 2; tw = (FLIGHT_T[1] - FLIGHT_T[0]) / 2; TB = math.tan(BAY / 2 * D2R)
@@ -532,7 +545,7 @@ for i in range(len(LV) - 1):
         t1 = (rc - TREAD / 2) * TB; c_ = at(rc, side * (FLIGHT_T[0] + t1) / 2, 0); hw = (t1 - FLIGHT_T[0]) / 2
         obox('stone', [c_[0], c_[2]], [TREAD / 2, hw], a, y0_, top, t=1.0); obb([c_[0], c_[2]], [TREAD / 2, hw], a, cy0, top, tag='stair')
     for j in range(STEPS):   # up and out, on the -side
-        step(R_ST0 + (j + 0.5) * TREAD, -1, y0 if j == 0 else y0 + j * h - 0.25, y0 + (j + 1) * h, y0 - 0.02)
+        step(R_ST0 + (j + 0.5) * TREAD, -1, y0 if j == 0 else y0 + j * h - 0.25, y0 + (j + 1) * h, y0 + j * h - 0.25 if PV and i else y0 - 0.02)   # (PvP's flights stand one over another: solid only as thick as they look)
     pts += [at(R_ST0 - 0.4, -tm, y0), at(R_LAND + 0.6, -tm, y0 + STEPS * h)]
     lt = y0 + STEPS * h; r1 = R_IN + 0.02; NL = 4
     for q in range(NL):   # the landing: a wedge from party wall to party wall
@@ -550,27 +563,29 @@ for i in range(len(LV) - 1):
     mid = at((R_ST0 + R_LAND) / 2, 0, 0)
     obox('iron', [mid[0], mid[2]], [(R_LAND - R_ST0) / 2, 0.03], a, y0, y0 + STEPS * h + 1.0, t=0.5)
     obb([mid[0], mid[2]], [(R_LAND - R_ST0) / 2, 0.05], a, y0, y0 + STEPS * h + 1.0, tag='rail', walk=False, shoot=False)
-    rl = at(R_ARCH + 0.3, -aw, 0)
-    obox('iron', [rl[0], rl[2]], [0.03, aw], a, y1, y1 + 1.0, t=0.5)
-    obb([rl[0], rl[2]], [0.05, aw], a, y1, y1 + 1.0, tag='rail', walk=False, shoot=False)
+    rl = at(R_ARCH + 0.3, -aw, 0); top_ = a not in stairs_from(i + 1)   # (PvP: the next flight starts there)
+    if top_: obox('iron', [rl[0], rl[2]], [0.03, aw], a, y1, y1 + 1.0, t=0.5)
+    if top_: obb([rl[0], rl[2]], [0.05, aw], a, y1, y1 + 1.0, tag='rail', walk=False, shoot=False)
     STAIRS.append([[r3(v) for v in p] for p in pts])
 PTS['stairs'] = STAIRS
 
 # the roof hatch: a ladder from the top floor's south bay up through the roof walkway (levels/prison.js: a link)
 HATCH_R = 15.0
 lb, lt_ = pol(S_BAY, HATCH_R - 0.55, LV[5]), pol(S_BAY, HATCH_R - 0.55, DECK)
-for s in (-0.25, 0.25):
-    q = np.array(pol(S_BAY, HATCH_R - 0.1)) + np.array(pol(S_BAY + 90, s)); box('iron', [q[0] - 0.025, LV[5], q[2] - 0.025], [q[0] + 0.025, DECK + 0.9, q[2] + 0.025], t=0.5, skip=('top', 'bottom'))
-for k in range(1, 15):
-    q = pol(S_BAY, HATCH_R - 0.1); obox('iron', [q[0], q[2]], [0.02, 0.25], S_BAY, LV[5] + k * 0.3, LV[5] + k * 0.3 + 0.03, t=0.5)
+if not PV:
+  for s in (-0.25, 0.25):
+      q = np.array(pol(S_BAY, HATCH_R - 0.1)) + np.array(pol(S_BAY + 90, s)); box('iron', [q[0] - 0.025, LV[5], q[2] - 0.025], [q[0] + 0.025, DECK + 0.9, q[2] + 0.025], t=0.5, skip=('top', 'bottom'))
+  for k in range(1, 15):
+      q = pol(S_BAY, HATCH_R - 0.1); obox('iron', [q[0], q[2]], [0.02, 0.25], S_BAY, LV[5] + k * 0.3, LV[5] + k * 0.3 + 0.03, t=0.5)
 PTS['hatch'] = {'down': [r3(v) for v in lb], 'up': [r3(v) for v in pol(S_BAY, HATCH_R - 0.9, DECK)], 'ladder': [r3(v) for v in pol(S_BAY, HATCH_R - 0.1)], 'y0': LV[5], 'y1': DECK}   # ladder: its rungs' line (x, z)
 
 # ---------------------------------------------------------------- the inspection tower (the middle): brick, slit windows each floor.
 # Hollow: a round room on every floor, doors onto the bridges (the ground floor's door faces the entrance); the control room on
 # floor CONTROL_LV (desks of switch panels round the wall, the master panel on the north side: levels/prison.js's objective)
-def tower_doors(i): return [(S_BAY, math.degrees(TOWER_DOOR[0] / R_TOWER))] if i == 0 else [(b, math.degrees(TOWER_DOOR[0] / R_TOWER)) for b in BRIDGES]
+def tower_doors(i): return [(S_BAY, math.degrees(TOWER_DOOR[0] / R_TOWER))] if i == 0 and not PV else [(b, math.degrees(TOWER_DOOR[0] / R_TOWER)) for b in BRIDGES]
 TOWER_TOP = 20.6
-for i, y in enumerate(LV):
+if PV: y = LV[FLOORS]; annulus('cell', 0, R_TW, y - 0.25, 0, 360, up=False, t=3.0, seg_deg=10); ring(0, R_TOWER + 0.06, y - 0.25, CEIL, tag='wall', walk=False); cylwall('brick', R_TOWER, y, CEIL, 0, 360, t=1.8)
+for i, y in enumerate(LV[:FLOORS]):
     top = LV[i + 1] if i + 1 < len(LV) else CEIL; dg = tower_doors(i); dh = y + TOWER_DOOR[1]
     for a0, a1 in arcs_without(dg, -90, 270):
         cylwall('brick', R_TOWER, y, dh, a0, a1, t=1.8); cylwall('cell', R_TW, y, dh, a0, a1, inward=True, t=3.0, vfix=lambda yy, y=y: -(yy - y) / 3.0)
@@ -610,17 +625,18 @@ cylwall('brick', R_TOWER, CEIL, TOWER_TOP, 0, 360, t=1.8)
 ring(0, R_TOWER + 0.06, CEIL, TOWER_TOP, tag='wall', walk=False)
 
 # ---------------------------------------------------------------- the roof: walkway, the low wall up to the slate, slate, the lantern
-annulus_holed('lead', R_STEP, R_OUT - 0.42, DECK, t=2.0)
-ring(R_STEP - 0.1, R_OUT + 0.15, 18.8, DECK, gaps=[(S_BAY, math.degrees(0.9 / HATCH_R))], tag='roof')
-# the hatch's hole: the walkway each side of it, the frame and the open lid
-for r0, r1 in ((R_STEP - 0.1, HATCH_R - 0.45), (HATCH_R + 0.45, R_OUT + 0.15)):
-    cc = pol(S_BAY, (r0 + r1) / 2); obb([cc[0], cc[2]], [(r1 - r0) / 2, 0.5], S_BAY, 18.8, DECK, tag='roof')
-hc = pol(S_BAY, HATCH_R); obox('iron', [hc[0], hc[2]], [0.5, 0.55], S_BAY, DECK, DECK + 0.12, t=0.5, skip=('top', 'bottom'))   # the frame: a rim round the hole
-# the shaft through the roof, from the top floor's ceiling up to the walkway: four walls lining the hole
-_rd, _tg = np.array(pol(S_BAY, 1.0)), np.array(pol(S_BAY + 90, 1.0))
-for _c, _h in ((np.array(hc) + _tg * 0.53, [0.48, 0.03]), (np.array(hc) - _tg * 0.53, [0.48, 0.03]), (np.array(hc) + _rd * 0.48, [0.03, 0.53]), (np.array(hc) - _rd * 0.48, [0.03, 0.53])):
-    obox('concrete', [_c[0], _c[2]], _h, S_BAY, CEIL, DECK, t=1.0, skip=('top', 'bottom'))
-lid = pol(S_BAY, HATCH_R - 0.52); obox('iron', [lid[0], lid[2]], [0.03, 0.45], S_BAY, DECK + 0.12, DECK + 1.0, t=0.5)
+(annulus if PV else annulus_holed)('lead', R_STEP, R_OUT - 0.42, DECK, **({'a0': 0, 'a1': 360} if PV else {}), t=2.0)
+ring(R_STEP - 0.1, R_OUT + 0.15, 18.8, DECK, gaps=[] if PV else [(S_BAY, math.degrees(0.9 / HATCH_R))], tag='roof')
+if not PV:
+  # the hatch's hole: the walkway each side of it, the frame and the open lid
+  for r0, r1 in ((R_STEP - 0.1, HATCH_R - 0.45), (HATCH_R + 0.45, R_OUT + 0.15)):
+      cc = pol(S_BAY, (r0 + r1) / 2); obb([cc[0], cc[2]], [(r1 - r0) / 2, 0.5], S_BAY, 18.8, DECK, tag='roof')
+  hc = pol(S_BAY, HATCH_R); obox('iron', [hc[0], hc[2]], [0.5, 0.55], S_BAY, DECK, DECK + 0.12, t=0.5, skip=('top', 'bottom'))   # the frame: a rim round the hole
+  # the shaft through the roof, from the top floor's ceiling up to the walkway: four walls lining the hole
+  _rd, _tg = np.array(pol(S_BAY, 1.0)), np.array(pol(S_BAY + 90, 1.0))
+  for _c, _h in ((np.array(hc) + _tg * 0.53, [0.48, 0.03]), (np.array(hc) - _tg * 0.53, [0.48, 0.03]), (np.array(hc) + _rd * 0.48, [0.03, 0.53]), (np.array(hc) - _rd * 0.48, [0.03, 0.53])):
+      obox('concrete', [_c[0], _c[2]], _h, S_BAY, CEIL, DECK, t=1.0, skip=('top', 'bottom'))
+  lid = pol(S_BAY, HATCH_R - 0.52); obox('iron', [lid[0], lid[2]], [0.03, 0.45], S_BAY, DECK + 0.12, DECK + 1.0, t=0.5)
 ring(R_OUT - 0.42, R_OUT + 0.15, DECK, DECK + PARA, tag='parapet', walk=False)
 ring(R_STEP - 0.2, R_STEP, DECK, DECK + 1.8, tag='wall', walk=False)
 SLOPE_Y = DECK + 1.6   # where the slate starts, on the low wall
@@ -671,7 +687,8 @@ for s in (-1, 1): box('brick', [s * GATE - 0.5 if s > 0 else -GATE - 0.5, 0, YAR
 box('brick', [-GATE - 0.5, WALL_H, YARD - 0.3], [GATE + 0.5, WALL_H + 1.2, YARD + T + 0.3], t=1.8)
 obox('iron', [-GATE / 2, YARD + 0.3], [GATE / 2, 0.05], 0, 0, WALL_H - 0.3, t=0.5)
 col([-GATE, 0, YARD + 0.2], [0, WALL_H, YARD + 0.4], 'gate')
-gl = [GATE * 0.55, YARD - 1.2]; obox('iron', gl, [GATE / 2, 0.05], -70, 0, WALL_H - 0.3, t=0.5); obb(gl, [GATE / 2, 0.08], -70, 0, WALL_H - 0.3, tag='gate', walk=False)
+if PV: obox('iron', [GATE / 2, YARD + 0.3], [GATE / 2, 0.05], 0, 0, WALL_H - 0.3, t=0.5); col([0, 0, YARD + 0.2], [GATE, WALL_H, YARD + 0.4], 'gate')
+else: gl = [GATE * 0.55, YARD - 1.2]; obox('iron', gl, [GATE / 2, 0.05], -70, 0, WALL_H - 0.3, t=0.5); obb(gl, [GATE / 2, 0.08], -70, 0, WALL_H - 0.3, tag='gate', walk=False)
 # watchtowers in the four corners: legs, a cabin
 for sx in (-1, 1):
     for sz in (-1, 1):
@@ -695,25 +712,25 @@ for k in range(8):
 # cover in the yard: a burned-out prison bus, crates, the exercise yard's benches
 def crate(x, z, s=1.1, y=0.0, a=0):
     obox('wood', [x, z], [s / 2, s / 2], a, y, y + s, t=1.0); obb([x, z], [s / 2, s / 2], a, y, y + s, tag='crate')
-for (x, z, a) in [(-9, 24, 10), (-7.8, 24.4, -5), (9.5, 23, 30), (-24, 6, 0), (-23.5, 7.2, 20), (23, -8, 45), (14, -25, 0), (-15, -24, 15), (24, 12, 0)]:
+for (x, z, a) in [(-9, 24, 10), (-7.8, 24.4, -5), (9.5, 23, 30), (-24, 6, 0), (-23.5, 7.2, 20), (23, -8, 45), (14, -25, 0), (-15, -24, 15), (24, 12, 0)] if not PV else [(k * x, k * z, a) for k in (1, -1) for x, z, a in ((-8, 24, 10), (-6.8, 24.4, -5), (4.6, 21.8, 30), (5.8, 22.2, 12), (-2.2, 27, 20), (9.5, 27.5, 0), (-15.5, 21, 40), (-23.5, 9, 20), (-22.6, 10.2, 5), (24, 5, 0), (25.2, 5.3, 25), (-26, 0.8, 15), (21.4, 10.6, 50))]:
     crate(x, z, a=a)
-crate(-8.4, 24.1, 0.8, 1.1, 20)
-bus_c, bus_a = [17.5, 19.0], -35
-obox('dark', bus_c, [5.5, 1.25], bus_a, 0.3, 3.0, t=2.0); obox('iron', bus_c, [5.6, 1.3], bus_a, 3.0, 3.15, t=1.0)
-obb(bus_c, [5.5, 1.25], bus_a, 0, 3.0, tag='car', walk=False)
-for e in (-3.5, 3.5):
-    for s in (-1, 1):
-        wp = np.array(bus_c) + np.array([math.cos(bus_a * D2R), math.sin(bus_a * D2R)]) * e + np.array([-math.sin(bus_a * D2R), math.cos(bus_a * D2R)]) * s * 1.2
-        box('dark', [wp[0] - 0.45, 0, wp[1] - 0.45], [wp[0] + 0.45, 0.9, wp[1] + 0.45], t=1.0)
+for k in ((1, -1) if PV else (1,)): crate(*((-7.4 * k, 24.2 * k) if PV else (-8.4, 24.1)), 0.8, 1.1, 20)
+for bus_c, bus_a in (([17.5, 19.0], -35), ([-17.5, -19.0], -35))[:2 if PV else 1]:
+ obox('dark', bus_c, [5.5, 1.25], bus_a, 0.3, 3.0, t=2.0); obox('iron', bus_c, [5.6, 1.3], bus_a, 3.0, 3.15, t=1.0)
+ obb(bus_c, [5.5, 1.25], bus_a, 0, 3.0, tag='car', walk=False)
+ for e in (-3.5, 3.5):
+     for s in (-1, 1):
+         wp = np.array(bus_c) + np.array([math.cos(bus_a * D2R), math.sin(bus_a * D2R)]) * e + np.array([-math.sin(bus_a * D2R), math.cos(bus_a * D2R)]) * s * 1.2
+         box('dark', [wp[0] - 0.45, 0, wp[1] - 0.45], [wp[0] + 0.45, 0.9, wp[1] + 0.45], t=1.0)
 # the hall's cover: overturned mess tables and benches, a sandbagged guard post by the tower door
-for (a, r, rot) in [(60, 7.0, 20), (120, 7.0, -30), (200, 7.2, 10), (240, 6.5, 60), (330, 7.0, -10), (20, 7.0, 80), (160, 7.0, 40), (300, 7.0, 5)]:   # inside r 8.5: the way round the hall (r 10.4) left clear
+for (a, r, rot) in [(60, 7.0, 20), (120, 7.0, -30), (200, 7.2, 10), (240, 6.5, 60), (330, 7.0, -10), (20, 7.0, 80), (160, 7.0, 40), (300, 7.0, 5)] if not PV else [(a + k, r_, q) for k in (0, 180) for a, r_, q in ((62, 7.2, 20), (118, 7.2, -20), (90, 8.6, 90), (22, 6.4, 70), (158, 6.4, 20))]:   # inside r 8.5: the way round the hall (r 10.4) left clear
     p = pol(a, r); obox('wood', [p[0], p[2]], [1.2, 0.08], a + rot, 0, 0.95, t=1.0); obb([p[0], p[2]], [1.2, 0.1], a + rot, 0, 0.95, tag='table', walk=False, shoot=True)
     q = pol(a + 4, r + 0.8); obox('wood', [q[0], q[2]], [1.1, 0.18], a + rot, 0, 0.45, t=1.0)
-gp_ = pol(S_BAY, R_TOWER + 1.6); obox('concrete', [gp_[0], gp_[2]], [0.3, 1.4], S_BAY, 0, 1.1, t=1.0); obb([gp_[0], gp_[2]], [0.3, 1.4], S_BAY, 0, 1.1, tag='sandbags', walk=False)
+for D_ in DOORS: gp_ = pol(D_, R_TOWER + 1.6); obox('concrete', [gp_[0], gp_[2]], [0.3, 1.4], D_, 0, 1.1, t=1.0); obb([gp_[0], gp_[2]], [0.3, 1.4], D_, 0, 1.1, tag='sandbags', walk=False)
 # cover on the galleries: laundry carts and mattresses the prisoners dragged out
-for i in range(1, 6):
-    for (a, r) in [(40 + i * 37, 10.4), (150 + i * 23, 10.4), (220 + i * 41, 10.4), (320 - i * 17, 10.4)]:   # against the wall: the gallery left free behind
-        if in_gap(a, [(S_BAY, 20), (N_BAY, 20), (0, 18), (180, 18)]): a += 25
+for i in range(1, FLOORS):
+    for (a, r) in [(40 + i * 37, 10.4), (150 + i * 23, 10.4), (220 + i * 41, 10.4), (320 - i * 17, 10.4)] if not PV else [(a_ + i * 9 + k, 10.4) for k in (0, 180) for a_ in (22, 62, 92)]:   # against the wall: the gallery left free behind
+        if in_gap(a, [(b, 20) for b in ((315, 135) if PV else (S_BAY, N_BAY))] + [(0, 18), (180, 18)]): a += 25
         p = pol(a, r); obox('blanket', [p[0], p[2]], [0.15, 0.6], a, LV[i], LV[i] + 1.0, t=1.0); obb([p[0], p[2]], [0.18, 0.6], a, LV[i], LV[i] + 1.0, tag='cover', walk=False)
 # hanging lamps in the hall (lit at night: dark bulbs by day)
 for k in range(8):
@@ -721,8 +738,15 @@ for k in range(8):
     box('iron', [p[0] - 0.01, 17.5, p[2] - 0.01], [p[0] + 0.01, 21.5, p[2] + 0.01], t=1.0, skip=('top', 'bottom'))
 
 # the building's outer wall: colliders (the doorway left open on the ground floor)
-ring(R_IN - 0.02, R_OUT + 0.08, 0, 2.6, gaps=[(S_BAY, math.degrees(DOOR_W / R_IN))], tag='wall', walk=False)
-ring(R_IN - 0.02, R_OUT + 0.08, 2.6, DECK - 0.8, tag='wall', walk=False)
+if PV:   # in PvP you shoot through the windows of the floors in use (the mission's outer wall stops everything): bars stop only you
+    _dg = [(D_, math.degrees(DOOR_W / R_IN)) for D_ in DOORS]; _ww = math.degrees(1.029 / 16.7); _wg = [(k * BAY + math.degrees(math.atan2((p + q) / 2, 16.7)), _ww) for k in range(24) for p, q in WIN_X]
+    _ys = [0.0] + [y for w in WIN_Y[:4] for y in w]
+    for y0_, y1_ in zip(_ys, _ys[1:] + [DECK - 0.8]):
+        win = any(abs(y0_ - w[0]) < 1e-6 for w in WIN_Y)
+        for a_, b_ in ([(y0_, 2.6), (2.6, y1_)] if y0_ < 2.6 < y1_ else [(y0_, y1_)]): ring(R_IN - 0.02, R_OUT + 0.08, a_, b_, gaps=(_dg if b_ <= 2.6 else []) + (_wg if win else []), tag='wall', walk=False)
+        if win: ring(R_IN - 0.02, R_OUT + 0.08, y0_, y1_, gaps=_dg if y1_ <= 2.6 else [], tag='bars', walk=False, shoot=False)
+else: ring(R_IN - 0.02, R_OUT + 0.08, 0, 2.6, gaps=[(D_, math.degrees(DOOR_W / R_IN)) for D_ in DOORS], tag='wall', walk=False)
+if not PV: ring(R_IN - 0.02, R_OUT + 0.08, 2.6, DECK - 0.8, tag='wall', walk=False)
 ring(R_OUT, R_OUT + 0.08, DECK - 0.8, DECK + PARA, tag='wall', walk=False)
 
 # ---------------------------------------------------------------- named points
@@ -782,8 +806,8 @@ def write_glb(path, items):
     texel = sum(TEX[k].size[0] * TEX[k].size[1] for k in MATI if k in TEX)
     print(path, len(blob) // 1024, 'KB,', total, 'triangles,', len(meshes), 'meshes; texels', round(texel / 1e6, 2), 'M')
     print('  by material', {k: v for k, v in sorted(stats.items(), key=lambda kv: -kv[1])})
-write_glb('static/assets/prison.glb', MESH)
-open(os.path.join(ROOT, 'static/assets/prison_height.bin'), 'wb').write(b'HFLD' + struct.pack('<ffff', MX[0], MZ[0], CELL, 0.01) + struct.pack('<ii', len(gx), len(gz)) + hf.tobytes())
+write_glb(f'static/assets/{NAME}.glb', MESH)
+if not PV: open(os.path.join(ROOT, 'static/assets/prison_height.bin'), 'wb').write(b'HFLD' + struct.pack('<ffff', MX[0], MZ[0], CELL, 0.01) + struct.pack('<ii', len(gx), len(gz)) + hf.tobytes())
 def jsv(v):
     if isinstance(v, dict): return '{ ' + ', '.join(f'{k}: {jsv(x)}' for k, x in v.items()) + ' }'
     if isinstance(v, (list, tuple)): return '[' + ', '.join(jsv(x) for x in v) + ']'
@@ -791,7 +815,7 @@ def jsv(v):
     if isinstance(v, (int, np.integer)): return str(int(v))
     if isinstance(v, (float, np.floating)): s = repr(r3(v)); return s[:-2] if s.endswith('.0') else s
     return json.dumps(v)
-with open(os.path.join(ROOT, 'js/game/levels/prison_layout.js'), 'w') as f:
+with open(os.path.join(ROOT, f'js/game/levels/{NAME}_layout.js'), 'w') as f:
     f.write('// Generated by tools/prison_make.py: do not edit. Colliders and named points of the prison (metres; x east, z south, y up; the\n'
             '// building\'s centre at 0, 0; angles from +x toward +z).\n'
             '//   COLLIDERS [x0, y0, z0, x1, y1, z1, tag, walk, solid, shoot]   RINGS [r0, r1, y0, y1, gaps [[start, width] radians], tag, walk, solid, shoot]\n'

@@ -11,7 +11,7 @@ import numpy as np
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); A = os.path.join(ROOT, 'static/assets/')
 # files baked together (they stand in the same place); 'alone': the city's kit buildings, each used many times, on a floor of their own
 MAPS = {'jungle': dict(files=['jungle.glb'], near=1.6, far=9, indoor=.35, sun=(.92, .2, -.25)), 'dam': dict(files=['dam.glb'], near=2.2, far=14, indoor=.45, sun=(-.45, .8, -.4)), 'city': dict(files=['city.glb'], near=1.8, far=12, indoor=.42, sun=(.45, .8, -.4)),
-  'city_bld': dict(files=['city_bld.glb'], near=1.8, far=12, indoor=.2, sun=(.45, .8, -.4), alone=True), 'prison': dict(files=['prison.glb'], extra=2500, near=1.6, far=10, indoor=.4, sun=(.35, .85, -.4)), 'futurecity': dict(files=['futurecity.glb', 'futurecity_near_a.glb', 'futurecity_near_b.glb'], near=1.8, far=14, indoor=.4, sun=(.4, .8, -.35)),
+  'city_bld': dict(files=['city_bld.glb'], near=1.8, far=12, indoor=.2, sun=(.45, .8, -.4), alone=True), 'prison': dict(files=['prison.glb'], extra=2500, near=1.6, far=10, indoor=.4, sun=(.35, .85, -.4)), 'prisonpvp': dict(files=['prisonpvp.glb'], extra=2500, near=1.6, far=10, indoor=.4, sun=(.35, .85, -.4)), 'futurecity': dict(files=['futurecity.glb', 'futurecity_near_a.glb', 'futurecity_near_b.glb'], near=1.8, far=14, indoor=.4, sun=(.4, .8, -.35)),
   'battlefield': dict(files=['battlefield.glb'], near=1.8, far=12, indoor=.42, sun=(-.35, .75, .45)), 'cave': dict(files=['cave.glb'], near=2, far=12, indoor=.42, sun=(.45, .8, -.35))}
 SKIP = re.compile(r'(^|-)(water|water_far|sky|decals)(-|$)|^dam-far|^far$')   # not baked (the dam's painted mountains, see-through things)
 GHOST = re.compile(r'(wire|fence|glass|decals|water|cable|chain|net)')     # lets light through: casts no shade

@@ -1,6 +1,6 @@
 // The cave arena: a PvP-only map (22 Dec, Jordan), up to 16 players. Two rock-walled bases, mirror images of each other, open onto a field
 // with boulders and palms; hills down both sides look over it. No terrorists, hostages, bombs or clock (arena: mission.js leaves the
-// mission rules out). Being built: DEV > MAP IN PROGRESS, where it runs the 16-hero frame-rate test (crowd.js, game.js arena*).
+// mission rules out). PVP > FRAME TEST is where it runs the 16-hero frame-rate test (crowd.js, game.js arena*).
 // Map, colliders and named points: tools/cave_make.py (static/assets/cave.glb, cave_height.bin, levels/cave_layout.js).
 import { COLLIDERS, TRUNKS, P } from './cave_layout.js';
 

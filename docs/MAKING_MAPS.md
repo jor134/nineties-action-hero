@@ -76,7 +76,7 @@ First pass is a **grey box** (plain colours): send eye-level pictures, get their
 Write `js/game/levels/<id>.js`, exporting the level's data (`<ID>`) and its `build<Id>(world, seed)` function. Copy
 `levels/jungle.js` (the simplest full mission) or `levels/city.js` (bombs, a boss, vents, lifts, night). Then **register it** in
 `js/game/levels/index.js` with one line, with `dev: true` while it's being built (it then shows in the headset only under
-DEV > MAP IN PROGRESS, not in MISSIONS). Run `node tools/map_preview.mjs` to make the mission menu's map picture.
+not in MISSIONS; try it in the browser: `NAH.enterMission(1, '<id>')`). Run `node tools/map_preview.mjs` to make the mission menu's map picture.
 
 The main fields (look at the three existing levels for every option):
 

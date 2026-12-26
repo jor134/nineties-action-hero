@@ -45,7 +45,7 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const splitsAmount = (t, len = 1.4) => { if (t === null || t === undefined || !(len > 0) || t < 0 || t > len) return 0; const k = t < 0.3 ? t / 0.3 : t > len - 0.35 ? (len - t) / 0.35 : 1; return k * k * (3 - 2 * k); };
 // pieces with baked light get more ambient, so a map stays about as bright as before and only its corners and depths go darker
 // (Jordan, 25 Dec, on the dojo: "a little bit darker or dimmer"): 0.92 over the map's mean baked light, tools/bake_map.py prints it
-const BAKED_UP = { jungle: 1.35, junglepvp: 1.35, dam: 1.25, city: 1.5, prison: 1.55, futurecity: 1.4, battlefield: 1.4, battlepvp: 1.4, cave: 1.35 };
+const BAKED_UP = { jungle: 1.35, junglepvp: 1.35, dam: 1.25, city: 1.5, prison: 1.55, futurecity: 1.4, battlefield: 1.4, battlepvp: 1.4, prisonpvp: 1.55, cave: 1.35 };
 const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
@@ -88,7 +88,7 @@ export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
-    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), baked: store.get('baked', true), heroTest: store.get('heroTest', false), vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), baked: store.get('baked', true), heroTest: false, vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
@@ -939,11 +939,9 @@ export class Game {
       { id: 'pvp', label: 'PVP: UP TO 16 PLAYERS', note: 'TEAMS, FREE FOR ALL, BOTS' },
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
-      ...Object.values(LEVELS).filter(LV => LV.dev).map(LV => ({ id: 'mis:' + LV.L.id, label: 'MAP IN PROGRESS: ' + LV.L.title, note: 'NOT IN MISSIONS YET' })),   // levels/index.js dev: true
       { id: 'baked', label: 'BAKED LIGHT: ' + (this.opts.baked !== false ? 'ON' : 'OFF'), note: this.opts.baked !== false && this.bakeBad ? this.bakeBad + ': SHOWING THE OLD LIGHT' : 'THE DOJO NOW, MAPS FROM THEIR NEXT START (ONLY THIS HEADSET)' },
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
       ...(INVADE_ON ? [] : [{ id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' }]),
-      ...Object.entries(HEROES).filter(([, h]) => h.hidden).map(([k, h]) => ({ id: 'htest:' + k, label: (this.heroId === k ? 'STOP PLAYING AS ' : 'PLAY AS ') + h.name + ' (TEST)', note: 'NOT RELEASED: ONLY ON THIS HEADSET' })),
       { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -1144,7 +1142,6 @@ export class Game {
     else if (id === 'pok') this.devUnlock();
     else if (id === 'invade') this.invadeStart();
     else if (id === 'invaders') { this.opts.invaders = this.opts.invaders === false; store.set('invaders', this.opts.invaders); this.roomInfo(); this.menuSettings(); }
-    else if (id.startsWith('htest:')) { const k = id.slice(6), off = this.heroId === k; this.opts.heroTest = !off; store.set('heroTest', !off); this.setHero(off ? START_HEROES[0] : k); this.menuDev(); }
     else if (id === 'arun') { this.arena.run = { i: -1, t: 0 }; this.arena.res = {}; this.arenaNext(); this.paused = false; this.menu.show(false); }
     else if (id === 'anum') { const N = [15, 11, 7, 0]; this.arenaCrowd(N[(N.indexOf(this.arena.n) + 1) % N.length]); this.arena.run = null; this.menuArena(); }
     else if (id === 'adet') { this.arena.det = this.arena.det === 'auto' ? 'light' : 'auto'; this.arena.run = null; this.arenaReset(); this.menuArena(); }
@@ -3043,8 +3040,15 @@ export class Game {
   }
   arenaRank() {
     const h = this.headWorld(), f = qrot(this.headQuat(), [0, 0, -1]); this.arenaFrame = (this.arenaFrame || 0) + 1; const L = [];
-    let i = 0; for (const r of this.remotes.values()) { if (!r.pose || !r.pose.h) continue; const v = sub(r.pose.h, h); r.far = len(v); r.seenBy = r.far < 3 || (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / r.far > 0.25; r.slot = i++; L.push(r); }
+    let i = 0; for (const r of this.remotes.values()) { if (!r.pose || !r.pose.h) continue; const v = sub(r.pose.h, h); r.far = len(v); r.seenBy = r.far < 3 || (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / r.far > 0.25; r.slot = i++; L.push(r); this.arenaSees(r, h); }
     L.sort((a, b) => a.far - b.far).forEach((r, k) => { r.close = k < (r.close ? ARENA.full + 1 : ARENA.full) && r.far < (r.close ? ARENA.near + 2 : ARENA.near); });
+  }
+  // a building (D.hideUnseen, PvP in the Prison): a player no line of sight reaches isn't drawn or posed: from your eyes to his head, chest,
+  // feet and both his sides, 8 times a second, sooner than he can step out. Seen once, he stays 0.4 s; near you, or falling, always there
+  arenaSees(r, h) {
+    if (!this.levelDef.hideUnseen) { r.unseen = false; return; } if (((this.arenaFrame + r.slot) % 9) && r.unseen !== undefined) return;
+    const P = r.pose, x = P.h[0], z = P.h[2], y = P.b[1], d = Math.max(0.01, r.far), sx = (h[2] - z) / d * 0.7, sz = (x - h[0]) / d * 0.7, see = q => this.world.los(h, q), now = performance.now();
+    if (r.far < 5 || P.alive === false || see([x, y + 1.6, z]) || see([x, y + 1, z]) || see([x + sx, y + 1.3, z + sz]) || see([x - sx, y + 1.3, z - sz]) || see([x, y + 0.2, z])) r.sawT = now; r.unseen = now - (r.sawT || -1e9) > 400;
   }
   arenaModel(r, rig) { const P = this.prefabs, big = ARENA.heavy.includes(rig), T = big ? ARENA.tinyHeavy : ARENA.tiny; r.tiny = r.far > (r.tiny ? T - 2 : T); if (r.tiny && P['far_' + rig]) return 'far_' + rig; const mid = P['mid_' + rig] && 'mid_' + rig, lo = P['lo_' + rig] && 'lo_' + rig; return (r.close && !big && (!this.arena || this.arena.det === 'auto') ? mid || lo : lo || mid) || (P[rig] ? rig : null); }
   arenaRests(r) { if (!r.show.posed) { r.show.posed = true; return false; } return !r.seenBy || (r.far > ARENA.third ? (this.arenaFrame + r.slot) % 3 !== 0 : r.far > ARENA.half && (this.arenaFrame + r.slot) % 2 !== 0); }
@@ -3173,7 +3177,7 @@ export class Game {
       // revived: every bone back up, then the animation (it only moves the legs). In a match he has a near and a far model: only the one
       // on show at that moment used to stand up, so the other came back folded, arms stretched to the gun (22 Dec, Jordan's video)
       if (r.show.folded) { r.show.folded = false; if (c.resetPose) { c.place([r.pose.b[0], feetY, r.pose.b[2]], y); c.resetPose(); } }
-      const unseen = P.ck && !(this.mp && (r.far ?? 99) < HEROES.predator.cloak.see); c.setVisible(!unseen); if (unseen) {   /* PvP: a cloaked Apex shows within arm's reach */ setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
+      const unseen = (AR && r.unseen) || (P.ck && !(this.mp && (r.far ?? 99) < HEROES.predator.cloak.see)); c.setVisible(!unseen); if (unseen) {   /* PvP: a cloaked Apex shows within arm's reach */ setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue; }   // a cloaked Predator: unseen by his friends too
       if (AR) { r.held = (r.held || 0) + dt; if (this.arenaRests(r)) continue; dt = r.held; r.held = 0; }
       const armed = P.w === 'rifle' || P.w === 'pistol'; c.animate(dt, P.b[1], { parts: 'legs', aim: armed, fly: !!P.fl, air: !!P.fl }); setActive(r.show.gun, armed);
       if (r.splitT !== null && r.splitT !== undefined) { r.splitT += dt; const w = splitsAmount(r.splitT, HEROES.jcvd.deathPunch.splits); if (w > 0 && c.splits) c.splits(w, P.b[1]); else if (r.splitT > 2) r.splitT = null; }
