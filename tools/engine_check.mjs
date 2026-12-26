@@ -26,7 +26,9 @@ async function test() {
   const r = S.instantiate(await e.loadGLTFFromBuffer({ buffer: all.buffer, baseURL: '' })).root; let got = null; const walk = q => { for (const c of q.getComponents('mesh')) { const a = c.mesh.attribute(A.Color); got = a ? Array.from(a.get(0)) : null; } q.children.forEach(walk); }; walk(r); out.imported = got; ok(got && Math.abs(got[0] - 0.4) < 0.01, 'imported models lose their point colours');
   return { fail, out };
 }
-const srv = createServer(async (q, s) => { const u = decodeURIComponent(q.url.split('?')[0]); if (u === '/check.html') { s.setHeader('content-type', 'text/html'); return s.end(PAGE.replace("'BIN'", JSON.stringify(BIN))); } try { const b = await readFile(path.join(ROOT, u)); s.setHeader('content-type', TYPES[path.extname(u)] || 'application/octet-stream'); s.end(b); } catch (x) { s.statusCode = 404; s.end(); } }).listen(0, '127.0.0.1');
+// a computer without a graphics card can't hold the game's 16384 px texture atlas (it loses the WebGL context): 4096 px for this check
+function smallAtlas(b) { const i = b.indexOf('WLER'); for (const o of [20, 24]) if (i > 0 && b.readUInt32LE(i + o) === 16384) b.writeUInt32LE(4096, i + o); }
+const srv = createServer(async (q, s) => { const u = decodeURIComponent(q.url.split('?')[0]); if (u === '/check.html') { s.setHeader('content-type', 'text/html'); return s.end(PAGE.replace("'BIN'", JSON.stringify(BIN))); } try { const b = await readFile(path.join(ROOT, u)); if (u === '/' + BIN) smallAtlas(b); s.setHeader('content-type', TYPES[path.extname(u)] || 'application/octet-stream'); s.end(b); } catch (x) { s.statusCode = 404; s.end(); } }).listen(0, '127.0.0.1');
 await new Promise(r => srv.on('listening', r));
 const exe = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && existsSync(p)), b = await puppeteer.launch({ executablePath: exe, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), pg = await b.newPage();
 pg.on('console', m => { if (m.type() === 'error') console.log('  page:', m.text().slice(0, 300)); }); await pg.goto(`http://127.0.0.1:${srv.address().port}/check.html`);
