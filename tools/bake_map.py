@@ -11,7 +11,7 @@ import numpy as np
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); A = os.path.join(ROOT, 'static/assets/')
 # files baked together (they stand in the same place); 'alone': the city's kit buildings, each used many times, on a floor of their own
 MAPS = {'jungle': dict(files=['jungle.glb'], near=1.6, far=9, indoor=.35, sun=(.92, .2, -.25)), 'dam': dict(files=['dam.glb'], near=2.2, far=14, indoor=.45, sun=(-.45, .8, -.4)), 'city': dict(files=['city.glb'], near=1.8, far=12, indoor=.42, sun=(.45, .8, -.4)),
-  'city_bld': dict(files=['city_bld.glb'], near=1.8, far=12, indoor=.2, sun=(.45, .8, -.4), alone=True), 'prison': dict(files=['prison.glb'], near=1.6, far=10, indoor=.4, sun=(.35, .85, -.4)), 'futurecity': dict(files=['futurecity.glb', 'futurecity_near_a.glb', 'futurecity_near_b.glb'], near=1.8, far=14, indoor=.4, sun=(.4, .8, -.35)),
+  'city_bld': dict(files=['city_bld.glb'], near=1.8, far=12, indoor=.2, sun=(.45, .8, -.4), alone=True), 'prison': dict(files=['prison.glb'], extra=2500, near=1.6, far=10, indoor=.4, sun=(.35, .85, -.4)), 'futurecity': dict(files=['futurecity.glb', 'futurecity_near_a.glb', 'futurecity_near_b.glb'], near=1.8, far=14, indoor=.4, sun=(.4, .8, -.35)),
   'battlefield': dict(files=['battlefield.glb'], near=1.8, far=12, indoor=.42, sun=(-.35, .75, .45)), 'cave': dict(files=['cave.glb'], near=2, far=12, indoor=.42, sun=(.45, .8, -.35))}
 SKIP = re.compile(r'(^|-)(water|water_far|sky|decals)(-|$)|^dam-far|^far$')   # not baked (the dam's painted mountains, see-through things)
 GHOST = re.compile(r'(wire|fence|glass|decals|water|cable|chain|net)')     # lets light through: casts no shade
@@ -145,7 +145,7 @@ def shade(pr, o, rays):
         g = GLOW.search(q['mat']); c = np.ones_like(c) if g else np.maximum(c, FLOOR).clip(0, 1) ** GAMMA; q['C'] = np.round(c * 255 / 3).astype(int) * 3; q['C'] = q['C'].clip(0, 255); mean.append(c.mean() * n)
     return sum(mean) / at
 
-def bake(name, rays=196):
+def bake(name, rays=324):
     o = MAPS[name]; t = time.time(); L.sun(*[ctypes.c_float(x) for x in o['sun']]); G = [Glb(A + f) for f in o['files']]
     for g in G:
         for q, p in zip(g.prims, g.prims): t_ = g.j['materials'][q['p']['material']].get('pbrMetallicRoughness', {}).get('baseColorTexture') if 'material' in q['p'] else None; q['pal'] = g.tc[g.j['textures'][t_['index']]['source']] if t_ else None
@@ -155,7 +155,7 @@ def bake(name, rays=196):
         for k, ps in kinds.items(): keep = scene(ps, True); refine(ps, o, EXTRA * sum(len(q['idx']) for q in ps)); m.append(shade(ps, o, rays))
         m = float(np.mean(m))
     elif near: keep = scene(rest + near, False); refine(rest, o, EXTRA * sum(len(q['idx']) for q in rest)); m = shade(rest + near, o, rays); keep = scene(rest + far, False); refine(far, o, len(sum([q['idx'].tolist() for q in far], []))); shade(far, o, rays)
-    else: keep = scene(pr, False); refine(pr, o, max(6000, EXTRA * n0)); m = shade(pr, o, rays)
+    else: keep = scene(pr, False); refine(pr, o, o.get('extra') or max(6000, EXTRA * n0)); m = shade(pr, o, rays)
     for g in G: g.save()
     print(name, 'triangles', n0, '->', sum(len(q['idx']) for q in pr), 'mean light %.2f' % m, '%.0f s' % (time.time() - t), flush=True)
 if __name__ == '__main__':

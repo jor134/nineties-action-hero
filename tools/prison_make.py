@@ -57,7 +57,7 @@ def stair_bay(i): return N_BAY if i % 2 == 0 else S_BAY   # the stair from floor
 STEPS, TREAD = 8, 0.28                   # steps per flight (two flights a floor, a landing between), their depth
 R_ST0 = 11.9                             # the stairs start at the arcade
 R_LAND = R_ST0 + STEPS * TREAD           # the landing (to the outer wall)
-FLIGHT_T = (0.12, 1.38)                  # each flight's sideways extent (m) from the bay's centre line (up on the left, down... up on the right)
+FLIGHT_T = (0.03, 1.38)                  # each flight's sideways extent (m) from the bay's centre line, for the walkers' lines; the steps themselves run on to the bay's walls
 
 def pol(a, r, y=0.0): return [r * math.cos(a * D2R), y, r * math.sin(a * D2R)]
 def ang_of(x, z): return (math.degrees(math.atan2(z, x)) + 360) % 360
@@ -92,7 +92,8 @@ def box(mat, mn, mx, t=1.0, skip=(), ch=None):
     for k, (a, b, c, d, *uv) in F.items():
         if k in skip: continue
         quad(mat, a, b, c, d, *[(u[0] / t, -u[1] / t) for u in uv], ch=ch)
-def obox(mat, c, h, ang, y0, y1, t=1.0, skip=(), ch=None):
+GRID = 1.1   # m: walls are cut this fine (the baked light has one value per corner: big or fan-shaped triangles smear it into streaks)
+def obox(mat, c, h, ang, y0, y1, t=1.0, skip=(), ch=None, grid=False, v0=0.0):
     """a box turned in plan: centre c (x, z), half sizes h (along its axis, across), its axis at ang degrees (as world.js addObb)"""
     cs, sn = math.cos(ang * D2R), math.sin(ang * D2R); ex = np.array([cs, 0, sn]); ez = np.array([-sn, 0, cs]); o = np.array([c[0], 0, c[1]])
     W = lambda lx, y, lz: list(o + ex * lx + ez * lz + np.array([0, y, 0]))
@@ -101,13 +102,19 @@ def obox(mat, c, h, ang, y0, y1, t=1.0, skip=(), ch=None):
     for k, (p, q) in sides.items():
         if k in skip: continue
         lw = math.hypot(p[0] - q[0], p[1] - q[1])
-        quad(mat, W(p[0], y0, p[1]), W(q[0], y0, q[1]), W(q[0], y1, q[1]), W(p[0], y1, p[1]), (0, -y0 / t), (lw / t, -y0 / t), (lw / t, -y1 / t), (0, -y1 / t), ch=ch)
+        nu, nv = (max(1, math.ceil(lw / GRID)), max(1, math.ceil((y1 - y0) / GRID))) if grid else (1, 1); X = lambda f: (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+        for iu in range(nu):
+            for iv in range(nv):
+                f0, f1, a0, a1 = iu / nu, (iu + 1) / nu, y0 + (y1 - y0) * iv / nv, y0 + (y1 - y0) * (iv + 1) / nv; A, B = X(f0), X(f1)
+                quad(mat, W(A[0], a0, A[1]), W(B[0], a0, B[1]), W(B[0], a1, B[1]), W(A[0], a1, A[1]), (f0 * lw / t, -(a0 - v0) / t), (f1 * lw / t, -(a0 - v0) / t), (f1 * lw / t, -(a1 - v0) / t), (f0 * lw / t, -(a1 - v0) / t), ch=ch)
     if 'top' not in skip:
         P = [W(lx, y1, lz) for lx, lz in L]; quad(mat, P[3], P[2], P[1], P[0], *[((p[0]) / t, (p[2]) / t) for p in (P[3], P[2], P[1], P[0])], ch=ch)
     if 'bottom' not in skip:
         P = [W(lx, y0, lz) for lx, lz in L]; quad(mat, P[0], P[1], P[2], P[3], *[((p[0]) / t, (p[2]) / t) for p in P], ch=ch)
 def cylwall(mat, r, y0, y1, a0, a1, inward=False, t=2.0, seg_deg=3.0, vfix=None):
     """a curved wall: radius r, from angle a0 to a1 (degrees), its face out (or in); u along the arc, v up (t m a repeat)"""
+    if mat == 'cell' and y1 - y0 > 1.5 * GRID:
+        m = math.ceil((y1 - y0) / GRID); return [cylwall(mat, r, y0 + (y1 - y0) * j / m, y0 + (y1 - y0) * (j + 1) / m, a0, a1, inward, t, seg_deg, vfix) for j in range(m)]
     n = max(1, int(math.ceil((a1 - a0) / seg_deg)))
     for k in range(n):
         b0, b1 = a0 + (a1 - a0) * k / n, a0 + (a1 - a0) * (k + 1) / n
@@ -119,6 +126,8 @@ def cylwall(mat, r, y0, y1, a0, a1, inward=False, t=2.0, seg_deg=3.0, vfix=None)
         tri_add(mat, [[A, B, C], [A, C, D]], [[(u0, v0), (u1, v0), (u1, v1)], [(u0, v0), (u1, v1), (u0, v1)]], N=[[n0, n1, n1], [n0, n1, n0]])
 def annulus(mat, r0, r1, y, a0, a1, up=True, t=2.0, seg_deg=3.0):
     """a flat ring (floor if up, ceiling if not) between radii r0 and r1, angles a0..a1 (degrees); u, v from x, z (t m a repeat)"""
+    if r1 - r0 > 3 and r0 > 5 and mat in ('cell', 'stone'):
+        m = math.ceil((r1 - r0) / 1.5); return [annulus(mat, r0 + (r1 - r0) * j / m, r0 + (r1 - r0) * (j + 1) / m, y, a0, a1, up, t, seg_deg) for j in range(m)]
     n = max(1, int(math.ceil((a1 - a0) / seg_deg)))
     for k in range(n):
         b0, b1 = a0 + (a1 - a0) * k / n, a0 + (a1 - a0) * (k + 1) / n
@@ -351,13 +360,38 @@ def arc_uv(P):
     lv = np.array([max([l for l in LV if l <= y + 0.01] or [0]) for y in c[:, 1]])[:, None]
     return np.stack([(a0 + da) * R_ARCH / 3.0, -(P[..., 1] - lv) / 3.0], -1)
 tri_add('brick', OUT, wall_uv(OUT), N=smooth_normals(OUT))
-# the model's wall has only its outside face (seen from a cell: nothing, the yard straight through). Its inside face: the outside
-# face's triangles moved in to the wall's inner radius, facing in, whitewashed like the cells (the window openings line up)
-c_ = OUT.mean(1); nO = np.cross(OUT[:, 1] - OUT[:, 0], OUT[:, 2] - OUT[:, 0]); nO /= np.linalg.norm(nO, axis=1, keepdims=True) + 1e-12
-radO = c_[:, [0, 2]] / np.linalg.norm(c_[:, [0, 2]], axis=1, keepdims=True); face = (np.linalg.norm(c_[:, [0, 2]], axis=1) > 16.9) & ((nO[:, 0] * radO[:, 0] + nO[:, 2] * radO[:, 1]) > 0.9)
-INF = OUT[face].copy(); rr = np.linalg.norm(INF[..., [0, 2]], axis=2, keepdims=True); INF[..., [0, 2]] *= (R_IN - 0.03) / rr
-INF = INF[:, ::-1].copy(); INF = INF[INF.mean(1)[:, 1] < CEIL + 0.02]
-tri_add('cell', INF, arc_uv(INF))
+# the model's wall has only its outside face (seen from a cell: nothing, the yard straight through). Its inside face is ours, a flat
+# wall per bay like the model's, whitewashed like the cells, exactly where the windows' brick sides end (z 16.327 from the centre) and
+# with exactly their openings (26 Dec, Jordan: "still holes between the windows and the walls": it was the outside face pulled in towards
+# the centre, which narrowed the openings and left 2 to 6 cm of daylight round every one)
+WIN_X = ((-1.517, -0.488), (0.546, 1.575)); WIN_Y = [(0.686, 2.229), (3.771, 5.314), (6.857, 8.4), (9.943, 11.486), (13.021, 14.564), (16.107, 17.65)]; Z_IN = 16.327
+def inner_wall():
+    WX, WY = ([(p + 0.004, q - 0.004) for p, q in W] for W in (WIN_X, WIN_Y))   # the wall laps the reveals by 4 mm: no hairline of light
+    half = Z_IN * math.tan(BAY / 2 * D2R); dw = Z_IN * math.tan(DOOR_A * D2R)
+    def cuts(must, lo, hi):
+        v = sorted({round(q, 4) for q in (*must, lo, hi) if lo <= q <= hi}); out = [v[0]]
+        for q in v[1:]: n = max(1, math.ceil((q - out[-1]) / GRID)); b = out[-1]; out += [b + (q - b) * e / n for e in range(1, n + 1)]
+        return out
+    for k in range(24):
+        a = k * BAY; door = a == S_BAY; ax, sd = np.array(pol(a, 1)), np.array(pol(a + 90, 1)); xs = cuts([x for w in WX for x in w] + ([-dw, dw] if door else []), -half, half); ys = cuts([y for w in WY for y in w] + LV + ([2.6] if door else []), 0.0, CEIL)
+        P, U, N = [], [], []
+        for x0, x1 in zip(xs, xs[1:]):
+            for y0, y1 in zip(ys, ys[1:]):
+                mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+                if any(p < mx < q for p, q in WX) and any(p < my < q for p, q in WY): continue
+                if door and abs(mx) < dw and my < 2.6: continue
+                lv = max(l for l in LV if l <= my); W = lambda x, y: list(ax * Z_IN + sd * x + np.array([0, y, 0])); V = lambda x, y: ((a * D2R * R_ARCH + x) / 3.0, -(y - lv) / 3.0)
+                A, B_, C, D = (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+                for t in ((A, B_, C), (A, C, D)): P.append([W(*q) for q in t]); U.append([V(*q) for q in t]); N.append([list(-ax)] * 3)
+        tri_add('cell', P, U, N=N)
+        # the outer 18 cm of every window's sill and head: the model has none (you looked into the wall)
+        for x0, x1 in WIN_X:
+            for y0, y1 in WIN_Y:
+                if door and y0 < 2.6 and abs((x0 + x1) / 2) < dw: continue
+                for y, ny in ((y0, 1.0), (y1, -1.0)):
+                    K = [list(ax * z + sd * x + np.array([0, y, 0])) for z, x in ((16.8, x0), (16.8, x1), (17.005, x1), (17.005, x0))]; V = [(q[0] / 1.8, q[2] / 1.8) for q in K]
+                    tri_add('brick', [[K[0], K[1], K[2]], [K[0], K[2], K[3]]], [[V[0], V[1], V[2]], [V[0], V[2], V[3]]], N=[[[0, ny, 0]] * 3] * 2)
+inner_wall()
 # the window bars: the model's are one-sided too: both sides
 tri_add('iron', BARS, wall_uv(BARS, 0.5)); BB = BARS[:, ::-1].copy(); tri_add('iron', BB, wall_uv(BB, 0.5))
 # the doorway's reveals and lintel (the cut faces), a heavy stone frame
@@ -410,12 +444,15 @@ for i, y in enumerate(LV):
     for k in range(24):
         a = k * BAY
         if in_gap(a, g): continue
-        annulus('stone', R_ARCH - 0.04, R_IN, y, a - BAY / 2, a + BAY / 2, t=3.0)
-        if i: annulus('cell', R_ARCH - 0.04, R_IN, y - 0.25, a - BAY / 2, a + BAY / 2, up=False, t=3.0)
+        annulus('stone', R_ARCH - 0.04, R_IN + 0.06, y, a - BAY / 2, a + BAY / 2, t=3.0)
+        if i: annulus('cell', R_ARCH - 0.04, R_IN + 0.06, y - 0.25, a - BAY / 2, a + BAY / 2, up=False, t=3.0)
     if i:
         annulus('stone', R_RAIL - 0.08, R_ARCH, y, 0, 360, t=3.0)
         annulus('cell', R_RAIL - 0.08, R_ARCH, y - 0.25, 0, 360, up=False, t=3.0)
         cylwall('cell', R_RAIL - 0.08, y - 0.25, y, 0, 360, inward=True, t=3.0)          # the gallery's edge
+        # its edge at the stairwell (26 Dec, Jordan: "I can look between the floors" from the landing, whose eye height is the slab's: the
+        # slab had no side there and the party walls stopped under it)
+        for c, w in g: cylwall('stone', R_ARCH + 0.05, y - 0.25, y - 0.002, c - BAY / 2, c + BAY / 2, t=1.0); annulus('stone', R_ARCH - 0.05, R_ARCH + 0.055, y - 0.25, c - BAY / 2, c + BAY / 2, up=False, t=1.0)
         ring(R_RAIL - 0.08, R_ARCH + 0.02, y - 0.25, y, tag='floor')
         ring(R_ARCH - 0.04, R_IN + 0.1, y - 0.25, y, gaps=g, tag='floor')
         # the gallery's wall on the well side, floor to ceiling (16 Dec, Jordan: was an iron railing, and every prisoner on every floor
@@ -455,11 +492,11 @@ for i, y in enumerate(LV):
     # the cells' party walls (whitewashed, painted green below), radial, every bay
     for k in range(24):
         a = k * BAY + BAY / 2; r0, r1 = R_ARCH + 0.06, R_IN + 0.02; c_ = pol(a, (r0 + r1) / 2)
-        obox('cell', [c_[0], c_[2]], [(r1 - r0) / 2, 0.12], a, y, top - (0.25 if i + 1 < len(LV) else 0), t=3.0, skip=('bottom', 'top'))
-        obb([c_[0], c_[2]], [(r1 - r0) / 2, 0.12], a, y, top - 0.25, walk=False)
+        obox('cell', [c_[0], c_[2]], [(r1 - r0) / 2, 0.12], a, y, top, t=3.0, skip=('bottom', 'top'), grid=True, v0=y)   # through the slab above: no slot between the floors
+        obb([c_[0], c_[2]], [(r1 - r0) / 2, 0.12], a, y, top, walk=False)
     # the cells' ceilings (the floor above's underside is drawn with it); the top floor's
     if i + 1 == len(LV):
-        annulus_holed('cell', R_RAIL - 0.08, R_IN, CEIL, up=False, t=3.0)
+        annulus_holed('cell', R_RAIL - 0.08, R_IN + 0.06, CEIL, up=False, t=3.0)
         ring(R_RAIL - 0.08, R_IN + 0.1, CEIL, CEIL + 0.3, tag='ceiling', walk=False)
     # the outer wall's inside, whitewashed up to the next floor (the model's face is brick: ours covers the cells' end walls)
     # (the cells' back wall is the model's inner face: textured brick, that's right for a prison)
@@ -489,29 +526,33 @@ for i in range(len(LV) - 1):
     a = stair_bay(i); y0, y1 = LV[i], LV[i + 1]; h = (y1 - y0) / (2 * STEPS); ax = np.array(pol(a, 1)); sd = np.array(pol(a + 90, 1))
     pts = []
     def at(r, t, y): p = ax * r + sd * t; return [float(p[0]), y, float(p[2])]
-    tm = (FLIGHT_T[0] + FLIGHT_T[1]) / 2; tw = (FLIGHT_T[1] - FLIGHT_T[0]) / 2
+    tm = (FLIGHT_T[0] + FLIGHT_T[1]) / 2; tw = (FLIGHT_T[1] - FLIGHT_T[0]) / 2; TB = math.tan(BAY / 2 * D2R)
+    # each step reaches from the balustrade to the middle of the party wall, the landing from wall to wall: no gap to look down through
+    def step(rc, side, y0_, top, cy0):
+        t1 = (rc - TREAD / 2) * TB; c_ = at(rc, side * (FLIGHT_T[0] + t1) / 2, 0); hw = (t1 - FLIGHT_T[0]) / 2
+        obox('stone', [c_[0], c_[2]], [TREAD / 2, hw], a, y0_, top, t=1.0); obb([c_[0], c_[2]], [TREAD / 2, hw], a, cy0, top, tag='stair')
     for j in range(STEPS):   # up and out, on the -side
-        rc = R_ST0 + (j + 0.5) * TREAD; c_ = at(rc, -tm, 0); top = y0 + (j + 1) * h
-        obox('stone', [c_[0], c_[2]], [TREAD / 2, tw], a, y0 if j == 0 else y0 + j * h - 0.25, top, t=1.0)
-        obb([c_[0], c_[2]], [TREAD / 2, tw], a, y0 - 0.02, top, tag='stair')
+        step(R_ST0 + (j + 0.5) * TREAD, -1, y0 if j == 0 else y0 + j * h - 0.25, y0 + (j + 1) * h, y0 - 0.02)
     pts += [at(R_ST0 - 0.4, -tm, y0), at(R_LAND + 0.6, -tm, y0 + STEPS * h)]
-    lc = at((R_LAND + R_IN) / 2, 0, 0); lt = y0 + STEPS * h
-    obox('stone', [lc[0], lc[2]], [(R_IN - R_LAND) / 2 + 0.02, FLIGHT_T[1] + 0.15], a, lt - 0.25, lt, t=1.0)
-    obb([lc[0], lc[2]], [(R_IN - R_LAND) / 2 + 0.02, FLIGHT_T[1] + 0.15], a, lt - 0.25, lt, tag='stair')
+    lt = y0 + STEPS * h; r1 = R_IN + 0.02; NL = 4
+    for q in range(NL):   # the landing: a wedge from party wall to party wall
+        f0, f1 = -1 + 2 * q / NL, -1 + 2 * (q + 1) / NL; A, B_, C, D = [lambda y, r_=r_, f=f: at(r_, f * r_ * TB, y) for r_, f in ((R_LAND, f0), (R_LAND, f1), (r1, f1), (r1, f0))]
+        for yy, ny in ((lt, 1.0), (lt - 0.25, -1.0)):
+            K = [A(yy), B_(yy), C(yy), D(yy)]; tri_add('stone', [[K[0], K[1], K[2]], [K[0], K[2], K[3]]], [[(p[0], p[2]) for p in (K[0], K[1], K[2])], [(p[0], p[2]) for p in (K[0], K[2], K[3])]], N=[[[0, ny, 0]] * 3] * 2)
+        K = [A(lt - 0.25), B_(lt - 0.25), B_(lt), A(lt)]; w0, w1 = f0 * R_LAND * TB, f1 * R_LAND * TB; tri_add('stone', [[K[0], K[1], K[2]], [K[0], K[2], K[3]]], [[(w0, 0), (w1, 0), (w1, -.25)], [(w0, 0), (w1, -.25), (w0, -.25)]], N=[[list(-ax)] * 3] * 2)
+    lc = at((R_LAND + R_IN) / 2, 0, 0); obb([lc[0], lc[2]], [(R_IN - R_LAND) / 2 + 0.02, R_LAND * TB], a, lt - 0.25, lt, tag='stair')
     for j in range(STEPS):   # back in, on the +side, up to the next floor's gallery
-        rc = R_LAND - (j + 0.5) * TREAD; c_ = at(rc, tm, 0); top = lt + (j + 1) * h
-        obox('stone', [c_[0], c_[2]], [TREAD / 2, tw], a, top - 0.25 - (0.3 if j == STEPS - 1 else 0), top, t=1.0)
-        obb([c_[0], c_[2]], [TREAD / 2, tw], a, top - 0.3, top, tag='stair')
+        top = lt + (j + 1) * h; step(R_LAND - (j + 0.5) * TREAD, 1, top - 0.25 - (0.3 if j == STEPS - 1 else 0), top, top - 0.3)
     # the arrival: a step onto the gallery's edge (bridges the arcade's thickness)
-    c_ = at(R_ARCH - 0.02, tm, 0); obox('stone', [c_[0], c_[2]], [0.12, tw], a, y1 - 0.25, y1, t=1.0); obb([c_[0], c_[2]], [0.14, tw], a, y1 - 0.3, y1, tag='stair')
+    aw = R_ST0 * TB / 2; c_ = at(R_ARCH - 0.02, aw, 0); obox('stone', [c_[0], c_[2]], [0.12, aw], a, y1 - 0.25, y1, t=1.0); obb([c_[0], c_[2]], [0.14, aw], a, y1 - 0.3, y1, tag='stair')
     pts += [at(R_LAND + 0.6, tm, lt), at(R_ST0 - 0.4, tm, y1)]
     # iron balustrades: between the flights, and along the open side of the arrival (the drop down the stairwell)
     mid = at((R_ST0 + R_LAND) / 2, 0, 0)
     obox('iron', [mid[0], mid[2]], [(R_LAND - R_ST0) / 2, 0.03], a, y0, y0 + STEPS * h + 1.0, t=0.5)
     obb([mid[0], mid[2]], [(R_LAND - R_ST0) / 2, 0.05], a, y0, y0 + STEPS * h + 1.0, tag='rail', walk=False, shoot=False)
-    rl = at(R_ARCH + 0.3, -tm, 0)
-    obox('iron', [rl[0], rl[2]], [0.03, tw + 0.1], a, y1, y1 + 1.0, t=0.5)
-    obb([rl[0], rl[2]], [0.05, tw + 0.1], a, y1, y1 + 1.0, tag='rail', walk=False, shoot=False)
+    rl = at(R_ARCH + 0.3, -aw, 0)
+    obox('iron', [rl[0], rl[2]], [0.03, aw], a, y1, y1 + 1.0, t=0.5)
+    obb([rl[0], rl[2]], [0.05, aw], a, y1, y1 + 1.0, tag='rail', walk=False, shoot=False)
     STAIRS.append([[r3(v) for v in p] for p in pts])
 PTS['stairs'] = STAIRS
 

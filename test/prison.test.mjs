@@ -108,4 +108,16 @@ console.log('every guard slot walks out; every bomb slot in reach');
     assert(g2.ledge && g2.ledge.side === g.ledge.side && g.ledge.side >= 4 && !g2.captured, 'the ledge side reaches the other players: ' + (g2.ledge && g2.ledge.side)); }
   m.update(LEDGE.catch + 0.5, [near(90, 15)]); assert(m.enemies[g.id].state === 'dead' && m.enemies[g.id].fell, 'nobody caught him: he fell');
 }
+// every stair, in the middle and close to either wall, up and down again; nowhere on a landing drops you (26 Dec: the steps and
+// landings run out to the bays' walls, no slot left beside them)
+{
+  const { World: W_ } = await import('../js/game/world.js'), { buildPrison: B_ } = await import('../js/game/levels/prison.js'), LV_ = [0, 3, 6, 9.2, 12.2, 15.4], w_ = new W_({ floorY: 0 }); B_(w_, 1);
+  for (let i = 0; i < 5; i++) for (const t of [0.4, 0.7, 1.0]) {
+    const s = i % 2 ? 1 : -1, at = (r, k) => [-s * k, s * r], go = (p, r, k) => { const [x, z] = at(r, k); for (let n = 0; n < 500; n++) { const dx = x - p[0], dz = z - p[2], l = Math.hypot(dx, dz); if (l < 0.05) break; const q = Math.min(0.05, l); p = w_.move(p, dx / l * q, dz / l * q, 0.25, 1.7); } return p; };
+    const [x0, z0] = at(11.2, -t); let p = [x0, LV_[i], z0]; for (const [r, k] of [[15, -t], [15, t], [11.2, t]]) p = go(p, r, k);
+    assert.ok(Math.abs(p[1] - LV_[i + 1]) < 0.06, `stair ${i}, ${t} m out: up to the next floor (got to ${p.map(v => v.toFixed(2))})`);
+    for (const [r, k] of [[15, t], [15, -t], [11.2, -t]]) p = go(p, r, k); assert.ok(Math.abs(p[1] - LV_[i]) < 0.06, `stair ${i}: and down again (${p.map(v => v.toFixed(2))})`);
+    const y = (LV_[i] + LV_[i + 1]) / 2; for (const k of [-1.6, -0.8, 0, 0.8, 1.6]) for (const r of [14.4, 15.2, 16]) { const [x, z] = at(r, k); assert.ok(Math.abs(w_.ground(x, z, y + 0.4) - y) < 0.05, `stair ${i}: a floor all over the landing`); }
+  }
+}
 console.log('ok');

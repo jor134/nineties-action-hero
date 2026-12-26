@@ -17,9 +17,10 @@ static void split(int me,int s,int c,const float*P,int dep){nd[me].s=s;nd[me].c=
 void build(int n,const float*P,const float*col,const float*em){nt=n;COL=col;EM=em;free(tr);free(nd);free(cen);free(ord);tr=malloc(sizeof(T)*n);nd=malloc(sizeof(N)*(2*n+2));cen=malloc(12*n);ord=malloc(4*n);for(int i=0;i<n;i++){ord[i]=i;for(int k=0;k<3;k++)cen[i*3+k]=(P[i*9+k]+P[i*9+3+k]+P[i*9+6+k])/3;}nn=1;bounds(0,0,n,P);split(0,0,n,P,0);
  free(FN);FN=malloc(12*n);for(int i=0;i<n;i++){const float*p=P+i*9;V a=v(p[0],p[1],p[2]),q=nrm(crs(sub(v(p[3],p[4],p[5]),a),sub(v(p[6],p[7],p[8]),a)));FN[i*3]=q.x;FN[i*3+1]=q.y;FN[i*3+2]=q.z;}
  for(int i=0;i<n;i++){const float*p=P+ord[i]*9;V a=v(p[0],p[1],p[2]);T t={a,sub(v(p[3],p[4],p[5]),a),sub(v(p[6],p[7],p[8]),a),ord[i]};tr[i]=t;}}
+static int FRONT;   // look(): only faces seen from their front
 static int hit(V o,V d,float mx,float*tt,int*back){float inv[3]={1/(fabsf(d.x)<1e-9f?1e-9f:d.x),1/(fabsf(d.y)<1e-9f?1e-9f:d.y),1/(fabsf(d.z)<1e-9f?1e-9f:d.z)},oo[3]={o.x,o.y,o.z};int st[128],sp=0,best=-1;st[sp++]=0;
  while(sp){N*q=&nd[st[--sp]];float t0=0,t1=mx;for(int k=0;k<3;k++){float a=(q->lo[k]-oo[k])*inv[k],b=(q->hi[k]-oo[k])*inv[k];t0=fmaxf(t0,fminf(a,b));t1=fminf(t1,fmaxf(a,b));}if(t1<t0-1e-4f)continue;if(!q->c){int l=q->l;N*A=&nd[l];float c0=0,c1=0;float dd[3]={d.x,d.y,d.z};for(int k=0;k<3;k++){c0+=(A[0].lo[k]+A[0].hi[k])*dd[k];c1+=(A[1].lo[k]+A[1].hi[k])*dd[k];}if(c0<c1){st[sp++]=l+1;st[sp++]=l;}else{st[sp++]=l;st[sp++]=l+1;}continue;}
-  for(int k=q->s;k<q->s+q->c;k++){T*t=&tr[k];V p=crs(d,t->e2);float det=dot(t->e1,p);if(fabsf(det)<1e-12f)continue;float iv=1/det;V s=sub(o,t->a);float u=dot(s,p)*iv;if(u<0||u>1)continue;V w=crs(s,t->e1);float vv=dot(d,w)*iv;if(vv<0||u+vv>1)continue;float x=dot(t->e2,w)*iv;if(x>1e-3f&&x<mx){mx=x;best=t->id;*back=det<0;}}}*tt=mx;return best;}
+  for(int k=q->s;k<q->s+q->c;k++){T*t=&tr[k];V p=crs(d,t->e2);float det=dot(t->e1,p);if(fabsf(det)<1e-12f)continue;float iv=1/det;V s=sub(o,t->a);float u=dot(s,p)*iv;if(u<0||u>1)continue;V w=crs(s,t->e1);float vv=dot(d,w)*iv;if(vv<0||u+vv>1)continue;float x=dot(t->e2,w)*iv;if(x>1e-3f&&x<mx&&!(FRONT&&det<0)){mx=x;best=t->id;*back=det<0;}}}*tt=mx;return best;}
 static inline float rnd(unsigned*s){*s^=*s<<13;*s^=*s>>17;*s^=*s<<5;return(*s>>8)*(1.f/16777216);}
 static inline float sm(float t){return t<=0?0:t>=1?1:t*t*(3-2*t);}
 static V SUN;void sun(float x,float y,float z){SUN=nrm(v(x,y,z));}   // towards the sun
@@ -32,3 +33,10 @@ void trace(int n,const float*P,const float*Nr,int rays,float nearR,float farR,fl
    // daylight coming in: follow the ray off up to three more surfaces to the sky, and off patches the sun shines on
    if(indoor>0&&(k&3)==(i&3)){dn++;V o=p,D=d;float X=x,th=1;int H=h;for(int bn=0;bn<3;bn++){T*t0=0;(void)t0;V N0=v(FN[H*3],FN[H*3+1],FN[H*3+2]);if(dot(N0,D)>0)N0=mul(N0,-1);const float*c2=COL+H*3;th*=fminf(.75f,.3f+.6f*(c2[0]+c2[1]+c2[2])/3);o=add(add(o,mul(D,X)),mul(N0,.01f));float y;int q2;float cs=dot(N0,SUN);if(cs>0&&hit(o,SUN,200,&y,&q2)<0)in4+=th*cs*2.2f;float a2=6.2831853f*rnd(&s),w2=rnd(&s),r2=sqrtf(w2);V t2=fabsf(N0.x)>.5f?v(0,1,0):v(1,0,0),b2=nrm(crs(N0,t2));t2=crs(b2,N0);D=nrm(add(add(mul(t2,r2*cosf(a2)),mul(b2,r2*sinf(a2))),mul(N0,sqrtf(1-w2)+.01f)));H=hit(o,D,120,&X,&q2);if(H<0){if(D.y>-.05f)in4+=th;break;}}}}
   float m=1.f/(g*g);(void)sky;day=(day+(dn?in4/dn*hits:0))*m;float k=sqrtf(fminf(1,day*2.4f)),in=1-indoor*(1-k);out[i*4]=r0*m*in+er*m*1.6f;out[i*4+1]=g0*m*in+eg*m*1.6f;out[i*4+2]=b0*m*in+eb*m*1.6f;out[i*4+3]=bad*m;}}
+// what a line of sight from P along D meets first: out = distance, 1 if it is the back of a face (drawn from the other side only: you see
+// through it; a face drawn on both sides, two at one place, is not one)
+void look(int n,const float*P,const float*D,float*out,int*id){float*t2=malloc(4*n);
+ for(FRONT=1;FRONT>=0;FRONT--){
+ #pragma omp parallel for schedule(dynamic,1024)
+ for(int i=0;i<n;i++){float t=999;int bk=0;int h=hit(v(P[i*3],P[i*3+1],P[i*3+2]),v(D[i*3],D[i*3+1],D[i*3+2]),200,&t,&bk);if(FRONT)t2[i]=h<0?999:t;else{id[i]=h;out[i*2]=t;out[i*2+1]=bk&&t2[i]>t+.012f;}}}
+ FRONT=0;free(t2);}
