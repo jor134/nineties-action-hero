@@ -9,13 +9,13 @@ name: Package and deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, engine-check]   # engine-check: package and check only, nothing deployed
   pull_request:          # a map or change proposed on a branch: the tests run, nothing is packaged or deployed
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  group: deploy-${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -61,8 +61,25 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
-  deploy:
+  # the packaged game in a real browser and the real engine: the baked light's shaders and point colours are there and draw
+  check:
     needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: deploy
+          path: deploy
+      - run: npm i --no-save --no-audit --no-fund puppeteer-core@23
+      - run: node tools/engine_check.mjs
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

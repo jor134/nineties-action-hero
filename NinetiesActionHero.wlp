@@ -187,6 +187,20 @@
                         "mesh": "8",
                         "material": "1102"
                     }
+                },
+                {
+                    "type": "mesh",
+                    "mesh": {
+                        "mesh": "8",
+                        "material": "1103"
+                    }
+                },
+                {
+                    "type": "mesh",
+                    "mesh": {
+                        "mesh": "8",
+                        "material": "1104"
+                    }
                 }
             ]
         }
@@ -294,6 +308,42 @@
                 ]
             },
             "pipeline": "102"
+        },
+        "1103": {
+            "name": "KeepBakedLitTextured",
+            "Phong": {
+                "diffuseColor": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "ambientColor": [
+                    0.3,
+                    0.3,
+                    0.3,
+                    1.0
+                ]
+            },
+            "pipeline": "103"
+        },
+        "1104": {
+            "name": "KeepBakedLit",
+            "Phong": {
+                "diffuseColor": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "ambientColor": [
+                    0.3,
+                    0.3,
+                    0.3,
+                    1.0
+                ]
+            },
+            "pipeline": "104"
         }
     },
     "shaders": {
@@ -663,6 +713,31 @@
                 "VERTEX_COLORS": true
             },
             "name": "Baked Textured"
+        },
+        "103": {
+            "link": {
+                "name": "Phong Opaque Textured",
+                "file": "default"
+            },
+            "features": {
+                "DEPRECATED_LIGHT_ATTENUATION": true,
+                "WITH_EMISSIVE": true,
+                "WITH_FOG": true,
+                "VERTEX_COLORS": true
+            },
+            "name": "Baked Lit Textured"
+        },
+        "104": {
+            "link": {
+                "name": "Phong Opaque",
+                "file": "default"
+            },
+            "features": {
+                "DEPRECATED_LIGHT_ATTENUATION": true,
+                "WITH_EMISSIVE": true,
+                "VERTEX_COLORS": true
+            },
+            "name": "Baked Lit"
         }
     },
     "fonts": {
