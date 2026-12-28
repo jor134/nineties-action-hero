@@ -666,6 +666,14 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
   assert(G.fb.text === '' && /SENT/.test(G.fb.status), 'sent: cleared, thanked');
   globalThis.fetch = async () => ({ json: async () => ({ ok: false, why: 'off' }) }); G.fb.text = 'again'; G.menuFeedback(); await G.pick(item('fbsend')); await new Promise(r => setTimeout(r, 5));
   assert(/ISN'T SWITCHED ON YET/.test(G.fb.status) && G.fb.text === 'again', 'no Discord yet: says so, keeps the text');
+  // the headset's keyboard, as You Can't Hide uses it: a bare text box; closed: the text stays, SEND; Enter in it sends; late text waited for; none: the menu's own keyboard
+  { const d0 = globalThis.document, L = {}, set = [], x0 = G.engine.xr, w = t => new Promise(r => setTimeout(r, t || 5)), el = { style: {}, value: '', setAttribute: k => set.push(k), addEventListener: (t, f) => { L[t] = f; }, focus() { this.on = true; }, blur() { this.on = false; } };
+    globalThis.document = { createElement: t => { assert.equal(t, 'textarea'); return el; }, body: { appendChild() { } } }; G.engine.xr = { session: { isSystemKeyboardSupported: true } }; G.fb.text = ''; sent.length = 0; globalThis.fetch = async (u, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true }) }; };
+    G.pick(item('fbtype')); assert(el.on && M.page === 'fb'); assert.deepEqual([Object.keys(L), set, el.enterKeyHint], [['input'], [], undefined], 'nothing on the box but the text'); el.value = 'More maps'; L.input(); G.fbVisible(); await w(); assert(!sent.length && G.fb.text === 'More maps' && /PICK SEND/.test(M.sub));
+    await G.pick(item('fbsend')); await w(); assert.deepEqual(sent.map(b => b.text), ['More maps']); assert(/SENT/.test(M.sub) && !el.value);
+    G.pick(item('fbtype')); G.fbVisible(); el.value = 'A boat\n'; await w(150); assert.equal(sent[1].text, 'A boat', 'late, with Enter: sent');
+    await w(); G.pick(item('fbtype')); G.fbVisible(); await w(900); assert.equal(M.page, 'fbkeys', 'nothing came: the menu keyboard'); G.pick(item('fbdone')); G.pick(item('fbtype')); assert.equal(M.page, 'fbkeys', 'and from then on'); G.pick(item('fbdone')); G.fbVisible(); assert.equal(M.page, 'fb');
+    G.engine.xr = x0; globalThis.document = d0; }
   // the menu's own keyboard in the headset (28 Dec): every key hit where it is drawn, by pointing; sent as sentences; Discord's refusal shown
   { const x0 = G.engine.xr, w = () => new Promise(r => setTimeout(r, 5)); G.engine.xr = { session: {} }; sent.length = 0; G.fb.text = '';
     globalThis.fetch = async (u, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true }) }; };

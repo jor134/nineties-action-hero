@@ -180,7 +180,7 @@ export class Game {
       // dynamic resolution (dynres.js): the drawn part of each eye shrinks when frames run late
       try { this.dynres.install(); const fr = xr.session && xr.session.frameRate; if (fr) this.dynres.setRate(fr); } catch (e) { console.warn('dynamic resolution', e); }
       if (s) { xr.currentReferenceSpace = s; this.input.floorOffset = 0; } else this.input.floorOffset = 1.6;   // 'local' starts at head height
-      try { const ses = xr.session; ses.addEventListener('select', () => { this.linkSelect(); }); } catch (e) { /* no session events */ }
+      try { const ses = xr.session; ses.addEventListener('select', () => { this.fbSelect(); this.linkSelect(); }); ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible') this.fbVisible(); }); } catch (e) { /* no session events */ }   // the feedback keyboard
     });
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
     this.netHandlers();
@@ -1072,9 +1072,11 @@ export class Game {
   // the host's room settings for the lobby: open to strangers, invaders allowed (Settings), a mission in play
   roomInfo() { const N = this.net; if (!N.online || !N.isHost || this.invader) return; N.send({ t: 'open', open: N.open, inv: this.invadeOn() && this.opts.invaders !== false, live: this.mode === 'mission' }); }
   // FEEDBACK & IDEAS (21 Dec, Jordan: "I'd rather have people leave feedback in a helpful manner than leave 1 star reviews"), as in
-  // You Can't Hide: from the main menu, the pause menu and the end of a mission. Pick a topic, type on the menu's own keyboard
-  // (menuFbKeys), SEND: worker/index.js /api/feedback posts it to the game's Discord staff channel.
-  // (28 Dec) Not the headset's keyboard any more: in Jordan's video it took his words, closed on Enter and gave the game nothing
+  // You Can't Hide: from the main menu, the pause menu and the end of a mission. Pick a topic, type on the headset's own keyboard, SEND:
+  // worker/index.js /api/feedback posts it to the game's Discord staff channel.
+  // (28 Dec) The text box is You Can't Hide's to the letter, where messages do arrive: a bare textarea, no Enter label, no key handling.
+  // With the Enter handling of 25 Dec the Quest's keyboard closed and gave no text. If it ever comes back empty, the menu's own
+  // keyboard (menuFbKeys) opens instead, for the rest of the visit
   menuFeedback(from) {
     const M = this.menu, F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }); if (from) F.from = from;
     M.page = 'fb'; M.title = 'FEEDBACK & IDEAS'; M.sub = F.status || 'BUGS, IDEAS, MISSIONS OR HEROES YOU WANT: IT GOES STRAIGHT TO THE STUDIO'; this.hidePreview();   // (28 Dec: what happened, right under the title)
@@ -1084,7 +1086,7 @@ export class Game {
       'SENT WITHOUT YOUR NAME: WE READ EVERY ONE, BUT CAN\'T ANSWER HERE. PLEASE LEAVE OUT PERSONAL DETAILS.'];
     M.info = top.reverse();   // (the menu draws its info lines from the bottom up)
     const NAME = { idea: 'IDEA / FEATURE', bug: 'BUG', map: 'MISSION OR HERO REQUEST', other: 'OTHER' };
-    M.setItems([{ id: 'fbtopic', label: 'TOPIC: ' + NAME[F.topic], note: 'TAP TO CHANGE' }, { id: 'fbtype', label: F.text ? 'CHANGE YOUR MESSAGE' : 'TYPE A MESSAGE', note: 'POINT AND SHOOT THE KEYS' }, { id: 'fbsend', label: 'SEND', disabled: (F.text || '').trim().length < 3 }, { id: 'fbback', label: 'BACK' }]); M.draw();
+    M.setItems([{ id: 'fbtopic', label: 'TOPIC: ' + NAME[F.topic], note: 'TAP TO CHANGE' }, { id: 'fbtype', label: F.text ? 'CHANGE YOUR MESSAGE' : 'TYPE A MESSAGE', note: 'OPENS A KEYBOARD' }, { id: 'fbsend', label: 'SEND', disabled: (F.text || '').trim().length < 3 }, { id: 'fbback', label: 'BACK' }]); M.draw();
   }
   fbAct(id) {
     const F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }), TOP = ['idea', 'bug', 'map', 'other'];
@@ -1092,7 +1094,11 @@ export class Game {
     if (id === 'fbback') { F.status = ''; if (F.from === 'end' && this.endArgs) return this.menuEnd(...this.endArgs); if (F.from === 'pause') return this.menuPause(); return this.menuMain(); }
     if (id === 'fbtype') {
       if (!(this.engine.xr && this.engine.xr.session) && typeof prompt === 'function') { const t = prompt('Your feedback or idea (up to 500 characters):', F.text); if (t != null) { F.text = t.slice(0, 500); F.status = ''; } return this.menuFeedback(); }
-      return this.menuFbKeys();
+      const ses = this.engine.xr && this.engine.xr.session; if (this.fbOwn || !ses || !ses.isSystemKeyboardSupported || typeof document === 'undefined') return this.menuFbKeys();
+      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('textarea'); el.maxLength = 500; el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
+        document.body.appendChild(el); el.addEventListener('input', () => { this.fb.text = el.value.replace(/\s*[\r\n]+\s*/g, ' ').trimStart().slice(0, 500); this.fb.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); }); }
+      el.value = F.text; this.fbWait = true; this.fbWant = true; try { el.focus(); } catch (e) { /* again on the trigger's release: fbSelect */ }
+      F.status = 'TYPE ON THE KEYBOARD, CLOSE IT, THEN PICK SEND'; return this.menuFeedback();
     }
     if (id.startsWith('fbk:')) { if (F.text.length < 500 && !(id === 'fbk: ' && (!F.text || F.text.endsWith(' ')))) F.text += id.slice(4); return this.menuFbKeys(); }
     if (id === 'fbdel') { F.text = F.text.slice(0, -1); return this.menuFbKeys(); }
@@ -1101,12 +1107,24 @@ export class Game {
     if (id === 'fbsend') {
       if ((F.text || '').trim().length < 3) { F.status = 'TYPE A MESSAGE FIRST'; return this.menuFeedback(); }
       if (F.busy) return; F.busy = true; F.status = 'SENDING...'; this.menuFeedback();
-      const body = { topic: F.topic, text: this.engine.xr && this.engine.xr.session ? sentences(F.text) : F.text, map: this.mode === 'mission' ? this.levelId : 'dojo', hero: this.hero && this.hero.name, plat: this.unlock && this.unlock.store ? 'Quest app' : this.input.xr ? 'VR browser' : 'desktop', full: this.fullGame(), coop: !!(this.net.online && this.net.peers.size), where: F.from };
-      const done = r => { F.busy = false; if (r && r.ok) { F.text = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
+      const body = { topic: F.topic, text: F.text === F.text.toUpperCase() ? sentences(F.text) : F.text, map: this.mode === 'mission' ? this.levelId : 'dojo', hero: this.hero && this.hero.name, plat: this.unlock && this.unlock.store ? 'Quest app' : this.input.xr ? 'VR browser' : 'desktop', full: this.fullGame(), coop: !!(this.net.online && this.net.peers.size), where: F.from };
+      const done = r => { F.busy = false; if (r && r.ok) { F.text = ''; if (this.fbEl) this.fbEl.value = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
         else F.status = r && r.why === 'slow' ? 'THAT IS A LOT AT ONCE - TRY AGAIN IN A FEW MINUTES' : r && r.why === 'off' ? 'FEEDBACK ISN\'T SWITCHED ON YET - SORRY!' : r && r.why === 'empty' ? 'TYPE A MESSAGE FIRST' : r && r.why === 'discord' ? 'OUR MESSAGE BOX ISN\'T ANSWERING (' + r.code + ') - TRY AGAIN LATER' : 'COULDN\'T SEND IT (NO CONNECTION?) - TRY AGAIN LATER';
         if (this.menu.page === 'fb') this.menuFeedback(); };
       return fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false, why: 'net' })).then(done);
     }
+  }
+  fbSelect() { if (this.fbWant && this.fbEl) { this.fbWant = false; try { this.fbEl.focus(); } catch (e) { /* no keyboard */ } } }   // the keyboard wants a user's action: the trigger's release
+  fbVisible() {   // the headset's keyboard closed: its text can come a moment later; Enter in it means send
+    if (!this.fbWait) return; this.fbWait = false; this.fbWant = false; const F = this.fb, el = this.fbEl, end = Date.now() + 700;
+    const look = () => {
+      if (!el.value.trim() && Date.now() < end) return setTimeout(look, 100);
+      const raw = el.value; try { el.blur(); } catch (e) { /* gone */ } if (this.menu.page !== 'fb') return;
+      F.text = raw.replace(/\s*[\r\n]+\s*/g, ' ').trim().slice(0, 500); F.status = '';
+      if (!F.text) { this.fbOwn = true; return this.menuFbKeys(); }
+      if (/[\r\n]\s*$/.test(raw) && F.text.length > 2) return this.fbAct('fbsend');
+      F.status = 'NOT SENT YET - PICK SEND'; this.menuFeedback();
+    }; look();
   }
   menuFbKeys() {   // the keyboard on the menu: point the gun, pull the trigger
     const M = this.menu, F = this.fb, W = M.cw, gap = 8, rows = ['1234567890-', "QWERTYUIOP'", 'ASDFGHJKL,.', 'ZXCVBNM?!:/'], n = 11, kw = (W - 60 - gap * (n - 1)) / n, y0 = 232, kh = Math.min(74, (M.ch - y0 - 20 - gap * 4) / 5), at = (x, row, w) => ({ x, y: y0 + row * (kh + gap), w, h: kh }), out = [];
@@ -1114,7 +1132,7 @@ export class Game {
     rows.forEach((l, i) => l.split('').forEach((c, x) => out.push({ id: 'fbk:' + c, label: c, rect: at(30 + x * (kw + gap), i, kw) })));
     let x = 30; for (const [id, label, w] of [['fbdone', 'BACK', 1.6], ['fbword', 'DELETE WORD', 2.4], ['fbk: ', 'SPACE', 3], ['fbdel', 'DELETE', 1.8], ['fbsend', 'SEND', 2.2]]) { const pw = (W - 60 - gap * 4) * w / 11; out.push({ id, label, rect: at(x, 4, pw), disabled: id === 'fbsend' && F.text.trim().length < 3 }); x += pw + gap; }
     const lines = ['']; for (const w of F.text.split(' ')) { const l = lines[lines.length - 1], nx = l ? l + ' ' + w : w; if (nx.length > 50 && l) lines.push(w); else lines[lines.length - 1] = nx; } if (F.text.endsWith(' ') && lines[lines.length - 1]) lines[lines.length - 1] = lines[lines.length - 1].trimEnd() + ' ';
-    lines[lines.length - 1] += '_'; M.body = lines.slice(-3); M.setItems(out); M.draw();
+    lines[lines.length - 1] += '_'; M.body = F.text ? lines.slice(-3) : ['POINT AT THE KEYS AND PULL THE TRIGGER', '_']; M.setItems(out); M.draw();
   }
   menuFront() {   // bring the terminal in front of the player
     const h = this.headWorld(), f = forward(this.headYaw()); this.menu.place([h[0] + f[0] * 1.8, h[1] - 0.1, h[2] + f[2] * 1.8], this.headYaw());
