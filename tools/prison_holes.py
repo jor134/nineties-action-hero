@@ -8,7 +8,7 @@ for q in g.prims: T.append(q['W'][q['idx']].reshape(-1, 9)); own += [q['name'].r
 T = np.ascontiguousarray(np.concatenate(T), np.float32); Z = np.zeros((len(T), 3), np.float32); own = np.array(own); B.L.build(len(T), B.F(T), B.F(Z), B.F(Z))
 LV = [0.0, 3.0, 6.0, 9.2, 12.2, 15.4]; rng = np.random.default_rng(1); D2R = math.pi / 180
 def at(a, r, t, y): c, s = math.cos(a * D2R), math.sin(a * D2R); return [c * r - s * t, y, s * r + c * t]
-S = {'stairs': [], 'cells': [], 'galleries': []}
+S = {'stairs': [], 'cells': [], 'galleries': [], 'bridges': []}
 for i, a in ([(i, a) for i in range(3) for a in (315, 135)] if PV else [(i, 270 if i % 2 == 0 else 90) for i in range(5)]):
     h = (LV[i + 1] - LV[i]) / 2
     for e in (1.0, 1.65):
@@ -19,6 +19,8 @@ for i, y in enumerate(LV[:4] if PV else LV):
         if (k * 15 in (315, 135) if PV else i and k * 15 == (270 if (i - 1) % 2 == 0 else 90)): continue
         for r, t in ((15.5, 0), (15.6, 1.1), (13, -.8)): S['cells'].append(at(k * 15, r, t, y + 1.65))
         if i: S['galleries'].append(at(k * 15 + 4, 11, 0, y + 1.65))
+for y in LV[1:4] if PV else LV[1:]:
+    for a in (0, 180): S['bridges'] += [at(a, d_, 0, y + 1.65) for d_ in (1.5, 2.6, 3.06, 3.6, 6, 9.3, 9.9, 10.5)]
 N = int(os.environ.get('RAYS', 8000)); bad = 0
 WX = ((-1.517, -0.488), (0.546, 1.575)); WY = [(0.686, 2.229), (3.771, 5.314), (6.857, 8.4), (9.943, 11.486), (13.021, 14.564), (16.107, 17.65)]
 for nm, P in S.items():

@@ -129,7 +129,7 @@ export class Character {
     this.kind = kind; this.rig = RIGS[kind]; this.gfx = gfx;
     this.root = gfx.node(parent, kind); this.holder = gfx.node(this.root, kind + '-model');
     const k = this.rig.k; this.holder.setScalingLocal([k, k, k]); this.holder.setRotationLocal(qyaw(Math.PI));   // models face +Z; ours face -Z
-    const inst = gfx.engine.scene.instantiate(prefab).root, t = inst.getTransformLocal(new Float32Array(8));
+    const inst = gfx.fresh(gfx.engine.scene.instantiate(prefab).root), t = inst.getTransformLocal(new Float32Array(8));
     inst.parent = this.holder; inst.setTransformLocal(t); this.inst = inst;
     if (this.rig.gloss) { const sh = o => { for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, ...this.rig.gloss); for (const c of o.children) sh(c); }; sh(inst); }
     const byName = new Map(); const walk = o => { const n = N(o.name || ''); if (n && !byName.has(n)) byName.set(n, o); for (const c of o.children) walk(c); }; walk(inst);
@@ -613,7 +613,7 @@ export function gunModel(gfx, prefab, spec, parent, extras = []) {   // extras: 
   const o = gfx.node(parent, 'gun'), m = gfx.node(o, 'gun-model');
   if (!prefab) return o;   // model failed to load: an invisible gun still shoots
   m.setPositionLocal(spec.offset); m.setRotationLocal(qyaw(Math.PI)); m.setScalingLocal([spec.k, spec.k, spec.k]);
-  for (const pf of [prefab, ...extras]) { if (!pf) continue; const inst = gfx.engine.scene.instantiate(pf).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = m; inst.setTransformLocal(t); }
+  for (const pf of [prefab, ...extras]) { if (!pf) continue; const inst = gfx.fresh(gfx.engine.scene.instantiate(pf).root), t = inst.getTransformLocal(new Float32Array(8)); inst.parent = m; inst.setTransformLocal(t); }
   return o;
 }
 export const gunPoint = (o, local) => { const q = o.getRotationWorld([0, 0, 0, 1]), p = o.getPositionWorld([0, 0, 0]); return add(p, qrot(q, local)); };

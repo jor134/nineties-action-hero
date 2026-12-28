@@ -69,6 +69,9 @@ export class Gfx {
     for (const k of ['diffuseColor', 'ambientColor', 'specularColor', 'emissiveColor', 'fogColor', 'shininess']) { const v = get(k); if (v !== null && v !== undefined) Gfx.set(m, k, typeof v === 'number' ? v : Array.from(v)); }
     m.srcName = src.name; return m;
   }
+  // a hero's or a gun's model just put in the scene: imported materials have no ambient light of their own (black in the shade) until the
+  // game gives them the level's, at the end of the frame (game.js tuneFresh)
+  fresh(root) { (this.news = this.news || []).push(root); return root; }
   // canvasTexels: what the canvases take of the texture atlas (each its size plus a 1 px border, in 64 px tiles), for the readout
   canvasTexture(canvas) {
     try { const t = this.engine.textures.create(canvas); this.canvasTexels = (this.canvasTexels || 0) + Math.ceil((canvas.width + 2) / 64) * 64 * Math.ceil((canvas.height + 2) / 64) * 64; return t; }

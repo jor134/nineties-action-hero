@@ -14,7 +14,7 @@ export class Raptor {
   constructor(gfx, prefab, kind, parent = null) {
     this.kind = kind; this.raptor = true; this.ok = true; this.gfx = gfx; this.b = {}; this.len = {}; this.visible = true;
     this.root = gfx.node(parent, kind); this.holder = gfx.node(this.root, kind + '-model'); this.holder.setRotationLocal(qyaw(Math.PI));   // the model faces +Z; ours face -Z
-    const inst = gfx.engine.scene.instantiate(prefab).root, t = inst.getTransformLocal(new Float32Array(8)); inst.parent = this.holder; inst.setTransformLocal(t); this.inst = inst;
+    const inst = gfx.fresh(gfx.engine.scene.instantiate(prefab).root), t = inst.getTransformLocal(new Float32Array(8)); inst.parent = this.holder; inst.setTransformLocal(t); this.inst = inst;
     { const sh = o => { for (const m of o.getComponents('mesh')) if (m.material) Gfx.gloss(m.material, 0.3, 18); for (const c of o.children) sh(c); }; sh(inst); }   // wet hide, as in his film
     this.by = new Map(); const walk = o => { if (o.name && !this.by.has(o.name)) this.by.set(o.name, o); for (const c of o.children) walk(c); }; walk(inst);
     this.w = { idle: 1, walk: 0, run: 0, roar: 0 }; this.ph = { idle: Math.random(), walk: 0, run: 0, roar: 0 }; this.v = 0; this.last = null; this.bite = 0; this.downT = 0; this.yaw = 0; this.pos = [0, 0, 0];

@@ -676,13 +676,16 @@ export class Game {
     near.forEach(([p], i) => { C.lights[i].setPositionWorld([p[0], p[1] - 0.6, p[2]]); const l = C.lights[i]._l; if (l) try { l.intensity = C.pos.indexOf(p) >= C.nStreet ? 0.6 : 1.2; } catch (e) { /* mock */ } });   // ceiling lights hang lower: dimmer
   }
   bakedAmb(mt, A) { const k = m => m._index !== undefined ? m._index : m, up = this.bakedMats && [...this.bakedMats.values()].some(b => b && k(b) === k(mt)) ? BAKED_UP[this.levelId] || 1.3 : 1; return [A[0] * up, A[1] * up, A[2] * up, 1]; }
-  tuneMaterials(fog) {
+  // models added since the last frame (28 Dec, Jordan: "some players stay shaded" in matches: each hero has a near and a far model, and the
+  // one made when he first crossed that distance never got the level's light). Only the new pieces are walked
+  tuneFresh() { const L = this.gfx.news; if (!L || !L.length || !this.fog) return; this.gfx.news = []; for (const o of L) { try { this.tuneMaterials(this.fog, o); } catch (e) { /* taken away again already */ } } if (this.abil.thermalT > 0) this.thermalT = 0; }
+  tuneMaterials(fog, only = null) {
     const seen = new Set(), walk = o => { for (const c of o.children) { for (const m of c.getComponents('mesh')) { const mt = m.material; if (!mt) continue; const k = mt._index !== undefined ? mt._index : mt; if (seen.has(k)) continue; seen.add(k);
       // ambient: imported materials come with none; we give them the level's (dim at night) and keep track of them, so a later day
       // or night visit sets them again
       try { if (mt.hasParameter('fogColor')) mt.setFogColor(fog); if (mt.hasParameter('ambientColor')) { const a = mt.ambientColor; if ((a && a[0] + a[1] + a[2] < 0.01) || this.ambTuned.has(k)) { this.ambTuned.add(k); mt.setAmbientColor(this.bakedAmb(mt, this.ambient || AMBIENT)); } } } catch (e) { /* pipeline without these */ } } walk(c); } };
     this.ambTuned = this.ambTuned || new Set();
-    walk(this.engine.scene); this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); if (this.beaconMat) Gfx.set(this.beaconMat, 'fogColor', [0, 0, 0, 0]);   // the down beacon: seen across the map
+    if (only) walk({ children: [only] }); else { walk(this.engine.scene); this.gfx.news = []; } this.fog = fog; if (this.farMat) Gfx.set(this.farMat, 'fogColor', [0, 0, 0, 0]); if (this.beaconMat) Gfx.set(this.beaconMat, 'fogColor', [0, 0, 0, 0]);   // the down beacon: seen across the map
     for (const m of this.skyMats || []) Gfx.set(m, 'fogColor', [0, 0, 0, 0]);   // the painted skyline and what hits it: their haze is painted in
   }
   sunLight(L) {   // a level's sun colour and strength (the jungle at dusk); null: the scene's own
@@ -2754,7 +2757,7 @@ export class Game {
     const h = this.headWorld(); this.sfx.listener(h, qrot(this.headQuat(), [0, 0, -1]), qrot(this.headQuat(), [0, 1, 0]));
     this.netTick(dt);
     if (this.needTune && this.fog) { this.needTune = false; this.tuneMaterials(this.fog); this.thermalT = 0; }
-    this.thermalT = (this.thermalT ?? 0) - dt; if (this.thermalT <= 0) { this.thermalT = 2; this.thermal(!!this.hero.thermal && this.abil.thermalT > 0 && (this.mode === 'mission' || this.mode === 'dojo')); }
+    this.tuneFresh(); this.thermalT = (this.thermalT ?? 0) - dt; if (this.thermalT <= 0) { this.thermalT = 2; this.thermal(!!this.hero.thermal && this.abil.thermalT > 0 && (this.mode === 'mission' || this.mode === 'dojo')); }
     I.endFrame();
   }
   pointer() {   // laser from the gun hand (or the screen centre on desktop) at the terminal

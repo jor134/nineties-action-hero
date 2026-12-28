@@ -132,7 +132,8 @@ def cylwall(mat, r, y0, y1, a0, a1, inward=False, t=2.0, seg_deg=3.0, vfix=None)
         tri_add(mat, [[A, B, C], [A, C, D]], [[(u0, v0), (u1, v0), (u1, v1)], [(u0, v0), (u1, v1), (u0, v1)]], N=[[n0, n1, n1], [n0, n1, n0]])
 def annulus(mat, r0, r1, y, a0, a1, up=True, t=2.0, seg_deg=3.0):
     """a flat ring (floor if up, ceiling if not) between radii r0 and r1, angles a0..a1 (degrees); u, v from x, z (t m a repeat)"""
-    if r1 - r0 > 3 and r0 > 5 and mat in ('cell', 'stone'):
+    if mat == 'cell' and not up: mat, t = 'concrete', 2.0   # ceilings: plain (28 Dec: the wall's picture put its green band across them)
+    if r1 - r0 > 3 and r0 > 5 and mat in ('cell', 'stone', 'concrete'):
         m = math.ceil((r1 - r0) / 1.5); return [annulus(mat, r0 + (r1 - r0) * j / m, r0 + (r1 - r0) * (j + 1) / m, y, a0, a1, up, t, seg_deg) for j in range(m)]
     n = max(1, int(math.ceil((a1 - a0) / seg_deg)))
     for k in range(n):
@@ -410,10 +411,9 @@ for D_ in DOORS:
     obox('concrete', [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2], [(R_OUT - R_IN) / 2 + 0.12, DOOR_W / 2 + 0.22], D_, 2.6, 2.95, t=1.0)
 if PV: cylwall('dark', Z_IN - 0.05, LV[FLOORS], CEIL, 0, 360, t=1.0)   # the closed floors' windows: dark behind their bars
 # the arcade of cell fronts (whitewashed; both faces: the model's is one-sided)
-ARC = whole(src_tris({16})); c = ARC.mean(1); ARC = ARC[(c[:, 1] < (LV[FLOORS] if PV else CEIL + 0.05)) & (np.linalg.norm(c[:, [0, 2]], axis=1) < 12.3)]
-tri_add('cell', ARC, arc_uv(ARC))
-ARC2 = ARC[:, ::-1].copy(); tri_add('cell', ARC2, arc_uv(ARC2))
-print('shell from the model:', len(OUT), 'wall,', len(BARS), 'bars,', len(ARC) * 2, 'arcade triangles')
+# (28 Dec, Jordan: "get rid of that arched texture... to each cell": the model's arcade of cell fronts, a paper-thin wall with an arch to
+# every cell, is left out; the cells stand open between their party walls)
+print('shell from the model:', len(OUT), 'wall,', len(BARS), 'bars')
 
 # ---------------------------------------------------------------- the outside of the building: plinth, cornice, the parapet
 _dw = math.degrees(DOOR_W / 2 / R_OUT)   # (17 Dec, Jordan: "a band on the ground at the front entrance": the plinth ran across the doorway, and the
@@ -483,7 +483,8 @@ for i, y in enumerate(LV[:FLOORS]):
         ring(RW0, RW1, dh, wt, tag='wall', walk=False)
         # the bridges across the well to the tower: stone slab, iron railings both sides
         for b in BRIDGES:
-            r0, r1 = R_TOWER + 0.02, R_RAIL + 0.05; c_ = pol(b, (r0 + r1) / 2)
+            r0, r1 = R_TOWER - 0.12, R_RAIL - 0.06; c_ = pol(b, (r0 + r1) / 2)   # into the tower's round wall, up to the gallery
+            q = pol(b, R_RAIL + 0.06); obox('concrete', [q[0], q[2]], [0.18, BRIDGE_W / 2], b, y - 0.24, y + 0.012, t=1.0)   # the sill where it meets the gallery
             obox('stone', [c_[0], c_[2]], [(r1 - r0) / 2, BRIDGE_W / 2], b, y - 0.25, y, t=1.5)
             obb([c_[0], c_[2]], [(r1 - r0) / 2, BRIDGE_W / 2], b, y - 0.25, y, tag='bridge')
             for sd in (-1, 1):
@@ -499,9 +500,6 @@ for i, y in enumerate(LV[:FLOORS]):
             INT_LAMPS.append([r3(q[0]), r3(ly), r3(q[2])])
     else:
         ring(R_ARCH - 0.04, R_IN + 0.1, -0.3, 0.0, tag='floor')   # the ground floor stands on the height field; this is its cells' floor
-    # the arcade's colliders: its piers (the openings left free) up to the arches, the band above them
-    ring(R_ARCH - 0.07, R_ARCH + 0.07, y, y + ARCH_H, gaps=arch_gaps(i), tag='wall', walk=False)
-    ring(R_ARCH - 0.07, R_ARCH + 0.07, y + ARCH_H, top - 0.25 if i + 1 < len(LV) else CEIL, tag='wall', walk=False)
     # the cells' party walls (whitewashed, painted green below), radial, every bay
     for k in range(24):
         a = k * BAY + BAY / 2; r0, r1 = R_ARCH + 0.06, R_IN + 0.02; c_ = pol(a, (r0 + r1) / 2)
@@ -593,7 +591,9 @@ for i, y in enumerate(LV[:FLOORS]):
     for c, w in dg:   # the doorways' reveals and lintel
         for sd in (-1, 1):
             q = pol(c + sd * w / 2, (R_TOWER + R_TW) / 2); obox('concrete', [q[0], q[2]], [(R_TOWER - R_TW) / 2 + 0.03, 0.04], c + sd * w / 2, y, dh, t=1.0)
-        q = pol(c, (R_TOWER + R_TW) / 2); obox('concrete', [q[0], q[2]], [(R_TOWER - R_TW) / 2 + 0.03, TOWER_DOOR[0] / 2 + 0.04], c, dh - 0.05, dh + 0.12, t=1.0)
+        # its threshold, room floor to bridge (28 Dec, Jordan: "a gap between the bridge and the tower": there was none, 30 cm of nothing)
+        q = pol(c, (R_TOWER + R_TW) / 2); obox('concrete', [q[0], q[2]], [(R_TOWER - R_TW) / 2 + 0.12, TOWER_DOOR[0] / 2 + 0.03], c, y - 0.24, y + 0.012, t=1.0)
+        obox('concrete', [q[0], q[2]], [(R_TOWER - R_TW) / 2 + 0.03, TOWER_DOOR[0] / 2 + 0.04], c, dh - 0.05, dh + 0.12, t=1.0)
     for k in range(12):
         a = k * 30 + 15; p = pol(a, R_TOWER + 0.02)
         obox('dark', [p[0], p[2]], [0.02, 0.22], a, y + 1.3, y + 2.3, t=1.0, skip=('bottom', 'top'))
@@ -604,6 +604,7 @@ for i, y in enumerate(LV[:FLOORS]):
     # the room's floor (the ground floor's is the hall's) and ceiling
     annulus('stone', 0, R_TW, y, 0, 360, t=2.0, seg_deg=10)
     if i: ring(0, R_TOWER + 0.06, y - 0.25, y, tag='floor'); annulus('cell', 0, R_TW, y - 0.25, 0, 360, up=False, t=3.0, seg_deg=10)
+    if i + 1 == len(LV): annulus('cell', 0, R_TW, CEIL, 0, 360, up=False, t=3.0, seg_deg=10)   # the top room had none: you looked up the empty tower
     # a lamp in the middle of the ceiling
     box('lamp', [-0.2, top - 0.4, -0.2], [0.2, top - (0.25 if i + 1 < len(LV) else 0), 0.2], t=1.0); INT_LAMPS.append([0.0, r3(top - 0.3), 0.0])
     if i == CONTROL_LV:
@@ -727,11 +728,7 @@ for (a, r, rot) in [(60, 7.0, 20), (120, 7.0, -30), (200, 7.2, 10), (240, 6.5, 6
     p = pol(a, r); obox('wood', [p[0], p[2]], [1.2, 0.08], a + rot, 0, 0.95, t=1.0); obb([p[0], p[2]], [1.2, 0.1], a + rot, 0, 0.95, tag='table', walk=False, shoot=True)
     q = pol(a + 4, r + 0.8); obox('wood', [q[0], q[2]], [1.1, 0.18], a + rot, 0, 0.45, t=1.0)
 for D_ in DOORS: gp_ = pol(D_, R_TOWER + 1.6); obox('concrete', [gp_[0], gp_[2]], [0.3, 1.4], D_, 0, 1.1, t=1.0); obb([gp_[0], gp_[2]], [0.3, 1.4], D_, 0, 1.1, tag='sandbags', walk=False)
-# cover on the galleries: laundry carts and mattresses the prisoners dragged out
-for i in range(1, FLOORS):
-    for (a, r) in [(40 + i * 37, 10.4), (150 + i * 23, 10.4), (220 + i * 41, 10.4), (320 - i * 17, 10.4)] if not PV else [(a_ + i * 9 + k, 10.4) for k in (0, 180) for a_ in (22, 62, 92)]:   # against the wall: the gallery left free behind
-        if in_gap(a, [(b, 20) for b in ((315, 135) if PV else (S_BAY, N_BAY))] + [(0, 18), (180, 18)]): a += 25
-        p = pol(a, r); obox('blanket', [p[0], p[2]], [0.15, 0.6], a, LV[i], LV[i] + 1.0, t=1.0); obb([p[0], p[2]], [0.18, 0.6], a, LV[i], LV[i] + 1.0, tag='cover', walk=False)
+# (28 Dec, Jordan: the green blocks along the galleries, meant as cover, are gone: every cell's walls are cover already)
 # hanging lamps in the hall (lit at night: dark bulbs by day)
 for k in range(8):
     p = pol(k * 45, 8.0); box('lamp', [p[0] - 0.18, 17.2, p[2] - 0.18], [p[0] + 0.18, 17.5, p[2] + 0.18], t=1.0); INT_LAMPS.append([r3(p[0]), 17.2, r3(p[2])])
