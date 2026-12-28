@@ -34,16 +34,23 @@ assert.deepEqual(al[0].target.sha256_cert_fingerprints, [twa.fingerprints[0].val
 // (21 Dec) in-game feedback: posted to the Discord webhook secret as an embed, mentions off, no name; off without the secret; empty
 // refused; 3 in 10 minutes from one address
 {
-  const posts = [], f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { posts.push([u, JSON.parse(o.body)]); return new Response(null, { status: 204 }); };
+  const posts = [], f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { posts.push([u, JSON.parse(o.body)]); return Response.json({ id: '1', channel_id: '2' }); };
   const fb = (b, env, ip = '1.2.3.4') => W.fetch(new Request('https://x/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify(b) }), env).then(r => r.json());
   const env = { DISCORD_FEEDBACK_WEBHOOK: 'https://discord.example/hook' };
   assert.deepEqual(await fb({ text: 'more maps please' }, {}), { ok: false, why: 'off' }, 'no webhook secret: off');
   assert.deepEqual(await fb({ text: ' ' }, env), { ok: false, why: 'empty' });
   assert.deepEqual(await fb({ topic: 'bug', text: 'Fell through the  floor\n@everyone', map: 'dam', hero: 'RAMON', plat: 'Quest app', full: true, coop: false, where: 'end' }, env), { ok: true });
-  const [u, body] = posts[0]; assert.equal(u, env.DISCORD_FEEDBACK_WEBHOOK); assert.deepEqual(body.allowed_mentions, { parse: [] }, 'mentions off');
-  assert.equal(body.embeds[0].title, 'Bug'); assert.equal(body.embeds[0].description, 'Fell through the floor @everyone'); assert.match(body.embeds[0].footer.text, /Map: dam.*Hero: RAMON.*Quest app.*Full game.*Solo.*From: end/);
+  const [u, body] = posts[0]; assert.equal(u, env.DISCORD_FEEDBACK_WEBHOOK + '?wait=true'); assert.deepEqual(body.allowed_mentions, { parse: [] }, 'mentions off');
+  assert.equal(body.content, '**Bug:** Fell through the floor @everyone'); assert.match(body.embeds[0].description, /Map: dam.*Hero: RAMON.*Quest app.*Full game.*Solo.*From: end/);
   await fb({ text: 'two' }, env); await fb({ text: 'three' }, env); assert.deepEqual(await fb({ text: 'four' }, env), { ok: false, why: 'slow' }, 'the fourth in 10 minutes: slow down');
   assert.deepEqual(await fb({ text: 'another player' }, env, '5.6.7.8'), { ok: true }, 'someone else can still send');
+  // (28 Dec) "sent" only if Discord shows the message it made; a forum channel gets a thread title; a webhook pasted with quotes or spaces still works
+  globalThis.fetch = async () => new Response(null, { status: 204 }); assert.equal((await fb({ text: 'gone?' }, env, '9.0.0.1')).ok, false, 'no message back: not sent');
+  globalThis.fetch = async (u, o) => { const b = JSON.parse(o.body); return b.thread_name ? Response.json({ id: '3' }) : new Response('{}', { status: 400 }); }; assert.equal((await fb({ text: 'to a forum' }, env, '9.0.0.2')).ok, true);
+  globalThis.fetch = async () => new Response('{}', { status: 404 }); assert.deepEqual(await fb({ text: 'deleted hook' }, env, '9.0.0.3'), { ok: false, why: 'discord', code: 404 });
+  // opened in a browser: says how it stands, never the address
+  let asked = ''; globalThis.fetch = async u => { asked = u; return Response.json({ name: 'In-game feedback', channel_id: '77', token: 'SECRET' }); };
+  const say = await (await W.fetch(new Request('https://x/api/feedback'), { DISCORD_FEEDBACK_WEBHOOK: ' "https://discord.example/hook" ' })).text(); assert.equal(asked, 'https://discord.example/hook'); assert(/^WORKING/.test(say) && /77/.test(say) && !/SECRET|discord\.example/.test(say), say);
   globalThis.fetch = f0;
 }
 console.log('ok');

@@ -4,6 +4,8 @@ name = "nineties-action-hero"
 account_id = "e37b95c47053f5e118361fd33bd3ed4d"   # not a secret: which Cloudflare account to deploy to
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
+# values added in the dashboard as plain variables survive a deploy (28 Dec: without this every push wiped them)
+keep_vars = true
 
 [build]
 # copies static/ into deploy/ before upload, whatever deploy command Cloudflare runs

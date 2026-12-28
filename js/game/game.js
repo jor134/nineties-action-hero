@@ -1077,14 +1077,14 @@ export class Game {
   // Quest promises no key events, only the text itself, so a new line in the text counts as Enter as well as the key
   menuFeedback(from) {
     const M = this.menu, F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }); if (from) F.from = from;
-    M.page = 'fb'; M.title = 'FEEDBACK & IDEAS'; M.sub = 'BUGS, IDEAS, MISSIONS OR HEROES YOU WANT: IT GOES STRAIGHT TO THE STUDIO'; this.hidePreview();
+    M.page = 'fb'; M.title = 'FEEDBACK & IDEAS'; M.sub = F.status || 'BUGS, IDEAS, MISSIONS OR HEROES YOU WANT: IT GOES STRAIGHT TO THE STUDIO'; this.hidePreview();   // (28 Dec: what happened, right under the title)
     const words = F.text ? F.text.split(/\s+/) : [], lines = []; let cur = '';
     for (const w of words) { if ((cur + ' ' + w).trim().length > 72) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) lines.push(cur);
     const top = [F.text ? 'YOUR MESSAGE (' + F.text.length + '/500):' : 'YOUR MESSAGE: NOTHING YET - PICK TYPE A MESSAGE', ...lines.slice(0, 4).map(l => '  ' + l), ...(lines.length > 4 ? ['  ...'] : []),
-      'SENT WITHOUT YOUR NAME: WE READ EVERY ONE, BUT CAN\'T ANSWER HERE. PLEASE LEAVE OUT PERSONAL DETAILS.', ...(F.status ? [F.status] : [])];
+      'SENT WITHOUT YOUR NAME: WE READ EVERY ONE, BUT CAN\'T ANSWER HERE. PLEASE LEAVE OUT PERSONAL DETAILS.'];
     M.info = top.reverse();   // (the menu draws its info lines from the bottom up)
     const NAME = { idea: 'IDEA / FEATURE', bug: 'BUG', map: 'MISSION OR HERO REQUEST', other: 'OTHER' };
-    M.setItems([{ id: 'fbtopic', label: 'TOPIC: ' + NAME[F.topic], note: 'TAP TO CHANGE' }, { id: 'fbtype', label: F.text ? 'TYPE AGAIN' : 'TYPE A MESSAGE', note: 'THE HEADSET KEYBOARD' }, { id: 'fbsend', label: 'SEND', disabled: (F.text || '').trim().length < 3 }, { id: 'fbback', label: 'BACK' }]); M.draw();
+    M.setItems([{ id: 'fbtopic', label: 'TOPIC: ' + NAME[F.topic], note: 'TAP TO CHANGE' }, { id: 'fbtype', label: F.text ? 'TYPE AGAIN' : 'TYPE A MESSAGE', note: 'THE HEADSET KEYBOARD' }, { id: 'fbsend', label: /^NOT SENT/.test(F.status) ? 'SEND IT NOW' : 'SEND', disabled: (F.text || '').trim().length < 3 }, { id: 'fbback', label: 'BACK' }]); M.draw();
   }
   fbAct(id) {
     const F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }), TOP = ['idea', 'bug', 'map', 'other'];
@@ -1092,13 +1092,16 @@ export class Game {
     if (id === 'fbback') { F.status = ''; this.fbBlur(); if (F.from === 'end' && this.endArgs) return this.menuEnd(...this.endArgs); if (F.from === 'pause') return this.menuPause(); return this.menuMain(); }
     if (id === 'fbtype') {
       if (typeof document === 'undefined') return;
-      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('textarea'); el.maxLength = 501; el.enterKeyHint = 'send'; el.setAttribute('aria-label', 'Your feedback'); el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
-        document.body.appendChild(el); el.addEventListener('keydown', e => { if (e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); this.fbEnter(); } });
+      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('input'); el.type = 'text'; el.maxLength = 501; el.enterKeyHint = 'send'; el.setAttribute('aria-label', 'Your feedback'); el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
+        // one line in a form (28 Dec): Enter then sends the form, whichever way the headset's keyboard says it (a key, a new line, or only 'done')
+        const form = document.createElement('form'); form.style.cssText = 'position:fixed;left:0;top:0;margin:0'; form.appendChild(el); document.body.appendChild(form); form.addEventListener('submit', e => { if (e.preventDefault) e.preventDefault(); this.fbEnter(); });
+        el.addEventListener('beforeinput', e => { if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { if (e.preventDefault) e.preventDefault(); this.fbEnter(); } });
+        el.addEventListener('keydown', e => { if (e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); this.fbEnter(); } });
         el.addEventListener('input', () => { if (/[\r\n]/.test(el.value)) return this.fbEnter(); F.text = el.value.slice(0, 500); F.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); }); }
       const ses = this.engine.xr && this.engine.xr.session;
       if (!ses) { const t = typeof prompt === 'function' ? prompt('Your feedback or idea (up to 500 characters):', F.text) : null; if (t != null) { F.text = t.slice(0, 500); F.status = ''; } return this.menuFeedback(); }
       if (!ses.isSystemKeyboardSupported) { F.status = 'THIS HEADSET HAS NO KEYBOARD IN VR - SORRY!'; return this.menuFeedback(); }
-      el.value = F.text; this.fbWant = true; try { el.focus(); } catch (e) { /* needs the trigger's release: fbSelect */ }
+      el.value = F.text; this.fbAt = 0; this.fbWant = true; try { el.focus(); } catch (e) { /* needs the trigger's release: fbSelect */ }
       F.status = 'TYPE ON THE KEYBOARD, THEN PRESS ENTER TO SEND'; return this.menuFeedback();
     }
     if (id === 'fbsend') {
@@ -1112,9 +1115,9 @@ export class Game {
     }
   }
   fbSelect() { if (this.fbWant && this.fbEl) { this.fbWant = false; try { this.fbEl.focus(); } catch (e) { /* no keyboard */ } } }   // the keyboard wants a user's action: the trigger's release
-  fbVisible() { const F = this.fb; if (!F || !this.fbEl) return; this.fbWant = false; F.text = this.fbEl.value.slice(0, 500); if (F.status.startsWith('TYPE ON')) F.status = F.text.trim().length < 3 ? '' : 'NOT SENT YET: PICK SEND'; this.fbBlur(); if (this.menu.page === 'fb') this.menuFeedback(); }   // keyboard closed: back in the game
+  fbVisible() { const F = this.fb; if (!F || !this.fbEl) return; this.fbWant = false; F.text = this.fbEl.value.slice(0, 500); if (F.status.startsWith('TYPE ON')) F.status = F.text.trim().length < 3 ? '' : 'NOT SENT YET - PICK SEND IT NOW'; this.fbBlur(); if (this.menu.page === 'fb') this.menuFeedback(); }   // keyboard closed: back in the game
   fbEnter() {   // Enter on the keyboard: put it away and send
-    const F = this.fb, el = this.fbEl; if (!F || !el || F.busy) return; F.text = el.value.replace(/[\r\n]+/g, ' ').trim().slice(0, 500); el.value = F.text; this.fbWant = false; F.status = ''; this.fbBlur(); return this.fbAct('fbsend');
+    const F = this.fb, el = this.fbEl; if (!F || !el || F.busy || Date.now() - (this.fbAt || 0) < 700) return; this.fbAt = Date.now(); /* one Enter can arrive in two ways */ F.text = el.value.replace(/[\r\n]+/g, ' ').trim().slice(0, 500); el.value = F.text; this.fbWant = false; F.status = ''; this.fbBlur(); return this.fbAct('fbsend');
   }
   fbBlur() { try { this.fbEl && this.fbEl.blur(); } catch (e) { /* gone */ } }
   menuFront() {   // bring the terminal in front of the player
