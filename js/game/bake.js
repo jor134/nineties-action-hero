@@ -36,3 +36,20 @@ export function applyBake(G, buf) {
   }
   return o === B.length ? { meshes: out, left } : null;
 }
+// Light baked onto a map's pieces made in code (28 Dec: the Dam's rooms had none; tools/bake_map.py writes assets/<map>_geo.bin): the same
+// pieces, cut finer where the light changes, with a colour on every point. 'loose' pieces (they move from game to game) are left out.
+// File: 'BKG1', u32 hash of the pieces it was made for, u32 length of a JSON list [kind, points, indices], the list, then per kind
+// positions f32x3, texture coordinates f32x2, normals s8x4, colours u8x4, indices u32
+export const FIXED = G => Object.keys(G).filter(k => k !== 'loose' && G[k].count);
+export const geoHash = G => hash(Object.fromEntries(FIXED(G).map(k => [k, G[k]])));
+export function unpackGeo(G, buf) {
+  const D = new DataView(buf), B = new Uint8Array(buf); if (B.length < 12 || String.fromCharCode(...B.slice(0, 4)) !== 'BKG1' || D.getUint32(4, true) !== geoHash(G)) return null;
+  const n = D.getUint32(8, true), out = {}; let o = 12 + n;
+  for (const [k, v, c] of JSON.parse(new TextDecoder().decode(B.slice(12, 12 + n)))) {
+    const f = q => { const a = new Float32Array(buf.slice(o, o + q * 4)); o += q * 4; return a; }, pos = f(v * 3), uv = f(v * 2), nrm = new Float32Array(v * 3), col = new Float32Array(v * 4);
+    for (let i = 0; i < v; i++) for (let x = 0; x < 3; x++) nrm[i * 3 + x] = D.getInt8(o + i * 4 + x) / 127; o += v * 4;
+    for (let i = 0; i < v * 4; i++) col[i] = B[o + i] / 255; o += v * 4;
+    const I = new Uint32Array(buf.slice(o, o + c * 4)); o += c * 4; out[k] = { vertexCount: v, pos, uv, nrm, col, idx: v > 65535 ? I : new Uint16Array(I) };
+  }
+  return o === B.length ? out : null;
+}

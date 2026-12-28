@@ -9,7 +9,7 @@ import { Q } from './junglepvp_layout.js';
 
 export const MID = [0, 0, -62], SOUTH = 34;   // the middle of the yard; the fence across the road
 export const JUNGLEPVP = {
-  id: 'junglepvp', title: 'PVP: THE JUNGLE BASE', time: 3600, arena: true,
+  id: 'junglepvp', geoLight: 'assets/junglepvp_geo.bin', title: 'PVP: THE JUNGLE BASE', time: 3600, arena: true,
   terrain: JUNGLE.terrain, height: JUNGLE.height, sky: JUNGLE.sky, fog: JUNGLE.fog, sun: JUNGLE.sun, sunShadow: { range: 60, cascades: 2 },
   hide: /^jg-((banana|veg|rock|bark|palm)-[6-9]|(ground|tree|palm)-[7-9]|jeep)/,   // the road beyond the fence: not drawn (a third of the map's leaves)
   start: Q.spots.slice(0, 3), startYaw: 0, lz: Q.spots[0],

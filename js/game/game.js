@@ -23,7 +23,7 @@ import { PVP_METHODS } from './pvp.js';
 import { Abilities, HEROES , heroMoves, lockables, pickLimb } from './heroes.js';
 import { Sparring, SPAR } from './spar.js';
 import { DOJO, buildDojo, RING } from './levels/dojo.js';
-import { applyBake } from './bake.js';
+import { applyBake, unpackGeo } from './bake.js';
 import { MeshAttribute } from '@wonderlandengine/api';
 import { DynRes } from './dynres.js';
 // the missions: the map model, its height field, the builder (colliders, objectives, this run's picks), trees to plant
@@ -45,7 +45,8 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const splitsAmount = (t, len = 1.4) => { if (t === null || t === undefined || !(len > 0) || t < 0 || t > len) return 0; const k = t < 0.3 ? t / 0.3 : t > len - 0.35 ? (len - t) / 0.35 : 1; return k * k * (3 - 2 * k); };
 // pieces with baked light get more ambient, so a map stays about as bright as before and only its corners and depths go darker
 // (Jordan, 25 Dec, on the dojo: "a little bit darker or dimmer"): 0.92 over the map's mean baked light, tools/bake_map.py prints it
-const BAKED_UP = { jungle: 1.35, junglepvp: 1.35, dam: 1.25, city: 1.5, prison: 1.55, futurecity: 1.4, battlefield: 1.4, battlepvp: 1.4, prisonpvp: 1.55, cave: 1.35 };
+const BAKED_UP = { jungle: 1.35, junglepvp: 1.35, dam: 1.25, city: 1.95, prison: 1.55, futurecity: 1.4, battlefield: 1.4, battlepvp: 1.4, prisonpvp: 1.55, cave: 1.35 };
+const GEO_UP = 1.95;   // how much more ambient light the pieces made in code get with their baked light (the Dam's rooms)
 const AMBIENT = [0.3, 0.31, 0.34, 1];   // imported materials' ambient light (a level's sky can set its own: the city at night)
 const WIRE_X = [-0.07, 0, 0.07];   // the city bombs' three wires (red, blue, yellow) across the front, x in the bomb's frame
 const CIVS = ['civ_m1', 'civ_m2', 'civ_m3', 'civ_f1', 'civ_f2', 'cop_m', 'cop_f'];   // You Can't Hide's civilians and police: the city's hostages
@@ -283,7 +284,15 @@ export class Game {
     for (const f of this.mapFiles || []) if (this.loadedFiles) this.loadedFiles.delete(f);   // the atlas readout: no longer loaded
     this.mapTex = new Set(); this.mapKeys = []; this.mapFiles = []; this.mapLevel = null; this.mapRoot = null;
   }
-  drawGeo(G, matFor) { for (const [k, g] of Object.entries(G)) if (g.count) this.gfx.draw(this.levelRoot, g, matFor(k) || this.mat.concrete, k); }
+  // a map's pieces made in code; with the light baked for them (D.geoLight, js/game/bake.js unpackGeo) drawn with it, else as they are
+  drawGeo(G, matFor, light = null) {
+    let B = null; if (light && this.opts.baked !== false) { try { B = unpackGeo(G, light); } catch (e) { console.warn('baked rooms', e); } if (!B) console.warn('baked rooms: made for other pieces (python3 tools/bake_map.py ' + this.levelId + '_geo)'); }
+    for (const [k, g] of Object.entries(G)) if (g.count) { const src = matFor(k) || this.mat.concrete, mat = B && B[k] && this.geoMat(src), mesh = mat && this.gfx.mesh(B[k]); this.gfx.draw(this.levelRoot, mesh || g, mesh ? mat : src, k); }
+  }
+  geoMat(src) {   // a material that also draws the baked light (it goes with the map: dropMap); brighter, as the baked light only takes away
+    const C = this.bakedMats = this.bakedMats || new Map(), key = m => m._index !== undefined ? m._index : m; for (const b of C.values()) if (b && key(b) === key(src)) return src;   // a map's own, swapped already
+    if (!C.has(key(src))) { const m = this.gfx.bakedLit(src), a = src.ambientColor || [0.45, 0.45, 0.45]; if (m) Gfx.set(m, 'ambientColor', [a[0] * GEO_UP, a[1] * GEO_UP, a[2] * GEO_UP, 1]); C.set(key(src), m); } return C.get(key(src));
+  }
   // the dojo's music: the trailer's synthwave track (absounds, 80s Super Hero Retro Synthwave, Pixabay), quietly under everything,
   // turned down while someone dances (Jean-Claude Dam's dance plays the club's track) - Jordan, 15 Dec
   musicGain() { return DOJO_MUSIC * (this.opts.musicVol ?? 75) / 100; }   // SETTINGS > MUSIC - / +
@@ -377,6 +386,7 @@ export class Game {
       if (D.bld && !this.prefabs['bld_' + level]) this.prefabs['bld_' + level] = await this.engine.loadGLTF(D.bld);
       for (const pr of D.props || []) if (!this.prefabs['prop_' + pr.model]) this.prefabs['prop_' + pr.model] = await this.engine.loadGLTF(pr.file);   // a level's own models (the tower's lifts)
       for (const [k, f] of Object.entries(D.models || {})) if (!this.prefabs[k]) this.prefabs[k] = await this.engine.loadGLTF(f);   // a level's own people (the prison's prisoners): freed with the map
+      if (D.geoLight && !(this.geoBuf && this.geoBuf.id === level)) { this.geoBuf = null; try { const r = await fetch(D.geoLight); if (r.ok === false) throw new Error(r.status); this.geoBuf = { id: level, b: await r.arrayBuffer() }; } catch (e) { console.warn('baked rooms', e); } }   // without it: the old light
       this.mapModels = Object.keys(D.models || {});
       this.mapFiles = [D.terrain, D.bld, ...(D.props || []).map(pr => pr.file), ...Object.values(D.models || {})].filter(Boolean);
       this.mapLevel = level; this.mapKeys = ['map_' + level, ...(D.bld ? ['bld_' + level] : []), ...(D.props || []).map(pr => 'prop_' + pr.model)];
@@ -425,7 +435,7 @@ export class Game {
     if (LV.trees) this.plantTrees(TREES, this.L.floorY);
     // (mapMats: pieces added in code that wear one of the map's own materials: { kind: the name of a node that has it })
     const own = k => { const re = D.mapMats && D.mapMats[k]; let m = null; const find = o => { if (re.test(o.name || '')) for (const c of o.getComponents('mesh')) if (c.material) { m = c.material; return; } for (const c of o.children) if (!m) find(c); }; if (re && this.mapRoot) find(this.mapRoot); return m; };
-    this.drawGeo(L.geo, k => own(k) || this.mat[k]);
+    this.drawGeo(L.geo, k => own(k) || this.mat[k === 'loose' ? 'metal' : k], this.geoBuf && this.geoBuf.id === level ? this.geoBuf.b : null);
     this.engine.scene.clearColor = SK.sky; this.levelSky = SK.sky.slice(); this.sunShadows(true, D.sunShadow);
     this.mission = new Mission(L.def, this.world, seed);
     // (invade) the host takes in the invaders already in the room; an invader waits for his terrorist (out of sight, not at the heroes' start)
@@ -581,7 +591,7 @@ export class Game {
       const mt = m.material, key = mt && (mt._index !== undefined ? mt._index : mt); if (!mt || seenM.has(key)) continue; seenM.add(key);
       const nm = ((o.name || '').match(/^ct-([a-z_]+?)(-|$)/) || [])[1]; if (!nm) continue;
       if (GROUND.has(nm)) Gfx.set(mt, 'diffuseColor', night ? [0.42, 0.42, 0.45, 1] : [1, 1, 1, 1]);
-      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', this.bakedAmb(mt, night ? [0.3, 0.29, 0.31, 1] : AMBIENT)); }   // (18 Dec: 0.2 -> 0.3, the buildings readable away from the lamps)
+      if (WALLS.has(nm)) { this.ambTuned.delete(key); Gfx.set(mt, 'ambientColor', this.bakedAmb(mt, night ? [0.3, 0.29, 0.31, 1] : this.ambient || AMBIENT)); }   // (18 Dec: 0.2 -> 0.3, the buildings readable away from the lamps)
     }
     for (const o of nodes) {
       const n = o.name || '';

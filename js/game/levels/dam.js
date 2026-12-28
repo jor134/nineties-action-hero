@@ -20,7 +20,7 @@ const F = FLOOR, CAT = 45.0, MEZ = 44.0;                        // turbine hall 
 export const BOSS_MELEE = { reach: 1.15, wind: 0.55, dmg: 20, cool: 1.2, push: 0.5 };
 
 export const DAM = {
-  id: 'dam', title: 'MISSION 02: THE DAM', time: 1800, brief: 'KILL THE BUSINESSMAN ON THE DAM - DISARM 5 CHARGES - FREE 3 HOSTAGES',
+  id: 'dam', geoLight: 'assets/dam_geo.bin', title: 'MISSION 02: THE DAM', time: 1800, brief: 'KILL THE BUSINESSMAN ON THE DAM - DISARM 5 CHARGES - FREE 3 HOSTAGES',
   terrain: 'assets/dam.glb', height: 'assets/dam_height.bin',
   sky: [0.62, 0.72, 0.84, 1], fog: 0.0016, sun: { dir: [0.45, -0.8, 0.4], color: [1, 0.95, 0.85], intensity: 2.2 },
   start: [[-272, 0, -60], [-272, 0, -58.5], [-272, 0, -61.5]], startYaw: E,   // west end of the car park, facing east
@@ -185,7 +185,8 @@ const doorsOn = (axis, at, a, b, extra = []) => [...DOORS0.filter(d => d.axis ==
   DAM.route = [DAM.start[0], [-240, 0, -58], [-202, 0, -60], [-202, 0, -88], [-202.4, 0, -101], ...['E4', 'E3', 'E2', 'E1', 'ehW', 'yard', 'eOut', 'eS2', 'pdS', 'pdN', 'eC', 'eNi', 'eNo', 'hF', 'hE', 'hN', 'aS', 'cor', 'cD', 'lob', 'aN', 'pN', ...Array.from({ length: 21 }, (_, i) => 'k' + i), 'LZ'].map(n)];
 }
 export function buildDam(world, seed = 1) {
-  const L = DAM, G = { house: new Geo(), concrete: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), crate: new Geo(), rail: new Geo(), trim: new Geo(), lz: new Geo(), red: new Geo(), lamp: new Geo(), dark: new Geo(), yellow: new Geo(), blue: new Geo(), green: new Geo(), orange: new Geo(), wood: new Geo() };
+  PR = rng(4242);
+  const L = DAM, G = { loose: new Geo(), house: new Geo(), concrete: new Geo(), floor: new Geo(), roof: new Geo(), metal: new Geo(), screen: new Geo(), crate: new Geo(), rail: new Geo(), trim: new Geo(), lz: new Geo(), red: new Geo(), lamp: new Geo(), dark: new Geo(), yellow: new Geo(), blue: new Geo(), green: new Geo(), orange: new Geo(), wood: new Geo() };
   const box = (g, min, max, tile = 1, opts = null, skip = null) => { if (g) G[g].box(min, max, tile, skip); if (opts !== false) world.addBox(min, max, g || 'wall', opts || {}); };
   // a wall along a plane with door gaps. side 0: centred (inside both ways); +1 / -1: lines the model's wall on its + / - side only
   const wall = (axis, at, a, b, y0, y1, side = 0, doors = [], g = 'house', th = 0.3, opts = null) => {
@@ -323,7 +324,7 @@ export function buildDam(world, seed = 1) {
   const hostages = [], hz = new Set();
   { const s = shuffle(L.hostageSlots.filter(s => s.zone.startsWith('tower')))[0]; if (s) { hostages.push(s); hz.add(s.zone); } }   // one up on the dam
   for (const s of shuffle(L.hostageSlots)) { if (hostages.length >= L.hostageCount) break; if (!hz.has(s.zone)) { hostages.push(s); hz.add(s.zone); } }
-  for (const s of charges) if (s.prop) { const [a, b, c, d, h] = s.prop, g = gnd((a + c) / 2, (b + d) / 2); box('metal', [a, g - 0.2, b], [c, g + h, d]); }
+  for (const s of charges) if (s.prop) { const [a, b, c, d, h] = s.prop, g = gnd((a + c) / 2, (b + d) / 2); G.loose.box([a, g - 0.2, b], [c, g + h, d], 1); world.addBox([a, g - 0.2, b], [c, g + h, d], 'metal', {}); }   // (its own kind: not in the baked light, it changes with the seed)
   // order charges along the route (start to finish) so the HUD lists them in the order you'll meet them
   const order = ['carpark', 'ehall', 'east', 'hall', 'west', 'annex', 'tower1', 'tower2', 'tower3'];   // the way you meet them: in at the east hall, out of the entrance block, along the dam charges.sort((p, q) => order.indexOf(p.zone) - order.indexOf(q.zone));
 
@@ -359,7 +360,7 @@ export function wayOut(from, gnd, W = DAM.ways) {
 // ---------- furnishing: storage and plant machinery in the big halls, the intake towers' rooms ----------
 // Everything at floor level is cover (solid, stops bullets); pipes and trays overhead are only drawn. Placed clear of the routes
 // in DAM.ways, the patrols and the charge and hostage slots.
-const PR = rng(4242);   // the same crates for every player
+let PR = rng(4242);   // the same crates for every player, every time: started again for each build (28 Dec: it ran on from the last visit, so two players could have different crates)
 function furnish(G, box, world, wall, lamp, ceiling, floor, part) {
   const F_ = FLOOR, solid = (min, max) => world.addBox(min, max, 'prop', { walk: false });
   // pallet racking: uprights every 2.7 m along its length, orange beams at each level, a pallet of boxes on most bays
