@@ -60,7 +60,8 @@ export class MatrixMenu extends Panel {
     });
     this.draw();
   }
-  layout() {   // item rectangles (cells: an 8-wide keypad grid)
+  layout() {   // item rectangles (cells: an 8-wide keypad grid; rect: where the item says)
+    if (this.items.length && this.items[0].rect) return this.items.map(it => it.rect);
     if (this.items.length && this.items[0].cell) { const cols = 8, cw = 96, chh = 64, x0 = (this.cw - cols * (cw + 10)) / 2; return this.items.map((it, i) => ({ x: x0 + (i % cols) * (cw + 10), y: 180 + Math.floor(i / cols) * (chh + 10), w: cw, h: chh })); }
     const n = this.items.length, top = 190, bw = this.cw * 0.62, bh = Math.min(70, (this.ch - top - 80) / Math.max(1, n) - 12);
     return this.items.map((it, i) => ({ x: (this.cw - bw) / 2, y: top + i * (bh + 12), w: bw, h: bh }));
@@ -68,13 +69,15 @@ export class MatrixMenu extends Panel {
   draw() {
     const g = this.g; g.drawImage(this.rain, 0, 0); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, 0, this.cw, this.ch);
     g.shadowColor = GREEN; g.shadowBlur = 14; this.text(this.title, this.cw / 2, 70, 52, '#d8ffe0', 'center'); g.shadowBlur = 0;
-    this.text(this.sub, this.cw / 2, 125, 24, GREEN, 'center');
+    this.text(this.sub, this.cw / 2, 125, this.fit(this.sub, 24, this.cw - 50), GREEN, 'center');
+    if (this.page === 'fbkeys' && this.body) this.body.forEach((l, i) => this.text(l, 36, 124 + i * 36, 30, '#ffffff'));   // what's typed so far
     this.layout().forEach((r, i) => {
       const it = this.items[i], hot = i === this.hover && !it.disabled;
       g.fillStyle = hot ? 'rgba(53,255,107,0.28)' : 'rgba(0,30,8,0.75)'; g.fillRect(r.x, r.y, r.w, r.h);
       g.strokeStyle = it.disabled ? '#0b4a1b' : hot ? '#c8ffd4' : GREEN; g.lineWidth = hot ? 4 : 2; g.strokeRect(r.x, r.y, r.w, r.h);
       const col = it.disabled ? '#1d6b33' : hot ? '#ffffff' : GREEN;
-      if (it.cell) this.text(it.label, r.x + r.w / 2, r.y + r.h / 2, 34, hot ? '#ffffff' : GREEN, 'center');
+      if (it.rect) this.text(it.label, r.x + r.w / 2, r.y + r.h / 2, this.fit(it.label, 38, r.w - 14), it.disabled ? col : hot ? '#ffffff' : GREEN, 'center');
+      else if (it.cell) this.text(it.label, r.x + r.w / 2, r.y + r.h / 2, 34, hot ? '#ffffff' : GREEN, 'center');
       else {
         // label left, note right on one line if both fit; if not, label above and note below, each shrunk to the box (no overlaps)
         const lbl = (hot ? '> ' : '') + it.label, room = r.w - 44; let ls = Math.min(30, r.h * 0.5), ns = 20;
