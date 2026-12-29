@@ -1,6 +1,6 @@
 // PvP's match rooms (22 Dec, Jordan): one Durable Object per match code, up to 16 players. The rules, the hits, the bots and the scores are
 // js/game/pvpmatch.js; this holds the sockets, runs its clock (PVP.hz times a second while a match is on, twice a second in the lobby) and
-// tells the PvP lobby how full it is. For now only headsets with DEV open get in: worker/index.js checks their ticket first.
+// tells the PvP lobby how full it is. For players with the full game (28 Dec, Jordan): a headset without it is told so and let go.
 // Unlike the co-op rooms these sockets don't hibernate: the clock runs as long as someone is in, and stops with the last one out.
 import { Match, PVP } from '../js/game/pvpmatch.js';
 import { Heightfield, World } from '../js/game/world.js';
@@ -22,7 +22,8 @@ export class PvpRoom {
     let n = 0, sec = 0; p.seen = Date.now();
     server.addEventListener('message', ev => {
       const t = Date.now(); if (t - sec > 1000) { sec = t; n = 0; } if (++n > 90 || typeof ev.data !== 'string' || ev.data.length > 2048) return;   // nobody floods it
-      p.seen = t; let d; try { d = JSON.parse(ev.data); } catch (e) { return; } try { m.message(p, d); } catch (e) { console.error('pvp message', d && d.t, e); } this.clock();
+      p.seen = t; let d; try { d = JSON.parse(ev.data); } catch (e) { return; } if (d && d.t === 'hello' && !d.paid) { bye(); try { server.close(1008, 'full game only'); } catch (e) { /* closed */ } return; }
+      const pr = m.priv; try { m.message(p, d); } catch (e) { console.error('pvp message', d && d.t, e); } if (m.priv !== pr) this.report(); this.clock();
     });
     const bye = () => { if (gone) return; gone = true; m.leave(p); this.clock(); this.report(); };
     server.addEventListener('close', () => { bye(); try { server.close(1000, 'bye'); } catch (e) { /* closed */ } }); server.addEventListener('error', bye); p.bye = () => { bye(); try { server.close(1000, 'quiet'); } catch (e) { /* closed */ } };
@@ -37,7 +38,7 @@ export class PvpRoom {
     }, fast ? 1000 / PVP.hz : 500);
   }
   async report() {   // quick match: how many people are in (a bot gives up its place)
-    const n = this.m.humans.length; if (!this.code || !this.env.LOBBY) return; try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('pvp')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code: this.code, n, max: PVP.max, open: n < PVP.max }) }); } catch (e) { /* best effort */ }
+    const n = this.m.humans.length; if (!this.code || !this.env.LOBBY) return; try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('pvp')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code: this.code, n, max: PVP.max, open: n < PVP.max && !this.m.priv }) }); } catch (e) { /* best effort */ }
   }
 }
 

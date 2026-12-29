@@ -87,7 +87,7 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
-assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'settings', 'credits', 'fb', 'discord'], 'main page: lobby, missions, settings, credits (DEV inside it), feedback');
+assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'pvp', 'settings', 'credits', 'fb', 'discord'], 'main page: lobby, missions, settings, credits (DEV inside it), feedback');
 g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'mis:city', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and the three missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');

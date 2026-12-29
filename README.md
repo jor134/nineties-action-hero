@@ -226,7 +226,7 @@ the intro film and a "Get it on the Meta Horizon Store" button. The app opens `/
 year-long `nah_app` cookie; a TWA's `android-app://` referrer also counts, and the splash page forwards itself to the game inside the
 Quest app. To play in a browser while developing, open `/?app=1` once. Everything else (assets, APIs, rooms, upload.html) is open.
 
-**PvP (DEV only for now):** DEV > PVP: up to 16 on the cave map, the Jungle Base or the middle of the Future Battlefield (the host picks: `js/game/levels/pvpmaps.js`), teams or free for all, bots. `worker/match.js` (one Durable Object `PvpRoom` a match, binding `PVP`, `/ws/pvp/<CODE>`) runs `js/game/pvpmatch.js` 15 times a second: it judges every hit, keeps health and scores and plays the bots; `js/game/pvp.js` is the headset's side. Needs the ticket `/api/dev` gives for the right PIN. Tests: `test/pvp.test.mjs`, `test/pvpgame.test.mjs`.
+**PvP (everyone with the full game, 28 Dec):** main menu > PVP: up to 16 on the cave map, the Jungle Base or the middle of the Future Battlefield (the host picks: `js/game/levels/pvpmaps.js`), teams (take and hold areas A, B, C: `node tools/pvp_zones.mjs`; at 0 health you go down and a teammate can revive you) or free for all, bots. `worker/match.js` (one Durable Object `PvpRoom` a match, binding `PVP`, `/ws/pvp/<CODE>`) runs `js/game/pvpmatch.js` 15 times a second: it judges every hit, keeps health and scores and plays the bots; `js/game/pvp.js` is the headset's side. Needs the ticket `/api/dev` gives for the right PIN. Tests: `test/pvp.test.mjs`, `test/pvpgame.test.mjs`.
 
 ## Free game + full-game add-on
 The store app is free: the dojo, The Jungle Base and Ramon / John McEllans / Ethan Prey (progress.js `FREE_MAPS`, `START_HEROES`).

@@ -11,7 +11,7 @@
 //   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
 //   Variables and Secrets). No PIN set: writing is refused.
 
-import { ticket, goodTicket } from './match.js';
+import { ticket } from './match.js';
 export { PvpRoom } from './match.js';
 
 const MAX_PLAYERS = 3, MAX_INVADERS = 2;   // heroes; players as terrorists (21 Dec, invade) on top
@@ -21,7 +21,7 @@ export const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_
     sha256_cert_fingerprints: ['21:A4:54:8D:14:45:81:71:98:24:07:B7:0F:AA:C0:97:2C:05:8B:46:64:1C:AC:5B:11:A6:4F:1C:F8:71:FE:D9'] } }];
 
 const FB_LOOK = { t: 0, say: '' };
-const FB_SEEN = new Map();   // /api/feedback: when each address last sent (this Worker instance)
+const FB_SEEN = new Map(), PV_SEEN = new Map();   // /api/feedback: when each address last sent (this Worker instance)
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -31,11 +31,12 @@ export default {
       const id = env.ROOMS.idFromName(m[1]), r = new Request(req); r.headers.set('x-room', m[1]);
       return env.ROOMS.get(id).fetch(r);
     }
-    // PvP (22 Dec, Jordan: under the dev lock for now): /ws/pvp/<CODE>, a match for up to 16 (worker/match.js); /api/pvp/quick, the code of the
-    // fullest match with room. Both want the ticket the DEV PIN gives (?k=)
+    // PvP (22 Dec; 28 Dec, Jordan: out of the dev lock, for everyone with the full game - worker/match.js turns the others away):
+    // /ws/pvp/<CODE>, a match for up to 16 (worker/match.js); /api/pvp/quick, the code of the fullest open match with room. One address can't
+    // open them by the hundred
     const pv = url.pathname.match(/^\/(?:ws\/pvp\/([A-Z0-9]{4})|api\/pvp\/(quick))$/);
     if (pv) {
-      if (!await goodTicket(env.DEV_PIN || env.HANDS_PIN, url.searchParams.get('k'))) return new Response('{"error":"dev only"}', { status: 403, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+      const ip = req.headers.get('cf-connecting-ip') || '', now = Date.now(), seen = (PV_SEEN.get(ip) || []).filter(t => now - t < 6e4); if (seen.length >= 40) return new Response('{"error":"slow"}', { status: 429, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); seen.push(now); PV_SEEN.set(ip, seen); if (PV_SEEN.size > 5000) PV_SEEN.clear();
       if (pv[2]) return env.LOBBY.get(env.LOBBY.idFromName('pvp')).fetch('https://lobby/quick?max=16');
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
       const r = new Request(req); r.headers.set('x-room', pv[1]); return env.PVP.get(env.PVP.idFromName(pv[1])).fetch(r);
@@ -95,7 +96,7 @@ export default {
       let pin = ''; try { pin = String((await req.json()).pin || ''); } catch (e) { /* no body */ }
       const enc = new TextEncoder(), x = enc.encode(pin), y = enc.encode(String(want)); let diff = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
       if (diff) { await new Promise(r => setTimeout(r, 1000)); return new Response('{"ok":false}', { status: 403, headers: h }); }
-      return new Response(JSON.stringify({ ok: true, ticket: await ticket(want) }), { headers: h });   // ticket: what PvP's server asks for
+      return new Response(JSON.stringify({ ok: true, ticket: await ticket(want) }), { headers: h });   // ticket: proof of the PIN for the server (PvP asked for it until 28 Dec; nothing does now)
     }
     // a player's progression (js/game/progress.js): which missions they've finished. One Store object per player id (made on the headset)
     const pg = url.pathname.match(/^\/api\/progress\/([a-z0-9]{16,40})$/);

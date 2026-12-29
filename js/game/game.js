@@ -87,6 +87,8 @@ export const ENDING_FILM = { src: 'media/ending.mp4', after: 'battlefield' };
 export const MISSION_FILMS = { jungle: 'media/mission_jungle.mp4', dam: 'media/mission_dam.mp4', city: 'media/mission_city.mp4', prison: 'media/mission_prison.mp4', futurecity: 'media/mission_futurecity.mp4', battlefield: 'media/mission_battlefield.mp4' };
 
 // typed all in capitals on the menu's keyboard: written as sentences
+// a shot at someone lying on the ground (a downed player in PvP): a low body along the way he lies
+function hitLying(o, d, at, yaw, range) { const f = forward(yaw), a = [at[0] - f[0] * 0.7, at[1] + 0.25, at[2] - f[2] * 0.7], b = [at[0] + f[0] * 0.7, at[1] + 0.25, at[2] + f[2] * 0.7], h = segSeg(o, addScaled(o, d, range), a, b); return h.d < 0.34 ? { t: Math.max(0.01, h.s * range), part: 'body' } : null; }
 export const sentences = t => t.toLowerCase().replace(/(^|[.?!]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bi\b/g, 'I');
 export class Game {
   // rig: { player, cam, left, right } objects from the scene (see the .wlp)
@@ -821,11 +823,12 @@ export class Game {
     M.setItems([
       { id: 'lobby', label: 'LOBBY', note: this.mp ? 'YOUR PVP MATCH' : online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
       { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, JUNGLE, DAM, DOWNTOWN, PRISON, FUTURE CITY, BATTLEFIELD' },
+      { id: 'pvp', label: 'PVP', note: this.fullGame() ? 'UP TO 16 PLAYERS AND BOTS: HOLD THE AREAS, FREE FOR ALL' : 'WITH THE FULL GAME: UP TO 16 PLAYERS AND BOTS' },
       { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
       { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },
       { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'BUGS, IDEAS, MAPS AND HEROES YOU WANT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
       { id: 'discord', label: 'JOIN OUR DISCORD', note: 'FIND A CREW, GET HELP, TELL US WHAT TO MAKE' },
-      ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES' }]),
+      ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES, PVP' }]),
     ]); M.draw(); this.hidePreview();
   }
   // A web page from the menu (22 Dec, the Discord invite), as in You Can't Hide: in the headset it opens on the trigger's release (the
@@ -839,7 +842,7 @@ export class Game {
   // the full game's page (17 Dec): what it adds, BUY (Meta's own purchase dialog), RESTORE (ask Meta again)
   menuFull(status = '') {
     const M = this.menu, U = this.unlock; M.page = 'fullgame'; M.title = 'THE FULL GAME'; M.sub = 'FULL GAME: THE WHOLE CREW  -  ' + (U ? U.price : 'US$14.99'); this.hidePreview();
-    M.info = ['FREE: THE DOJO, THE JUNGLE BASE, RAMON, JOHN MCELLANS AND ETHAN PREY', 'ADDS: THE DAM, DOWNTOWN, THE PRISON, FUTURE CITY, THE FUTURE BATTLEFIELD AND SIX MORE HEROES TO UNLOCK'];
+    M.info = ['FREE: THE DOJO, THE JUNGLE BASE, RAMON, JOHN MCELLANS AND ETHAN PREY', 'ADDS: THE DAM, DOWNTOWN, THE PRISON, FUTURE CITY, THE FUTURE BATTLEFIELD, SIX MORE HEROES TO UNLOCK, AND PVP FOR UP TO 16'];
     const store = !!(U && U.store);
     M.setItems(this.fullGame() ? [{ id: 'fullback', label: 'YOU HAVE THE FULL GAME', note: 'BACK' }] : [
       { id: 'buyfull', label: 'BUY  ' + (U ? U.price : 'US$14.99'), note: store ? 'ONE PURCHASE, YOURS TO KEEP' : 'ONLY IN THE APP FROM THE META HORIZON STORE', disabled: !store },
@@ -953,7 +956,7 @@ export class Game {
   menuDev() {
     const M = this.menu; M.page = 'dev'; M.title = 'DEV'; M.sub = 'TOOLS FOR BUILDING THE GAME'; this.hidePreview();
     M.setItems([
-      { id: 'pvp', label: 'PVP: UP TO 16 PLAYERS', note: 'TEAMS, FREE FOR ALL, BOTS' },
+      { id: 'pvp:frames', label: 'PVP FRAME TEST', note: 'HOW FAST EACH MAP RUNS WITH 16 HEROES' },
       { id: 'ped', label: 'PEDESTALS', note: 'HERO DETAIL, TEXTURE ATLAS' },
       { id: 'unlockall', label: 'UNLOCK EVERYTHING: ' + (this.prog.all ? 'ON' : 'OFF'), note: 'EVERY MISSION AND HERO ON THIS HEADSET (TESTING)' },
       { id: 'baked', label: 'BAKED LIGHT: ' + (this.opts.baked !== false ? 'ON' : 'OFF'), note: this.opts.baked !== false && this.bakeBad ? this.bakeBad + ': SHOWING THE OLD LIGHT' : 'THE DOJO NOW, MAPS FROM THEIR NEXT START (ONLY THIS HEADSET)' },
@@ -1026,7 +1029,7 @@ export class Game {
     const pin = this.devPin; this.menu.status = 'CHECKING...'; this.menuDevLock(); let ok = false;
     try { const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }) }); const j = r && r.ok ? await r.json() : null; ok = !!(j && j.ok); if (ok && j.ticket) store.set('devTicket', j.ticket); /* what PvP's server asks for */ } catch (e) { /* offline: stays locked */ }
     if (this.menu.page !== 'devlock') return;
-    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; if (this.pinFor === 'pvp') this.menuPvp(); else this.menuDev(); this.pinFor = null; if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
+    this.devPin = ''; if (ok) { this.devOk = true; store.set('devOk', true); this.menu.status = ''; this.menuDev(); if (this.heroesDone) this.testHeroes(); } else { this.menu.status = 'WRONG PIN'; this.menuDevLock(); }
   }
   menuJoin() {
     const M = this.menu; M.page = 'join'; M.title = 'JOIN A ROOM'; M.sub = 'CODE: ' + (this.joinCode + '____').slice(0, 4).split('').join(' ');
@@ -1190,7 +1193,7 @@ export class Game {
     else if (id === 'resetprog') { this.prog = new Progress(null); this.prog.all = false; store.set('unlockAll', false); store.set('progress', this.prog.data());
       if (typeof fetch === 'function' && this.pid) fetch('/api/progress/' + this.pid, { method: 'DELETE' }).catch(() => {});   // the Worker's copy too (it never forgets otherwise)
       if (!this.prog.heroOpen(this.heroId)) this.setHero(START_HEROES[0]); this.platesRefresh(); this.menu.status = 'PROGRESS RESET'; this.menuDev(); }
-    else if (id === 'devlock') { if (this.mp) this.pvpLeave(); this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
+    else if (id === 'devlock') { this.devOk = false; store.set('devOk', false); if (this.hero.hidden && !this.opts.heroTest) this.setHero(START_HEROES[0]); if (this.mode === 'dojo' && (this.displays || []).some(D => D.slot.test)) this.enterDojo(); else this.menuMain(); }   // their pedestals go too
     else if (id === 'cancel' && this.menu.page === 'devlock') this.menuCredits();
     else if (id === 'cancel') { if (this.joinPvp) { this.joinPvp = false; this.menuPvp(); } else this.menuLobby(); }
     else if (id === 'fit') this.menuFit();
@@ -1524,7 +1527,7 @@ export class Game {
     // sprint burst: click the move stick (desktop: Shift); it drains a meter and stops when you let go of the stick
     const moveHand = this.opts.hand === 'R' ? I.L : I.R, l = Math.hypot(mx, mz);
     const boost = this.abil.sprint(dt, this.p.alive && (xr ? I.pressed(moveHand, 'stickBtn') : I.keyPressed('ShiftLeft') || I.keyPressed('ShiftRight')), this.p.alive && l > 0.3);
-    let sp = this.p.alive ? SPEED * boost * (this.hero.pace || 1) * this.woundSpeed() * (this.crouched ? 0.5 : 1) : this.mp ? 0 : 0.4;
+    let sp = this.p.alive ? SPEED * boost * (this.hero.pace || 1) * this.woundSpeed() * (this.crouched ? 0.5 : 1) : this.mp && !this.mp.down ? 0 : 0.4;
     // John Mcellans: crouch (off-hand B / Y, desktop X) to fit through the vents; no standing up under a low ceiling
     if (this.hero.crawl && this.p.alive && (xr ? I.pressed(this.offHand, 'b') : I.keyPressed('KeyX'))) this.setCrouch(!this.crouched);
     // flight (Neo): hold B on the right controller (desktop: Space); fly where you look with the stick, hover without it; let go and you fall
@@ -2463,7 +2466,7 @@ export class Game {
   raycastShot(o, d, range) {
     const w = this.world.ray(o, d, range); let best = w ? { t: w.t, kind: 'world' } : null; const near = h => (!best || h.t < best.t);
     if (this.mission) {
-      this.mission.enemies.forEach((e, i) => { if (!e.alive) return; const h = hitPerson(o, d, e.pos, e.yaw, e.kneeling ? 'kneel' : 'stand', range); if (h && near(h)) best = { t: h.t, kind: 'enemy', id: i, part: h.part }; });
+      this.mission.enemies.forEach((e, i) => { if (!e.alive) return; const h = e.lie ? hitLying(o, d, e.pos, e.lieYaw || 0, range) : hitPerson(o, d, e.pos, e.yaw, e.kneeling ? 'kneel' : 'stand', range); if (h && near(h)) best = { t: h.t, kind: 'enemy', id: i, part: h.part }; });
       this.mission.hostages.forEach((hs, i) => { if (hs.dead || hs.safe) return; const h = hitPerson(o, d, hs.pos, hs.yaw, hs.freed ? 'stand' : 'kneel', range); if (h && near(h)) best = { t: h.t, kind: 'hostage', id: i }; });
     }
     if (this.mode === 'dojo' && this.targets) this.targets.forEach((tg, i) => {
@@ -2552,10 +2555,10 @@ export class Game {
     });
     this.mission.hostages.forEach((h, i) => { if (!h.freed && !h.dead) check('free', i, add(h.pos, [0, 0.9, 0]), h.prog, 'HOSTAGE - FREE', add(h.pos, [0, 2.1, 0])); });   // grip at his chest; the label over his head (it was inside him)
     // revive a downed teammate
-    if (!this.mp) for (const r of this.remotes.values()) {
-      if (!r.pose || r.pose.alive !== false || (HEROES[r.pose.hk] || {}).pair) continue; const bp = r.rag ? r.rag.get(0) : r.pose.b, hp = [bp[0], (r.beacon ? r.beacon.getPositionWorld([0, 0, 0])[1] : bp[1]) + 0.35, bp[2]];   // his body on the ground, not his head in his room
+    for (const r of this.remotes.values()) {
+      if (!r.pose || r.pose.alive !== false || (this.mp ? !r.pvpDown || this.pvpFoe(r.pvpSlot) : (HEROES[r.pose.hk] || {}).pair)) continue; const bp = r.rag ? r.rag.get(0) : r.pose.b, hp = [bp[0], (r.beacon ? r.beacon.getPositionWorld([0, 0, 0])[1] : bp[1]) + 0.35, bp[2]];   // his body on the ground, not his head in his room
       if (dist(head, hp) < 4) shown = shown || { pos: hp, prog: (r.revive || 0) / 2, txt: 'TEAMMATE DOWN - HOLD GRIP TO REVIVE' };
-      if (hands.some(H => dist(this.input.xr ? H.pos : head, hp) < (this.input.xr ? 0.7 : 2.2) && holding(H.h))) { r.revive = (r.revive || 0) + dt; if (r.revive > 2) { r.revive = 0; this.net.send({ t: 'revive', to: r.id }); this.say('TEAMMATE REVIVED'); } }
+      if (hands.some(H => dist(this.input.xr ? H.pos : head, hp) < (this.input.xr ? 0.7 : 2.2) && holding(H.h))) { r.revive = (r.revive || 0) + dt; if (this.mp) { if (!((r.revT = (r.revT || 0) - dt) > 0)) { r.revT = 0.15; this.mp.net.raw({ t: 'rev', e: r.pvpSlot }); } r.revive = Math.min(2, r.revive); } /* a match: the server counts, and brings him back */ else if (r.revive > 2) { r.revive = 0; this.net.send({ t: 'revive', to: r.id }); this.say('TEAMMATE REVIVED'); } } else if (this.mp) r.revive = 0;
     }
     if (shown) { this.label.show(true); this.label.place(shown.lab || add(shown.pos, [0, 0.35, 0]), yawOf(norm(sub([head[0], 0, head[2]], [shown.pos[0], 0, shown.pos[2]]))) + Math.PI); this.label.set([shown.txt], { bar: shown.prog, center: true }); }
     else this.label.show(false);
@@ -3206,10 +3209,10 @@ export class Game {
       const feetY = P.b[1], down = P.alive === false;
       c.place(addScaled([r.s[0], down ? feetY : feetY - (1.7 - clamp(r.s[1] - feetY, 0.6, 1.75)), r.s[2]], forward(y), -0.05), y);
       r.downT = down ? (r.downT || 0) + dt : 0;
-      this.downBeacon(r, down && !this.mp, feetY, dt);
+      this.downBeacon(r, down && (!this.mp || (r.pvpDown && !this.pvpFoe(r.pvpSlot))), feetY, dt); const crawls = !this.mp || r.pvpDown;
       if (down) {
         r.wasDown = true; if (!r.show.folded) { r.show.folded = true; if (c.armsReal) c.armsReal(); }   // each model that lay on the ground is stood up again before it is next seen alive
-        if (this.mp || !this.downCrawl(r, c, feetY, y, dt)) { if (r.rag && !this.mp) this.crawlDrag(r, feetY, dt); this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); }   // (no crawl clip: the ragdoll, dragged)
+        if (!crawls || !this.downCrawl(r, c, feetY, y, dt)) { if (r.rag && crawls) this.crawlDrag(r, feetY, dt); this.ragDeath(r, c, r.downT, 0, y, dt, dist(this.headWorld(), r.pose.b), null, feetY); }   // (no crawl clip: the ragdoll, dragged)
         setActive(r.show.gun, false); if (r.show.dual) setActive(r.show.dual, false); continue;
       }
       if (r.rag || r.ragTried || r.wasDown) { if (r.rag) this.rags.delete(r.rag); r.rag = null; r.ragTried = false; r.ragPrev = null; r.wasDown = false; r.crawlPin = null; r.crawlT = 0; r.crawlAt = null; r.crawlV = 0; r.crawlCT = 0; r.crawlYaw = undefined; }
@@ -3248,6 +3251,7 @@ export class Game {
     if (this.hudBars) {
       const rows = (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr && this.p.alive ? this.abil.bars(this.hero.power && !this.morphFrom ? this.power : null) : [];
       const MB = (this.morphFrom ? HEROES[this.morphFrom] : this.hero).morph; if (MB && rows.length !== undefined && this.p.alive && (this.mode === 'mission' || this.mode === 'dojo') && this.input.xr) rows.push({ label: 'FACE', icon: 'face', color: '#b26bff', frac: this.morphFrom ? this.morphT / MB.time : 1 - (this.morphCool || 0) / MB.recharge, state: this.morphFrom ? 'on' : this.morphCool > 0 ? 'wait' : 'ready' });
+      const ZB = this.mp && this.input.xr && this.pvpZoneBar(); if (ZB) rows.unshift(ZB);
       const show = rows.length > 1 || (rows.length === 1 && rows[0].state !== 'ready'); this.hudBars.show(show);
       if (show) { const q = this.headQuat(), h = this.headWorld(); const hb = this.hudBars.rowH * Math.min(rows.length, 7); this.hudBars.obj.setPositionWorld(add(h, qrot(q, [0, 0.43 - hb / 2, -0.8]))); this.hudBars.obj.setRotationWorld(qmul(q, qaxis([1, 0, 0], 0.48))); this.hudBars.draw(rows); }   // (17 Dec, Jordan: at ~28 degrees up, near the top of your view - 45 was out of it: it moves with your head, so looking up never reached it)
     }

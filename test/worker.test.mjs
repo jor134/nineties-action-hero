@@ -56,4 +56,7 @@ assert.deepEqual(al[0].target.sha256_cert_fingerprints, [twa.fingerprints[0].val
   const say = await (await W.fetch(new Request('https://x/api/feedback'), { DISCORD_FEEDBACK_WEBHOOK: ' "https://discord.example/hook" ' })).text(); assert.equal(asked, 'https://discord.example/hook'); assert(/^WORKING/.test(say) && /77/.test(say) && !/SECRET|discord\.example/.test(say), say);
   globalThis.fetch = f0;
 }
+// PvP for everyone (28 Dec): no PIN; the lobby answers, a match opens, one address can't open them by the hundred
+{ const got = []; const ns = n => ({ idFromName: x => x, get: x => ({ fetch: async r => { got.push([n, x, typeof r === 'string' ? r : r.url]); return new Response('{"code":null}'); } }) }), E = { LOBBY: ns('lobby'), PVP: ns('pvp') }, q = (u, h = {}) => W.fetch(new Request('https://x' + u, { headers: { 'cf-connecting-ip': '5.5.5.5', ...h } }), E);
+  assert.equal((await q('/api/pvp/quick')).status, 200); assert.equal((await q('/ws/pvp/ABCD')).status, 426); assert.equal((await q('/ws/pvp/ABCD', { Upgrade: 'websocket' })).status, 200); assert.deepEqual(got.map(g => g.slice(0, 2)), [['lobby', 'pvp'], ['pvp', 'ABCD']]); let last = 0; for (let k = 0; k < 60; k++) last = (await q('/api/pvp/quick')).status; assert.equal(last, 429); }
 console.log('ok');

@@ -9,7 +9,7 @@ import { Q } from './prisonpvp_spots.js';
 
 export const MID = [0, 0, 0], YARD = P.yard;   // the middle: the tower's ground-floor room
 export const PRISONPVP = {
-  id: 'prisonpvp', title: 'PVP: THE PRISON', time: 3600, arena: true,
+  id: 'prisonpvp', zoneSign: [2.1, 0.45], title: 'PVP: THE PRISON', time: 3600, arena: true,
   terrain: 'assets/prisonpvp.glb', height: PRISON.height, sky: PRISON.sky, fog: PRISON.fog, ambient: PRISON.ambient, sun: PRISON.sun, sunShadow: PRISON.sunShadow, backdrop: PRISON.backdrop,
   hideUnseen: true,   // a player behind walls (another floor, round the gallery) isn't drawn
   start: Q.spots.slice(0, 3), startYaw: 0, lz: Q.spots[0],
