@@ -48,6 +48,9 @@ assert.deepEqual(al[0].target.sha256_cert_fingerprints, [twa.fingerprints[0].val
   globalThis.fetch = async () => new Response(null, { status: 204 }); assert.equal((await fb({ text: 'gone?' }, env, '9.0.0.1')).ok, false, 'no message back: not sent');
   globalThis.fetch = async (u, o) => { const b = JSON.parse(o.body); return b.thread_name ? Response.json({ id: '3' }) : new Response('{}', { status: 400 }); }; assert.equal((await fb({ text: 'to a forum' }, env, '9.0.0.2')).ok, true);
   globalThis.fetch = async () => new Response('{}', { status: 404 }); assert.deepEqual(await fb({ text: 'deleted hook' }, env, '9.0.0.3'), { ok: false, why: 'discord', code: 404 });
+  // DEV > KEYBOARD TEST: its log to the same channel
+  { const got = []; globalThis.fetch = async (u, o) => { got.push(JSON.parse(o.body)); return Response.json({ id: '1' }); }; const kb = b => W.fetch(new Request('https://x/api/kbtest', { method: 'POST', body: JSON.stringify(b), headers: { 'cf-connecting-ip': '9.9.9.9' } }), env).then(r => r.json());
+    assert.equal((await kb({ way: 2, name: 'x', n: 0, log: ['1 focus', '2 ```@everyone'] })).ok, true); assert(/Way 2/.test(got[0].content) && got[0].content.length < 2000 && got[0].allowed_mentions.parse.length === 0 && got[0].content.split('```').length === 3); assert.equal((await kb({})).ok, false); }
   // opened in a browser: says how it stands, never the address
   let asked = ''; globalThis.fetch = async u => { asked = u; return Response.json({ name: 'In-game feedback', channel_id: '77', token: 'SECRET' }); };
   const say = await (await W.fetch(new Request('https://x/api/feedback'), { DISCORD_FEEDBACK_WEBHOOK: ' "https://discord.example/hook" ' })).text(); assert.equal(asked, 'https://discord.example/hook'); assert(/^WORKING/.test(say) && /77/.test(say) && !/SECRET|discord\.example/.test(say), say);

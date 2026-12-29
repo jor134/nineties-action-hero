@@ -59,6 +59,13 @@ export default {
       }
       return new Response(FB_LOOK.say, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    // DEV > KEYBOARD TEST (js/game/keyboard.js): what the headset's browser did, to the same channel. No typed words, only how many letters
+    if (url.pathname === '/api/kbtest' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({})), ip = 'kb' + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), seen = (FB_SEEN.get(ip) || []).filter(t => now - t < 36e5), out = o => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+      if (!hook || seen.length >= 24 || !(b.way >= 1 && b.way <= 9)) return out({ ok: false }); seen.push(now); FB_SEEN.set(ip, seen);
+      const log = (Array.isArray(b.log) ? b.log : []).slice(0, 60).map(l => String(l).replace(/[`\r\n]/g, ' ').slice(0, 160)).join('\n').slice(0, 1700), send = () => fetch(hook + '?wait=true', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'Danger Back keyboard test', allowed_mentions: { parse: [] }, content: `**Way ${b.way | 0}** ${String(b.name || '').replace(/[`\r\n]/g, ' ').slice(0, 40)}: ${(b.n | 0) ? (b.n | 0) + ' letters came' : 'no text'}\n\`\`\`\n${log}\n\`\`\`` }) }).catch(() => null);
+      let r = await send(); if (r && r.status === 429) { await new Promise(x => setTimeout(x, 2000)); r = await send(); } return out({ ok: !!(r && r.ok) });
+    }
     if (url.pathname === '/api/feedback' && req.method === 'POST') {
       const h = { 'content-type': 'application/json', 'cache-control': 'no-store' }, out = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: h });
       const b = await req.json().catch(() => ({})), TOPICS = { idea: 'Idea', bug: 'Bug', map: 'Map / hero request', other: 'Other' };

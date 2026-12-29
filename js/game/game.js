@@ -1,5 +1,6 @@
 // Danger Back: Never Look Back (repo: nineties-action-hero): the whole game, driven by the nah-game component (js/components/nah-game.js).
 // Dojo (training + Matrix terminal menu) -> Mission 01: The Dam, solo or up to 3 players co-op.
+import { HeadsetKeys, WAYS } from './keyboard.js';
 import { Gfx, paint, setActive } from './wle/gfx.js';
 import { Input } from './wle/input.js';
 import { Sfx, SFX_LIST } from './wle/audio.js';
@@ -158,6 +159,7 @@ export class Game {
     this.reticles = [0, 1].map(i => { const r = G.draw(null, new Geo().ring([0, 0, 0], 0.0072, 0.0094, 40).ring([0, 0, 0], 0.0003, 0.0034, 16), this.mat.dot, 'red-dot-' + i); setActive(r, false); return r; });
     this.reticle = this.reticles[0];
     // UI
+    this.keys = new HeadsetKeys();
     this.menu = new MatrixMenu(G, null, DOJO.menu.w, DOJO.menu.h);
     this.wrist = new TextPanel(G, null, 0.19, 0.11, 512, 'wrist');   // up to 5 lines: mission, objectives, gun, abilities, cool-downs
     this.banner = new TextPanel(G, null, 1.3, 0.16, 1024, 'banner'); this.banner.show(false);
@@ -180,7 +182,7 @@ export class Game {
       // dynamic resolution (dynres.js): the drawn part of each eye shrinks when frames run late
       try { this.dynres.install(); const fr = xr.session && xr.session.frameRate; if (fr) this.dynres.setRate(fr); } catch (e) { console.warn('dynamic resolution', e); }
       if (s) { xr.currentReferenceSpace = s; this.input.floorOffset = 0; } else this.input.floorOffset = 1.6;   // 'local' starts at head height
-      try { const ses = xr.session; ses.addEventListener('select', () => { this.fbSelect(); this.linkSelect(); }); ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible') this.fbVisible(); }); } catch (e) { /* no session events */ }   // the feedback keyboard
+      try { const ses = xr.session; ses.addEventListener('select', () => { this.keys.select(); this.linkSelect(); }); ses.addEventListener('visibilitychange', e => this.keys.visibility(e.session.visibilityState)); } catch (e) { /* no session events */ }   // the feedback keyboard
     });
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
     this.netHandlers();
@@ -957,6 +959,7 @@ export class Game {
       { id: 'baked', label: 'BAKED LIGHT: ' + (this.opts.baked !== false ? 'ON' : 'OFF'), note: this.opts.baked !== false && this.bakeBad ? this.bakeBad + ': SHOWING THE OLD LIGHT' : 'THE DOJO NOW, MAPS FROM THEIR NEXT START (ONLY THIS HEADSET)' },
       { id: 'resetprog', label: 'RESET MY PROGRESS', note: 'BACK TO A NEW PLAYER: ONLY THE JUNGLE (TESTING)' },
       ...(INVADE_ON ? [] : [{ id: 'invtest', label: 'INVADERS (TEST): ' + (this.opts.invTest ? 'ON' : 'OFF'), note: 'PLAY AS AN ENEMY ON THIS HEADSET BEFORE IT\'S ON FOR EVERYONE' }]),
+      { id: 'kbtest', label: 'KEYBOARD TEST', note: 'WHY THE QUEST KEYBOARD GIVES NO TEXT' },
       { id: 'devlock', label: 'LOCK DEV', note: 'ASK FOR THE PIN AGAIN ON THIS HEADSET' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -1074,9 +1077,8 @@ export class Game {
   // FEEDBACK & IDEAS (21 Dec, Jordan: "I'd rather have people leave feedback in a helpful manner than leave 1 star reviews"), as in
   // You Can't Hide: from the main menu, the pause menu and the end of a mission. Pick a topic, type on the headset's own keyboard, SEND:
   // worker/index.js /api/feedback posts it to the game's Discord staff channel.
-  // (28 Dec) The text box is You Can't Hide's to the letter, where messages do arrive: a bare textarea, no Enter label, no key handling.
-  // With the Enter handling of 25 Dec the Quest's keyboard closed and gave no text. If it ever comes back empty, the menu's own
-  // keyboard (menuFbKeys) opens instead, for the rest of the visit
+  // (28 Dec) On Jordan's headset the Quest's keyboard opened but its words never reached this game, so the menu has its own keyboard
+  // (menuFbKeys); a headset where DEV > KEYBOARD TEST found a way that works uses the Quest's (keyboard.js)
   menuFeedback(from) {
     const M = this.menu, F = this.fb || (this.fb = { topic: 'idea', text: '', status: '', from: 'main' }); if (from) F.from = from;
     M.page = 'fb'; M.title = 'FEEDBACK & IDEAS'; M.sub = F.status || 'BUGS, IDEAS, MISSIONS OR HEROES YOU WANT: IT GOES STRAIGHT TO THE STUDIO'; this.hidePreview();   // (28 Dec: what happened, right under the title)
@@ -1094,10 +1096,9 @@ export class Game {
     if (id === 'fbback') { F.status = ''; if (F.from === 'end' && this.endArgs) return this.menuEnd(...this.endArgs); if (F.from === 'pause') return this.menuPause(); return this.menuMain(); }
     if (id === 'fbtype') {
       if (!(this.engine.xr && this.engine.xr.session) && typeof prompt === 'function') { const t = prompt('Your feedback or idea (up to 500 characters):', F.text); if (t != null) { F.text = t.slice(0, 500); F.status = ''; } return this.menuFeedback(); }
-      const ses = this.engine.xr && this.engine.xr.session; if (this.fbOwn || !ses || !ses.isSystemKeyboardSupported || typeof document === 'undefined') return this.menuFbKeys();
-      let el = this.fbEl; if (!el) { el = this.fbEl = document.createElement('textarea'); el.maxLength = 500; el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
-        document.body.appendChild(el); el.addEventListener('input', () => { this.fb.text = el.value.replace(/\s*[\r\n]+\s*/g, ' ').trimStart().slice(0, 500); this.fb.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); }); }
-      el.value = F.text; this.fbWait = true; this.fbWant = true; try { el.focus(); } catch (e) { /* again on the trigger's release: fbSelect */ }
+      const ses = this.engine.xr && this.engine.xr.session, way = store.get('kbWay', 0); if (this.fbOwn || !way || !ses || !ses.isSystemKeyboardSupported) return this.menuFbKeys();
+      this.keys.open(way, F.text, ses, { canvas: this.engine.canvas, text: t => { F.text = t; F.status = ''; if (this.menu.page === 'fb') this.menuFeedback(); },
+        done: t => { if (this.menu.page !== 'fb') return; F.text = t; F.status = ''; if (!t) { this.fbOwn = true; return this.menuFbKeys(); } F.status = 'NOT SENT YET - PICK SEND'; this.menuFeedback(); } });
       F.status = 'TYPE ON THE KEYBOARD, CLOSE IT, THEN PICK SEND'; return this.menuFeedback();
     }
     if (id.startsWith('fbk:')) { if (F.text.length < 500 && !(id === 'fbk: ' && (!F.text || F.text.endsWith(' ')))) F.text += id.slice(4); return this.menuFbKeys(); }
@@ -1108,23 +1109,29 @@ export class Game {
       if ((F.text || '').trim().length < 3) { F.status = 'TYPE A MESSAGE FIRST'; return this.menuFeedback(); }
       if (F.busy) return; F.busy = true; F.status = 'SENDING...'; this.menuFeedback();
       const body = { topic: F.topic, text: F.text === F.text.toUpperCase() ? sentences(F.text) : F.text, map: this.mode === 'mission' ? this.levelId : 'dojo', hero: this.hero && this.hero.name, plat: this.unlock && this.unlock.store ? 'Quest app' : this.input.xr ? 'VR browser' : 'desktop', full: this.fullGame(), coop: !!(this.net.online && this.net.peers.size), where: F.from };
-      const done = r => { F.busy = false; if (r && r.ok) { F.text = ''; if (this.fbEl) this.fbEl.value = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
+      const done = r => { F.busy = false; if (r && r.ok) { F.text = ''; F.status = 'SENT - THANK YOU! IT GOES STRAIGHT TO THE STUDIO'; this.sfx.play('ok'); }
         else F.status = r && r.why === 'slow' ? 'THAT IS A LOT AT ONCE - TRY AGAIN IN A FEW MINUTES' : r && r.why === 'off' ? 'FEEDBACK ISN\'T SWITCHED ON YET - SORRY!' : r && r.why === 'empty' ? 'TYPE A MESSAGE FIRST' : r && r.why === 'discord' ? 'OUR MESSAGE BOX ISN\'T ANSWERING (' + r.code + ') - TRY AGAIN LATER' : 'COULDN\'T SEND IT (NO CONNECTION?) - TRY AGAIN LATER';
         if (this.menu.page === 'fb') this.menuFeedback(); };
       return fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false, why: 'net' })).then(done);
     }
   }
-  fbSelect() { if (this.fbWant && this.fbEl) { this.fbWant = false; try { this.fbEl.focus(); } catch (e) { /* no keyboard */ } } }   // the keyboard wants a user's action: the trigger's release
-  fbVisible() {   // the headset's keyboard closed: its text can come a moment later; Enter in it means send
-    if (!this.fbWait) return; this.fbWait = false; this.fbWant = false; const F = this.fb, el = this.fbEl, end = Date.now() + 700;
-    const look = () => {
-      if (!el.value.trim() && Date.now() < end) return setTimeout(look, 100);
-      const raw = el.value; try { el.blur(); } catch (e) { /* gone */ } if (this.menu.page !== 'fb') return;
-      F.text = raw.replace(/\s*[\r\n]+\s*/g, ' ').trim().slice(0, 500); F.status = '';
-      if (!F.text) { this.fbOwn = true; return this.menuFbKeys(); }
-      if (/[\r\n]\s*$/.test(raw) && F.text.length > 2) return this.fbAct('fbsend');
-      F.status = 'NOT SENT YET - PICK SEND'; this.menuFeedback();
-    }; look();
+  // DEV > KEYBOARD TEST: each way of asking for the headset's keyboard; letters show here as they arrive. SEND THE RESULTS posts what
+  // the browser did to the feedback channel
+  menuKbTest() {
+    const M = this.menu, T = this.kbT || (this.kbT = { r: {}, now: 0, live: '', msg: '' }), way = store.get('kbWay', 0);
+    M.page = 'kbtest'; M.title = 'KEYBOARD TEST'; M.sub = T.now ? 'YOU TYPED: ' + (T.live || '(NOTHING HERE YET)') : T.msg || 'PICK A WAY, TYPE "TEST", CLOSE THE KEYBOARD. THEN THE NEXT ONE'; M.info = []; M.status = ''; this.hidePreview();
+    M.setItems([...Object.entries(WAYS).map(([k, l]) => ({ id: 'kb:' + k, label: k + '  ' + l, note: T.r[k] ? (T.r[k].t ? 'WORKS: ' + T.r[k].t.slice(0, 14).toUpperCase() : 'NO TEXT CAME') + (way == k ? ' (IN USE)' : '') : '' })), { id: 'kbsend', label: 'SEND THE RESULTS TO DISCORD', disabled: !Object.keys(T.r).length }, { id: 'dev', label: '< BACK' }]); M.draw();
+  }
+  async kbAct(id) {
+    const T = this.kbT, ses = this.engine.xr && this.engine.xr.session, back = () => { if (this.menu.page === 'kbtest') this.menuKbTest(); };
+    if (id === 'kbsend') {
+      T.msg = 'SENDING...'; back(); let ok = 0; const L = Object.entries(T.r);
+      for (const [k, v] of L) { const r = await fetch('/api/kbtest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ way: +k, name: WAYS[k], n: v.t.length, log: v.log }) }).then(x => x.json()).catch(() => null); if (r && r.ok) ok++; }
+      T.msg = ok === L.length ? 'SENT - THANK YOU' : `ONLY ${ok} OF ${L.length} SENT - TRY AGAIN IN A MINUTE`; return back();
+    }
+    const k = +id.slice(3); if (!ses || !ses.isSystemKeyboardSupported) { T.msg = 'NO HEADSET KEYBOARD HERE'; return back(); }
+    T.now = k; T.live = ''; T.msg = ''; this.keys.open(k, '', ses, { canvas: this.engine.canvas, text: t => { T.live = t.toUpperCase().slice(0, 40); back(); },
+      done: (t, raw, log) => { T.now = 0; T.r[k] = { t, log }; if (t && !store.get('kbWay', 0)) { store.set('kbWay', k); this.fbOwn = false; } T.msg = t ? `WAY ${k} WORKS: FEEDBACK USES IT NOW` : `WAY ${k}: NO TEXT CAME`; back(); } }); back();
   }
   menuFbKeys() {   // the keyboard on the menu: point the gun, pull the trigger
     const M = this.menu, F = this.fb, W = M.cw, gap = 8, rows = ['1234567890-', "QWERTYUIOP'", 'ASDFGHJKL,.', 'ZXCVBNM?!:/'], n = 11, kw = (W - 60 - gap * (n - 1)) / n, y0 = 232, kh = Math.min(74, (M.ch - y0 - 20 - gap * 4) / 5), at = (x, row, w) => ({ x, y: y0 + row * (kh + gap), w, h: kh }), out = [];
@@ -1144,7 +1151,9 @@ export class Game {
     if (id === 'drill') { this.drill.start(); this.drillShots = 0; this.say('DRILL: SHOOT THE TARGETS'); this.sfx.play('power_1'); }
     else if (id === 'main') { this.menu.status = ''; this.menuMain(); }
     else if (id === 'fb') this.menuFeedback(this.menu.page === 'end' ? 'end' : this.menu.page === 'pause' ? 'pause' : 'main');
-    else if (id.startsWith('fb')) this.fbAct(id);
+    else if (id.startsWith('fb')) return this.fbAct(id);
+    else if (id === 'kbtest') { this.kbT = null; store.set('kbWay', 0); this.menuKbTest(); }
+    else if (id.startsWith('kb')) return this.kbAct(id);
     else if (id === 'lobby') this.menuLobby();
     else if (id === 'missions') this.menuMissions();
     else if (id === 'discord') this.linkOpen(DISCORD);
