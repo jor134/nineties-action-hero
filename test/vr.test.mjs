@@ -344,7 +344,7 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
 }
 // every hero: on his pedestal in the dojo, selectable, his rig drives your body (hands at the controllers, fingers rigged), he walks
 {
-  await g.heroesLoaded; g.enterDojo(); step(3);
+  g.enterDojo(); await g.heroesLoaded; step(3);
   const { HEROES } = await import('../js/game/heroes.js'), { DOJO } = await import('../js/game/levels/dojo.js');
   assert.equal(g.displays.length, DOJO.heroSlots.length, 'a hero on every pedestal: ' + g.displays.length + ' of ' + DOJO.heroSlots.length);
   const report = [];
@@ -753,3 +753,4 @@ press(SL, 6); step(1); press(SL, 6, false); step(1); assert(g.paused && g.menu.v
   const G = new DynRes(); G.steady = true; G.setRate(72); let sum = 0, n = 0, late = 0; for (let i = 0; i < 72 * 90; i++) { const ms = 13.9 * (0.35 + 0.65 * (G.scale / 0.82) ** 2), miss = ms > 13.9 && i % 2 === 0; G.tick(miss ? 2 / 72 : 1 / 72); if (i > 72 * 20) { sum += G.scale; n++; late += miss ? 1 : 0; } } assert(sum / n > 0.7 && sum / n < 0.83 && late / n < 0.06, `it settles: ${(sum / n).toFixed(2)}, missed ${(late / n * 100).toFixed(1)}%`);
 }
 console.log('ok');
+process.exit(0);   // a game left in a mission keeps its background loader waiting (loadRest)

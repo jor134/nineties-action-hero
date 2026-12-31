@@ -75,6 +75,11 @@ for (const [id, { L, build }] of Object.entries(PVP_MAPS)) { const W = new World
 { const [m, a] = duel(); T += 66; say(m, a, { at: [30, A[1], 30] }); assert(a.at[0] === 0 && a.mine.some(e => e[0] === 'back')); }
 // free players: the three free heroes, whatever they ask for
 { const m = make(), a = add(m, { hero: 'neo', paid: false }); assert.equal(a.hero, 'rambo'); m.message(a, { t: 'hero', hero: 't800' }); assert.equal(a.hero, 'rambo'); m.message(a, { t: 'hero', hero: 'cruise' }); assert.equal(a.hero, 'cruise'); const b = add(m, { hero: 'neo' }); assert.equal(b.hero, 'neo'); }
+// (30 Dec) and the Cave: with one of them in, no host moves the match to another map, now or next round; once he's gone, he can
+{ const W2 = { world: w, map: CAVE }, m = new Match(w, CAVE, { r, now: () => T, maps: { cave: W2, prisonpvp: { world: w, map: { ...CAVE, id: 'x' } } } }), a = add(m), f = add(m, { paid: false }); assert(m.anyFree);
+  m.message(a, { t: 'cfg', mode: 'ffa', fill: 0, map: 'prisonpvp' }); assert.equal(m.cfg.map, 'cave'); assert.equal(m.cfg.mode, 'ffa', 'the rest of what he picked stands'); m.message(a, { t: 'start' }); m.message(a, { t: 'cfg', mode: 'teams', fill: 0, map: 'prisonpvp' }); assert.equal(m.next.map, 'cave');
+  m.leave(f); m.message(a, { t: 'cfg', mode: 'teams', fill: 0, map: 'prisonpvp' }); assert.equal(m.next.map, 'prisonpvp');
+  add(m, { paid: false }); assert.equal(m.next.map, 'cave', 'a free player who comes in after the host picked'); }
 // a new hero in the middle of a match: at the next start
 { const [m, a, b] = duel(); m.message(b, { t: 'hero', hero: 'blade' }); assert.equal(b.hero, 'neo'); b.hp = 1; T += 500; shoot(m, a, b); run(m, PVP.respawn + 0.2); assert(b.hero === 'blade' && Math.round(b.hp) === 100, b.hero + b.hp); }
 // score limit, the end, the winner, the next round by itself with the host's new settings

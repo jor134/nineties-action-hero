@@ -210,6 +210,8 @@ appVersion first. The Worker serves `/.well-known/assetlinks.json` with the same
 in a browser tab instead of VR. Losing the release key means the store app can never be updated.
 
 ## Opening film
+Since 30 Dec it plays once, after a new player's first mission (back in the dojo), not at launch; CREDITS > WATCH THE OPENING FILM shows it again. How the game starts now (what loads before the menu and what follows): `loadRest`, `needModels` in js/game/game.js. Anonymous play counts: js/game/steps.js, read on `/steps.html` with the DEV PIN.
+
 `static/media/intro_game.mp4` (Jordan's Firefly cut, 37 s + the last frame held 2.5 s under the title card tools/intro_title.png, faded in at 35.6 s; re-encoded to 720p H.264 ~2.9 Mbit/s with fast start) plays once per
 launch in the headset, before the dojo (game.js `introPrep` / `introTick`). It's downloaded whole and played from memory, and only
 starts once the dojo, every hero and the film are loaded (+1 s), with nothing else running while it plays. The screen is fixed in the
@@ -226,7 +228,7 @@ the intro film and a "Get it on the Meta Horizon Store" button. The app opens `/
 year-long `nah_app` cookie; a TWA's `android-app://` referrer also counts, and the splash page forwards itself to the game inside the
 Quest app. To play in a browser while developing, open `/?app=1` once. Everything else (assets, APIs, rooms, upload.html) is open.
 
-**PvP (everyone with the full game, 28 Dec):** main menu > PVP: up to 16 on the cave map, the Jungle Base or the middle of the Future Battlefield (the host picks: `js/game/levels/pvpmaps.js`), teams (take and hold areas A, B, C: `node tools/pvp_zones.mjs`; at 0 health you go down and a teammate can revive you) or free for all, bots. `worker/match.js` (one Durable Object `PvpRoom` a match, binding `PVP`, `/ws/pvp/<CODE>`) runs `js/game/pvpmatch.js` 15 times a second: it judges every hit, keeps health and scores and plays the bots; `js/game/pvp.js` is the headset's side. Needs the ticket `/api/dev` gives for the right PIN. Tests: `test/pvp.test.mjs`, `test/pvpgame.test.mjs`.
+**PvP (everyone, 30 Dec; the free game plays the Cave with its three heroes, other maps come with the full game):** main menu > PVP: up to 16 on the cave map, the Jungle Base or the middle of the Future Battlefield (the host picks: `js/game/levels/pvpmaps.js`), teams (take and hold areas A, B, C: `node tools/pvp_zones.mjs`; at 0 health you go down and a teammate can revive you) or free for all, bots. `worker/match.js` (one Durable Object `PvpRoom` a match, binding `PVP`, `/ws/pvp/<CODE>`) runs `js/game/pvpmatch.js` 15 times a second: it judges every hit, keeps health and scores and plays the bots; `js/game/pvp.js` is the headset's side. Needs the ticket `/api/dev` gives for the right PIN. Tests: `test/pvp.test.mjs`, `test/pvpgame.test.mjs`.
 
 ## Free game + full-game add-on
 The store app is free: the dojo, The Jungle Base and Ramon / John McEllans / Ethan Prey (progress.js `FREE_MAPS`, `START_HEROES`).

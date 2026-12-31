@@ -11,7 +11,8 @@
 //   loads them at start); writing needs the PIN set as the Worker secret HANDS_PIN (Cloudflare dashboard: Worker > Settings >
 //   Variables and Secrets). No PIN set: writing is refused.
 
-import { ticket } from './match.js';
+import { ticket, goodTicket } from './match.js';
+import { STEPS } from '../js/game/steps.js';
 export { PvpRoom } from './match.js';
 
 const MAX_PLAYERS = 3, MAX_INVADERS = 2;   // heroes; players as terrorists (21 Dec, invade) on top
@@ -21,7 +22,7 @@ export const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_
     sha256_cert_fingerprints: ['21:A4:54:8D:14:45:81:71:98:24:07:B7:0F:AA:C0:97:2C:05:8B:46:64:1C:AC:5B:11:A6:4F:1C:F8:71:FE:D9'] } }];
 
 const FB_LOOK = { t: 0, say: '' };
-const FB_SEEN = new Map(), PV_SEEN = new Map();   // /api/feedback: when each address last sent (this Worker instance)
+const FB_SEEN = new Map(), PV_SEEN = new Map(), ST_SEEN = new Map();   // /api/feedback: when each address last sent (this Worker instance)
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -31,13 +32,13 @@ export default {
       const id = env.ROOMS.idFromName(m[1]), r = new Request(req); r.headers.set('x-room', m[1]);
       return env.ROOMS.get(id).fetch(r);
     }
-    // PvP (22 Dec; 28 Dec, Jordan: out of the dev lock, for everyone with the full game - worker/match.js turns the others away):
+    // PvP (22 Dec; 30 Dec, Jordan: for everyone; free players on the Cave only - worker/match.js, free=1 finds them a match there):
     // /ws/pvp/<CODE>, a match for up to 16 (worker/match.js); /api/pvp/quick, the code of the fullest open match with room. One address can't
     // open them by the hundred
     const pv = url.pathname.match(/^\/(?:ws\/pvp\/([A-Z0-9]{4})|api\/pvp\/(quick))$/);
     if (pv) {
       const ip = req.headers.get('cf-connecting-ip') || '', now = Date.now(), seen = (PV_SEEN.get(ip) || []).filter(t => now - t < 6e4); if (seen.length >= 40) return new Response('{"error":"slow"}', { status: 429, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); seen.push(now); PV_SEEN.set(ip, seen); if (PV_SEEN.size > 5000) PV_SEEN.clear();
-      if (pv[2]) return env.LOBBY.get(env.LOBBY.idFromName('pvp')).fetch('https://lobby/quick?max=16');
+      if (pv[2]) return env.LOBBY.get(env.LOBBY.idFromName('pvp')).fetch('https://lobby/quick?max=16' + (url.searchParams.get('free') === '1' ? '&free=1' : ''));
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
       const r = new Request(req); r.headers.set('x-room', pv[1]); return env.PVP.get(env.PVP.idFromName(pv[1])).fetch(r);
     }
@@ -97,6 +98,15 @@ export default {
       const enc = new TextEncoder(), x = enc.encode(pin), y = enc.encode(String(want)); let diff = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
       if (diff) { await new Promise(r => setTimeout(r, 1000)); return new Response('{"ok":false}', { status: 403, headers: h }); }
       return new Response(JSON.stringify({ ok: true, ticket: await ticket(want) }), { headers: h });   // ticket: proof of the PIN for the server (PvP asked for it until 28 Dec; nothing does now)
+    }
+    // anonymous play counts (js/game/steps.js): one number a day per step, nothing about who. Read with a ticket the PIN gives (/steps.html)
+    if (url.pathname === '/api/steps') {
+      const h = { 'content-type': 'application/json', 'cache-control': 'no-store' }, st = () => env.STORE.get(env.STORE.idFromName('steps'));
+      if (req.method === 'GET') { if (!await goodTicket(env.DEV_PIN || env.HANDS_PIN, req.headers.get('x-ticket'))) return new Response('{"error":"pin"}', { status: 403, headers: h }); return st().fetch('https://store/', { headers: { 'x-kind': 'steps' } }); }
+      if (req.method !== 'POST') return new Response('{"error":"method"}', { status: 405, headers: h });
+      const b = await req.json().catch(() => ({})); if (!b || !Object.hasOwn(STEPS, String(b.s))) return new Response('{"ok":false}', { status: 400, headers: h });
+      const ip = req.headers.get('cf-connecting-ip') || '', now = Date.now(), seen = (ST_SEEN.get(ip) || []).filter(t => now - t < 36e5); if (seen.length >= 60) return new Response('{"ok":false}', { status: 429, headers: h }); seen.push(now); ST_SEEN.set(ip, seen); if (ST_SEEN.size > 5000) ST_SEEN.clear();   // (in memory only)
+      return st().fetch('https://store/', { method: 'POST', headers: { 'x-kind': 'steps' }, body: JSON.stringify({ s: String(b.s), n: b.n ? 1 : 0 }) });
     }
     // a player's progression (js/game/progress.js): which missions they've finished. One Store object per player id (made on the headset)
     const pg = url.pathname.match(/^\/api\/progress\/([a-z0-9]{16,40})$/);
@@ -203,11 +213,11 @@ export class Lobby {
     if (req.method === 'POST' && url.pathname === '/update') {
       let b; try { b = await req.json(); } catch (e) { return new Response('bad', { status: 400 }); }
       if (!/^[A-Z0-9]{4}$/.test(String(b.code))) return new Response('bad', { status: 400 });
-      if (b.n > 0 && (b.open || b.inv)) rooms[b.code] = { n: Math.min(b.max === 16 ? 16 : MAX_PLAYERS, +b.n || 0), e: Math.min(MAX_INVADERS, +b.e || 0), open: b.open !== false, inv: !!b.inv, at: now }; else delete rooms[b.code];
+      if (b.n > 0 && (b.open || b.inv)) rooms[b.code] = { n: Math.min(b.max === 16 ? 16 : MAX_PLAYERS, +b.n || 0), e: Math.min(MAX_INVADERS, +b.e || 0), open: b.open !== false, inv: !!b.inv, ...(b.free ? { fr: 1 } : {}), at: now }; else delete rooms[b.code];
       await this.state.storage.put('rooms', rooms); return new Response('ok');
     }
     const enemy = url.searchParams.get('as') === 'enemy';   // an invader: a mission on, invaders let in, a slot free; the busiest first
-    const best = Object.entries(rooms).filter(([, r]) => enemy ? r.inv && (r.e || 0) < MAX_INVADERS : r.open !== false && r.n < (url.searchParams.get('max') === '16' ? 16 : MAX_PLAYERS)).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
+    const best = Object.entries(rooms).filter(([, r]) => enemy ? r.inv && (r.e || 0) < MAX_INVADERS : r.open !== false && (url.searchParams.get('free') !== '1' || r.fr) && r.n < (url.searchParams.get('max') === '16' ? 16 : MAX_PLAYERS)).sort((a, b) => b[1].n - a[1].n || b[1].at - a[1].at)[0];
     return new Response(JSON.stringify({ code: best ? best[0] : null, rooms: Object.keys(rooms).length }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 }
@@ -217,6 +227,11 @@ export class Store {
   constructor(state) { this.state = state; }
   async fetch(req) {
     const cors = { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
+    if (req.headers.get('x-kind') === 'steps') {   // { '2026-12-31': { n: { launch: 4, ... }, o: { ... } } }: n new headsets, o those from before 30 Dec
+      const days = (await this.state.storage.get('steps')) || {}; if (req.method !== 'POST') return new Response(JSON.stringify({ steps: STEPS, days }), { headers: cors });
+      const b = await req.json(), d = days[new Date().toISOString().slice(0, 10)] ||= { n: {}, o: {} }, g = b.n ? d.n : d.o; g[b.s] = (g[b.s] || 0) + 1;
+      for (const k of Object.keys(days).sort().slice(0, -400)) delete days[k]; await this.state.storage.put('steps', days); return new Response('{"ok":true}', { headers: cors });
+    }
     if (req.headers.get('x-kind') === 'progress') {   // a player's finished missions: anyone may read or write their own id (nothing to steal: unlocks)
       if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'access-control-allow-methods': 'GET, PUT, DELETE', 'access-control-allow-headers': 'content-type' } });
       const cur = (await this.state.storage.get('progress')) || { v: 1, done: [] };

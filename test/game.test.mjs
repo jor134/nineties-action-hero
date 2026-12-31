@@ -87,7 +87,7 @@ for (let k = 0; k < 12000 && g.drill.state === 'run'; k++) {
 }
 assert.equal(g.drill.state, 'done'); console.log('drill', g.drill.hits, 'hits in', g.drill.t.toFixed(1), 's, score', g.drill.score());
 // the menu, as You Can't Hide: LOBBY, MISSIONS, SETTINGS, DEV, each a page of its own with a way back
-assert.deepEqual(g.menu.items.map(it => it.id), ['lobby', 'missions', 'pvp', 'settings', 'credits', 'fb', 'discord'], 'main page: lobby, missions, settings, credits (DEV inside it), feedback');
+assert.deepEqual(g.menu.items.map(it => it.id), ['go:dam', 'lobby', 'missions', 'pvp', 'settings', 'credits', 'fb', 'discord'], 'main page: PLAY NOW (the next mission), lobby, missions, settings, credits (DEV inside it), feedback');
 g.pick({ id: 'missions' }); assert.equal(g.menu.page, 'missions'); assert(['drill', 'mis:dam', 'mis:jungle', 'mis:city', 'main'].every(k => g.menu.items.some(it => it.id === k)), 'missions: the drill and the three missions');
 await g.menuMission('dam'); assert.equal(g.menu.page, 'mission:dam'); assert(g.menu.items.some(it => it.id === 'go:dam'), 'a mission page has START');
 assert(g.mapBoard.visible, 'the mission\'s map shows beside the terminal');
@@ -590,7 +590,7 @@ A.net.close(); B.net.receive({ t: 'leave', id: A.net.id, host: B.net.id }); asse
 {
   const { statSync } = await import('node:fs'); assert(statSync(ROOT + '/static/media/intro_game.mp4').size < 25 * 1024 * 1024, 'the intro film fits a Worker asset');
   assert(/\/media\//.test(readFileSync(ROOT + '/static/sw.js', 'utf8')), 'films bypass the service worker cache');
-  const G = await newGame(); assert.equal(G.intro, null, 'no film without a browser'); assert.equal(G.introTick(1 / 72), false, 'and nothing held');
+  const G = await newGame(); assert(!G.intro, 'no film at the start (30 Dec: after the first mission)'); assert.equal(G.introTick(1 / 72), false, 'and nothing held');
   let played = 0, paused = 0; const v = { readyState: 1, duration: 37, currentTime: 5, play: () => { played++; return Promise.resolve(); }, pause: () => { paused++; }, removeAttribute() { }, load() { } };
   G.intro = { v, state: 'load', url: null, t0: 0, settle: 0, xrT: 0, root: null }; G.heroesDone = true;
   Object.defineProperty(G.input, 'xr', { get: () => true, configurable: true });

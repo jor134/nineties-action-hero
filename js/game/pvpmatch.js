@@ -20,6 +20,7 @@ export const PVP = {
   heal: 40,                  // health back per kill for the heroes nothing kills in the missions (John, GP-T800, Policebot): here they can die
   teams: ['RED', 'BLUE'],
 };
+export const FREE_PVP = 'cave';   // the map free players get
 export const HERO_IDS = Object.keys(HEROES);   // a pose names its hero by number
 const BOT_HEROES = ['rambo', 'neo', 'cruise', 'mcclane', 'noir', 'blade', 't800'];
 const SWORD = { base: [0, 0, -0.07], tip: [0, 0, -0.86] };   // wle/chars.js SWORD: the edge, in the sword's own frame
@@ -102,16 +103,19 @@ export class Match {
     if (m.t === 'giveup') { if (p.down && this.phase === 'play') this.kill(p, p.downBy, 'b'); return; }
     if (m.t === 'shot') { if (p.alive && this.phase !== 'end' && nums(m.o, 3) && nums(m.h, 3) && this.spend(p, 'fx', 24, 24)) { this.ev.push(['shot', p.slot, m.o.map(r2), m.h.map(r2), ['rifle', 'pistol', 'dart'].includes(m.w) ? m.w : 'rifle', m.q ? 1 : 0]); p.safe = Math.min(p.safe, 0); } return; }
     if (m.t === 'fx') { if (['kick', 'splits', 'dance', 'puff'].includes(m.k) && this.spend(p, 'fx', 24, 24)) this.ev.push(['fx', p.slot, m.k, m.k === 'puff' ? (nums(m.v, 3) ? m.v.map(r2) : p.at || [0, 0, 0]) : m.v ? 1 : 0, typeof m.s === 'string' ? m.s.slice(0, 12) : '']); return; }
-    if (m.t === 'hello') { p.paid = !!m.paid; if (m.priv && host) this.priv = true; /* opened for friends: quick match leaves it alone */ p.hero = p.hk = this.heroFor(p, m.hero); this.dirty = true; if (m.resume && host && this.phase === 'lobby') { this.setCfg(m.resume); this.go(); } return; }   // resume: the server restarted under a match: its first player back sets it going again
+    if (m.t === 'hello') { p.paid = !!m.paid; p.free = !p.paid; this.freeMap(); if (m.priv && host) this.priv = true; /* opened for friends: quick match leaves it alone */ p.hero = p.hk = this.heroFor(p, m.hero); this.dirty = true; if (m.resume && host && this.phase === 'lobby') { this.setCfg(m.resume); this.go(); } return; }   // resume: the server restarted under a match: its first player back sets it going again
     if (m.t === 'hero') { const h = this.heroFor(p, m.hero); if (p.alive && this.phase === 'play') p.want = h; else { p.hero = p.hk = h; p.want = null; } this.dirty = true; return; }
     if (m.t === 'ready') { if (m.map && m.map !== this.cfg.map) return; /* he's still on the last one */ p.ready = true; this.dirty = true; if (this.phase === 'warm' || this.phase === 'play') this.spawn(p, true); return; }
     if (m.t === 'team' && this.phase === 'lobby') { p.team ^= 1; this.balance(); this.dirty = true; return; }
     if (!host) return;
-    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else this.next = { mode: m.mode, fill: m.fill, map: m.map }; this.dirty = true; return; }
+    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else { this.next = { mode: m.mode, fill: m.fill, map: m.map }; this.freeMap(); } this.dirty = true; return; }
     if (m.t === 'start' && this.phase === 'lobby') return this.go();
     if (m.t === 'lobby' && this.phase !== 'lobby') { this.phase = 'lobby'; for (const q of this.all) { q.alive = q.down = false; q.ready = q.bot; } this.dirty = true; }
   }
-  setCfg(c) { if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (PVP.fill.includes(c.fill)) this.cfg.fill = c.fill; if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
+  // (30 Dec, Jordan) free players play the Cave: with one in, the match stays there (worker/match.js turns him away from a match on another map)
+  get anyFree() { return this.humans.some(p => p.free); }
+  freeMap() { if (this.next && this.anyFree) this.next.map = FREE_PVP; }
+  setCfg(c) { if (this.anyFree && Object.hasOwn(this.maps, FREE_PVP)) c = { ...c, map: FREE_PVP }; if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (PVP.fill.includes(c.fill)) this.cfg.fill = c.fill; if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
   go() {
     const N = this.maps[this.cfg.map]; if (N.map !== this.map) { this.useMap(N.world, N.map); this.flip = 0; for (const p of this.all) { p.at = null; p.pose = null; p.raw = null; p.hist = []; p.alive = p.down = false; if (!p.bot) p.ready = false; } }   // another map: everyone loads it
     else if (this.map.uneven) this.flip ^= 1; else this.flip = 0;
@@ -297,7 +301,7 @@ export class Match {
 
   // ---- out: one bundle a headset, PVP.hz times a second: everyone who moved (those far off every other time), what happened, your health ----
   tell() {
-    if (this.dirty) { this.dirty = false; const h = this.host, s = JSON.stringify({ t: 'roster', host: h ? h.slot : -1, phase: this.phase, cfg: this.cfg, next: this.next, left: Math.ceil(this.t), score: this.points, win: this.phase === 'end' ? this.winner() : null, pl: this.all.map(p => [p.slot, p.id, p.hero, p.team, p.bot ? 1 : 0, p.k, p.d, p.ready ? 1 : 0, p.a]) }); for (const p of this.humans) p.send(s); }
+    if (this.dirty) { this.dirty = false; const h = this.host, s = JSON.stringify({ t: 'roster', host: h ? h.slot : -1, phase: this.phase, cfg: this.cfg, next: this.next, free: this.anyFree ? 1 : 0, left: Math.ceil(this.t), score: this.points, win: this.phase === 'end' ? this.winner() : null, pl: this.all.map(p => [p.slot, p.id, p.hero, p.team, p.bot ? 1 : 0, p.k, p.d, p.ready ? 1 : 0, p.a]) }); for (const p of this.humans) p.send(s); }
     if (this.phase === 'lobby') { this.ev = []; for (const p of this.humans) p.mine = []; return; }
     let up = 0, low = 0; const T = this.cfg.mode === 'teams' && this.Z.length ? `,"S":[${this.points}],"z":[${this.Z.map(z => `[${z.own},${Math.round(z.v * 100)},${z.hot ? 1 : 0}]`)}]` : ''; for (const p of this.all) { if (p.alive) up |= 1 << p.slot; if (p.down) low |= 1 << p.slot; if (!p.raw && p.pose) p.raw = `[${p.slot},${JSON.stringify(p.pose)}]`; }
     const E = this.ev.length ? JSON.stringify(this.ev).slice(1, -1) : ''; this.ev = [];

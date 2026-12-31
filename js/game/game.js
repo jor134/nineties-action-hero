@@ -34,6 +34,7 @@ import { LEVELS } from './levels/index.js';   // every mission's map: add a new 
 import { planBoxes } from './mapplan.js';
 import { Progress, START_HEROES, MISSIONS } from './progress.js';
 import { makeUnlock } from './unlock.js';
+import { Steps } from './steps.js';
 import { TREES } from './levels/dam_trees.js';
 const ARENA = { full: 3, near: 9, tiny: 14, tinyHeavy: 9, heavy: ['hero_t800', 'hero_blade'], half: 18, third: 32 };   // drawing 16 players (arenaRank): see the arena section. heavy: rigs whose light copy is itself big (47,000 and 26,000 triangles): the smallest one from 9 m, never the detailed one
 const SCREEN_HZ = 72;   // pictures a second the game asks the headset for (screenRate)
@@ -83,6 +84,8 @@ export const HELI_SCALE = 1.5, HELI_RPS = [7 / (2 * Math.PI), 30 / (2 * Math.PI)
 const ATLAS_M = 16384 * 16384 / 1e6;
 // each mission's film (static/media), played the first time the mission is loaded in a launch; the rest still to make
 // the ending film: once per launch, when the last mission is won, before its end menu
+// models that can wait: the city's people, the stand-in heroes, the guns only some heroes hold
+const LATER = /^(?:lo_)?(?:civ_|cop_)|^(?:hero|neo|rifle|shotgun|pistol|deagle|silver|knife|sword|smg|pistol_supp)$/;
 export const ENDING_FILM = { src: 'media/ending.mp4', after: 'battlefield' };
 export const MISSION_FILMS = { jungle: 'media/mission_jungle.mp4', dam: 'media/mission_dam.mp4', city: 'media/mission_city.mp4', prison: 'media/mission_prison.mp4', futurecity: 'media/mission_futurecity.mp4', battlefield: 'media/mission_battlefield.mp4' };
 
@@ -95,10 +98,14 @@ export class Game {
   constructor(engine, rig) {
     this.engine = engine; this.rig = rig; this.gfx = new Gfx(engine); this.input = new Input(engine); this.sfx = new Sfx(); this.net = new Net();
     this.opts = { invaders: store.get('invaders', true), invTest: store.get('invTest', false), baked: store.get('baked', true), heroTest: false, vignette: store.get('vignette', false), turn: store.get('turn', 'snap'), hand: 'R', best: store.get('best', null), fit: Object.assign({ d: 0, up: 0, gear: 0, gup: 0 }, store.get('fit', {})) };
+    this.opts.counts = store.get('counts', true);   // SETTINGS > PLAY COUNTS (steps.js)
     this.opts.music = store.get('music', true);   // the dojo's music on or off (SETTINGS)
     this.opts.musicVol = Math.max(0, Math.min(100, +store.get('musicVol', 75) || 0));   // (18 Dec, Jordan: a quarter lower, and a slider) its volume, % of DOJO_MUSIC
     this.opts.ped = Object.assign({ tier: 'full', near: LOD_MAX, dist: LOD_NEAR }, store.get('ped2', {}));   // (default FULL, 5 at once, within 3 m: Jordan, 18 Dec; stored as 'ped2' so everyone gets these, not an older choice)   // the dojo's hero pedestals (DEV > PEDESTALS)
     // progression (progress.js): which missions and heroes are open; this headset's player id (its save on the Worker)
+    const old = !!store.get('pid');   // this headset ran the game before (until 30 Dec the opening film played at every launch: seen)
+    if (store.get('introSeen', null) === null) store.set('introSeen', old);
+    this.steps = new Steps(store, () => this.devOk || !this.opts.counts || typeof document === 'undefined', !old);
     this.pid = store.get('pid') || Array.from(crypto.getRandomValues ? crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.random() * 256 | 0), b => (b & 255).toString(16).padStart(2, '0')).join(''); store.set('pid', this.pid);
     // the full-game add-on (unlock.js, 17 Dec): asked of Meta at launch; menus, signs and locks refresh once it answers
     this.devOk = !!store.get('devOk', false); Progress.test = () => !!this.opts.heroTest || this.devOk;   // heroes not released yet (DEV open on this headset)
@@ -115,7 +122,7 @@ export class Game {
   }
 
   async boot() {
-    const G = this.gfx; this.introPrep();   // the opening film starts downloading now, alongside the models
+    const G = this.gfx;
     this.tex = {}; for (const k of ['tatami', 'wood', 'dark', 'shoji', 'sand', 'crate', 'target']) this.tex[k] = G.canvasTexture(paint(k, 256));
     for (const k of ['concrete', 'house', 'floor', 'stone', 'metal', 'rail', 'roof', 'carpaint', 'trim', 'hazard', 'plastic']) this.tex[k] = G.canvasTexture(paint(k, 512));
     this.mat = {
@@ -136,7 +143,10 @@ export class Game {
     // every model loaded, for the texture atlas readout (texels.json: tools/texel_table.py)
     this.loadedFiles = new Set(); if (this.engine.loadGLTF && !this.engine._counted) { const lg = this.engine.loadGLTF.bind(this.engine); this.engine.loadGLTF = async (f, ...a) => { const r = await lg(f, ...a); this.loadedFiles.add(f); return r; }; this.engine._counted = true; }
     fetch('assets/texels.json').then(r => r.json()).then(t => { this.texels = t; }).catch(() => { this.texels = null; });
-    await Promise.all(Object.entries(files).map(async ([k, f]) => { try { this.prefabs[k] = await this.engine.loadGLTF(f); } catch (e) { console.error('model failed', f, e); } }));
+    // (30 Dec: a new player waited for all 42 MB of these, then 54 MB more of heroes and film) now only what you stand in the dojo with
+    // comes first; the rest follows behind the menu (loadRest), and a mission waits for what it needs (needModels)
+    this.files = files; this.modelP = {}; this.steps.start();
+    await this.needModels([this.hero.rig || 'hero', 'thug', ...this.heroGuns()]);
     // walk / run / crouch / death clips for every character (Mixamo Pro Rifle Pack, tools/anim_bake.py); without them: the old gait
     try { const r = await fetch('assets/anim/rifle.json'); Character.ANIM = new AnimSet(JSON.parse(new TextDecoder().decode(await r.arrayBuffer()))); } catch (e) { console.warn('animation clips', e); }
     this.sfx.load(SFX_LIST); this.dynres = new DynRes();
@@ -189,8 +199,32 @@ export class Game {
     if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: false });
     this.netHandlers();
     this.enterDojo();
-    this.heroesLoaded = this.loadHeroes();   // the rest of the heroes, in the background
-    Promise.resolve(this.heroesLoaded).catch(() => { }).then(() => { this.heroesDone = true; });   // (the opening film waits for them)
+    this.heroesLoaded = this.loadRest();   // everything else, in the background
+    Promise.resolve(this.heroesLoaded).catch(() => { }).then(() => { this.heroesDone = true; });
+  }
+  // ---------- the models, in the order a player needs them (30 Dec) ----------
+  getModel(k) { const f = this.files[k]; return this.modelP[k] || (this.modelP[k] = !f || this.prefabs[k] ? Promise.resolve() : (async () => { try { this.prefabs[k] = await this.engine.loadGLTF(f); this.needTune = true; } catch (e) { console.error('model failed', f, e); } })()); }
+  needModels(keys = Object.keys(this.files)) { return Promise.all([...new Set(keys)].map(k => this.getModel(k))); }
+  // what a hero holds: his long gun and sidearm by their file keys (longSpec, sideSpec), a second gun if he has one
+  heroGuns(H = this.hero) { return [{ mg: 'mg', shotgun: 'shotgun', sword: 'sword' }[H.primary] || (H.primary === 'none' && !H.killRounds ? null : 'rifle'), 'rifleMag', ({ knife: ['knife'], deagle: ['deagle'], silver: ['silver'], smg: ['smg'], spistol: ['pistol', 'pistol_supp'], none: [] }[H.sidearm] || ['pistol']), H.dual === 'smg' ? 'smg' : null].flat().filter(Boolean); }
+  // the Jungle, alone: a new player's first map needs none of the city's people or the other heroes' guns
+  missionModels(level) { return level === 'jungle' && !this.net.online && !this.mp ? Object.keys(this.files).filter(k => !LATER.test(k) || this.heroGuns().includes(k)) : Object.keys(this.files); }
+  // a hero picked before his guns were in: handed to him when they are
+  gunsLater() {
+    const id = this.heroId, miss = this.heroGuns().filter(k => this.files && this.files[k] && !this.prefabs[k]); if (!miss.length) return;
+    this.needModels(miss).then(() => { if (this.heroId === id && this.gunObj && this.gunObj.rifle && this.mode === 'dojo' && miss.some(k => this.prefabs[k])) { this.swapLongGun(); this.swapSidearm(); } });
+  }
+  gunsLack() { const n = o => !!(o && o.children && o.children[0] && !o.children[0].children.length); return !!this.gunObj && ((this.hasSlot('rifle') && n(this.gunObj.rifle)) || (this.hasSlot('pistol') && n(this.gunObj.pistol))); }
+  // nothing downloads behind a mission, its loading or a film (it would slow them); PvP and the frame test need every hero, so there it goes on
+  async quiet() { while (!((this.mode === 'dojo' && !this.introOn()) || this.mp || this.arena || this.net.online)) await new Promise(r => setTimeout(r, 200)); }
+  async loadRest() {
+    const later = Object.keys(this.files).filter(k => LATER.test(k)); await this.needModels(Object.keys(this.files).filter(k => !later.includes(k)));
+    await this.loadLightHeroes();
+    for (const k of later) { await this.quiet(); await this.getModel(k); }
+    for (const [, r] of this.remotes || []) if (r.show && this.mode === 'dojo') this.dropRemoteVisual(r);   // a friend who came in before his gun did: drawn again with it
+    // the Jungle's map into the headset's own cache before a new player asks for it
+    if (typeof document !== 'undefined' && !this.prog.done.has('jungle')) { await this.quiet(); this.mapAhead = fetch(LEVELS.jungle.L.terrain).then(r => r.blob()).catch(() => { }); await this.mapAhead; this.mapAhead = null; }
+    await this.loadHeroes();
   }
 
   // ---------- levels ----------
@@ -380,11 +414,13 @@ export class Game {
   }
   async enterMission(seed = 1, level = 'dam', night = false) {
     const LV = LEVELS[level] || LEVELS.dam, D = LV.L; level = D.id;
+    if (!this.mp) this.steps.step('mission');
     this.mode = 'loading'; this.menu.title = 'LOADING...'; this.menu.setItems([]); this.menu.draw(); this.say('LOADING ' + LV.name);
     this.filmsSeen = this.filmsSeen || new Set();
     if (MISSION_FILMS[level] && !this.filmsSeen.has(level) && !this.introOn()) { this.filmsSeen.add(level); this.introPrep(MISSION_FILMS[level], level); }   // downloads alongside the map
     this.hfs = this.hfs || {};
     if (this.mapLevel && this.mapLevel !== level) { this.clearLevel(); this.dropMap(); }
+    if (this.files) { const want = this.missionModels(level); await this.needModels(want); if (this.mapAhead && level === 'jungle') await this.mapAhead; if (this.gunsLack()) { this.swapLongGun(); this.swapSidearm(); } }
     this.dropIdleHeroes();   // the full heroes tried in the dojo but not played: their 1024 px textures out of the atlas before the map's go in   // another map: free the last one's textures first
     try {
       if (!this.hfs[level]) { const r = await fetch(D.height); this.hfs[level] = new Heightfield(new Uint8Array(await r.arrayBuffer())); }
@@ -821,15 +857,21 @@ export class Game {
     M.page = 'main'; M.title = 'DANGER BACK: NEVER LOOK BACK'; M.sub = this.mp ? `IN PVP MATCH ${this.mp.code}` : online ? `CO-OP ROOM ${this.net.code}  -  ${this.net.peers.size + 1}/3 HEROES${host ? '  -  YOU ARE HOST' : ''}` : 'SOLO  -  OPEN THE LOBBY TO PLAY WITH OTHERS';
     M.info = ['TRIGGER: SHOOT / SELECT   GRIP: GRAB, DISARM, FREE   B/Y: DROP MAG   STICK CLICK: SWAP GUN', `HERO: ${this.hero.name} ${this.hero.tag}  (GRIP A HERO IN THE HERO WING TO SWITCH)`];
     M.setItems([
+      ...this.playNow(),
       { id: 'lobby', label: 'LOBBY', note: this.mp ? 'YOUR PVP MATCH' : online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
-      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'DRILL, JUNGLE, DAM, DOWNTOWN, PRISON, FUTURE CITY, BATTLEFIELD' },
-      { id: 'pvp', label: 'PVP', note: this.fullGame() ? 'UP TO 16 PLAYERS AND BOTS: HOLD THE AREAS, FREE FOR ALL' : 'WITH THE FULL GAME: UP TO 16 PLAYERS AND BOTS' },
-      { id: 'settings', label: 'SETTINGS', note: 'TURNING, MUSIC, BODY FIT, MOVES' },
-      { id: 'credits', label: 'CREDITS', note: 'WHO MADE IT' },
-      { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'BUGS, IDEAS, MAPS AND HEROES YOU WANT' },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
-      { id: 'discord', label: 'JOIN OUR DISCORD', note: 'FIND A CREW, GET HELP, TELL US WHAT TO MAKE' },
-      ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES, PVP' }]),
+      { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'THE DRILL AND ALL SIX MISSIONS' },
+      { id: 'pvp', label: 'PVP', note: this.fullGame() ? 'UP TO 16 PLAYERS AND BOTS' : 'FREE: 16 PLAYERS AND BOTS' },
+      ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES' }]),
+      { id: 'settings', label: 'SETTINGS', half: true },
+      { id: 'credits', label: 'CREDITS', half: true },
+      { id: 'fb', label: 'FEEDBACK & IDEAS', half: true },   // (DEV is inside: 17 Dec, Jordan - out of regular players' way)
+      { id: 'discord', label: 'JOIN OUR DISCORD', half: true },
     ]); M.draw(); this.hidePreview();
+  }
+  // PLAY NOW (30 Dec): the next mission you haven't finished, one press away
+  playNow() {
+    if (this.mp || (this.net.online && !this.net.isHost)) return []; const lv = Object.keys(MISSIONS).find(k => this.prog.mapOpen(k) && !this.prog.done.has(k)); if (!lv || !LEVELS[lv]) return [];
+    return [{ id: 'go:' + lv, label: 'PLAY NOW', note: LEVELS[lv].L.title, big: true }];
   }
   // A web page from the menu (22 Dec, the Discord invite), as in You Can't Hide: in the headset it opens on the trigger's release (the
   // session's 'select' event, which the browser counts as your own action), in its own window beside the game; VR keeps running
@@ -841,8 +883,8 @@ export class Game {
   fullGame() { return !this.unlock || this.unlock.full() || this.prog.all; }
   // the full game's page (17 Dec): what it adds, BUY (Meta's own purchase dialog), RESTORE (ask Meta again)
   menuFull(status = '') {
-    const M = this.menu, U = this.unlock; M.page = 'fullgame'; M.title = 'THE FULL GAME'; M.sub = 'FULL GAME: THE WHOLE CREW  -  ' + (U ? U.price : 'US$14.99'); this.hidePreview();
-    M.info = ['FREE: THE DOJO, THE JUNGLE BASE, RAMON, JOHN MCELLANS AND ETHAN PREY', 'ADDS: THE DAM, DOWNTOWN, THE PRISON, FUTURE CITY, THE FUTURE BATTLEFIELD, SIX MORE HEROES TO UNLOCK, AND PVP FOR UP TO 16'];
+    const M = this.menu, U = this.unlock; this.steps.step('full'); this.fullFrom = M.page === 'fullgame' ? this.fullFrom : M.page; M.page = 'fullgame'; M.title = 'THE FULL GAME'; M.sub = 'FULL GAME: THE WHOLE CREW  -  ' + (U ? U.price : 'US$14.99'); this.hidePreview();
+    M.info = ['FREE: THE DOJO, THE JUNGLE BASE, PVP ON THE CAVE, RAMON, JOHN MCELLANS AND ETHAN PREY', 'ADDS: THE DAM, DOWNTOWN, THE PRISON, FUTURE CITY, THE FUTURE BATTLEFIELD, SIX MORE HEROES TO UNLOCK, AND 3 MORE PVP MAPS'];
     const store = !!(U && U.store);
     M.setItems(this.fullGame() ? [{ id: 'fullback', label: 'YOU HAVE THE FULL GAME', note: 'BACK' }] : [
       { id: 'buyfull', label: 'BUY  ' + (U ? U.price : 'US$14.99'), note: store ? 'ONE PURCHASE, YOURS TO KEEP' : 'ONLY IN THE APP FROM THE META HORIZON STORE', disabled: !store },
@@ -949,6 +991,7 @@ export class Game {
       ...(this.invadeOn() ? [{ id: 'invaders', label: 'ALLOW INVADERS: ' + (this.opts.invaders !== false ? 'ON' : 'OFF'), note: 'OTHER PLAYERS AS TERRORISTS IN YOUR MISSIONS' }] : []),
       { id: 'vig', label: 'COMFORT VIGNETTE: ' + (this.opts.vignette ? 'ON' : 'OFF'), note: 'DARKER EDGES WHILE YOU MOVE, ANY HERO' },
       { id: 'fit', label: 'BODY FIT', note: 'MOVE YOUR BODY AND GEAR' },
+      { id: 'counts', label: 'PLAY COUNTS: ' + (this.opts.counts ? 'ON' : 'OFF'), note: 'NO NAME OR ID: HOW FAR PLAYERS GET, TO MAKE THE GAME BETTER' },
       { id: 'moves', label: 'YOUR HERO\'S MOVES', note: this.hero.name },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -1017,6 +1060,7 @@ export class Game {
     M.setItems([
       ...rows.map((r, i) => ({ id: 'noop', label: (i ? '' : 'MODELS: ') + r, disabled: true })),
       { id: 'noop', label: 'SOUND AND MUSIC: KENNEY, FREE FIREARM SOUND LIBRARY, PIXABAY ARTISTS (ABSOUNDS, NASTELBOM, DENNISH18)', disabled: true },
+      { id: 'film', label: 'WATCH THE OPENING FILM', note: 'HOW THE CREW SPLIT UP' },
       { id: 'dev', label: 'DEV', note: 'CREATORS ONLY' },
       { id: 'main', label: '< BACK' },
     ]); M.draw();
@@ -1046,7 +1090,9 @@ export class Game {
     this.endArgs = [won, why]; if (this.invader) return this.menuInvader(won, why);
     const M = this.menu, host = this.net.isHost; M.page = 'end'; M.title = won ? 'MISSION COMPLETE' : 'MISSION FAILED'; M.sub = why;
     const m = this.mission; M.info = m ? [`KILLS ${m.kills}   ${m.def.chargeWord || 'CHARGES'} ${m.charges.filter(c => !c.armed).length}/${m.charges.length}   HOSTAGES SAFE ${m.hostages.filter(h => h.safe).length}/${m.hostages.length}   TIME LEFT ${fmt(m.time)}`] : [];
-    M.setItems([{ id: 'restart', label: 'PLAY AGAIN', disabled: !host }, { id: 'dojo', label: 'BACK TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'TELL US WHAT YOU THOUGHT' }]); M.draw();
+    // (30 Dec) a win with the free game: what's next, and the way to it. Never after a failed mission
+    const offer = won && !this.fullGame(); if (offer) { this.steps.step('offer'); M.info.push('NEXT WITH THE FULL GAME: THE DAM WITH JEAN-CLAUDE DAM, DOWNTOWN WITH WEST PIPES, THEN THREE MORE MISSIONS'); }
+    M.setItems([...(offer ? [{ id: 'fullgame', label: 'KEEP GOING: THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES', big: true }] : []), { id: 'restart', label: 'PLAY AGAIN', disabled: !host }, { id: 'dojo', label: 'BACK TO THE DOJO', disabled: this.net.online && !host }, { id: 'fb', label: 'FEEDBACK & IDEAS', note: 'TELL US WHAT YOU THOUGHT' }]); M.draw();
     this.menuFront(); M.show(true);
   }
   // ---- playing as a terrorist (invade): an invader joins a stranger's mission in play, as Ramon's body with his machine gun, inside
@@ -1162,9 +1208,9 @@ export class Game {
     else if (id === 'discord') this.linkOpen(DISCORD);
     else if (id === 'credits') this.menuCredits();
     else if (id === 'fullgame') this.menuFull();
-    else if (id === 'fullback') { this.menu.status = ''; this.menuMain(); }
-    else if (id === 'buyfull' || id === 'restorefull') { const U = this.unlock; if (!U) return; this.menuFull(id === 'buyfull' ? 'OPENING THE STORE...' : 'CHECKING...');
-      (id === 'buyfull' ? U.buy() : U.restore()).then(ok => { this.platesRefresh(); if (ok) { this.say('FULL GAME UNLOCKED - THE DAM AND DOWNTOWN ARE OPEN'); this.sfx.play('power_1'); } if (this.menu.page === 'fullgame') this.menuFull(ok ? 'THANK YOU!' : id === 'buyfull' ? 'NOT BOUGHT' : 'NO PURCHASE FOUND ON THIS ACCOUNT'); })
+    else if (id === 'fullback') { this.menu.status = ''; if (this.fullFrom === 'end' && this.mode === 'mission' && this.endArgs) this.menuEnd(...this.endArgs); else if (this.fullFrom === 'pvp') this.menuPvp(); else this.menuMain(); }
+    else if (id === 'buyfull' || id === 'restorefull') { const U = this.unlock; if (!U) return; if (id === 'buyfull') this.steps.step('buy'); this.menuFull(id === 'buyfull' ? 'OPENING THE STORE...' : 'CHECKING...');
+      (id === 'buyfull' ? U.buy() : U.restore()).then(ok => { this.platesRefresh(); if (ok) { if (id === 'buyfull') this.steps.step('bought'); this.say('FULL GAME UNLOCKED - THE DAM AND DOWNTOWN ARE OPEN'); this.sfx.play('power_1'); } if (this.menu.page === 'fullgame') this.menuFull(ok ? 'THANK YOU!' : id === 'buyfull' ? 'NOT BOUGHT' : 'NO PURCHASE FOUND ON THIS ACCOUNT'); })
         .catch(e => { if (this.menu.page === 'fullgame') this.menuFull(/abort|cancel/i.test(String(e && (e.name || e.message))) ? 'CANCELLED' : 'THE STORE DID NOT ANSWER - TRY AGAIN'); }); }
     else if (id === 'settings') this.menuSettings();
     else if (id === 'dev') { if (this.devOk || store.get('devOk', false)) this.menuDev(); else { this.devPin = ''; this.menu.status = ''; this.menuDevLock(); } }   // (locked: the creator's PIN first)
@@ -1203,6 +1249,8 @@ export class Game {
       if (!this.opts.music && this.music && this.mode === 'dojo') { this.music.stop(); this.music = null; } else if (this.opts.music && this.mode === 'dojo') this.dojoMusic(); this.menuSettings(); }
     else if (id === 'musvol-' || id === 'musvol+') { const v = Math.round((this.opts.musicVol + (id === 'musvol+' ? 10 : -10)) / 10) * 10; this.opts.musicVol = Math.max(0, Math.min(100, v)); store.set('musicVol', this.opts.musicVol);
       if (this.music && this.music.gain && !this.musicDuck) this.music.gain(this.musicGain()); this.menuSettings(); }
+    else if (id === 'counts') { this.opts.counts = !this.opts.counts; store.set('counts', this.opts.counts); this.menuSettings(); }
+    else if (id === 'film') { this.introPrep(); if (this.introOn()) this.intro.xrT = 0; }
     else if (id === 'vig') { this.opts.vignette = !this.opts.vignette; store.set('vignette', this.opts.vignette); this.menuSettings(); }
     else if (id === 'turn') { this.opts.turn = this.opts.turn === 'snap' ? 'smooth' : 'snap'; store.set('turn', this.opts.turn); this.menuSettings(); }
     else if (id === 'moves') this.showMoves(true);
@@ -1210,7 +1258,7 @@ export class Game {
     else if (id === 'resume') { this.paused = false; this.menu.show(false); if (this.movesBoard) this.movesBoard.show(false); }
     else if (id === 'restart') { const seed = (this.r() * 1e6) | 0, lv = this.levelId || 'dam', night = !!this.night; if (this.net.online) this.net.send({ t: 'start', level: lv, seed, night }); this.enterMission(seed, lv, night); }
     else if (id.startsWith('tod:')) { this.nightPick = !this.nightPick; this.menuMission(id.slice(4)); }
-    else if (id === 'dojo') { if (this.net.online) this.net.send({ t: 'dojo' }); this.enterDojo(); }
+    else if (id === 'dojo') { const first = this.menu.page === 'end' && !store.get('introSeen', false); if (this.net.online) this.net.send({ t: 'dojo' }); this.enterDojo(); if (first && this.input.xr) { store.set('introSeen', true); this.introPrep(); } }   // the opening film: after your first mission, not before it (30 Dec)
   }
 
   // ---------- co-op ----------
@@ -1324,19 +1372,21 @@ export class Game {
     const PD = this.opts.ped; by.forEach(([D, d], i) => { D.near = i < PD.near && d < (D.near ? PD.dist + 0.75 : PD.dist); this.pickLod(D); });   // 0.75 m of slack so it doesn't flicker on the line
   }
   // the other heroes' models, one at a time after the game has started (about 2-4 MB each)
-  async loadHeroes() {
+  async loadLightHeroes() {
     for (const H of Object.values(HEROES)) {
       if (H.hidden || !H.rig || !RIGS[H.rig] || this.prefabs['lo_' + H.rig] !== undefined) continue;
       // the pedestals show a light copy (10k triangles, 512 px: tools/hero_pack.py on the hero itself, in models/lo/); nine full
       // heroes at once kept the dojo at 30 frames a second. The full one is what you play.
       try { this.prefabs['lo_' + H.rig] = await this.engine.loadGLTF(RIGS[H.rig].file.replace('models/', 'models/lo/')); } catch (e) { this.prefabs['lo_' + H.rig] = null; /* no light copy: the full one */ }
-      this.addDisplays();
+      this.addDisplays(); await this.quiet();
     }
+  }
+  async loadHeroes() {
     // (18 Dec, Jordan: "the LOD doesn't change sometimes even when I'm up really close") every light copy first, so every pedestal
     // has a hero quickly; then the near copies one at a time, the hero nearest you each time (it was one after another in a fixed
     // order, light and full together: walking up to the eighth pedestal you waited for the seven before it)
     for (;;) {
-      const head = this.headWorld(), want = (this.displays || []).map(D => [D, HEROES[D.slot.id] && HEROES[D.slot.id].rig]).filter(([D, rig]) => rig && RIGS[rig] && !this.pedTierHas(rig))
+      await this.quiet(); const head = this.headWorld(), want = (this.displays || []).map(D => [D, HEROES[D.slot.id] && HEROES[D.slot.id].rig]).filter(([D, rig]) => rig && RIGS[rig] && !this.pedTierHas(rig))
         .sort((a, b) => Math.hypot(a[0].slot.pos[0] - head[0], a[0].slot.pos[2] - head[2]) - Math.hypot(b[0].slot.pos[0] - head[0], b[0].slot.pos[2] - head[2]));
       if (!want.length) break;
       const rig = want[0][1]; await this.pedTierLoad(rig); (this.pedTried = this.pedTried || new Set()).add(rig + ':' + this.opts.ped.tier); this.addDisplays();
@@ -1384,7 +1434,7 @@ export class Game {
     if (!HEROES[id] || id === this.heroId) return false;
     if (!morph) { this.morphFrom = null; this.morphT = 0; this.morphCool = 0; }
     if (this.danceT > 0) { this.danceT = 0; this.danceSend(false); } if (this.grab) this.letGo([0, 0, 0]); this.dpArmed = null; this.dpHold = 0; this.splitT = null; this.invulnT = 0;   // Jean-Claude Dam's music, hold and armed fist end with him
-    const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.startHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
+    const hp = this.p.hp; this.heroId = id; if (!morph) store.set('hero', id); this.abil = new Abilities(id); this.makeBody(); this.swapLongGun(); this.swapSidearm(); this.gunsLater(); this.p.air = 0; this.p.vy = 0; this.p.hp = morph ? Math.min(hp, this.maxHp) : this.startHp; this.power = this.hero.power && !this.morphFrom ? this.hero.power.time : null; if (this.cloakBtn) setActive(this.cloakBtn, false); if (this.heatBtn) setActive(this.heatBtn, false);
     if (morph) return true;
     this.pool = this.hero.pool || 0;   // John Mcellans' spare pistol rounds
     if (this.mp && this.mp.net) this.mp.net.raw({ t: 'hero', hero: id }); this.say('YOU ARE ' + this.hero.name); if (this.mode === 'dojo' && ['main', 'lobby', 'settings'].includes(this.menu.page)) this.menuRefresh(); this.showMoves(); return true;
@@ -2622,7 +2672,7 @@ export class Game {
       const d = dist(this.p.body, e.pos); if (d < 12) { this.input.haptic(this.input.L, 1, 250); this.input.haptic(this.input.R, 1, 250); if (d < 6) this.hurt(Math.round(60 * (1 - d / 6))); }
     }
     else if (e.t === 'won' || e.t === 'lost') {
-      const got = e.t === 'won' && this.levelId ? this.progressWin(this.levelId) : null; this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']);
+      this.steps.step(e.t); const got = e.t === 'won' && this.levelId ? this.progressWin(this.levelId) : null; this.say(e.msg); this.sfx.play(e.t === 'won' ? 'ok' : ['boom_1', 'boom_2']);
       // the films after a win, full view, one after another, then the mission's end menu (headset only, never while another plays):
       //  - (18 Dec, Jordan's ending film) the Battlefield won: the crew walks away from the explosion (once a launch)
       //  - (20 Dec, Jordan) each hero this win unlocked for you: his ability film (only the first time he unlocks, so once ever)
@@ -2701,7 +2751,7 @@ export class Game {
     if (!I.xrT) { I.xrT = now; this.introPlace(); }
     this.introHide();
     if (I.state === 'load') {
-      const ready = I.v.readyState >= 4 && (I.level ? this.mode === 'mission' && this.levelId === I.level : this.heroesDone && this.mode === 'dojo');
+      const ready = I.v.readyState >= 4 && (I.level ? this.mode === 'mission' && this.levelId === I.level : this.mode === 'dojo');
       if (trig || now - I.xrT > 45000) { this.introEnd(); return false; }   // skipped while it loads, or it never arrived
       this.introHint('LOADING...   TRIGGER: SKIP');
       if (!ready) { I.settle = 0; return true; }
@@ -2811,6 +2861,7 @@ export class Game {
     if (item) this.pick(item);
   }
   tickDojo(dt) {
+    if (this.input.xr) this.steps.step('menu');
     const D = this.drill; D.update(dt);
     this.moverT = (this.moverT || 0) + dt;   // game time, not the wall clock (the tests run faster than real time; a hitch doesn't jump it)
     this.targets.forEach((t, i) => {
@@ -2876,6 +2927,7 @@ export class Game {
     if (this.ringBoard) { const P2 = this.pvp, txt = this.remotes.size && (P2.you || P2.them) ? [S.label(), `BOUT  YOU ${P2.you} - ${P2.them} FRIEND`] : [S.label(), 'STEP INTO THE RING']; this.ringBoard.set(txt, { center: true }); this.ringBoard.flush(); }
   }
   tickMission(dt) {
+    if (!this.mp && !this.introOn()) { this.steps.step('arrive'); if (performance.now() - this.missionAt > 3e5) this.steps.step('five'); }
     const m = this.mission, N = this.net;
     if (N.isHost) {
       // (17 Dec: shot while still loading in) a hero isn't a target until he's been in the mission ARRIVE s: the host's own start,

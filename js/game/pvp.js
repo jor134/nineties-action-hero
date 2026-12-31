@@ -31,7 +31,7 @@ export class PvpNet {
     ws.onclose = ev => {
       if (this.ws !== ws) return; this.ws = null; const was = this.status;
       if ((was === 'online' || was === 'reconnecting') && ev.code !== 1013 && ev.code !== 1008 && this.tries < 8) { this.status = 'reconnecting'; if (!this.tries++) this.g.say('CONNECTION LOST - RECONNECTING...'); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.status === 'reconnecting') this.connect(this.code, this.hello); }, 500 * Math.min(4, this.tries)); return; }
-      this.status = 'offline'; this.g.pvpLeave(was === 'connecting' ? (ev.code === 1008 ? 'PVP COMES WITH THE FULL GAME' : ev.code === 1013 ? 'THAT MATCH IS FULL' : 'COULD NOT JOIN - TRY AGAIN') : 'LOST THE CONNECTION TO THE MATCH');
+      this.status = 'offline'; this.g.pvpLeave(was === 'connecting' ? (ev.code === 1008 ? 'THAT MATCH IS ON A MAP OF THE FULL GAME' : ev.code === 1013 ? 'THAT MATCH IS FULL' : 'COULD NOT JOIN - TRY AGAIN') : 'LOST THE CONNECTION TO THE MATCH');
     };
     ws.onerror = () => { };
   }
@@ -55,13 +55,13 @@ export class PvpNet {
 export const PVP_METHODS = {
   // ---------- getting in ----------
   async pvpFind(quick) {
-    if (this.mp) return; if (!this.fullGame()) return this.menuFull(); const M = this.menu; M.status = quick ? 'LOOKING FOR A MATCH...' : 'OPENING A MATCH...'; M.draw(); let r = null, code = null;
-    try { r = await fetch('/api/pvp/quick', { cache: 'no-store' }); if (r && r.ok) code = (await r.json()).code; } catch (e) { r = null; }
+    if (this.mp) return; const M = this.menu; M.status = quick ? 'LOOKING FOR A MATCH...' : 'OPENING A MATCH...'; M.draw(); let r = null, code = null;
+    try { r = await fetch('/api/pvp/quick' + (this.fullGame() ? '' : '?free=1'), { cache: 'no-store' }); if (r && r.ok) code = (await r.json()).code; } catch (e) { r = null; }
     if (this.mp || M.page !== 'pvp') return; if (!r || !r.ok) { M.status = 'NO CONNECTION - TRY AGAIN'; M.draw(); return; }
     this.pvpConnect(quick && /^[A-Z0-9]{4}$/.test(code || '') ? code : newCode(this.r), !quick);
   },
   pvpConnect(code, priv = false) {   // priv: opened for friends, so quick match sends no strangers
-    if (this.mp) return; if (!this.fullGame()) return this.menuFull(); this.net.close(); this.dropRemotes(); const N = new PvpNet(this), V = this.mp = { net: N, coop: this.net, code, slot: -1, phase: 'lobby', cfg: { mode: 'teams', fill: 8, map: 'cave' }, next: null, pl: new Map(), score: [0, 0], left: 0, back: 0, safe: false, host: false, win: null, inMap: false, want: null, hero: this.heroId, alive: 0, low: 0, down: false, z: [], give: 0 }; this.net = N;
+    if (this.mp) return; this.net.close(); this.dropRemotes(); const N = new PvpNet(this), V = this.mp = { net: N, coop: this.net, code, slot: -1, phase: 'lobby', cfg: { mode: 'teams', fill: 8, map: 'cave' }, next: null, pl: new Map(), score: [0, 0], left: 0, back: 0, safe: false, host: false, win: null, inMap: false, want: null, hero: this.heroId, alive: 0, low: 0, down: false, z: [], give: 0 }; this.net = N;
     if (!this.pvpHeroOk(this.heroId)) this.setHero(START_HEROES[0]); this.menu.status = 'JOINING ' + code + '...'; this.menuPvp();
     N.connect(code, () => ({ hero: this.morphFrom || this.heroId, paid: this.fullGame(), ...(priv ? { priv: 1 } : {}), ...(V.inMap ? { resume: V.cfg } : {}) }));
   },
@@ -76,7 +76,7 @@ export const PVP_METHODS = {
     const id = PVP_MAPS[V.cfg.map] ? V.cfg.map : 'cave'; await this.enterMission(1, id); V.entering = false; if (this.mp !== V) { if (this.mode === 'mission' && !this.mp) this.enterDojo(); return; } if (this.mode !== 'mission') return this.pvpLeave('THE MAP DID NOT LOAD - TRY AGAIN');
     if (V.phase === 'lobby') { this.enterDojo(); this.menuPvp(); return; }   // the host called it off meanwhile
     if (PVP_MAPS[V.cfg.map] && V.cfg.map !== id) return this.pvpEnter();   // the next round moved on to another map while this one loaded
-    V.map = id; V.inMap = true; this.mission.enemies = Array.from({ length: PVP.max }, (_, i) => ({ id: i, pos: [0, -50, 0], yaw: 0, alive: false, state: 'off', model: 'thug', pvp: true, deadT: 0 })); this.p.alive = false; V.net.raw({ t: 'ready', map: V.map });
+    V.map = id; V.inMap = true; this.steps.step('pvp'); this.mission.enemies = Array.from({ length: PVP.max }, (_, i) => ({ id: i, pos: [0, -50, 0], yaw: 0, alive: false, state: 'off', model: 'thug', pvp: true, deadT: 0 })); this.p.alive = false; V.net.raw({ t: 'ready', map: V.map });
   },
   // what your powers are doing, for the server's own count of them
   pvpFlags() {
@@ -96,7 +96,7 @@ export const PVP_METHODS = {
     if (this.p.alive || V.down) { this.p.hp = m.h; this.bleeding = !!m.b; } if (!this.p.alive && m.r && m.r !== was) this.say(`BACK IN ${m.r}`);
   },
   pvpRoster(m) {
-    const V = this.mp, was = V.phase; Object.assign(V, { phase: m.phase, cfg: m.cfg, next: m.next, left: m.left, score: m.score, host: m.host === V.slot, win: m.win });
+    const V = this.mp, was = V.phase; Object.assign(V, { free: !!m.free, phase: m.phase, cfg: m.cfg, next: m.next, left: m.left, score: m.score, host: m.host === V.slot, win: m.win });
     V.pl = new Map(m.pl.map(([slot, id, hero, team, bot, k, d, ready, a]) => [slot, { slot, id, hero, team, bot: !!bot, k, d, a: a || 0, ready: !!ready }]));
     for (const [id, r] of [...this.remotes]) if (r.pvpSlot !== undefined && (!V.pl.has(r.pvpSlot) || (r.pvpId && r.pvpId !== V.pl.get(r.pvpSlot).id))) { this.dropRemoteVisual(r); this.pvpMarkDrop(r); this.remotes.delete(id); } else if (r.pvpSlot !== undefined) r.pvpId = V.pl.get(r.pvpSlot).id;
     if (m.phase !== 'lobby' && V.inMap && PVP_MAPS[m.cfg.map] && m.cfg.map !== V.map) { V.inMap = false; this.paused = false; this.say('NEXT MAP: ' + PVP_MAPS[m.cfg.map].name); }   // the host picked another map for this round
@@ -190,16 +190,16 @@ export const PVP_METHODS = {
   // ---------- menus ----------
   menuPvp() {
     const M = this.menu, V = this.mp; M.page = 'pvp'; M.title = 'PVP'; this.hidePreview(); M.info = [V && V.cfg.mode === 'teams' ? 'TAKE AND HOLD AREAS A, B AND C. DOWN? A TEAMMATE HOLDS GRIP ON YOU TO REVIVE' : 'UP TO 16 PLAYERS, WITH BOTS. HEROES KEEP ALL THEIR POWERS', `HERO: ${this.hero.name}  (CHANGE HIM IN THE DOJO OR WHILE YOU PLAY)`];
-    if (!V || V.slot < 0) { M.sub = V ? 'CONNECTING...' : 'TEAMS: HOLD THE AREAS   -   OR FREE FOR ALL'; M.setItems(V ? [{ id: 'pvp:leave', label: 'CANCEL' }] : [{ id: 'pvp:quick', label: 'QUICK MATCH', note: 'JOIN ONE, OR OPEN ONE WITH BOTS' }, { id: 'pvp:new', label: 'PRIVATE MATCH', note: 'FRIENDS JOIN WITH ITS CODE' }, { id: 'pvp:join', label: 'JOIN WITH A CODE' }, { id: 'main', label: '< BACK' }]); M.draw(); return; }
+    if (!V || V.slot < 0) { M.sub = V ? 'CONNECTING...' : 'TEAMS: HOLD THE AREAS   -   OR FREE FOR ALL'; M.setItems(V ? [{ id: 'pvp:leave', label: 'CANCEL' }] : [{ id: 'pvp:quick', label: 'QUICK MATCH', note: 'JOIN ONE, OR OPEN ONE WITH BOTS' }, { id: 'pvp:new', label: 'PRIVATE MATCH', note: 'FRIENDS JOIN WITH ITS CODE' }, { id: 'pvp:join', label: 'JOIN WITH A CODE' }, ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK 3 MORE MAPS', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  AND 6 HEROES, 5 MISSIONS' }]), { id: 'main', label: '< BACK' }]); M.draw(); return; }
     const P = [...V.pl.values()], H = P.filter(q => !q.bot), h = V.host, R = PVP.modes[V.cfg.mode]; M.sub = `MATCH ${V.code}  -  ${H.length} ${H.length === 1 ? 'PLAYER' : 'PLAYERS'}, ${P.length - H.length} BOTS${h ? '  -  YOU ARE HOST' : ''}`;
-    M.setItems([{ id: 'pvp:start', label: h ? 'START' : 'WAITING FOR THE HOST', note: h ? 'EVERYONE GOES TO THE MAP' : '', disabled: !h }, { id: 'pvp:map', label: 'MAP: ' + PVP_MAPS[V.cfg.map].name, note: 'CHANGE MAP', disabled: !h }, { id: 'pvp:mode', label: 'MODE: ' + R.name, note: `${R.goal}: FIRST TO ${R.score}, ${R.time / 60} MINUTES`, disabled: !h }, { id: 'pvp:fill', label: 'BOTS: ' + (V.cfg.fill ? 'FILL UP TO ' + V.cfg.fill : 'NONE'), note: 'THEY MAKE ROOM FOR PEOPLE', disabled: !h },
+    M.setItems([{ id: 'pvp:start', label: h ? 'START' : 'WAITING FOR THE HOST', note: h ? 'EVERYONE GOES TO THE MAP' : '', disabled: !h }, { id: 'pvp:map', label: 'MAP: ' + PVP_MAPS[V.cfg.map].name, note: !this.fullGame() ? 'MORE MAPS WITH THE FULL GAME' : V.free ? 'THE CAVE ONLY: SOMEONE HERE HAS THE FREE GAME' : 'CHANGE MAP', disabled: !h || V.free || !this.fullGame() }, { id: 'pvp:mode', label: 'MODE: ' + R.name, note: `${R.goal}: FIRST TO ${R.score}, ${R.time / 60} MINUTES`, disabled: !h }, { id: 'pvp:fill', label: 'BOTS: ' + (V.cfg.fill ? 'FILL UP TO ' + V.cfg.fill : 'NONE'), note: 'THEY MAKE ROOM FOR PEOPLE', disabled: !h },
       ...(V.cfg.mode === 'teams' ? [{ id: 'pvp:team', label: 'YOUR TEAM: ' + PVP.teams[this.pvpTeam()], note: 'CHANGE SIDES' }] : []), { id: 'noop', label: 'CODE: ' + V.code, note: H.map(q => this.pvpName(q.slot)).slice(0, 4).join(', ') + (H.length > 4 ? ' +' + (H.length - 4) : ''), disabled: true }, { id: 'pvp:leave', label: 'LEAVE' }]); M.draw();
   },
   menuPvpFrames() { const M = this.menu; M.page = 'pvpframes'; M.title = 'FRAME TEST'; M.sub = 'YOU ALONE WITH UP TO 15 HEROES: 75 SECONDS A MAP'; M.info = []; M.setItems([...Object.entries(PVP_MAPS).map(([k, m]) => ({ id: 'go:' + k, label: m.name })), { id: 'dev', label: '< BACK' }]); M.draw(); },   // (only from DEV, behind the PIN)
   menuPvpPause() {
     const M = this.menu, V = this.mp, n = V.next || V.cfg, h = V.host; M.page = 'pause'; M.title = 'PVP'; M.sub = 'THE MATCH KEEPS RUNNING  -  CODE ' + V.code; M.info = [];
     M.setItems([{ id: 'resume', label: 'RESUME' }, { id: 'pvp:score', label: 'SCORES' }, { id: 'pvp:heroes', label: 'CHANGE HERO', note: V.want ? 'NEXT: ' + HEROES[V.want].name : 'WHEN YOU COME BACK' }, { id: 'moves', label: 'YOUR HERO\'S MOVES' },
-      ...(h ? [{ id: 'pvp:map', label: 'NEXT ROUND: ' + (PVP_MAPS[n.map] || PVP_MAPS.cave).name }, { id: 'pvp:mode', label: 'NEXT ROUND: ' + PVP.modes[n.mode].name }, { id: 'pvp:fill', label: 'NEXT ROUND: ' + (n.fill ? 'BOTS UP TO ' + n.fill : 'NO BOTS') }, { id: 'pvp:lobby', label: 'EVERYONE BACK TO THE LOBBY' }] : []), { id: 'pvp:leave', label: 'LEAVE THE MATCH' }]); M.draw();
+      ...(h ? [{ id: 'pvp:map', disabled: V.free || !this.fullGame(), label: 'NEXT ROUND: ' + (PVP_MAPS[n.map] || PVP_MAPS.cave).name }, { id: 'pvp:mode', label: 'NEXT ROUND: ' + PVP.modes[n.mode].name }, { id: 'pvp:fill', label: 'NEXT ROUND: ' + (n.fill ? 'BOTS UP TO ' + n.fill : 'NO BOTS') }, { id: 'pvp:lobby', label: 'EVERYONE BACK TO THE LOBBY' }] : []), { id: 'pvp:leave', label: 'LEAVE THE MATCH' }]); M.draw();
   },
   menuPvpHeroes() {
     const M = this.menu, V = this.mp; M.page = 'pvpheroes'; M.title = 'CHANGE HERO'; M.sub = 'FROM THE NEXT TIME YOU COME BACK'; M.info = [];
@@ -216,7 +216,7 @@ export const PVP_METHODS = {
   menuPvpClose() { if (this.menu.visible && this.mode === 'mission' && !this.paused) this.menu.show(false); else if (this.menu.page === 'pvpend') { this.menu.show(false); this.paused = false; } },
   pvpPick(id) {
     const V = this.mp, k = id.slice(4), N = V && V.net, step = (L, v) => L[(L.indexOf(v) + 1) % L.length];
-    if (id === 'pvp') { this.menu.status = ''; if (!V && !this.fullGame()) return this.menuFull(); this.menuPvp(); } else if (k === 'quick') this.pvpFind(true); else if (k === 'new') this.pvpFind(false); else if (k === 'frames') { if (this.devOk) this.menuPvpFrames(); }
+    if (id === 'pvp') { this.menu.status = ''; this.menuPvp(); } else if (k === 'quick') this.pvpFind(true); else if (k === 'new') this.pvpFind(false); else if (k === 'frames') { if (this.devOk) this.menuPvpFrames(); }
     else if (k === 'join') { this.joinPvp = true; this.joinCode = ''; this.menuJoin(); } else if (!V) return;
     else if (k === 'leave') this.pvpLeave(); else if (k === 'start') { this.menu.status = 'STARTING...'; this.menu.draw(); N.raw({ t: 'start' }); } else if (k === 'team') N.raw({ t: 'team' }); else if (k === 'lobby') N.raw({ t: 'lobby' });
     else if (k === 'mode' || k === 'fill' || k === 'map') { const c = { ...(V.phase === 'lobby' ? V.cfg : V.next || V.cfg) }; if (k === 'mode') c.mode = step(Object.keys(PVP.modes), c.mode); else if (k === 'map') c.map = step(Object.keys(PVP_MAPS), c.map); else c.fill = step(PVP.fill, c.fill); N.raw({ t: 'cfg', ...c }); if (V.phase !== 'lobby') { V.next = c; this.menuPvpPause(); } else { V.cfg = c; this.menuPvp(); } }

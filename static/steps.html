@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Play counts - Danger Back</title>
+<style>
+  body { margin: 0; background: #0b0b0d; color: #e9e2d8; font: 16px/1.5 system-ui, sans-serif; } main { max-width: 760px; margin: 0 auto; padding: 32px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } p { color: #a89e92; margin: 0 0 20px; }
+  input, select, button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 1px solid #4a4038; background: #17151a; color: inherit; } button { background: #ffb35c; color: #1a1006; border: 0; font-weight: 700; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; } th, td { text-align: right; padding: 9px 8px; border-bottom: 1px solid #2a2529; } th:first-child, td:first-child { text-align: left; } th { color: #a89e92; font-weight: 600; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play counts</h1>
+  <p>How many headsets reached each step for the first time. "New" are headsets that first opened the game after 30 December 2026; the percentage is of the new ones that opened it. Your own headset isn't counted while DEV is open on it.</p>
+  <form id="f"><input id="pin" type="password" autocomplete="current-password" placeholder="DEV PIN" aria-label="DEV PIN"> <button>Open</button></form>
+  <div id="out" hidden><select id="span" aria-label="Period"><option value="7">Last 7 days</option><option value="28" selected>Last 28 days</option><option value="999">All</option></select><table><thead><tr><th>Step</th><th>New</th><th>Share</th><th>Earlier players</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p id="say" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id); let D = null, tk = ''; try { tk = localStorage.getItem('nahTicket') || ''; } catch (e) {}
+function show() {
+  const from = new Date(Date.now() - (+$('span').value - 1) * 864e5).toISOString().slice(0, 10), n = {}, o = {};
+  for (const [d, v] of Object.entries(D.days)) if (d >= from) { for (const k in v.n) n[k] = (n[k] || 0) + v.n[k]; for (const k in v.o) o[k] = (o[k] || 0) + v.o[k]; }
+  $('rows').replaceChildren(...Object.entries(D.steps).map(([k, t]) => { const r = document.createElement('tr'); for (const x of [t, n[k] || 0, n.launch ? Math.round(100 * (n[k] || 0) / n.launch) + '%' : '-', o[k] || 0]) { const c = document.createElement('td'); c.textContent = x; r.append(c); } return r; }));
+  $('f').hidden = true; $('out').hidden = false; $('say').textContent = '';
+}
+async function load() { const r = await fetch('/api/steps', { headers: { 'x-ticket': tk }, cache: 'no-store' }); if (!r.ok) return false; D = await r.json(); show(); return true; }
+$('f').onsubmit = async e => { e.preventDefault(); $('say').textContent = 'Checking...'; const r = await fetch('/api/dev', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: $('pin').value }) }), j = await r.json().catch(() => ({})); if (!j.ticket) { $('say').textContent = 'Wrong PIN'; return; } tk = j.ticket; try { localStorage.setItem('nahTicket', tk); } catch (x) {} if (!await load()) $('say').textContent = 'Could not read the counts'; };
+$('span').onchange = show; if (tk) load();
+</script>
+</body>
+</html>

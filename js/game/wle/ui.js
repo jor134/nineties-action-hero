@@ -63,8 +63,10 @@ export class MatrixMenu extends Panel {
   layout() {   // item rectangles (cells: an 8-wide keypad grid; rect: where the item says)
     if (this.items.length && this.items[0].rect) return this.items.map(it => it.rect);
     if (this.items.length && this.items[0].cell) { const cols = 8, cw = 96, chh = 64, x0 = (this.cw - cols * (cw + 10)) / 2; return this.items.map((it, i) => ({ x: x0 + (i % cols) * (cw + 10), y: 180 + Math.floor(i / cols) * (chh + 10), w: cw, h: chh })); }
-    const n = this.items.length, top = 190, bw = this.cw * 0.62, bh = Math.min(70, (this.ch - top - 80) / Math.max(1, n) - 12);
-    return this.items.map((it, i) => ({ x: (this.cw - bw) / 2, y: top + i * (bh + 12), w: bw, h: bh }));
+    // big: a taller row (PLAY NOW); half: two share a row (the main menu's small ones, 30 Dec: nine rows were too small to read)
+    const R = []; for (const it of this.items) { const l = R.at(-1); if (it.half && l && l.length === 1 && l[0].half) l.push(it); else R.push([it]); }
+    const big = 1.4, gap = 12, top = 185, W = this.cw * (R.some(q => q.length > 1) ? 0.72 : 0.62), x0 = (this.cw - W) / 2, bh = Math.min(70, (this.ch - top - 76 - R.length * gap) / Math.max(1, R.reduce((a, q) => a + (q[0].big ? big : 1), 0))), out = []; let y = top;
+    for (const q of R) { const h = q[0].big ? bh * big : bh, w = q.length > 1 ? (W - gap) / 2 : W; q.forEach((it, k) => out.push({ x: x0 + k * (w + gap), y, w, h })); y += h + gap; } return out;
   }
   draw() {
     const g = this.g; g.drawImage(this.rain, 0, 0); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, 0, this.cw, this.ch);
@@ -73,9 +75,9 @@ export class MatrixMenu extends Panel {
     if (this.page === 'fbkeys' && this.body) this.body.forEach((l, i) => this.text(l, 36, 124 + i * 36, 30, '#ffffff'));   // what's typed so far
     this.layout().forEach((r, i) => {
       const it = this.items[i], hot = i === this.hover && !it.disabled;
-      g.fillStyle = hot ? 'rgba(53,255,107,0.28)' : 'rgba(0,30,8,0.75)'; g.fillRect(r.x, r.y, r.w, r.h);
+      g.fillStyle = hot ? 'rgba(53,255,107,0.28)' : it.big ? 'rgba(20,120,45,0.85)' : 'rgba(0,30,8,0.75)'; g.fillRect(r.x, r.y, r.w, r.h);
       g.strokeStyle = it.disabled ? '#0b4a1b' : hot ? '#c8ffd4' : GREEN; g.lineWidth = hot ? 4 : 2; g.strokeRect(r.x, r.y, r.w, r.h);
-      const col = it.disabled ? '#1d6b33' : hot ? '#ffffff' : GREEN;
+      const col = it.disabled ? '#1d6b33' : hot || it.big ? '#ffffff' : GREEN;
       if (it.rect) this.text(it.label, r.x + r.w / 2, r.y + r.h / 2, this.fit(it.label, 38, r.w - 14), it.disabled ? col : hot ? '#ffffff' : GREEN, 'center');
       else if (it.cell) this.text(it.label, r.x + r.w / 2, r.y + r.h / 2, 34, hot ? '#ffffff' : GREEN, 'center');
       else {
@@ -83,10 +85,10 @@ export class MatrixMenu extends Panel {
         const lbl = (hot ? '> ' : '') + it.label, room = r.w - 44; let ls = Math.min(30, r.h * 0.5), ns = 20;
         if (!it.note || this.width(lbl, ls) + this.width(it.note, ns) + 30 <= room) {
           this.text(lbl, r.x + 24, r.y + r.h / 2, this.fit(lbl, ls, room), col);
-          if (it.note) this.text(it.note, r.x + r.w - 20, r.y + r.h / 2, ns, DIM, 'right');
+          if (it.note) this.text(it.note, r.x + r.w - 20, r.y + r.h / 2, ns, it.big ? '#b6f5c6' : DIM, 'right');
         } else {
           ls = this.fit(lbl, Math.min(ls, r.h * 0.4), room); ns = this.fit(it.note, Math.min(18, r.h * 0.26), room);
-          this.text(lbl, r.x + 24, r.y + r.h * 0.36, ls, col); this.text(it.note, r.x + 24, r.y + r.h * 0.76, ns, DIM);
+          this.text(lbl, r.x + 24, r.y + r.h * 0.36, ls, col); this.text(it.note, r.x + 24, r.y + r.h * 0.76, ns, it.big ? '#b6f5c6' : DIM);
         }
       }
     });
