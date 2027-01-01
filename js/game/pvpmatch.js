@@ -2,7 +2,7 @@
 // decides everything that counts - who hit whom, for how much, who died, the score, where and when you come back. A headset only says
 // "I shot from here to there and hit him"; that is checked here against where he really was, the map, the gun and the hero.
 // Two modes: teams take and hold three areas (28 Dec, Jordan), where a player at 0 health goes down and a teammate can bring him back;
-// free for all counts kills.  always 16 in a match, bots in the empty places (1 Jan, Jordan: "as full as possible"), free players get the three free heroes.
+// free for all counts kills.  PLAY NOW is always 16 with bots in the empty places; a custom match is the host's: how many, bots or none (1 Jan, Jordan), free players get the three free heroes.
 // Pure logic, no engine and no network, so the tests run it (test/pvp.test.mjs).
 import { HEROES } from './heroes.js';
 import { WEAPONS } from './weapons.js';
@@ -12,6 +12,7 @@ import { Crowd } from './crowd.js';
 import { add, addScaled, sub, norm, dist, distXZ, qrot, forward, yawOf, wrapAngle, clamp, segSeg } from './math.js';
 
 export const PVP = {
+  sizes: [16, 12, 10, 8, 6, 4, 2],   // a custom match's choices
   max: 16, hz: 15, count: 5, load: 40, respawn: 4, safe: 3, end: 15,   // seconds: the countdown, the longest wait for someone loading, down before you're back, untouchable after, the scores shown
   modes: { teams: { name: 'TEAMS', goal: 'HOLD THE AREAS', score: 200, time: 600 }, ffa: { name: 'FREE FOR ALL', goal: 'MOST KILLS', score: 20, time: 600 } },
   zone: { take: 6, more: 0.5, crowd: 3, pay: 1 / 3 },   // seconds for one player to take a free area (an enemy's: as long again to lose it first), how much each one more helps, up to how many; points a second for each area held
@@ -57,7 +58,7 @@ export class Match {
   // bots'), uneven (the teams change ends every round);
   // in a building: lift, gap, pick, hop (levels/prisonpvp.js). maps: { id: { world, map } }, all the host can choose; send(player, text): to one headset
   constructor(world, map, { r = Math.random, now = () => Date.now(), maps = null } = {}) {
-    this.maps = maps || { [map.id || 'cave']: { world, map } }; this.flip = 0; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', fill: PVP.max, map: map.id || 'cave' }; this.next = null;
+    this.maps = maps || { [map.id || 'cave']: { world, map } }; this.flip = 0; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', size: PVP.max, bots: true, map: map.id || 'cave' }; this.next = null;
     this.score = [0, 0]; this.ev = []; this.frame = 0; this.dirty = true; this.turn = 0; this.joins = 0;
     this.useMap(world, map);
   }
@@ -67,6 +68,10 @@ export class Match {
   }
   zonesFresh() { this.Z = this.zoneAt.map(z => ({ at: z.slice(0, 3), r: z[3], own: -1, v: 0, hot: false })); }   // v: -1 all red ... 1 all blue
   end(p) { return p.team ^ this.flip; }   // 0: he starts in the north, 1: in the south
+  // a custom match: by its code only, its host picks the size and the bots. Any other is 16 with bots, whatever a headset asks for
+  static anyCustom = false;   // the tests turn it on
+  get custom() { return !!this.priv || Match.anyCustom; }
+  get cap() { return this.custom ? this.cfg.size : PVP.max; }
   get humans() { return this.P.filter(p => p && !p.bot); }
   get all() { return this.P.filter(Boolean); }
   get host() { return this.humans.reduce((a, b) => (!a || b.join < a.join ? b : a), null); }
@@ -75,17 +80,17 @@ export class Match {
 
   // ---- who's in ----
   join(send) {   // a headset connected; null: full
-    let s = this.P.findIndex(p => !p); if (s < 0) { const b = [...this.all].reverse().find(p => p.bot); if (!b) return null; s = b.slot; this.drop(b); }
+    if (this.humans.length >= this.cap) return null; let s = this.P.findIndex(p => !p); if (s < 0) { const b = [...this.all].reverse().find(p => p.bot); if (!b) return null; s = b.slot; this.drop(b); }
     const p = this.P[s] = this.fresh(s, false); p.send = send; p.join = ++this.joins; p.team = this.smaller(p); this.dirty = true;
     send(JSON.stringify({ t: 'welcome', slot: s, id: p.id, phase: this.phase })); this.balance(); return p;
   }
   fresh(slot, bot) { return { slot, id: (bot ? 'b' : 'p') + slot + '-' + Math.floor(this.r() * 1e6).toString(36), bot, send: null, hero: 'rambo', hk: 'rambo', want: null, paid: false, team: 0, ready: bot, alive: false, hp: 0, safe: 0, back: 0, k: 0, d: 0, a: 0, down: false, left: 0, grace: 0, downBy: null, helped: 0, rev: null, pose: null, raw: null, at: null, yaw: 0, hist: [], tok: {}, guard: {}, blockT: 0, bleed: false, lastBy: null, mine: [], msgs: 0 }; }
-  leave(p) { if (!p || this.P[p.slot] !== p) return; this.drop(p); this.dirty = true; if (!this.humans.length) { this.phase = 'lobby'; this.P.fill(null); this.ev = []; this.priv = false; } else this.balance(); }
+  leave(p) { if (!p || this.P[p.slot] !== p) return; this.drop(p); this.dirty = true; if (!this.humans.length) { this.phase = 'lobby'; this.P.fill(null); this.ev = []; this.priv = false; this.next = null; this.cfg.size = PVP.max; this.cfg.bots = true; } else this.balance(); }
   drop(p) { this.P[p.slot] = null; for (const q of this.all) { if (q.lastBy === p) q.lastBy = null; if (q.downBy === p) q.downBy = null; if (q.rev && q.rev.v === p) q.rev = null; } }
   smaller(me) { const n = [0, 0], h = [0, 0]; for (const p of this.all) if (p !== me) { n[p.team]++; if (!p.bot) h[p.team]++; } return h[0] !== h[1] ? (h[0] < h[1] ? 0 : 1) : n[0] <= n[1] ? 0 : 1; }
-  // bots up to the host's number, the teams level (people are never moved)
+  // bots in the empty places, the teams level (people are never moved)
   balance() {
-    const want = Math.max(0, Math.min(PVP.max, this.cfg.fill) - this.humans.length); let bots = this.all.filter(p => p.bot);
+    const want = this.custom && !this.cfg.bots ? 0 : Math.max(0, this.cap - this.humans.length); let bots = this.all.filter(p => p.bot);
     const cnt = t => this.all.filter(p => p.team === t).length;
     while (bots.length > want) { const t = cnt(0) > cnt(1) ? 0 : 1, b = bots.find(p => p.team === t) || bots[0]; this.drop(b); bots = this.all.filter(p => p.bot); this.dirty = true; }
     while (bots.length < want) { const s = this.P.findIndex(p => !p); if (s < 0) break; const b = this.P[s] = this.fresh(s, true), used = this.all.map(p => p.hero), free = BOT_HEROES.filter(h => !used.includes(h)); b.hero = b.hk = (free.length ? free : BOT_HEROES)[Math.floor(this.r() * (free.length || BOT_HEROES.length))]; b.team = cnt(0) - 1 <= cnt(1) ? 0 : 1;   /* (he's counted in red already) */ b.brain = { path: [], find: null, wait: this.r(), foe: null, look: this.r() * 0.3, react: 0, burst: 0, gap: 0, side: 1, sideT: 0, stuck: 0 }; bots.push(b); this.dirty = true; if (this.phase === 'play' || this.phase === 'warm') this.spawn(b, true); }
@@ -107,15 +112,14 @@ export class Match {
     if (m.t === 'ready') { if (m.map && m.map !== this.cfg.map) return; /* he's still on the last one */ p.ready = true; this.dirty = true; if (this.phase === 'warm' || this.phase === 'play') this.spawn(p, true); return; }
     if (m.t === 'team' && this.phase === 'lobby') { p.team ^= 1; this.balance(); this.dirty = true; return; }
     if (!host) return;
-    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else { this.next = { mode: m.mode, fill: m.fill, map: m.map }; this.freeMap(); } this.dirty = true; return; }
+    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else { this.next = { mode: m.mode, size: m.size, bots: m.bots, map: m.map }; this.freeMap(); } this.dirty = true; return; }
     if (m.t === 'start' && this.phase === 'lobby') return this.go();
     if (m.t === 'lobby' && this.phase !== 'lobby') { this.phase = 'lobby'; for (const q of this.all) { q.alive = q.down = false; q.ready = q.bot; } this.dirty = true; }
   }
   // (30 Dec, Jordan) free players play the Cave: with one in, the match stays there (worker/match.js turns him away from a match on another map)
   get anyFree() { return this.humans.some(p => p.free); }
   freeMap() { if (this.next && this.anyFree) this.next.map = FREE_PVP; }
-  static anyFill = false;   // the tests turn it on, for matches with no bots in the way
-  setCfg(c) { if (this.anyFree && Object.hasOwn(this.maps, FREE_PVP)) c = { ...c, map: FREE_PVP }; if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (Match.anyFill && c.fill >= 0) this.cfg.fill = c.fill; if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
+  setCfg(c) { if (this.anyFree && Object.hasOwn(this.maps, FREE_PVP)) c = { ...c, map: FREE_PVP }; if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (this.custom) { if (PVP.sizes.includes(c.size)) this.cfg.size = Math.max(c.size, PVP.sizes.filter(n => n >= this.humans.length).at(-1)); /* never fewer than are in */ if (typeof c.bots === 'boolean') this.cfg.bots = c.bots; } if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
   go() {
     const N = this.maps[this.cfg.map]; if (N.map !== this.map) { this.useMap(N.world, N.map); this.flip = 0; for (const p of this.all) { p.at = null; p.pose = null; p.raw = null; p.hist = []; p.alive = p.down = false; if (!p.bot) p.ready = false; } }   // another map: everyone loads it
     else if (this.map.uneven) this.flip ^= 1; else this.flip = 0;
@@ -301,7 +305,7 @@ export class Match {
 
   // ---- out: one bundle a headset, PVP.hz times a second: everyone who moved (those far off every other time), what happened, your health ----
   tell() {
-    if (this.dirty) { this.dirty = false; const h = this.host, s = JSON.stringify({ t: 'roster', host: h ? h.slot : -1, phase: this.phase, cfg: this.cfg, next: this.next, free: this.anyFree ? 1 : 0, left: Math.ceil(this.t), score: this.points, win: this.phase === 'end' ? this.winner() : null, pl: this.all.map(p => [p.slot, p.id, p.hero, p.team, p.bot ? 1 : 0, p.k, p.d, p.ready ? 1 : 0, p.a]) }); for (const p of this.humans) p.send(s); }
+    if (this.dirty) { this.dirty = false; const h = this.host, s = JSON.stringify({ t: 'roster', host: h ? h.slot : -1, phase: this.phase, cfg: this.cfg, next: this.next, free: this.anyFree ? 1 : 0, custom: this.custom ? 1 : 0, left: Math.ceil(this.t), score: this.points, win: this.phase === 'end' ? this.winner() : null, pl: this.all.map(p => [p.slot, p.id, p.hero, p.team, p.bot ? 1 : 0, p.k, p.d, p.ready ? 1 : 0, p.a]) }); for (const p of this.humans) p.send(s); }
     if (this.phase === 'lobby') { this.ev = []; for (const p of this.humans) p.mine = []; return; }
     let up = 0, low = 0; const T = this.cfg.mode === 'teams' && this.Z.length ? `,"S":[${this.points}],"z":[${this.Z.map(z => `[${z.own},${Math.round(z.v * 100)},${z.hot ? 1 : 0}]`)}]` : ''; for (const p of this.all) { if (p.alive) up |= 1 << p.slot; if (p.down) low |= 1 << p.slot; if (!p.raw && p.pose) p.raw = `[${p.slot},${JSON.stringify(p.pose)}]`; }
     const E = this.ev.length ? JSON.stringify(this.ev).slice(1, -1) : ''; this.ev = [];

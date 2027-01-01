@@ -16,7 +16,6 @@ export class PvpRoom {
   }
   async fetch(req) {
     this.code = req.headers.get('x-room') || this.code; let m; try { m = await this.match(); } catch (e) { return new Response('map', { status: 503 }); }
-    if (m.humans.length >= PVP.max) return new Response('match full', { status: 409 });
     const [client, server] = Object.values(new WebSocketPair()); server.accept(); let gone = false;
     const p = m.join(s => { try { server.send(s); } catch (e) { /* closing */ } }); if (!p) { server.close(1013, 'match full'); return new Response(null, { status: 101, webSocket: client }); }
     let n = 0, sec = 0; p.seen = Date.now();
@@ -38,7 +37,7 @@ export class PvpRoom {
     }, fast ? 1000 / PVP.hz : 500);
   }
   async report() {   // quick match: how many people are in (a bot gives up its place)
-    const n = this.m.humans.length; if (!this.code || !this.env.LOBBY) return; try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('pvp')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code: this.code, n, max: PVP.max, open: n < PVP.max && !this.m.priv, free: this.m.cfg.map === FREE_PVP && (!this.m.next || this.m.next.map === FREE_PVP) }) }); } catch (e) { /* best effort */ }
+    const n = this.m.humans.length; if (!this.code || !this.env.LOBBY) return; try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('pvp')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code: this.code, n, max: PVP.max, open: n < this.m.cap && !this.m.priv, free: this.m.cfg.map === FREE_PVP && (!this.m.next || this.m.next.map === FREE_PVP) }) }); } catch (e) { /* best effort */ }
   }
 }
 
