@@ -2,7 +2,7 @@
 // decides everything that counts - who hit whom, for how much, who died, the score, where and when you come back. A headset only says
 // "I shot from here to there and hit him"; that is checked here against where he really was, the map, the gun and the hero.
 // Two modes: teams take and hold three areas (28 Dec, Jordan), where a player at 0 health goes down and a teammate can bring him back;
-// free for all counts kills.  bots to fill up to a number the host picks, free players get the three free heroes.
+// free for all counts kills.  always 16 in a match, bots in the empty places (1 Jan, Jordan: "as full as possible"), free players get the three free heroes.
 // Pure logic, no engine and no network, so the tests run it (test/pvp.test.mjs).
 import { HEROES } from './heroes.js';
 import { WEAPONS } from './weapons.js';
@@ -16,7 +16,6 @@ export const PVP = {
   modes: { teams: { name: 'TEAMS', goal: 'HOLD THE AREAS', score: 200, time: 600 }, ffa: { name: 'FREE FOR ALL', goal: 'MOST KILLS', score: 20, time: 600 } },
   zone: { take: 6, more: 0.5, crowd: 3, pay: 1 / 3 },   // seconds for one player to take a free area (an enemy's: as long again to lose it first), how much each one more helps, up to how many; points a second for each area held
   down: { hp: 50, time: 15, grace: 0.7, hold: 2, reach: 2.4, back: 0.5, safe: 1.5 },   // teams: his health on the ground, how long he lasts, untouched right after falling (the same burst can't finish him), a teammate's grip (as in the missions), up with this much of his health, untouchable then
-  fill: [0, 4, 8, 12, 16],   // the host's choice: bots make the match up to this many
   heal: 40,                  // health back per kill for the heroes nothing kills in the missions (John, GP-T800, Policebot): here they can die
   teams: ['RED', 'BLUE'],
 };
@@ -58,7 +57,7 @@ export class Match {
   // bots'), uneven (the teams change ends every round);
   // in a building: lift, gap, pick, hop (levels/prisonpvp.js). maps: { id: { world, map } }, all the host can choose; send(player, text): to one headset
   constructor(world, map, { r = Math.random, now = () => Date.now(), maps = null } = {}) {
-    this.maps = maps || { [map.id || 'cave']: { world, map } }; this.flip = 0; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', fill: 8, map: map.id || 'cave' }; this.next = null;
+    this.maps = maps || { [map.id || 'cave']: { world, map } }; this.flip = 0; this.r = r; this.now = now; this.P = new Array(PVP.max).fill(null); this.phase = 'lobby'; this.t = 0; this.cfg = { mode: 'teams', fill: PVP.max, map: map.id || 'cave' }; this.next = null;
     this.score = [0, 0]; this.ev = []; this.frame = 0; this.dirty = true; this.turn = 0; this.joins = 0;
     this.useMap(world, map);
   }
@@ -115,7 +114,8 @@ export class Match {
   // (30 Dec, Jordan) free players play the Cave: with one in, the match stays there (worker/match.js turns him away from a match on another map)
   get anyFree() { return this.humans.some(p => p.free); }
   freeMap() { if (this.next && this.anyFree) this.next.map = FREE_PVP; }
-  setCfg(c) { if (this.anyFree && Object.hasOwn(this.maps, FREE_PVP)) c = { ...c, map: FREE_PVP }; if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (PVP.fill.includes(c.fill)) this.cfg.fill = c.fill; if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
+  static anyFill = false;   // the tests turn it on, for matches with no bots in the way
+  setCfg(c) { if (this.anyFree && Object.hasOwn(this.maps, FREE_PVP)) c = { ...c, map: FREE_PVP }; if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (Match.anyFill && c.fill >= 0) this.cfg.fill = c.fill; if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
   go() {
     const N = this.maps[this.cfg.map]; if (N.map !== this.map) { this.useMap(N.world, N.map); this.flip = 0; for (const p of this.all) { p.at = null; p.pose = null; p.raw = null; p.hist = []; p.alive = p.down = false; if (!p.bot) p.ready = false; } }   // another map: everyone loads it
     else if (this.map.uneven) this.flip ^= 1; else this.flip = 0;

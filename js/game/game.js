@@ -860,7 +860,7 @@ export class Game {
       ...this.playNow(),
       { id: 'lobby', label: 'LOBBY', note: this.mp ? 'YOUR PVP MATCH' : online ? `ROOM ${this.net.code}  ${this.net.peers.size + 1}/3` : 'FRIENDS AND STRANGERS' },
       { id: 'missions', label: 'MISSIONS', note: online && !host ? 'THE HOST PICKS' : 'THE DRILL AND ALL SIX MISSIONS' },
-      { id: 'pvp', label: 'PVP', note: this.fullGame() ? 'UP TO 16 PLAYERS AND BOTS' : 'FREE: 16 PLAYERS AND BOTS' },
+      { id: 'pvp', label: 'PVP', note: this.fullGame() ? '16 IN EVERY MATCH' : 'FREE: 16 IN EVERY MATCH' },
       ...(this.fullGame() ? [] : [{ id: 'fullgame', label: 'UNLOCK THE FULL GAME', note: (this.unlock ? this.unlock.price : 'US$14.99') + '  -  5 MISSIONS, 6 HEROES' }]),
       { id: 'settings', label: 'SETTINGS', half: true },
       { id: 'credits', label: 'CREDITS', half: true },

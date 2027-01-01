@@ -14,6 +14,10 @@ import { distXZ } from '../js/game/math.js';
 import { ticket, goodTicket } from '../worker/match.js';
 const w = new World({ hf: new Heightfield(new Uint8Array(readFileSync(new URL('../static/' + CAVE.height, import.meta.url)))) }); buildCave(w);
 let s = 9, T = 1e6; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+// every match is 16, whatever a headset asks for
+{ const m = new Match(w, { bases: CAVE.bases, points: CAVE.points, zones: CAVE.zones, way: CAVE.way }, { r, now: () => T }), p = m.join(() => { }); m.message(p, { t: 'hello', hero: 'rambo', paid: true }); assert.equal(m.all.length, 16); for (const fill of [0, 4, 8]) { m.message(p, { t: 'cfg', mode: 'ffa', fill }); assert(m.all.length === 16 && m.cfg.mode === 'ffa'); }
+  const q = m.join(() => { }); m.message(q, { t: 'hello', hero: 'neo', paid: true }); assert(m.all.length === 16 && m.humans.length === 2, 'a person takes a bot\'s place'); m.leave(q); assert.equal(m.all.length, 16, 'and a bot takes his'); }
+Match.anyFill = true;
 const make = () => new Match(w, { bases: CAVE.bases, points: CAVE.points, zones: CAVE.zones, way: CAVE.way }, { r, now: () => T });
 const run = (m, sec) => { for (let i = 0; i < Math.round(sec * PVP.hz); i++) { T += 1000 / PVP.hz; m.tick(1 / PVP.hz); } };
 const add = (m, hello = {}) => { const got = [], p = m.join(t => got.push(JSON.parse(t))); p.got = got; m.message(p, { t: 'hello', hero: 'rambo', paid: true, ...hello }); return p; };
