@@ -112,14 +112,17 @@ export class Match {
     if (m.t === 'ready') { if (m.map && m.map !== this.cfg.map) return; /* he's still on the last one */ p.ready = true; this.dirty = true; if (this.phase === 'warm' || this.phase === 'play') this.spawn(p, true); return; }
     if (m.t === 'team' && this.phase === 'lobby') { p.team ^= 1; this.balance(); this.dirty = true; return; }
     if (!host) return;
-    if (m.t === 'cfg') { if (this.phase === 'lobby') this.setCfg(m); else { this.next = { mode: m.mode, size: m.size, bots: m.bots, map: m.map }; this.freeMap(); } this.dirty = true; return; }
-    if (m.t === 'start' && this.phase === 'lobby') return this.go();
+    if (m.t === 'cfg') { if (!this.custom) m = { ...m, map: this.phase === 'lobby' ? this.cfg.map : (this.next || {}).map }; if (this.phase === 'lobby') this.setCfg(m); else { this.next = { mode: m.mode, size: m.size, bots: m.bots, map: m.map }; this.freeMap(); } this.dirty = true; return; }
+    if (m.t === 'start' && this.phase === 'lobby') { if (!this.custom && !this.anyFree) { const L = Object.keys(this.maps); this.cfg.map = L[Math.floor(this.r() * L.length)]; this.dirty = true; } return this.go(); }
     if (m.t === 'lobby' && this.phase !== 'lobby') { this.phase = 'lobby'; for (const q of this.all) { q.alive = q.down = false; q.ready = q.bot; } this.dirty = true; }
   }
   // (30 Dec, Jordan) free players play the Cave: with one in, the match stays there (worker/match.js turns him away from a match on another map)
   get anyFree() { return this.humans.some(p => p.free); }
   freeMap() { if (this.next && this.anyFree) this.next.map = FREE_PVP; }
   setCfg(c) { if (this.anyFree && Object.hasOwn(this.maps, FREE_PVP)) c = { ...c, map: FREE_PVP }; if (PVP.modes[c.mode]) this.cfg.mode = c.mode; if (this.custom) { if (PVP.sizes.includes(c.size)) this.cfg.size = Math.max(c.size, PVP.sizes.filter(n => n >= this.humans.length).at(-1)); /* never fewer than are in */ if (typeof c.bots === 'boolean') this.cfg.bots = c.bots; } if (typeof c.map === 'string' && Object.hasOwn(this.maps, c.map)) this.cfg.map = c.map; this.balance(); this.dirty = true; }
+  // PLAY NOW's maps (1 Jan, Jordan: "so you don't have to choose"): a match opens on any of them and moves on to the next every round. A
+  // free player can only play the Cave, so with one in it stays there; a custom match stays on the map its host picks
+  rotate() { if (this.custom) return; const L = Object.keys(this.maps); this.next = { mode: this.cfg.mode, ...(this.next || {}), map: this.anyFree && L.includes(FREE_PVP) ? FREE_PVP : L[(L.indexOf(this.cfg.map) + 1) % L.length] }; }
   go() {
     const N = this.maps[this.cfg.map]; if (N.map !== this.map) { this.useMap(N.world, N.map); this.flip = 0; for (const p of this.all) { p.at = null; p.pose = null; p.raw = null; p.hist = []; p.alive = p.down = false; if (!p.bot) p.ready = false; } }   // another map: everyone loads it
     else if (this.map.uneven) this.flip ^= 1; else this.flip = 0;
@@ -252,7 +255,7 @@ export class Match {
     this.tell();
   }
   begin() { this.phase = 'play'; this.t = this.rules.time; this.score = [0, 0]; this.zonesFresh(); for (const p of this.all) { p.k = p.d = p.a = 0; p.alive = p.down = false; } for (const p of this.all) if (p.ready) this.spawn(p, true); this.dirty = true; }
-  finish() { this.phase = 'end'; this.t = PVP.end; this.dirty = true; }
+  finish() { this.rotate(); this.phase = 'end'; this.t = PVP.end; this.dirty = true; }
   winner() {   // the end screen's: { team } | { slot } | null for a draw
     if (this.cfg.mode === 'teams') { const S = this.points; return S[0] === S[1] ? null : { team: S[0] > S[1] ? 0 : 1 }; }
     const L = this.all.slice().sort((a, b) => b.k - a.k || a.d - b.d); return L[0] && (!L[1] || L[0].k > L[1].k || L[0].d < L[1].d) ? { slot: L[0].slot } : null;

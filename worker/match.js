@@ -37,7 +37,7 @@ export class PvpRoom {
     }, fast ? 1000 / PVP.hz : 500);
   }
   async report() {   // quick match: how many people are in (a bot gives up its place)
-    const n = this.m.humans.length; if (!this.code || !this.env.LOBBY) return; try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('pvp')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code: this.code, n, max: PVP.max, open: n < this.m.cap && !this.m.priv, free: this.m.cfg.map === FREE_PVP && (!this.m.next || this.m.next.map === FREE_PVP) }) }); } catch (e) { /* best effort */ }
+    const n = this.m.humans.length; if (!this.code || !this.env.LOBBY) return; try { await this.env.LOBBY.get(this.env.LOBBY.idFromName('pvp')).fetch('https://lobby/update', { method: 'POST', body: JSON.stringify({ code: this.code, n, max: PVP.max, open: n < this.m.cap && !this.m.priv, free: this.m.cfg.map === FREE_PVP && (!this.m.custom || !this.m.next || this.m.next.map === FREE_PVP) }) }); } catch (e) { /* best effort */ }
   }
 }
 
